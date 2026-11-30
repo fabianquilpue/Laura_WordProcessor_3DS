@@ -64,6 +64,10 @@ namespace
     C2D_TextBuf textBuffer = nullptr;
     bool ptmuAvailable = false;
     C2D_SpriteSheet closeIconSheet = nullptr;
+    C2D_SpriteSheet manualDiagramES = nullptr;
+    C2D_SpriteSheet manualPageES = nullptr;
+    C2D_SpriteSheet manualDiagramEN = nullptr;
+    C2D_SpriteSheet manualPageEN = nullptr;
 
     std::string document;
     std::size_t cursorPosition = 0, firstVisibleLine = 0;
@@ -2487,55 +2491,52 @@ namespace
 
     void drawManualPage(u8 fadeAlpha)
     {
-        const char* language = manualEnglish ? "ENGLISH" : "ESPAÑOL";
-        const char* topTitle = manualEnglish ? "LAURA USER GUIDE" : "MANUAL DE LAURA";
-        const char* topSubtitle = manualEnglish
-            ? "Keyboard and editor overview"
-            : "Esquema del teclado y del editor";
-        const char* bottomTitle = manualEnglish
-            ? "USER MANUAL" : "MANUAL DEL USUARIO";
-        const char* pendingTop = manualEnglish
-            ? "The illustrated diagram will appear here."
-            : "Aquí aparecerá el diagrama ilustrado.";
-        const char* pendingBottom = manualEnglish
-            ? "The illustrated guide page will appear here."
-            : "Aquí aparecerá la página ilustrada del manual.";
-        const char* controls = manualEnglish
-            ? "LEFT: ESPANOL     RIGHT: ENGLISH     B: CLOSE"
-            : "IZQUIERDA: ESPAÑOL   DERECHA: ENGLISH   B: CERRAR";
-
         C2D_TargetClear(topScreen,COLOR_CREMA);
         C2D_SceneBegin(topScreen);
-        C2D_DrawRectSolid(12,12,0.20f,376,216,COLOR_PAPEL);
-        C2D_DrawRectSolid(12,12,0.21f,376,2,COLOR_MUSGO);
-        drawText(topTitle,24,24,0.58f,COLOR_MUSGO,0.90f);
-        drawText(topSubtitle,24,48,0.34f,COLOR_CARBON,0.90f);
-        C2D_DrawRectSolid(24,72,0.22f,352,132,COLOR_CREMA);
-        C2D_DrawRectSolid(24,72,0.23f,352,1,COLOR_BORDE);
-        C2D_DrawRectSolid(24,203,0.23f,352,1,COLOR_BORDE);
-        drawText(pendingTop,42,125,0.40f,COLOR_SECUNDARIO,0.90f);
-        drawText(language,330,215,0.28f,COLOR_MUSGO,0.90f);
+        C2D_SpriteSheet topSheet=manualEnglish?manualDiagramEN:manualDiagramES;
+        if(topSheet)
+        {
+            const C2D_Image image=C2D_SpriteSheetGetImage(topSheet,0);
+            C2D_DrawImageAt(image,0.0f,0.0f,0.90f,nullptr,1.0f,1.0f);
+        }
+        else
+        {
+            C2D_DrawRectSolid(12,12,0.20f,376,216,COLOR_PAPEL);
+            C2D_DrawRectSolid(12,12,0.21f,376,2,COLOR_MUSGO);
+            drawText(manualEnglish?"LAURA USER GUIDE":"MANUAL DE LAURA",
+                     24,24,0.58f,COLOR_MUSGO,0.90f);
+            drawText(manualEnglish?"The diagram image could not be loaded."
+                                  :"No se pudo cargar la imagen del esquema.",
+                     24,110,0.36f,COLOR_SECUNDARIO,0.90f);
+        }
         if(fadeAlpha>0)
-            C2D_DrawRectSolid(
-                0,0,0.99f,400,240,
-                C2D_Color32(0,0,0,fadeAlpha)
-            );
+            C2D_DrawRectSolid(0,0,0.99f,400,240,
+                              C2D_Color32(0,0,0,fadeAlpha));
 
         C2D_TargetClear(bottomScreen,COLOR_CREMA);
         C2D_SceneBegin(bottomScreen);
-        C2D_DrawRectSolid(8,8,0.20f,304,224,COLOR_PAPEL);
-        C2D_DrawRectSolid(8,8,0.21f,304,2,COLOR_MUSGO);
-        drawText(bottomTitle,20,22,0.48f,COLOR_MUSGO,0.90f);
-        C2D_DrawRectSolid(20,54,0.22f,280,145,COLOR_CREMA);
-        C2D_DrawRectSolid(20,54,0.23f,280,1,COLOR_BORDE);
-        C2D_DrawRectSolid(20,198,0.23f,280,1,COLOR_BORDE);
-        drawText(pendingBottom,31,111,0.34f,COLOR_SECUNDARIO,0.90f);
-        drawText(controls,15,211,0.25f,COLOR_MUSGO,0.90f);
+        C2D_SpriteSheet bottomSheet=manualEnglish?manualPageEN:manualPageES;
+        if(bottomSheet)
+        {
+            const C2D_Image image=C2D_SpriteSheetGetImage(bottomSheet,0);
+            C2D_DrawImageAt(image,0.0f,0.0f,0.90f,nullptr,1.0f,1.0f);
+        }
+        else
+        {
+            C2D_DrawRectSolid(8,8,0.20f,304,224,COLOR_PAPEL);
+            C2D_DrawRectSolid(8,8,0.21f,304,2,COLOR_MUSGO);
+            drawText(manualEnglish?"USER MANUAL":"MANUAL DEL USUARIO",
+                     20,22,0.48f,COLOR_MUSGO,0.90f);
+            drawText(manualEnglish?"The manual page image could not be loaded."
+                                  :"No se pudo cargar la imagen del manual.",
+                     20,100,0.34f,COLOR_SECUNDARIO,0.90f);
+            drawText(manualEnglish?"Press B to close."
+                                  :"Presiona B para cerrar.",
+                     20,210,0.28f,COLOR_MUSGO,0.90f);
+        }
         if(fadeAlpha>0)
-            C2D_DrawRectSolid(
-                0,0,0.99f,320,240,
-                C2D_Color32(0,0,0,fadeAlpha)
-            );
+            C2D_DrawRectSolid(0,0,0.99f,320,240,
+                              C2D_Color32(0,0,0,fadeAlpha));
     }
 
     void drawManualScreen(u64 now)
@@ -3001,6 +3002,10 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
 
     ptmuAvailable=R_SUCCEEDED(ptmuInit());
     closeIconSheet=C2D_SpriteSheetLoad("romfs:/close_red.t3x");
+    manualDiagramES=C2D_SpriteSheetLoad("romfs:/diagram_es.t3x");
+    manualPageES=C2D_SpriteSheetLoad("romfs:/manual_es.t3x");
+    manualDiagramEN=C2D_SpriteSheetLoad("romfs:/diagram_en.t3x");
+    manualPageEN=C2D_SpriteSheetLoad("romfs:/manual_en.t3x");
 
     textBuffer=C2D_TextBufNew(32768);
 
@@ -3325,6 +3330,11 @@ void Editor_Fini()
         C2D_SpriteSheetFree(closeIconSheet);
         closeIconSheet=nullptr;
     }
+    if(manualDiagramES) C2D_SpriteSheetFree(manualDiagramES);
+    if(manualPageES) C2D_SpriteSheetFree(manualPageES);
+    if(manualDiagramEN) C2D_SpriteSheetFree(manualDiagramEN);
+    if(manualPageEN) C2D_SpriteSheetFree(manualPageEN);
+    manualDiagramES=manualPageES=manualDiagramEN=manualPageEN=nullptr;
 
     if(ptmuAvailable)
     {
