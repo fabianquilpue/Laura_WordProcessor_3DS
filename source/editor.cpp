@@ -1389,7 +1389,8 @@ namespace
             return {boldEnabled,italicEnabled,underlineEnabled,
                     typingFontSize,typingTextColor,typingBackgroundColor};
 
-        return {};
+        return {boldEnabled,italicEnabled,underlineEnabled,
+                typingFontSize,typingTextColor,typingBackgroundColor};
     }
 
     void drawText(const char* s,float x,float y,float scale,u32 color,
@@ -1623,7 +1624,7 @@ namespace
             }
 
             C2D_DrawRectSolid(
-                labelX-2.0f,cy-3.0f,0.84f,labelWidth+4.0f,9.0f,
+                labelX-2.0f,cy-3.0f,0.74f,labelWidth+4.0f,9.0f,
                 COLOR_PAPEL
             );
 
@@ -2873,35 +2874,35 @@ namespace
         }
     }
 
-    void performNavigation(u32 key,bool shift)
+    void performNavigation(u32 key,bool wordMode,bool selecting)
     {
         if(key==KEY_LEFT)
         {
-            if(shift)
-                moveCursorWord(-1,selectionMode);
+            if(wordMode)
+                moveCursorWord(-1,selecting);
             else
-                moveCursorHorizontal(-1,selectionMode);
+                moveCursorHorizontal(-1,selecting);
         }
         else if(key==KEY_RIGHT)
         {
-            if(shift)
-                moveCursorWord(1,selectionMode);
+            if(wordMode)
+                moveCursorWord(1,selecting);
             else
-                moveCursorHorizontal(1,selectionMode);
+                moveCursorHorizontal(1,selecting);
         }
         else if(key==KEY_UP)
         {
-            if(shift)
-                moveCursorToParagraphBoundary(false,selectionMode);
+            if(wordMode)
+                moveCursorToParagraphBoundary(false,selecting);
             else
-                moveCursorVertical(-1,selectionMode);
+                moveCursorVertical(-1,selecting);
         }
         else if(key==KEY_DOWN)
         {
-            if(shift)
-                moveCursorToParagraphBoundary(true,selectionMode);
+            if(wordMode)
+                moveCursorToParagraphBoundary(true,selecting);
             else
-                moveCursorVertical(1,selectionMode);
+                moveCursorVertical(1,selecting);
         }
     }
 
@@ -2932,7 +2933,7 @@ namespace
 
         if(pressedDirection)
         {
-            performNavigation(pressedDirection,(held&KEY_SELECT)!=0);
+            performNavigation(pressedDirection,shift,(held&KEY_SELECT)!=0);
 
             navigationKey=pressedDirection;
             navigationShift=shift;
@@ -2960,7 +2961,7 @@ namespace
 
         if(now>=nextNavigationRepeat)
         {
-            performNavigation(heldDirection,(held&KEY_SELECT)!=0);
+            performNavigation(heldDirection,shift,(held&KEY_SELECT)!=0);
             nextNavigationRepeat=now+PHYSICAL_REPEAT_INTERVAL;
         }
     }
