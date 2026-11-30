@@ -349,7 +349,7 @@ namespace
     {
         visualLines.clear();
 
-        std::size_t start=0,p=0;
+        std::size_t start=0,p=0,lastBreak=std::string::npos;
         float lineWidth=0.0f;
 
         while(p<document.size())
@@ -360,6 +360,7 @@ namespace
                 ++p;
                 start=p;
                 lineWidth=0.0f;
+                lastBreak=std::string::npos;
                 continue;
             }
 
@@ -370,13 +371,26 @@ namespace
 
             if(p>start && lineWidth+charWidth>availableWidth)
             {
-                visualLines.push_back({start,p});
-                start=p;
-                lineWidth=0.0f;
+                if(lastBreak!=std::string::npos && lastBreak>start)
+                {
+                    visualLines.push_back({start,lastBreak});
+                    start=lastBreak;
+                    lineWidth=measureStyledRangeWidth(start,p);
+                }
+                else
+                {
+                    visualLines.push_back({start,p});
+                    start=p;
+                    lineWidth=0.0f;
+                }
+                lastBreak=std::string::npos;
             }
 
             lineWidth+=charWidth;
-            p=nextUTF8(document,p);
+            const std::size_t next=nextUTF8(document,p);
+            const std::string ch=document.substr(p,next-p);
+            if(ch==" " || ch=="\t") lastBreak=next;
+            p=next;
         }
 
         visualLines.push_back({start,document.size()});
@@ -411,7 +425,7 @@ namespace
                                       std::min(MAX_FONT_SIZE,size)));
         }
 
-        return std::max(LINE_HEIGHT,LINE_HEIGHT*largestSize/12.0f)*
+        return std::max(LINE_HEIGHT,16.0f*largestSize/12.0f)*
                getParagraphSpacing(a);
     }
 
@@ -1804,7 +1818,7 @@ namespace
 
             const TextStyle cursorStyle=getCursorStyle();
             const float cursorHeight=std::max(
-                10.0f,LINE_HEIGHT*std::min(MAX_FONT_SIZE,
+                10.0f,14.0f*std::min(MAX_FONT_SIZE,
                 std::max(MIN_FONT_SIZE,cursorStyle.size))/12.0f
             );
             if(y+cursorHeight<=TEXT_BOTTOM &&
