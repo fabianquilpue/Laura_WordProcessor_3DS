@@ -254,3 +254,12 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - Sigue pendiente validar mediante GitHub Actions y pruebas en consola. No se ha solicitado ni iniciado una nueva compilación.
 
 - Se ajustaron los límites táctiles de las filas del menú y del explorador para que los bordes inferiores no generen índices fuera de rango. Commit: `bd95cbeee4b970fcdf02db0b7d463b39f83dfee4`.
+
+
+## Menú de inicio: selección táctil y respiración verde (30-11-2026)
+
+- Se verificó que las filas del menú ya admitían selección con stylus mediante doble toque: el primer toque enfoca la opción y el segundo toque sobre la misma opción la activa; tocar otra fila cambia el foco sin ejecutar.
+- Se añadió a la opción enfocada una animación sinusoidal de respiración verde, sincronizada con el ciclo visual de 1200 ms del diálogo Sí/No. El relleno y el borde verde varían suavemente mientras las opciones no seleccionadas mantienen el fondo habitual.
+- La selección por cruceta conserva el mismo foco y, por tanto, la misma animación.
+- Commit de código: `d2d364c164b0e60a81f0e51a8fdf4d180bf4fd34`.
+- Esta modificación queda pendiente de validación por GitHub Actions y en Nintendo 3DS.
