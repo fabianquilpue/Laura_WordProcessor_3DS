@@ -69,3 +69,12 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - Comportamiento de «Salir del programa» si hay cambios sin guardar.
 - Flujo de «Abrir», «Guardar» y «Guardar como» según el sistema de archivos actualmente implementado.
 - Formato y dimensiones definitivas del icono de cierre.
+
+## Diagnóstico y corrección de renderizado (2026-11-30)
+
+- La fotografía de la consola muestra que las geometrías de las teclas y de la barra se dibujan, pero no sus etiquetas; tampoco se ven los textos auxiliares.
+- El historial de `source/editor.cpp` reveló una regresión en la profundidad Z de las etiquetas: un commit cambió `0.8f` a `0.4f`, mientras las caras y bordes de las teclas se dibujan entre `0.5f` y `0.75f`. Ese cambio puede dejar el texto detrás de las superficies.
+- Se restaura la profundidad de las etiquetas a `0.8f` y se unifica la profundidad de los textos del editor/HUD a `0.8f`, para que queden delante de las superficies dibujadas.
+- Se restaura también la inicialización/liberación de PTMU (`ptmuInit`/`ptmuExit`) que había sido eliminada del último commit.
+- Archivos modificados: `source/editor.cpp` y este registro. No se modifican `main`, `include/editor.hpp` ni recursos gráficos.
+- Pendiente: compilación automática y comprobación del usuario en Nintendo 3DS. La corrección aún no se considera validada en hardware.
