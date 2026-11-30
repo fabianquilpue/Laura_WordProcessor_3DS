@@ -2019,11 +2019,14 @@ namespace
             p=e+1;
         }
         pushUndo();
+        const std::size_t originalCursor=cursorPosition;
+        std::ptrdiff_t cursorDelta=0;
         for(auto it=starts.rbegin();it!=starts.rend();++it)
         {
             const std::size_t p=*it;
             std::size_t n=0;
-            if(document.compare(p,2,"• ")==0 || document.compare(p,2,"- ")==0)
+            if(document.compare(p,2,"• ")==0 || document.compare(p,2,"– ")==0 ||
+               document.compare(p,2,"- ")==0)
                 n=2;
             else if(document.compare(p,3,"1. ")==0 ||
                     document.compare(p,3,"2. ")==0 ||
@@ -2035,11 +2038,24 @@ namespace
                     document.compare(p,3,"8. ")==0 ||
                     document.compare(p,3,"9. ")==0)
                 n=3;
-            if(n) document.erase(p,n);
+
+            if(n)
+            {
+                cursorPosition=p+n;
+                selectionAnchor=p;
+                hasSelection=true;
+                selectionMode=false;
+                deleteSelection();
+                cursorDelta-=static_cast<std::ptrdiff_t>(n);
+            }
+
             const std::string prefix=listStyleIndex==0?"• ":
                                      listStyleIndex==1?"1. ":"– ";
-            document.insert(p,prefix);
+            insertDocumentText(p,prefix);
+            cursorDelta+=static_cast<std::ptrdiff_t>(prefix.size());
         }
+        cursorPosition=static_cast<std::size_t>(std::max<std::ptrdiff_t>(
+            0,static_cast<std::ptrdiff_t>(originalCursor)+cursorDelta));
         cursorPosition=std::min(cursorPosition,document.size());
         clearSelection();
         buildVisualLines();
