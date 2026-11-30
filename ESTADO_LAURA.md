@@ -166,3 +166,13 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - Pendiente: compilación de GitHub Actions y prueba visual/funcional en Nintendo 3DS. No se considera validado hasta revisar ambos resultados.
 
 - Refinamiento posterior del calderón: se sustituyeron las líneas genéricas por trazos rectangulares de profundidad explícita, para asegurar que la marca del documento quede por delante del papel. Commit adicional de código: `ec94874c45f1de747f8401d54868edee7341bf14`.
+
+
+## Centrado vertical del contenido de los banners (2026-11-30)
+
+- Se centró el título de ambos banners (menú de inicio y menú de formato) usando la altura tipográfica real calculada por Citro2D, en lugar de una coordenada vertical fija.
+- Se reposicionó el botón de cierre para que su centro coincida con el centro vertical del banner de 24 px.
+- Cambio acotado a la presentación de ambos menús; no modifica sus dimensiones, colores, esquinas, acciones ni distribución interior.
+- Archivo modificado: `source/editor.cpp`. Rama: `work/diagnostico-inicial`.
+- Commit: `24edc1130290f4e69c8f56415763e973a67db942`.
+- Se utilizó `[skip ci]` intencionalmente para impedir que este commit dispare GitHub Actions. No se ha solicitado ni iniciado compilación para este cambio.
