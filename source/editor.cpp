@@ -2823,7 +2823,17 @@ namespace
         if(paragraphLineSpacing.empty()) paragraphLineSpacing[0]=1.0f;
         cursorPosition=firstVisibleLine=0; preferredVerticalColumn=-1;
         hasSelection=selectionMode=false; selectionAnchor=0;
+        typingFontSize=12.0f;
+        typingTextColor=COLOR_CARBON;
+        typingBackgroundColor=COLOR_BLANCO;
         boldEnabled=italicEnabled=underlineEnabled=false;
+        const TextStyle initialStyle=getCursorStyle();
+        boldEnabled=initialStyle.bold;
+        italicEnabled=initialStyle.italic;
+        underlineEnabled=initialStyle.underline;
+        typingFontSize=initialStyle.size;
+        typingTextColor=initialStyle.color;
+        typingBackgroundColor=initialStyle.background;
         undoHistory.clear(); redoHistory.clear(); pendingDeadKey.clear();
         currentFilePath=path; documentModified=false; lastModified=std::time(nullptr);
         buildVisualLines(); updateScroll(); return true;
