@@ -1,9 +1,11 @@
-
 name: Compilar Laura para Nintendo 3DS
 
-# Las compilaciones se ejecutan sólo cuando el usuario las solicita manualmente.
+# Compilacion manual y activacion automatica temporal para la rama de diagnostico.
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - work/diagnostico-inicial
 
 jobs:
   build:
@@ -68,7 +70,7 @@ jobs:
         run: |
           export PATH="$DEVKITARM/bin:$DEVKITPRO/tools/bin:$PATH"
 
-          printf '#include <3ds.h>\n' | \
+          printf '#include <3ds.h>\\n' | \
             arm-none-eabi-g++ \
               -x c++ \
               -std=gnu++17 \
