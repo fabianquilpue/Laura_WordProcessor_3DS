@@ -202,3 +202,13 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - En la barra de formato, el calderón geométrico improvisado fue sustituido por el glifo tipográfico convencional Unicode `¶`. El calderón de los indicadores dentro del documento conserva su renderizado independiente.
 - Commit: `117c202cd1e7de45277a91c01bcf9db80f99b1d1`; ajuste de profundidad de la X: `0a2d576c51528d6f75d63c56788d5407a445db55`.
 - No se compiló ni se ejecutaron pruebas en hardware. Rama `work/diagnostico-inicial`; `main` permanece intacta.
+
+
+## Corrección del workflow tras Build 77 (2026-11-30)
+
+- Build 77 (run `46380151746`) falló antes de iniciar la compilación de C++: el paso «Identificar versión del código» ejecutó `sha256sum` con una barra invertida literal como argumento.
+- La causa fue el doble escape de las barras invertidas de continuación en el YAML. El mismo defecto afectaba otras instrucciones multilínea del diagnóstico `hidKeysDown` y al cálculo posterior de huellas.
+- Se corrigieron las continuaciones de línea para que el shell reciba una sola barra invertida y se corrigió el escape del salto de línea del `printf`.
+- Archivo modificado: `.github/workflows/build.yml`. Commit correctivo: `344ee263f4edcb3a1f2ded18dcca74da226f7847`.
+- La corrección está en `work/diagnostico-inicial`; `main` no se modificó.
+- La actualización del workflow debe disparar una nueva ejecución de GitHub Actions. Resultado pendiente de verificar; no se considera compilado hasta que la ejecución termine correctamente.
