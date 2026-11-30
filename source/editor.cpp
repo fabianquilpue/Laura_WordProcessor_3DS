@@ -1589,22 +1589,22 @@ namespace
         {
             const float t=1.25f;
 
-            C2D_DrawRectSolid(x+1.0f,cy-5.0f,0.30f,t,11.0f,COLOR_MUSGO);
-            C2D_DrawRectSolid(x+1.0f,cy-5.0f,0.30f,7.0f,t,COLOR_MUSGO);
-            C2D_DrawRectSolid(x+7.0f,cy-5.0f,0.30f,t,5.5f,COLOR_MUSGO);
-            C2D_DrawRectSolid(x+1.0f,cy+0.0f,0.30f,7.0f,t,COLOR_MUSGO);
-            C2D_DrawRectSolid(x+5.0f,cy+0.0f,0.30f,t,6.0f,COLOR_MUSGO);
+            C2D_DrawRectSolid(x+1.0f,cy-5.0f,0.85f,t,11.0f,COLOR_MUSGO);
+            C2D_DrawRectSolid(x+1.0f,cy-5.0f,0.85f,7.0f,t,COLOR_MUSGO);
+            C2D_DrawRectSolid(x+7.0f,cy-5.0f,0.85f,t,5.5f,COLOR_MUSGO);
+            C2D_DrawRectSolid(x+1.0f,cy+0.0f,0.85f,7.0f,t,COLOR_MUSGO);
+            C2D_DrawRectSolid(x+5.0f,cy+0.0f,0.85f,t,6.0f,COLOR_MUSGO);
         }
         else if(separator=='\v')
         {
             const float t=1.3f;
 
-            C2D_DrawRectSolid(x+1.0f,cy-4.0f,0.30f,9.0f,t,COLOR_MUSGO);
-            C2D_DrawRectSolid(x+9.0f,cy-4.0f,0.30f,t,8.0f,COLOR_MUSGO);
-            C2D_DrawRectSolid(x+5.0f,cy+2.8f,0.30f,4.5f,t,COLOR_MUSGO);
-            C2D_DrawRectSolid(x+5.0f,cy+1.0f,0.30f,t,2.0f,COLOR_MUSGO);
-            C2D_DrawRectSolid(x+4.0f,cy+2.0f,0.30f,t,1.0f,COLOR_MUSGO);
-            C2D_DrawRectSolid(x+3.0f,cy+3.0f,0.30f,t,1.0f,COLOR_MUSGO);
+            C2D_DrawRectSolid(x+1.0f,cy-4.0f,0.85f,9.0f,t,COLOR_MUSGO);
+            C2D_DrawRectSolid(x+9.0f,cy-4.0f,0.85f,t,8.0f,COLOR_MUSGO);
+            C2D_DrawRectSolid(x+5.0f,cy+2.8f,0.85f,4.5f,t,COLOR_MUSGO);
+            C2D_DrawRectSolid(x+5.0f,cy+1.0f,0.85f,t,2.0f,COLOR_MUSGO);
+            C2D_DrawRectSolid(x+4.0f,cy+2.0f,0.85f,t,1.0f,COLOR_MUSGO);
+            C2D_DrawRectSolid(x+3.0f,cy+3.0f,0.85f,t,1.0f,COLOR_MUSGO);
         }
         else if(separator=='\f')
         {
@@ -1618,12 +1618,12 @@ namespace
                     continue;
 
                 C2D_DrawRectSolid(
-                    px,lineY,0.30f,3.0f,1.0f,COLOR_MUSGO
+                    px,lineY,0.85f,3.0f,1.0f,COLOR_MUSGO
                 );
             }
 
             C2D_DrawRectSolid(
-                labelX-2.0f,cy-3.0f,0.25f,labelWidth+4.0f,9.0f,
+                labelX-2.0f,cy-3.0f,0.84f,labelWidth+4.0f,9.0f,
                 COLOR_PAPEL
             );
 
@@ -1749,7 +1749,7 @@ namespace
                     const std::string selected=document.substr(sa,sb-sa);
 
                     C2D_DrawRectSolid(
-                        x+measureTextWidth(before),y,0.47f,
+                        x+measureTextWidth(before),y,0.65f,
                         std::max(1.0f,measureTextWidth(selected)),11.0f,
                         COLOR_SELECCION
                     );
@@ -1787,7 +1787,7 @@ namespace
                (osGetTime()/CURSOR_BLINK_INTERVAL)%2==0)
             {
                 C2D_DrawRectSolid(
-                    x,y,0.30f,1.5f,10.0f,COLOR_MUSGO
+                    x,y,0.65f,1.5f,10.0f,COLOR_MUSGO
                 );
             }
         }
@@ -1941,7 +1941,7 @@ namespace
         const char* listLabel=listStyleIndex==0?"• Viñetas":
                               listStyleIndex==1?"1. Numerada":"– Guiones";
         drawKey({18,101,264,25},listLabel,false,0.40f);
-        drawText("Actúa sobre texto seleccionado",18,130,0.27f,COLOR_SECUNDARIO);
+        drawText(formatMenuNotice?"Selecciona texto primero":"Actúa sobre texto seleccionado",18,130,0.27f,formatMenuNotice?COLOR_MUSGO:COLOR_SECUNDARIO);
 
         drawText("COLOR DE TEXTO",18,148,0.30f,COLOR_CARBON);
         drawText("FONDO DE TEXTO",18,188,0.30f,COLOR_CARBON);
@@ -1955,6 +1955,22 @@ namespace
             C2D_DrawRectSolid(x,202,0.22f,29,18,FORMAT_COLORS[i]);
             C2D_DrawRectSolid(x,202,0.23f,29,1,COLOR_BORDE);
             C2D_DrawRectSolid(x,219,0.23f,29,1,COLOR_BORDE);
+
+            const TextStyle cursorStyle=getCursorStyle();
+            if(cursorStyle.color==FORMAT_COLORS[i])
+            {
+                C2D_DrawRectSolid(x-2.0f,160.0f,0.86f,33.0f,2.0f,COLOR_CARBON);
+                C2D_DrawRectSolid(x-2.0f,180.0f,0.86f,33.0f,2.0f,COLOR_CARBON);
+                C2D_DrawRectSolid(x-2.0f,160.0f,0.86f,2.0f,22.0f,COLOR_CARBON);
+                C2D_DrawRectSolid(x+29.0f,160.0f,0.86f,2.0f,22.0f,COLOR_CARBON);
+            }
+            if(cursorStyle.background==FORMAT_COLORS[i])
+            {
+                C2D_DrawRectSolid(x-2.0f,200.0f,0.86f,33.0f,2.0f,COLOR_CARBON);
+                C2D_DrawRectSolid(x-2.0f,220.0f,0.86f,33.0f,2.0f,COLOR_CARBON);
+                C2D_DrawRectSolid(x-2.0f,200.0f,0.86f,2.0f,22.0f,COLOR_CARBON);
+                C2D_DrawRectSolid(x+29.0f,200.0f,0.86f,2.0f,22.0f,COLOR_CARBON);
+            }
         }
     }
 
@@ -2149,9 +2165,19 @@ namespace
             }
 
             drawKey(
-                {x,3,43,19},label,active,
+                {x,3,43,19},i==6?"":label,active,
                 i==5?0.42f:0.40f
             );
+
+            if(i==6)
+            {
+                const u32 markColor=active?COLOR_PAPEL:COLOR_CARBON;
+                C2D_DrawRectSolid(x+17.0f,6.0f,0.82f,2.0f,11.0f,markColor);
+                C2D_DrawRectSolid(x+12.0f,6.0f,0.82f,7.0f,2.0f,markColor);
+                C2D_DrawRectSolid(x+12.0f,10.0f,0.82f,6.0f,2.0f,markColor);
+                C2D_DrawRectSolid(x+12.0f,6.0f,0.82f,2.0f,6.0f,markColor);
+                C2D_DrawRectSolid(x+18.0f,6.0f,0.82f,2.0f,5.0f,markColor);
+            }
 
             if(i==3)
                 drawAlignmentIcon(x+11.0f,6.0f);
@@ -2533,6 +2559,8 @@ namespace
             );
             C2D_DrawRectSolid(18.0f,y,0.31f,264.0f,1.0f,COLOR_BORDE);
             C2D_DrawRectSolid(18.0f,y+19.0f,0.31f,264.0f,1.0f,COLOR_BORDE);
+            C2D_DrawRectSolid(18.0f,y,0.31f,1.0f,20.0f,COLOR_BORDE);
+            C2D_DrawRectSolid(281.0f,y,0.31f,1.0f,20.0f,COLOR_BORDE);
             drawText(items[i],27.0f,y+3.0f,0.32f,COLOR_CARBON,0.90f);
         }
 
@@ -2550,8 +2578,6 @@ namespace
         else if(formatMenuOpen)
         {
             drawFormatMenu();
-            if(formatMenuNotice)
-                drawText("Selecciona texto primero",18,134,0.27f,COLOR_MUSGO);
         }
         else
         {
@@ -2906,7 +2932,7 @@ namespace
 
         if(pressedDirection)
         {
-            performNavigation(pressedDirection,shift);
+            performNavigation(pressedDirection,(held&KEY_SELECT)!=0);
 
             navigationKey=pressedDirection;
             navigationShift=shift;
@@ -2934,7 +2960,7 @@ namespace
 
         if(now>=nextNavigationRepeat)
         {
-            performNavigation(heldDirection,shift);
+            performNavigation(heldDirection,(held&KEY_SELECT)!=0);
             nextNavigationRepeat=now+PHYSICAL_REPEAT_INTERVAL;
         }
     }
@@ -3092,21 +3118,21 @@ void Editor_Run()
                 mainMenuNotice=true;
         }
 
-        if(!mainMenuOpen && !formatMenuOpen && (pressed&KEY_SELECT))
+        const bool selecting=(held&KEY_SELECT)!=0;
+        if(!mainMenuOpen && !formatMenuOpen)
         {
-            if(selectionMode)
-            {
-                selectionMode=false;
-                hasSelection=(cursorPosition!=selectionAnchor);
-
-                if(!hasSelection)
-                    selectionAnchor=cursorPosition;
-            }
-            else
+            if(selecting && !selectionMode)
             {
                 selectionMode=true;
                 selectionAnchor=cursorPosition;
                 hasSelection=false;
+            }
+            else if(!selecting && selectionMode)
+            {
+                selectionMode=false;
+                hasSelection=(cursorPosition!=selectionAnchor);
+                if(!hasSelection)
+                    selectionAnchor=cursorPosition;
             }
         }
 
