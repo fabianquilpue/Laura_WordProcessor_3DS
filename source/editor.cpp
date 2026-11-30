@@ -32,7 +32,8 @@ namespace
     constexpr float TEXT_BOTTOM = 213.0f;
     constexpr int MAX_LINE_CHARACTERS = 43, VISIBLE_LINES = 15;
     constexpr int MAX_INDENT_LEVEL = 8;
-    constexpr int PAGE_LINES = 55;
+    constexpr float MIN_FONT_SIZE = 8.0f, MAX_FONT_SIZE = 48.0f;
+    constexpr float FONT_SIZE_STEPS[] = {8,12,14,18,22,30,36,48};
 
     constexpr float KEY_WIDTH = 25.0f, KEY_HEIGHT = 18.0f;
     constexpr float KEY_GAP = 0.0f, KEY_START_X = 22.0f;
@@ -162,6 +163,16 @@ namespace
     std::vector<EditorSnapshot> undoHistory, redoHistory;
 
     u64 lastLPress = 0, nextRepeatTime = 0;
+
+    float sliderLastPosition = -1.0f;
+    float sliderAnchorPosition = 0.0f;
+    float sliderAnchorSize = 12.0f;
+    float sliderLastAppliedSize = 12.0f;
+    bool sliderCalibrated = false;
+    bool sliderMovementActive = false;
+    bool sliderUndoPushed = false;
+    bool sizeIndicatorVisible = false;
+    u64 sizeIndicatorUntil = 0;
     u64 nextPhysicalRepeat = 0, nextUndoRepeat = 0;
 
     u64 nextNavigationRepeat = 0;
@@ -331,12 +342,15 @@ namespace
         redoHistory.clear();
     }
 
+    float getCharacterWidthAt(std::size_t position);
+    float measureStyledRangeWidth(std::size_t start,std::size_t end);
+
     void buildVisualLines()
     {
         visualLines.clear();
 
         std::size_t start=0,p=0;
-        int chars=0;
+        float lineWidth=0.0f;
 
         while(p<document.size())
         {
@@ -345,21 +359,24 @@ namespace
                 visualLines.push_back({start,p});
                 ++p;
                 start=p;
-                chars=0;
+                lineWidth=0.0f;
                 continue;
             }
 
-            p=nextUTF8(document,p);
-            ++chars;
+            const float availableWidth=std::max(
+                40.0f,TEXT_WIDTH-getParagraphIndent(start)*INDENT_WIDTH
+            );
+            const float charWidth=getCharacterWidthAt(p);
 
-            if(chars>=MAX_LINE_CHARACTERS &&
-               p<document.size() &&
-               !isSeparator(document[p]))
+            if(p>start && lineWidth+charWidth>availableWidth)
             {
                 visualLines.push_back({start,p});
                 start=p;
-                chars=0;
+                lineWidth=0.0f;
             }
+
+            lineWidth+=charWidth;
+            p=nextUTF8(document,p);
         }
 
         visualLines.push_back({start,document.size()});
@@ -377,49 +394,45 @@ namespace
         return visualLines.empty()?0:visualLines.size()-1;
     }
 
+    float getVisualLineHeight(std::size_t line)
+    {
+        if(line>=visualLines.size()) return LINE_HEIGHT;
+        float largestSize=MIN_FONT_SIZE;
+        const std::size_t a=visualLines[line].first;
+        const std::size_t b=visualLines[line].second;
+
+        for(std::size_t p=a;p<b;p=nextUTF8(document,p))
+        {
+            auto it=characterStyles.find(p);
+            const float size=it==characterStyles.end()?typingFontSize:it->second.size;
+            largestSize=std::max(largestSize,std::max(MIN_FONT_SIZE,
+                                      std::min(MAX_FONT_SIZE,size)));
+        }
+
+        return std::max(LINE_HEIGHT,LINE_HEIGHT*largestSize/12.0f)*
+               getParagraphSpacing(a);
+    }
+
     float getLineY(std::size_t line)
     {
         float y=TEXT_Y;
-
-        for(std::size_t i=firstVisibleLine;
-            i<line && i<visualLines.size();++i)
-        {
-            y+=LINE_HEIGHT*getParagraphSpacing(visualLines[i].first);
-        }
-
+        for(std::size_t i=firstVisibleLine;i<line && i<visualLines.size();++i)
+            y+=getVisualLineHeight(i);
         return y;
     }
 
     void updateScroll()
     {
-        if(visualLines.empty())
-            buildVisualLines();
-
-        if(visualLines.empty())
-        {
-            firstVisibleLine=0;
-            return;
-        }
+        if(visualLines.empty()) buildVisualLines();
+        if(visualLines.empty()) { firstVisibleLine=0; return; }
 
         const std::size_t line=findCursorLine();
-
-        if(line<firstVisibleLine)
-            firstVisibleLine=line;
-
+        if(line<firstVisibleLine) firstVisibleLine=line;
         firstVisibleLine=std::min(firstVisibleLine,line);
 
-        while(firstVisibleLine<line)
-        {
-            float y=TEXT_Y;
-
-            for(std::size_t i=firstVisibleLine;i<line;++i)
-                y+=LINE_HEIGHT*getParagraphSpacing(visualLines[i].first);
-
-            if(y+11.0f<=TEXT_BOTTOM)
-                break;
-
+        while(firstVisibleLine<line &&
+              getLineY(line)+getVisualLineHeight(line)>TEXT_BOTTOM)
             ++firstVisibleLine;
-        }
 
         if(firstVisibleLine>=visualLines.size())
             firstVisibleLine=visualLines.size()-1;
@@ -1480,30 +1493,29 @@ namespace
         return w;
     }
 
-    float measureTextWidth(const std::string& s)
+    float getCharacterWidthAt(std::size_t position)
     {
-        if(s.empty()) return 0.0f;
+        if(position>=document.size()) return 0.0f;
+        const std::size_t next=nextUTF8(document,position);
+        const std::string ch=document.substr(position,next-position);
+        auto it=characterStyles.find(position);
+        const float size=it==characterStyles.end()?typingFontSize:it->second.size;
+        const float scale=TEXT_SCALE*(std::max(MIN_FONT_SIZE,
+                              std::min(MAX_FONT_SIZE,size))/12.0f);
+        if(ch=="\t") return measureTextWidthAtScale(" ",scale)*4.0f;
+        return measureTextWidthAtScale(ch,scale);
+    }
 
+    float measureStyledRangeWidth(std::size_t start,std::size_t end)
+    {
         float width=0.0f;
-        const float spaceWidth=measureTextWidthAtScale(" ",TEXT_SCALE);
-
-        for(std::size_t p=0;p<s.size();)
+        end=std::min(end,document.size());
+        for(std::size_t p=start;p<end;)
         {
-            const std::size_t q=nextUTF8(s,p);
-            const std::string ch=s.substr(p,q-p);
-
-            if(ch=="\t")
-            {
-                width+=spaceWidth*4.0f;
-            }
-            else if(ch!="\n" && ch!="\v" && ch!="\f")
-            {
-                width+=measureTextWidthAtScale(ch,TEXT_SCALE);
-            }
-
-            p=q;
+            const std::size_t next=nextUTF8(document,p);
+            if(!isSeparator(document[p])) width+=getCharacterWidthAt(p);
+            p=next;
         }
-
         return width;
     }
 
@@ -1567,7 +1579,10 @@ namespace
             const auto it=characterStyles.find(p);
             const TextStyle st=it==characterStyles.end()?TextStyle{}:it->second;
 
-            const float scale=TEXT_SCALE*(st.size/12.0f);
+            const float clampedSize=std::max(MIN_FONT_SIZE,
+                                      std::min(MAX_FONT_SIZE,st.size));
+            const float scale=TEXT_SCALE*(clampedSize/12.0f);
+            const float glyphRatio=clampedSize/12.0f;
             const float w=measureTextWidthAtScale(ch,scale);
 
             if(ch=="\t")
@@ -1582,7 +1597,8 @@ namespace
 
             // Delante del papel (Z=0.50) y detrás del texto (Z=0.80).
             if(st.background!=COLOR_BLANCO)
-                C2D_DrawRectSolid(x,y,0.72f,std::max(1.0f,w),12.0f,st.background);
+                C2D_DrawRectSolid(x,y,0.72f,std::max(1.0f,w),
+                                  12.0f*glyphRatio,st.background);
 
             if(st.italic)
                 drawItalicText(ch.c_str(),x,y,scale,st.color);
@@ -1604,7 +1620,8 @@ namespace
             if(st.underline)
             {
                 C2D_DrawRectSolid(
-                    x,y+14.0f,0.85f,std::max(1.0f,w),1.35f,st.color
+                    x,y+14.0f*glyphRatio,0.85f,std::max(1.0f,w),
+                    std::max(1.0f,1.35f*glyphRatio),st.color
                 );
             }
 
@@ -1683,14 +1700,9 @@ namespace
         const std::size_t a=visualLines[line].first;
         const std::size_t b=visualLines[line].second;
 
-        const std::string whole=document.substr(a,b-a);
-        const float width=measureTextWidth(whole);
-
+        const float width=measureStyledRangeWidth(a,b);
         float x=getAlignedLineX(a,width);
-
-        const std::string before=document.substr(a,cursorPosition-a);
-
-        x+=measureTextWidth(before);
+        x+=measureStyledRangeWidth(a,std::min(cursorPosition,b));
 
         if(getParagraphAlignment(a)==3)
         {
@@ -1722,22 +1734,16 @@ namespace
         buildVisualLines();
         updateScroll();
 
-        for(int i=0;i<VISIBLE_LINES;++i)
+        for(std::size_t li=firstVisibleLine;li<visualLines.size();++li)
         {
-            const std::size_t li=firstVisibleLine+i;
-
-            if(li>=visualLines.size())
-                break;
-
             const std::size_t a=visualLines[li].first;
             const std::size_t b=visualLines[li].second;
             const float y=getLineY(li);
-
-            if(y+11.0f>TEXT_BOTTOM)
+            const float lineHeight=getVisualLineHeight(li);
+            if(y>=TEXT_BOTTOM || (li>firstVisibleLine && y+lineHeight>TEXT_BOTTOM))
                 break;
 
-            const std::string line=document.substr(a,b-a);
-            const float lineWidth=measureTextWidth(line);
+            const float lineWidth=measureStyledRangeWidth(a,b);
             const float x=getAlignedLineX(a,lineWidth);
             const float extraSpace=getJustificationExtra(a,b,lineWidth);
 
@@ -1748,13 +1754,10 @@ namespace
 
                 if(sa<sb)
                 {
-                    const std::string before=document.substr(a,sa-a);
-                    const std::string selected=document.substr(sa,sb-sa);
-
                     C2D_DrawRectSolid(
-                        x+measureTextWidth(before),y,0.65f,
-                        std::max(1.0f,measureTextWidth(selected)),11.0f,
-                        COLOR_SELECCION
+                        x+measureStyledRangeWidth(a,sa),y,0.65f,
+                        std::max(1.0f,measureStyledRangeWidth(sa,sb)),
+                        lineHeight,COLOR_SELECCION
                     );
                 }
             }
@@ -1782,13 +1785,14 @@ namespace
             const float x=getCursorX(line);
             const float y=getLineY(line);
 
-            if(y+10.0f<=TEXT_BOTTOM &&
+            const TextStyle cursorStyle=getCursorStyle();
+            const float cursorHeight=std::max(
+                10.0f,LINE_HEIGHT*std::min(MAX_FONT_SIZE,
+                std::max(MIN_FONT_SIZE,cursorStyle.size))/12.0f
+            );
+            if(y+cursorHeight<=TEXT_BOTTOM &&
                (osGetTime()/CURSOR_BLINK_INTERVAL)%2==0)
-            {
-                C2D_DrawRectSolid(
-                    x,y,0.65f,1.5f,10.0f,COLOR_MUSGO
-                );
-            }
+                C2D_DrawRectSolid(x,y,0.65f,1.5f,cursorHeight,COLOR_MUSGO);
         }
     }
 
@@ -2019,11 +2023,17 @@ namespace
         return -1;
     }
 
+    void reset3DSliderAnchor();
+
     void changeSelectedSize(float delta)
     {
         if(!hasSelection)
         {
-            typingFontSize=std::max(6.0f,std::min(48.0f,typingFontSize+delta));
+            typingFontSize=std::max(MIN_FONT_SIZE,
+                                   std::min(MAX_FONT_SIZE,typingFontSize+delta));
+            reset3DSliderAnchor();
+            buildVisualLines();
+            updateScroll();
             return;
         }
         const std::size_t a=selectionStart(),b=selectionEnd();
@@ -2031,9 +2041,14 @@ namespace
         for(std::size_t p=a;p<b;p=nextUTF8(document,p))
         {
             TextStyle& st=characterStyles[p];
-            st.size=std::max(6.0f,std::min(48.0f,st.size+delta));
+            st.size=std::max(MIN_FONT_SIZE,
+                             std::min(MAX_FONT_SIZE,st.size+delta));
         }
-        typingFontSize=std::max(6.0f,std::min(48.0f,typingFontSize+delta));
+        typingFontSize=std::max(MIN_FONT_SIZE,
+                               std::min(MAX_FONT_SIZE,typingFontSize+delta));
+        reset3DSliderAnchor();
+        buildVisualLines();
+        updateScroll();
         markModified();
     }
 
@@ -2295,7 +2310,7 @@ namespace
             {KEY_START_X,185.0f,SPACE_KEY_WIDTH,27.0f},
             label,
             activeTouchKey==101,
-            0.48f
+            0.38f
         );
     }
 
@@ -2439,10 +2454,10 @@ namespace
         C2D_TextParse(&documentInfoText,textBuffer,documentInfo);
         C2D_TextOptimize(&documentInfoText);
         float documentInfoWidth=0.0f;
-        C2D_TextGetDimensions(&documentInfoText,0.25f,0.25f,&documentInfoWidth,nullptr);
+        C2D_TextGetDimensions(&documentInfoText,0.30f,0.30f,&documentInfoWidth,nullptr);
         C2D_DrawText(&documentInfoText,C2D_WithColor,
                      (400.0f-documentInfoWidth)/2.0f,0.0f,0.98f,
-                     0.25f,0.25f,COLOR_CARBON);
+                     0.30f,0.30f,COLOR_CARBON);
 
         drawText(
             clock,365,0,0.30f,COLOR_CARBON,0.98f
@@ -2454,8 +2469,12 @@ namespace
             document,0,document.size()
         );
 
+        float documentHeight=0.0f;
+        for(std::size_t i=0;i<visualLines.size();++i)
+            documentHeight+=getVisualLineHeight(i);
+        const float usablePageHeight=std::max(1.0f,TEXT_BOTTOM-TEXT_Y);
         const std::size_t pages=std::max<std::size_t>(
-            1,(visualLines.size()+PAGE_LINES-1)/PAGE_LINES
+            1,static_cast<std::size_t>(std::ceil(documentHeight/usablePageHeight))
         );
 
         char wordText[32];
@@ -2478,15 +2497,15 @@ namespace
         );
 
         drawText(
-            wordText,8,229,0.30f,COLOR_CARBON,0.98f
+            wordText,8,229,0.34f,COLOR_CARBON,0.98f
         );
 
         drawText(
-            characterText,140,229,0.30f,COLOR_CARBON,0.98f
+            characterText,140,229,0.34f,COLOR_CARBON,0.98f
         );
 
         drawText(
-            pageText,290,229,0.30f,COLOR_CARBON,0.98f
+            pageText,290,229,0.34f,COLOR_CARBON,0.98f
         );
     }
 
@@ -2693,7 +2712,7 @@ namespace
             else if(word=="i") st.style.italic=!hasNumber||number!=0;
             else if(word=="ul") st.style.underline=true;
             else if(word=="ulnone") st.style.underline=false;
-            else if(word=="fs"&&hasNumber) st.style.size=std::max(4.0f,number/2.0f);
+            else if(word=="fs"&&hasNumber) st.style.size=std::max(MIN_FONT_SIZE,std::min(MAX_FONT_SIZE,number/2.0f));
             else if(word=="cf"&&hasNumber) st.style.color=(number>0&&static_cast<std::size_t>(number)<=colors.size())?colors[number-1]:COLOR_CARBON;
             else if(word=="highlight"&&hasNumber) st.style.background=(number>0&&static_cast<std::size_t>(number)<=colors.size())?colors[number-1]:COLOR_BLANCO;
             else if(word=="ql") st.align=0;
@@ -2896,6 +2915,136 @@ namespace
         drawText("A: abrir/guardar   B: volver",25,207,0.25f,COLOR_MUSGO,0.94f);
     }
 
+
+    void reset3DSliderAnchor()
+    {
+        sliderAnchorPosition=std::max(0.0f,std::min(1.0f,osGet3DSliderState()));
+        sliderLastPosition=sliderAnchorPosition;
+        sliderAnchorSize=std::max(MIN_FONT_SIZE,
+                                  std::min(MAX_FONT_SIZE,getCursorStyle().size));
+        sliderLastAppliedSize=sliderAnchorSize;
+        sliderCalibrated=true;
+        sliderMovementActive=false;
+        sliderUndoPushed=false;
+        sizeIndicatorVisible=false;
+        sizeIndicatorUntil=0;
+    }
+
+    float snapFontSize(float size)
+    {
+        size=std::max(MIN_FONT_SIZE,std::min(MAX_FONT_SIZE,size));
+        float best=FONT_SIZE_STEPS[0];
+        float distance=std::fabs(size-best);
+        for(std::size_t i=1;i<sizeof(FONT_SIZE_STEPS)/sizeof(FONT_SIZE_STEPS[0]);++i)
+        {
+            const float d=std::fabs(size-FONT_SIZE_STEPS[i]);
+            if(d<distance) { best=FONT_SIZE_STEPS[i]; distance=d; }
+        }
+        return best;
+    }
+
+    void applySliderFontSize(float size)
+    {
+        size=snapFontSize(size);
+        if(std::fabs(size-sliderLastAppliedSize)<0.01f) return;
+
+        if(!sliderUndoPushed) { pushUndo(); sliderUndoPushed=true; }
+        typingFontSize=size;
+        if(hasSelection)
+        {
+            const std::size_t a=selectionStart(),b=selectionEnd();
+            for(std::size_t p=a;p<b;p=nextUTF8(document,p))
+                characterStyles[p].size=size;
+        }
+        sliderLastAppliedSize=size;
+        markModified();
+        buildVisualLines();
+        updateScroll();
+    }
+
+    void process3DSlider(u64 now)
+    {
+        const float position=std::max(0.0f,std::min(1.0f,osGet3DSliderState()));
+        if(!sliderCalibrated)
+        {
+            sliderAnchorPosition=position;
+            sliderLastPosition=position;
+            sliderAnchorSize=getCursorStyle().size;
+            sliderLastAppliedSize=sliderAnchorSize;
+            sliderCalibrated=true;
+            return;
+        }
+
+        if(sliderLastPosition<0.0f) sliderLastPosition=position;
+        const float previousPosition=sliderLastPosition;
+        const float movement=std::fabs(position-previousPosition);
+        sliderLastPosition=position;
+
+        if(movement>0.006f)
+        {
+            if(!sliderMovementActive)
+            {
+                sliderAnchorPosition=previousPosition;
+                sliderAnchorSize=std::max(MIN_FONT_SIZE,
+                                          std::min(MAX_FONT_SIZE,getCursorStyle().size));
+                sliderLastAppliedSize=sliderAnchorSize;
+                sliderMovementActive=true;
+                sliderUndoPushed=false;
+            }
+
+            float rawSize=sliderAnchorSize;
+            if(position>=sliderAnchorPosition)
+            {
+                const float span=1.0f-sliderAnchorPosition;
+                rawSize=span>0.0001f
+                    ?sliderAnchorSize+(MAX_FONT_SIZE-sliderAnchorSize)*
+                       ((position-sliderAnchorPosition)/span)
+                    :MAX_FONT_SIZE;
+            }
+            else
+            {
+                const float span=sliderAnchorPosition;
+                rawSize=span>0.0001f
+                    ?MIN_FONT_SIZE+(sliderAnchorSize-MIN_FONT_SIZE)*
+                       (position/span)
+                    :MIN_FONT_SIZE;
+            }
+
+            applySliderFontSize(rawSize);
+            sizeIndicatorVisible=true;
+            sizeIndicatorUntil=now+2000;
+        }
+
+        if(sliderMovementActive && now>=sizeIndicatorUntil)
+        {
+            sliderAnchorPosition=position;
+            sliderAnchorSize=typingFontSize;
+            sliderLastAppliedSize=typingFontSize;
+            sliderMovementActive=false;
+            sliderUndoPushed=false;
+            sizeIndicatorVisible=false;
+        }
+    }
+
+    void drawSizeIndicator(u64 now)
+    {
+        if(!sizeIndicatorVisible || now>=sizeIndicatorUntil) return;
+        const float x=356.0f,y=102.0f,size=34.0f;
+        C2D_DrawRectSolid(x,y,0.985f,size,size,COLOR_MUSGO);
+        C2D_DrawRectSolid(x,y,0.986f,size,2.0f,COLOR_BLANCO);
+        C2D_DrawRectSolid(x,y+size-2.0f,0.986f,size,2.0f,COLOR_BLANCO);
+        C2D_DrawRectSolid(x,y,0.986f,2.0f,size,COLOR_BLANCO);
+        C2D_DrawRectSolid(x+size-2.0f,y,0.986f,2.0f,size,COLOR_BLANCO);
+        char label[8];
+        std::snprintf(label,sizeof(label),"%.0f",sliderLastAppliedSize);
+        C2D_Text t;
+        C2D_TextParse(&t,textBuffer,label);
+        C2D_TextOptimize(&t);
+        float w=0.0f,h=0.0f;
+        C2D_TextGetDimensions(&t,0.46f,0.46f,&w,&h);
+        C2D_DrawText(&t,C2D_WithColor,x+(size-w)*0.5f,y+(size-h)*0.5f,
+                     0.99f,0.46f,0.46f,COLOR_BLANCO);
+    }
 
     void resetDocumentForNewFile()
     {
@@ -3179,6 +3328,7 @@ namespace
 
         if(hudVisible)
             drawInfoBars();
+        drawSizeIndicator(osGetTime());
 
         const u64 fadeNow=osGetTime();
         const u64 fadeElapsed=fadeNow-mainMenuFadeStart;
@@ -3715,6 +3865,11 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
     typingFontSize=12.0f;
     typingTextColor=COLOR_CARBON;
     typingBackgroundColor=COLOR_BLANCO;
+    sliderCalibrated=false;
+    sliderMovementActive=false;
+    sliderUndoPushed=false;
+    sizeIndicatorVisible=false;
+    sliderLastPosition=-1.0f;
 
     buildVisualLines();
 
@@ -3734,6 +3889,11 @@ void Editor_Run()
         const bool alt=(held&KEY_ZL)!=0;
 
         const u64 now=osGetTime();
+
+        if(!manualOpen && !mainMenuOpen && !formatMenuOpen && confirmationAction==0)
+            process3DSlider(now);
+        else
+            reset3DSliderAnchor();
 
         if(manualOpen)
         {
