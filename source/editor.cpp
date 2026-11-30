@@ -1440,22 +1440,49 @@ namespace
         markModified();
     }
 
-    TextStyle getCursorStyle()
+    TextStyle getCharacterStyleAt(std::size_t position)
     {
-        if(cursorPosition<document.size())
-        {
-            auto it=characterStyles.find(cursorPosition);
-
-            if(it!=characterStyles.end())
-                return it->second;
-        }
-
-        if(cursorPosition>=document.size())
-            return {boldEnabled,italicEnabled,underlineEnabled,
-                    typingFontSize,typingTextColor,typingBackgroundColor};
+        auto it=characterStyles.find(position);
+        if(it!=characterStyles.end())
+            return it->second;
 
         return {boldEnabled,italicEnabled,underlineEnabled,
                 typingFontSize,typingTextColor,typingBackgroundColor};
+    }
+
+    TextStyle getCursorStyle()
+    {
+        return getCharacterStyleAt(cursorPosition);
+    }
+
+    bool selectionHasMixedFontSizes(float& commonSize)
+    {
+        if(!hasSelection)
+            return false;
+
+        const std::size_t a=selectionStart();
+        const std::size_t b=selectionEnd();
+        bool foundSize=false;
+
+        for(std::size_t p=a;p<b;p=nextUTF8(document,p))
+        {
+            if(isSeparator(document[p]))
+                continue;
+
+            const float size=getCharacterStyleAt(p).size;
+            if(!foundSize)
+            {
+                commonSize=size;
+                foundSize=true;
+            }
+            else if(std::fabs(size-commonSize)>0.01f)
+                return true;
+        }
+
+        if(!foundSize)
+            commonSize=getCursorStyle().size;
+
+        return false;
     }
 
     void drawText(const char* s,float x,float y,float scale,u32 color,
@@ -1992,9 +2019,14 @@ namespace
         drawCloseButton(286.0f,30.0f);
 
         drawKey({18,60,42,23},"-",false,0.48f);
-        char sizeLabel[16];
-        std::snprintf(sizeLabel,sizeof(sizeLabel),"%.0f pt",typingFontSize);
-        drawKey({65,60,170,23},sizeLabel,false,0.43f);
+        char sizeLabel[32];
+        float displayedSize=getCursorStyle().size;
+        const bool mixedSelection=selectionHasMixedFontSizes(displayedSize);
+        if(mixedSelection)
+            std::snprintf(sizeLabel,sizeof(sizeLabel),"Varios tamaños");
+        else
+            std::snprintf(sizeLabel,sizeof(sizeLabel),"%.0f pt",displayedSize);
+        drawKey({65,60,170,23},sizeLabel,false,mixedSelection?0.34f:0.43f);
         drawKey({240,60,42,23},"+",false,0.48f);
 
         drawText("LISTAS",18,92,0.34f,COLOR_CARBON);
@@ -2073,9 +2105,10 @@ namespace
         pushUndo();
         for(std::size_t p=a;p<b;p=nextUTF8(document,p))
         {
-            TextStyle& st=characterStyles[p];
+            TextStyle st=getCharacterStyleAt(p);
             st.size=std::max(MIN_FONT_SIZE,
                              std::min(MAX_FONT_SIZE,st.size+delta));
+            characterStyles[p]=st;
         }
         typingFontSize=std::max(MIN_FONT_SIZE,
                                std::min(MAX_FONT_SIZE,typingFontSize+delta));
