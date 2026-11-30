@@ -78,3 +78,13 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - Se restaura también la inicialización/liberación de PTMU (`ptmuInit`/`ptmuExit`) que había sido eliminada del último commit.
 - Archivos modificados: `source/editor.cpp` y este registro. No se modifican `main`, `include/editor.hpp` ni recursos gráficos.
 - Pendiente: compilación automática y comprobación del usuario en Nintendo 3DS. La corrección aún no se considera validada en hardware.
+
+## Subrayado y menús (2026-11-30)
+
+- Se corrigió el subrayado de caracteres: la línea se dibujaba a profundidad Z `0.30`, detrás del fondo de página (Z `0.50`). Ahora se dibuja a Z `0.85`, por delante del papel y de los elementos de fondo.
+- Se añadió el menú principal, abierto/cerrado con START, con las siete entradas acordadas: Nuevo archivo, Abrir, Guardar, Guardar como, Manual del usuario, Acerca de y Salir del programa. La interfaz permite seleccionar entradas con el stylus o recorrerlas con arriba/abajo; A marca la selección. Las acciones de archivo, manual, acerca de y salida aún no están implementadas y se mantienen explícitamente pendientes.
+- El menú Aa ahora tiene un botón X rojo en la esquina superior derecha. También se puede cerrar con B. B conserva su función de deshacer cuando no hay ningún menú abierto.
+- Se establece como convención que B cierra el menú activo antes de ejecutar cualquier acción de edición/deshacer.
+- Icono rojo solicitado para sustituir el botón provisional dibujado: `assets/ui/close_red.png`, PNG con transparencia, 64 × 64 píxeles. El directorio `assets/ui/` deberá crearse si no existe.
+- Archivos modificados: `source/editor.cpp` y `ESTADO_LAURA.md`. No se modifican `main.cpp`, `include/editor.hpp` ni `main`.
+- Pendiente: compilación automática y prueba en hardware. El menú principal es por ahora una estructura de navegación; las siete acciones no deben considerarse terminadas.
