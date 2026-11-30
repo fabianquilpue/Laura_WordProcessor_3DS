@@ -162,6 +162,7 @@ endif
 
 all: $(BUILD) $(GFXBUILD) $(DEPSDIR) \
      $(ROMFS)/splash.t3x \
+     $(ROMFS)/close_red.t3x \
      $(ROMFS_T3XFILES) $(T3XHFILES)
 	@$(MAKE) --no-print-directory -C $(BUILD) -f $(CURDIR)/Makefile
 
@@ -187,6 +188,11 @@ $(ROMFS)/splash.t3x: assets/splash.png
 	@mkdir -p $(ROMFS)
 	@tex3ds -o $@ $<
 
+$(ROMFS)/close_red.t3x: assets/ui/close_red.png
+	@echo "Convirtiendo icono de cierre a formato T3X..."
+	@mkdir -p $(ROMFS)
+	@tex3ds -o $@ $<
+
 # --------------------------------------------------
 # Limpiar
 # --------------------------------------------------
@@ -195,7 +201,7 @@ clean:
 	@echo "Limpiando compilacion..."
 	@rm -fr $(BUILD) $(TARGET).3dsx \
 	        $(TARGET).smdh $(TARGET).elf \
-	        $(ROMFS)/splash.t3x
+	        $(ROMFS)/splash.t3x $(ROMFS)/close_red.t3x
 
 # --------------------------------------------------
 # Conversion de graficos adicionales
