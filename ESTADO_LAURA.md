@@ -134,3 +134,13 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - Paletas: corregido el identificador de acciones de fondo, que se enviaba como 228–233 aunque el enrutador sólo acepta 220–225. Ahora las seis muestras de fondo llegan al manejador correcto.
 - Calderón: se retiró el dibujo geométrico improvisado y se restauró el glifo `¶` de la fuente en el botón de la barra.
 - Archivo modificado: `source/editor.cpp` y este registro. Pendiente build y validación en consola.
+
+
+## Barra de formato y aplicación dual de colores (2026-11-30)
+
+- Se reforzó el enrutamiento táctil para que, con el menú Aa abierto, los siete botones de la barra superior sigan recibiendo toques antes que el panel. El menú de inicio conserva su comportamiento modal: cubre la interfaz y no permite activar la barra que queda detrás.
+- Se reescribió `changeSelectedColor`: cada color elegido actualiza siempre el formato de escritura futura y, si existe selección, también se aplica inmediatamente a todos los caracteres seleccionados. Así la selección existente recibe el color y el texto que se escriba después hereda el mismo formato.
+- Al aplicar un fondo no blanco, el color de texto pasa a blanco tanto en la selección como en el formato de escritura. Elegir fondo blanco no fuerza un cambio de color de texto.
+- Se conserva el resto de los atributos por carácter (negrita, cursiva, subrayado y tamaño) al modificar colores.
+- Archivos modificados: `source/editor.cpp` y este registro. Rama: `work/diagnostico-inicial`. No se modifican `main`, `main.cpp`, `editor.hpp`, Makefile ni assets.
+- Pendiente: compilación automática y validación funcional en consola, especialmente ambos selectores con y sin selección.
