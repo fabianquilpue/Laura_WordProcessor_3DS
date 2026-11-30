@@ -2583,7 +2583,7 @@ namespace
             out+=rtfEscapeText(one);
             out+="}";
         }
-        out+="\\par}";
+        out+="}";
         return true;
     }
 
@@ -2594,7 +2594,7 @@ namespace
                           std::map<std::size_t,float>& spacings)
     {
         if(input.find("{\\rtf") == std::string::npos) return false;
-        std::vector<u32> colors={COLOR_CARBON};
+        std::vector<u32> colors;
         const std::size_t ct=input.find("{\\colortbl");
         if(ct!=std::string::npos)
         {
@@ -2695,7 +2695,7 @@ namespace
         mkdir("sdmc:/3ds",0777);
         mkdir(DOCUMENT_DIRECTORY,0777);
         struct stat st;
-        return stat(DOCUMENT_DIRECTORY,&st)==0 && (st.st_mode&S_IFDIR);
+        return stat(DOCUMENT_DIRECTORY,&st)==0 && S_ISDIR(st.st_mode);
     }
 
     void refreshFileBrowser()
@@ -3222,7 +3222,7 @@ namespace
 
     void activateKeyboardKey(int key,bool shift,bool alt)
     {
-        if(mainMenuOpen && fileBrowserOpen && key>=400 && key<=404)
+        if(mainMenuOpen && fileBrowserOpen && key>=400 && key<400+static_cast<int>(fileBrowserEntries.size()))
         {
             const int row=key-400;
             if(fileBrowserTouchArmed==row) activateFileBrowserRow(row);
@@ -3607,15 +3607,13 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
     fileBrowserMode=0;
     fileBrowserEntries.clear();
     fileBrowserSelection=0;
+    fileBrowserFirstVisible=0;
     fileBrowserTouchArmed=-1;
+    mainMenuTouchArmed=-1;
     fileBrowserMessage.clear();
     currentFilePath.clear();
     documentModified=false;
     manualOpen=false;
-    fileBrowserOpen=false;
-    fileBrowserEntries.clear();
-    currentFilePath.clear();
-    documentModified=false;
     manualEnglish=false;
     manualTargetEnglish=false;
     manualFadeMode=0;
@@ -3759,16 +3757,6 @@ void Editor_Run()
                     {
                         const std::string path=std::string(DOCUMENT_DIRECTORY)+"/"+fileBrowserEntries[fileBrowserSelection];
                         if(saveDocumentToPath(path)) closeFileBrowser();
-                    }
-                }
-                if(pressed&KEY_TOUCH)
-                {
-                    touchPosition touch; hidTouchRead(&touch);
-                    const int row=(touch.py>=88&&touch.py<=203)?fileBrowserFirstVisible+static_cast<int>((touch.py-88)/23):-1;
-                    if(row>=0&&row<static_cast<int>(fileBrowserEntries.size()))
-                    {
-                        if(fileBrowserTouchArmed==row) activateFileBrowserRow(row);
-                        else { fileBrowserSelection=row; fileBrowserTouchArmed=row; if(row<fileBrowserFirstVisible) fileBrowserFirstVisible=row; if(row>=fileBrowserFirstVisible+5) fileBrowserFirstVisible=row-4; }
                     }
                 }
             }
