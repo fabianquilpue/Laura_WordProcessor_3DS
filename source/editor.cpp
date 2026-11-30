@@ -3197,6 +3197,14 @@ void Editor_Run()
             }
         }
 
+        // La apertura del manual ocurre en este mismo ciclo de entrada:
+        // cortar aquí evita que A se interprete también como pegar.
+        if(manualOpen)
+        {
+            drawEditor(false,false);
+            continue;
+        }
+
         const bool selecting=(held&KEY_SELECT)!=0;
         if(!mainMenuOpen && !formatMenuOpen)
         {
