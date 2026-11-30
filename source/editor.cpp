@@ -2979,18 +2979,44 @@ namespace
             "Manual del usuario", "Acerca de", "Salir del programa"
         };
 
+        const float menuPulse=0.5f+0.5f*std::sin(
+            static_cast<float>(osGetTime()%1200)*6.2831853f/1200.0f
+        );
+        const u8 menuGlow=static_cast<u8>(35.0f+70.0f*menuPulse);
+
         for(int i=0;i<7;++i)
         {
             const float y=59.0f+i*22.0f;
             const bool active=(i==mainMenuSelection);
-            C2D_DrawRectSolid(
-                18.0f,y,0.30f,264.0f,20.0f,
-                active?C2D_Color32(218,231,220,255):COLOR_PAPEL
-            );
+            const u32 rowFill=active
+                ? C2D_Color32(
+                    static_cast<u8>(190-menuGlow/5),
+                    static_cast<u8>(218+menuGlow/5),
+                    static_cast<u8>(194-menuGlow/7),
+                    255
+                  )
+                : COLOR_PAPEL;
+
+            C2D_DrawRectSolid(18.0f,y,0.30f,264.0f,20.0f,rowFill);
             C2D_DrawRectSolid(18.0f,y,0.31f,264.0f,1.0f,COLOR_BORDE);
             C2D_DrawRectSolid(18.0f,y+19.0f,0.31f,264.0f,1.0f,COLOR_BORDE);
             C2D_DrawRectSolid(18.0f,y,0.31f,1.0f,20.0f,COLOR_BORDE);
             C2D_DrawRectSolid(281.0f,y,0.31f,1.0f,20.0f,COLOR_BORDE);
+
+            if(active)
+            {
+                const u32 borderColor=C2D_Color32(
+                    static_cast<u8>(35+menuGlow/5),
+                    static_cast<u8>(105+menuGlow/3),
+                    static_cast<u8>(55+menuGlow/5),
+                    255
+                );
+                C2D_DrawRectSolid(17.0f,y-1.0f,0.33f,266.0f,1.5f,borderColor);
+                C2D_DrawRectSolid(17.0f,y+19.5f,0.33f,266.0f,1.5f,borderColor);
+                C2D_DrawRectSolid(17.0f,y-1.0f,0.33f,1.5f,22.0f,borderColor);
+                C2D_DrawRectSolid(281.5f,y-1.0f,0.33f,1.5f,22.0f,borderColor);
+            }
+
             drawText(items[i],27.0f,y+3.0f,0.32f,COLOR_CARBON,0.90f);
         }
 
