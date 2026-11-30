@@ -114,3 +114,5 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - Calderón: el botón ya no depende del glifo `¶` de la fuente; se dibuja un símbolo propio. Se elevó la profundidad de las marcas de párrafo/salto para que no queden detrás de la página. El botón conserva su estado activo visual.
 - Archivos modificados en esta etapa: `source/editor.cpp` y este registro. No se modifican `main.cpp`, `include/editor.hpp`, `Makefile`, recursos ni `main`.
 - Pendiente: compilación GitHub Actions y validación en consola de selección, marcas, paletas y bordes.
+
+- Validación CI: GitHub Actions compiló correctamente el commit `2cdaa6ce713ef16933ace27564b53959856550e0` (run `46371287950`). La compilación no sustituye la prueba funcional en la consola.
