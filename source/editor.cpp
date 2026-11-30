@@ -3017,6 +3017,12 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
             closeIconSheet=nullptr;
         }
 
+        if(manualDiagramES) C2D_SpriteSheetFree(manualDiagramES);
+        if(manualPageES) C2D_SpriteSheetFree(manualPageES);
+        if(manualDiagramEN) C2D_SpriteSheetFree(manualDiagramEN);
+        if(manualPageEN) C2D_SpriteSheetFree(manualPageEN);
+        manualDiagramES=manualPageES=manualDiagramEN=manualPageEN=nullptr;
+
         if(ptmuAvailable)
         {
             ptmuExit();
