@@ -63,6 +63,7 @@ namespace
     C3D_RenderTarget* bottomScreen = nullptr;
     C2D_TextBuf textBuffer = nullptr;
     bool ptmuAvailable = false;
+    C2D_SpriteSheet closeIconSheet = nullptr;
 
     std::string document;
     std::size_t cursorPosition = 0, firstVisibleLine = 0;
@@ -1905,9 +1906,21 @@ namespace
 
     void drawCloseButton(float x,float y)
     {
+        if(closeIconSheet)
+        {
+            const C2D_Image image=C2D_SpriteSheetGetImage(closeIconSheet,0);
+            if(image.subtex && image.subtex->width>0 && image.subtex->height>0)
+            {
+                const float sx=22.0f/static_cast<float>(image.subtex->width);
+                const float sy=22.0f/static_cast<float>(image.subtex->height);
+                C2D_DrawImageAt(image,x,y,0.90f,nullptr,sx,sy);
+                return;
+            }
+        }
         C2D_DrawRectSolid(x,y,0.24f,22.0f,22.0f,C2D_Color32(170,55,55,255));
         C2D_DrawRectSolid(x+1.0f,y+1.0f,0.25f,20.0f,20.0f,COLOR_PAPEL);
-        drawText("X",x+6.0f,y+2.0f,0.52f,C2D_Color32(170,55,55,255),0.90f);
+        C2D_DrawLine(x+5.0f,y+5.0f,0.90f,x+17.0f,y+17.0f,1.5f,1.5f,C2D_Color32(170,55,55,255),C2D_Color32(170,55,55,255));
+        C2D_DrawLine(x+17.0f,y+5.0f,0.90f,x+5.0f,y+17.0f,1.5f,1.5f,C2D_Color32(170,55,55,255),C2D_Color32(170,55,55,255));
     }
 
     void drawFormatMenu()
@@ -2578,13 +2591,6 @@ namespace
 
     int getTouchedKey(float x,float y)
     {
-        if(y>=3 && y<=22)
-        {
-            for(int i=0;i<7;++i)
-                if(x>=4+i*45 && x<=47+i*45)
-                    return 110+i;
-        }
-
         if(mainMenuOpen)
         {
             if(x>=286.0f && x<=308.0f && y>=32.0f && y<=54.0f) return 310;
@@ -2597,6 +2603,13 @@ namespace
         {
             const int action=getFormatMenuAction(x,y);
             return action;
+        }
+
+        if(y>=3 && y<=22)
+        {
+            for(int i=0;i<7;++i)
+                if(x>=4+i*45 && x<=47+i*45)
+                    return 110+i;
         }
 
         if(y>=KEY_START_Y &&
@@ -2936,11 +2949,18 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
     bottomScreen=bottomTarget;
 
     ptmuAvailable=R_SUCCEEDED(ptmuInit());
+    closeIconSheet=C2D_SpriteSheetLoad("romfs:/close_red.t3x");
 
     textBuffer=C2D_TextBufNew(32768);
 
     if(!textBuffer)
     {
+        if(closeIconSheet)
+        {
+            C2D_SpriteSheetFree(closeIconSheet);
+            closeIconSheet=nullptr;
+        }
+
         if(ptmuAvailable)
         {
             ptmuExit();
@@ -3023,15 +3043,14 @@ void Editor_Run()
 
         bool closedMenuWithB=false;
 
-        if(pressed&KEY_START)
+        if((pressed&KEY_START) && !mainMenuOpen)
         {
-            if(mainMenuOpen)
-                mainMenuOpen=false;
-            else if(formatMenuOpen)
-                formatMenuOpen=false;
-            else
-                mainMenuOpen=true;
+            formatMenuOpen=false;
+            formatMenuNotice=false;
+            mainMenuOpen=true;
             mainMenuNotice=false;
+            activeTouchKey=-1;
+            nextRepeatTime=0;
         }
 
         if((pressed&KEY_B) && (mainMenuOpen || formatMenuOpen))
@@ -3199,6 +3218,12 @@ void Editor_Fini()
     {
         C2D_TextBufDelete(textBuffer);
         textBuffer=nullptr;
+    }
+
+    if(closeIconSheet)
+    {
+        C2D_SpriteSheetFree(closeIconSheet);
+        closeIconSheet=nullptr;
     }
 
     if(ptmuAvailable)
