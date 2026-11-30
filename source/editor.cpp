@@ -62,6 +62,7 @@ namespace
     C3D_RenderTarget* topScreen = nullptr;
     C3D_RenderTarget* bottomScreen = nullptr;
     C2D_TextBuf textBuffer = nullptr;
+    bool ptmuAvailable = false;
 
     std::string document;
     std::size_t cursorPosition = 0, firstVisibleLine = 0;
@@ -1388,7 +1389,7 @@ namespace
     }
 
     void drawText(const char* s,float x,float y,float scale,u32 color,
-                  float depth=0.45f)
+                  float depth=0.80f)
     {
         C2D_Text t;
 
@@ -1401,7 +1402,7 @@ namespace
     }
 
     void drawItalicText(const char* s,float x,float y,float scale,u32 color,
-                        float depth=0.45f)
+                        float depth=0.80f)
     {
         C2D_Text t;
 
@@ -1846,7 +1847,7 @@ namespace
             C2D_DrawText(
                 &t,C2D_WithColor,
                 r.x+(r.width-w)/2,r.y+(r.height-h)/2,
-                0.45f,scale,scale,COLOR_CARBON
+                0.80f,scale,scale,COLOR_CARBON
             );
         }
     }
@@ -2429,11 +2430,11 @@ namespace
         );
 
         drawText(
-            batteryText,5,1,0.32f,COLOR_CARBON,0.0f
+            batteryText,5,1,0.32f,COLOR_CARBON,0.80f
         );
 
         drawText(
-            clock,365,1,0.32f,COLOR_CARBON,0.0f
+            clock,365,1,0.32f,COLOR_CARBON,0.80f
         );
 
         const std::size_t words=countWords();
@@ -2466,15 +2467,15 @@ namespace
         );
 
         drawText(
-            wordText,8,227,0.31f,COLOR_CARBON,0.0f
+            wordText,8,227,0.31f,COLOR_CARBON,0.80f
         );
 
         drawText(
-            characterText,140,227,0.31f,COLOR_CARBON,0.0f
+            characterText,140,227,0.31f,COLOR_CARBON,0.80f
         );
 
         drawText(
-            pageText,290,227,0.31f,COLOR_CARBON,0.0f
+            pageText,290,227,0.31f,COLOR_CARBON,0.80f
         );
     }
 
@@ -2862,10 +2863,20 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
     topScreen=topTarget;
     bottomScreen=bottomTarget;
 
+    ptmuAvailable=R_SUCCEEDED(ptmuInit());
+
     textBuffer=C2D_TextBufNew(32768);
 
     if(!textBuffer)
+    {
+        if(ptmuAvailable)
+        {
+            ptmuExit();
+            ptmuAvailable=false;
+        }
+
         return false;
+    }
 
     document.clear();
 
@@ -3067,6 +3078,12 @@ void Editor_Fini()
     {
         C2D_TextBufDelete(textBuffer);
         textBuffer=nullptr;
+    }
+
+    if(ptmuAvailable)
+    {
+        ptmuExit();
+        ptmuAvailable=false;
     }
 
     topScreen=bottomScreen=nullptr;
