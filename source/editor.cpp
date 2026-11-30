@@ -572,7 +572,8 @@ namespace
 
             const std::size_t next=nextUTF8(value,i);
 
-            styles[p+i]={boldEnabled,italicEnabled,underlineEnabled};
+            styles[p+i]={boldEnabled,italicEnabled,underlineEnabled,
+                         typingFontSize,typingTextColor,typingBackgroundColor};
 
             i=next;
         }
@@ -1380,7 +1381,8 @@ namespace
         }
 
         if(cursorPosition>=document.size())
-            return {boldEnabled,italicEnabled,underlineEnabled};
+            return {boldEnabled,italicEnabled,underlineEnabled,
+                    typingFontSize,typingTextColor,typingBackgroundColor};
 
         return {};
     }
@@ -1525,7 +1527,8 @@ namespace
             const auto it=characterStyles.find(p);
             const TextStyle st=it==characterStyles.end()?TextStyle{}:it->second;
 
-            const float w=measureTextWidth(ch);
+            const float scale=TEXT_SCALE*(st.size/12.0f);
+            const float w=measureTextWidthAtScale(ch,scale);
 
             if(ch=="\t")
             {
@@ -1537,27 +1540,30 @@ namespace
                 continue;
             }
 
+            if(st.background!=COLOR_BLANCO)
+                C2D_DrawRectSolid(x,y,0.29f,std::max(1.0f,w),12.0f,st.background);
+
             if(st.italic)
-                drawItalicText(ch.c_str(),x,y,TEXT_SCALE,COLOR_CARBON);
+                drawItalicText(ch.c_str(),x,y,scale,st.color);
             else
-                drawText(ch.c_str(),x,y,TEXT_SCALE,COLOR_CARBON);
+                drawText(ch.c_str(),x,y,scale,st.color);
 
             if(st.bold)
             {
                 if(st.italic)
                     drawItalicText(
-                        ch.c_str(),x+0.45f,y,TEXT_SCALE,COLOR_CARBON
+                        ch.c_str(),x+0.45f,y,scale,st.color
                     );
                 else
                     drawText(
-                        ch.c_str(),x+0.45f,y,TEXT_SCALE,COLOR_CARBON
+                        ch.c_str(),x+0.45f,y,scale,st.color
                     );
             }
 
             if(st.underline)
             {
                 C2D_DrawRectSolid(
-                    x,y+14.0f,0.30f,std::max(1.0f,w),1.0f,COLOR_CARBON
+                    x,y+14.0f,0.30f,std::max(1.0f,w),1.0f,st.color
                 );
             }
 
@@ -1884,6 +1890,178 @@ namespace
                 px,y+i*4.0f,0.8f,w,1.5f,COLOR_CARBON
             );
         }
+    }
+
+
+    const u32 FORMAT_COLORS[]={
+        C2D_Color32(30,30,30,255), C2D_Color32(255,255,255,255),
+        C2D_Color32(190,55,55,255), C2D_Color32(45,105,190,255),
+        C2D_Color32(55,135,80,255), C2D_Color32(210,160,35,255)
+    };
+
+    void drawFormatMenu()
+    {
+        C2D_DrawRectSolid(8,29,0.20f,304,202,COLOR_PAPEL);
+        C2D_DrawRectSolid(8,29,0.21f,304,1,COLOR_BORDE);
+        C2D_DrawRectSolid(8,230,0.21f,304,1,COLOR_BORDE);
+        drawText("FORMATO",18,33,0.38f,COLOR_CARBON);
+
+        drawKey({18,52,42,23},"-",false,0.48f);
+        char sizeLabel[16];
+        std::snprintf(sizeLabel,sizeof(sizeLabel),"%.0f pt",typingFontSize);
+        drawKey({65,52,170,23},sizeLabel,false,0.43f);
+        drawKey({240,52,42,23},"+",false,0.48f);
+
+        drawText("LISTAS",18,84,0.34f,COLOR_CARBON);
+        const char* listLabel=listStyleIndex==0?"• Viñetas":
+                              listStyleIndex==1?"1. Numerada":"– Guiones";
+        drawKey({18,101,264,25},listLabel,false,0.40f);
+        drawText("Actúa sobre texto seleccionado",18,130,0.27f,COLOR_SECUNDARIO);
+
+        drawText("COLOR DE TEXTO",18,148,0.30f,COLOR_CARBON);
+        drawText("FONDO DE TEXTO",18,188,0.30f,COLOR_CARBON);
+
+        for(int i=0;i<6;++i)
+        {
+            const float x=18.0f+i*43.0f;
+            C2D_DrawRectSolid(x,162,0.22f,29,18,FORMAT_COLORS[i]);
+            C2D_DrawRectSolid(x,162,0.23f,29,1,COLOR_BORDE);
+            C2D_DrawRectSolid(x,179,0.23f,29,1,COLOR_BORDE);
+            C2D_DrawRectSolid(x,202,0.22f,29,18,FORMAT_COLORS[i]);
+            C2D_DrawRectSolid(x,202,0.23f,29,1,COLOR_BORDE);
+            C2D_DrawRectSolid(x,219,0.23f,29,1,COLOR_BORDE);
+        }
+    }
+
+    int getFormatMenuAction(float x,float y)
+    {
+        if(y>=52 && y<=75)
+        {
+            if(x>=18 && x<=60) return 201;
+            if(x>=240 && x<=282) return 202;
+        }
+        if(y>=101 && y<=126 && x>=18 && x<=282) return 203;
+        if(y>=162 && y<=180)
+        {
+            const int i=static_cast<int>((x-18.0f)/43.0f);
+            if(i>=0 && i<6) return 210+i;
+        }
+        if(y>=202 && y<=220)
+        {
+            const int i=static_cast<int>((x-18.0f)/43.0f);
+            if(i>=0 && i<6) return 220+i;
+        }
+        return -1;
+    }
+
+    void changeSelectedSize(float delta)
+    {
+        if(!hasSelection)
+        {
+            typingFontSize=std::max(6.0f,std::min(48.0f,typingFontSize+delta));
+            return;
+        }
+        const std::size_t a=selectionStart(),b=selectionEnd();
+        pushUndo();
+        for(std::size_t p=a;p<b;p=nextUTF8(document,p))
+        {
+            TextStyle& st=characterStyles[p];
+            st.size=std::max(6.0f,std::min(48.0f,st.size+delta));
+        }
+        typingFontSize=std::max(6.0f,std::min(48.0f,typingFontSize+delta));
+        markModified();
+    }
+
+    void changeSelectedColor(u32 color,bool background)
+    {
+        if(!hasSelection)
+        {
+            if(background)
+            {
+                typingBackgroundColor=color;
+                if(color!=COLOR_BLANCO) typingTextColor=COLOR_BLANCO;
+            }
+            else typingTextColor=color;
+            return;
+        }
+        const std::size_t a=selectionStart(),b=selectionEnd();
+        pushUndo();
+        for(std::size_t p=a;p<b;p=nextUTF8(document,p))
+        {
+            TextStyle& st=characterStyles[p];
+            if(background)
+            {
+                st.background=color;
+                if(color!=COLOR_BLANCO) st.color=COLOR_BLANCO;
+            }
+            else st.color=color;
+        }
+        if(background)
+        {
+            typingBackgroundColor=color;
+            if(color!=COLOR_BLANCO) typingTextColor=COLOR_BLANCO;
+        }
+        else typingTextColor=color;
+        markModified();
+    }
+
+    void applySelectedListStyle()
+    {
+        if(!hasSelection) return;
+        const std::size_t a=getParagraphStart(selectionStart());
+        const std::size_t b=getParagraphStart(selectionEnd());
+        std::vector<std::size_t> starts;
+        for(std::size_t p=a;p<=b;)
+        {
+            starts.push_back(p);
+            const std::size_t e=getParagraphEnd(p);
+            if(e>=document.size()) break;
+            p=e+1;
+        }
+        pushUndo();
+        for(auto it=starts.rbegin();it!=starts.rend();++it)
+        {
+            const std::size_t p=*it;
+            std::size_t n=0;
+            if(document.compare(p,2,"• ")==0 || document.compare(p,2,"- ")==0)
+                n=2;
+            else if(document.compare(p,3,"1. ")==0 ||
+                    document.compare(p,3,"2. ")==0 ||
+                    document.compare(p,3,"3. ")==0 ||
+                    document.compare(p,3,"4. ")==0 ||
+                    document.compare(p,3,"5. ")==0 ||
+                    document.compare(p,3,"6. ")==0 ||
+                    document.compare(p,3,"7. ")==0 ||
+                    document.compare(p,3,"8. ")==0 ||
+                    document.compare(p,3,"9. ")==0)
+                n=3;
+            if(n) document.erase(p,n);
+            const std::string prefix=listStyleIndex==0?"• ":
+                                     listStyleIndex==1?"1. ":"– ";
+            document.insert(p,prefix);
+        }
+        cursorPosition=std::min(cursorPosition,document.size());
+        clearSelection();
+        buildVisualLines();
+        updateScroll();
+        markModified();
+    }
+
+    void activateFormatMenu(int action)
+    {
+        if(action==201) changeSelectedSize(-1.0f);
+        else if(action==202) changeSelectedSize(1.0f);
+        else if(action==203)
+        {
+            if(!hasSelection) { formatMenuNotice=true; return; }
+            listStyleIndex=(listStyleIndex+1)%3;
+            applySelectedListStyle();
+            formatMenuNotice=false;
+        }
+        else if(action>=210 && action<216)
+            changeSelectedColor(FORMAT_COLORS[action-210],false);
+        else if(action>=220 && action<226)
+            changeSelectedColor(FORMAT_COLORS[action-220],true);
     }
 
     void drawToolbar()
@@ -2287,11 +2465,19 @@ namespace
     void drawBottomScreen(bool shift,bool alt)
     {
         drawToolbar();
-        drawWordViewer();
-        drawKeyboard(shift,alt);
-
-        if(capsLock)
-            drawText("MAY",283,64,0.30f,COLOR_MUSGO);
+        if(formatMenuOpen)
+        {
+            drawFormatMenu();
+            if(formatMenuNotice)
+                drawText("Selecciona texto primero",18,134,0.27f,COLOR_MUSGO);
+        }
+        else
+        {
+            drawWordViewer();
+            drawKeyboard(shift,alt);
+            if(capsLock)
+                drawText("MAY",283,64,0.30f,COLOR_MUSGO);
+        }
     }
 
     void drawEditor(bool shift,bool alt)
@@ -2326,10 +2512,14 @@ namespace
         if(y>=3 && y<=22)
         {
             for(int i=0;i<7;++i)
-            {
                 if(x>=4+i*45 && x<=47+i*45)
                     return 110+i;
-            }
+        }
+
+        if(formatMenuOpen)
+        {
+            const int action=getFormatMenuAction(x,y);
+            return action;
         }
 
         if(y>=KEY_START_Y &&
@@ -2397,6 +2587,8 @@ namespace
                 break;
 
             case 115:
+                formatMenuOpen=!formatMenuOpen;
+                formatMenuNotice=false;
                 break;
 
             case 116:
@@ -2407,6 +2599,12 @@ namespace
 
     void activateKeyboardKey(int key,bool shift,bool alt)
     {
+        if(key>=201 && key<=225)
+        {
+            activateFormatMenu(key);
+            return;
+        }
+
         if(key>=110 && key<=116)
         {
             activateToolbar(key);
@@ -2695,6 +2893,12 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
     navigationShift=false;
 
     activeTouchKey=-1;
+    formatMenuOpen=false;
+    formatMenuNotice=false;
+    listStyleIndex=0;
+    typingFontSize=12.0f;
+    typingTextColor=COLOR_CARBON;
+    typingBackgroundColor=COLOR_BLANCO;
 
     buildVisualLines();
 
