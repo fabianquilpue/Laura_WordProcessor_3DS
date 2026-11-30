@@ -1,0 +1,285 @@
+# Estado del proyecto Laura - WP 3DS
+
+## Fuente de verdad
+- Repositorio: https://github.com/fabianquilpue/Laura_WordProcessor_3DS
+- Rama principal de referencia: `main`
+- Rama de trabajo inicial: `work/diagnostico-inicial`
+- Commit de `main` al crear esta rama: `dc1243273fdda9f591e45977d5e746afdf2f8669`
+- Archivo principal del editor: `source/editor.cpp`
+
+## Estado conocido
+- En la última prueba comunicada por el usuario, el editor dejó de responder a las funciones y no aparecían los textos de las barras de información.
+- El usuario compartió anteriormente `source/main.cpp` para inspección. No se autorizó modificarlo y no se debe tocar salvo petición expresa.
+- No hay confirmación de que la versión actual de `main` haya sido compilada o probada en hardware/emulador.
+- La revisión inicial del código de `source/editor.cpp` detectó una llamada a `PTMU_GetBatteryLevel()` en `drawInfoBars()`, sin una inicialización PTMU visible en `Editor_Init()`. Esto debe verificarse y corregirse en la rama de trabajo si se confirma que PTMU no se inicializa en otra parte.
+- La revisión parcial también muestra que el previsualizador actual calcula posiciones absolutas para consultar `characterStyles`; no asumir que el antiguo problema de índices relativos sigue presente.
+- No se debe aplicar automáticamente ningún diagnóstico antiguo sin contrastarlo con el código actual completo y el historial.
+
+## Reglas de trabajo
+1. No modificar `main` directamente.
+2. Realizar cambios en una rama de trabajo y mantener intacta la referencia original.
+3. No modificar `source/main.cpp`, `include/editor.hpp` ni assets salvo petición expresa.
+4. Antes de cada corrección, revisar el archivo actual desde GitHub y el historial pertinente.
+5. No afirmar que algo compila o funciona hasta que exista una prueba confirmada.
+6. Registrar aquí los cambios, decisiones y resultados de compilación/pruebas.
+7. Al entregar cambios de código al usuario, proporcionar archivos completos y señalar exactamente la rama y los archivos modificados.
+
+## Próximo paso
+Completar la inspección de `source/editor.cpp` y del historial de commits, identificar la causa del fallo de inicialización/renderizado y proponer una corrección mínima en esta rama. No hacer merge a `main` sin aprobación del usuario.
+
+## Implementación inicial del menú Aa (2026-11-30)
+
+- Se mantiene el trabajo exclusivamente en `work/diagnostico-inicial`; `main` permanece intacta.
+- `source/editor.cpp` incorpora estado de formato por carácter para tamaño, color de texto y color de fondo.
+- El botón Aa abre un panel inferior con control de tamaño `[-] [12 pt] [+]`, selector rotativo de viñetas/numeración/guiones y paletas de color de texto/fondo.
+- Los controles de tamaño y color actúan sobre la selección cuando existe; sin selección cambian el formato de escritura.
+- Las listas requieren selección y se aplican por párrafo. El texto de ayuda visible es «Actúa sobre texto seleccionado».
+- Al elegir un fondo distinto del blanco, el color de texto cambia a blanco. Elegir fondo blanco no fuerza un cambio de texto.
+- Se pospone la integración de fuentes. Se buscarán tres alternativas de licencia abierta: sans serif, serif y monoespaciada/typewriter; Arial y Times New Roman no son libres.
+- Commits de esta etapa: `899e543` (estado), `a58ef66` (panel y formato), `4b51145` (preservación de índices de estilos al aplicar listas).
+- Pendiente: revisión de wrapping/alineación/cursor con tamaños variables, comportamiento de continuación de listas al pulsar Enter y compilación en GitHub Actions/hardware. No se ha validado compilación ni ejecución en esta etapa.
+
+## Próxima etapa: menú de inicio y cierre de menús (especificación acordada, 2026-11-30)
+
+**Condición de entrada:** comenzar esta etapa únicamente después de que el usuario compile y compruebe la implementación actual del menú Aa y comunique el resultado.
+
+### Menú de inicio
+- Se abrirá mediante el botón físico START (función prevista; todavía no debe presentarse como implementada).
+- Opciones, en este orden:
+  1. Nuevo archivo
+  2. Abrir
+  3. Guardar
+  4. Guardar como
+  5. Manual del usuario
+  6. Acerca de
+  7. Salir del programa
+- No inventar todavía subflujos ni diálogos no definidos. Al implementar cada opción, revisar primero las capacidades actuales de archivos y persistencia para conectarla con funciones reales.
+
+### Cierre uniforme de menús
+- Todos los menús/paneles que se implementen de ahora en adelante tendrán un botón de cierre con una cruz roja en la esquina superior derecha.
+- El usuario proporcionará el recurso gráfico de la cruz roja. Antes de integrar el recurso, indicarle una ubicación concreta dentro del repositorio y confirmar dimensiones/formato cuando corresponda.
+- La cruz cerrará el menú/panel actual y regresará a la vista o contexto anterior; no debe confundirse con «Salir del programa», que es una opción propia del menú de inicio.
+- Aplicar un patrón visual y de interacción consistente a los menús futuros, incluido Aa si el usuario solicita adaptar también los menús ya existentes.
+- No crear ni sustituir el icono por uno improvisado: esperar el asset del usuario.
+- La implementación debe respetar la pantalla superior/inferior y el enrutamiento táctil existente, sin alterar atajos del editor.
+
+### Pendientes de definición para cuando corresponda
+- Apariencia y distribución exactas del menú de inicio.
+- Comportamiento de «Nuevo archivo» si hay cambios sin guardar.
+- Comportamiento de «Salir del programa» si hay cambios sin guardar.
+- Flujo de «Abrir», «Guardar» y «Guardar como» según el sistema de archivos actualmente implementado.
+- Formato y dimensiones definitivas del icono de cierre.
+
+## Diagnóstico y corrección de renderizado (2026-11-30)
+
+- La fotografía de la consola muestra que las geometrías de las teclas y de la barra se dibujan, pero no sus etiquetas; tampoco se ven los textos auxiliares.
+- El historial de `source/editor.cpp` reveló una regresión en la profundidad Z de las etiquetas: un commit cambió `0.8f` a `0.4f`, mientras las caras y bordes de las teclas se dibujan entre `0.5f` y `0.75f`. Ese cambio puede dejar el texto detrás de las superficies.
+- Se restaura la profundidad de las etiquetas a `0.8f` y se unifica la profundidad de los textos del editor/HUD a `0.8f`, para que queden delante de las superficies dibujadas.
+- Se restaura también la inicialización/liberación de PTMU (`ptmuInit`/`ptmuExit`) que había sido eliminada del último commit.
+- Archivos modificados: `source/editor.cpp` y este registro. No se modifican `main`, `include/editor.hpp` ni recursos gráficos.
+- Pendiente: compilación automática y comprobación del usuario en Nintendo 3DS. La corrección aún no se considera validada en hardware.
+
+## Subrayado y menús (2026-11-30)
+
+- Se corrigió el subrayado de caracteres: la línea se dibujaba a profundidad Z `0.30`, detrás del fondo de página (Z `0.50`). Ahora se dibuja a Z `0.85`, por delante del papel y de los elementos de fondo.
+- Se añadió el menú principal, abierto/cerrado con START, con las siete entradas acordadas: Nuevo archivo, Abrir, Guardar, Guardar como, Manual del usuario, Acerca de y Salir del programa. La interfaz permite seleccionar entradas con el stylus o recorrerlas con arriba/abajo; A marca la selección. Las acciones de archivo, manual, acerca de y salida aún no están implementadas y se mantienen explícitamente pendientes.
+- El menú Aa ahora tiene un botón X rojo en la esquina superior derecha. También se puede cerrar con B. B conserva su función de deshacer cuando no hay ningún menú abierto.
+- Se establece como convención que B cierra el menú activo antes de ejecutar cualquier acción de edición/deshacer.
+- Recurso gráfico recibido en `assets/ui/close_red.png` (PNG transparente, 64 × 64 px), integrado también en `work/diagnostico-inicial`.
+- Archivos modificados: `source/editor.cpp` y `ESTADO_LAURA.md`. No se modifican `main.cpp`, `include/editor.hpp` ni `main`.
+- Pendiente: compilación automática y prueba en hardware. El menú principal es por ahora una estructura de navegación; las siete acciones no deben considerarse terminadas.
+
+
+## Integración del icono de cierre y activación del menú (2026-11-30)
+
+- Se incorporó a `work/diagnostico-inicial` el recurso existente `assets/ui/close_red.png` (copiado desde `main`, sin modificar `main`).
+- `Makefile` convierte el PNG a `romfs/close_red.t3x` mediante `tex3ds`, incluye ese recurso en la compilación y lo elimina en `make clean`.
+- `source/editor.cpp` carga la textura desde `romfs:/close_red.t3x`, la dibuja en el botón X de los menús Aa e Inicio y libera el spritesheet al cerrar el editor. Si el recurso no carga, mantiene un símbolo de cierre dibujado como alternativa.
+- START abre el menú de inicio desde el editor y ya no actúa como salida/cierre del bucle del editor. Si el menú de inicio ya está abierto, START no lo cierra: se cierra mediante B o la X roja.
+- Se ajustó la detección táctil para que los menús sean modales: al estar abiertos, los toques no activan los botones de la barra de herramientas que queda detrás.
+- B cierra el menú abierto sin ejecutar deshacer en el mismo evento. Sin menús abiertos, B conserva deshacer/rehacer.
+- Archivos modificados en esta etapa: `assets/ui/close_red.png`, `source/editor.cpp`, `Makefile` y este registro. `source/main.cpp` e `include/editor.hpp` permanecen sin cambios; START se gestiona dentro del bucle del editor.
+- Pendiente: compilación GitHub Actions y prueba en Nintendo 3DS. Las opciones del menú principal siguen siendo estructura de navegación; los flujos de archivo y pantallas informativas no están implementados.
+
+- Validación CI: la compilación del commit `e7eacc13ab38f62b17202eec69f484d06ba6929a` terminó correctamente en GitHub Actions (run `46369958812`). La primera compilación de integración había detectado una firma incorrecta de `C2D_DrawLine` en el fallback; se corrigió antes del build exitoso. El workflow ahora comprueba también que exista `assets/ui/close_red.png`.
+
+
+## Ajustes de selección, paletas y marcas de párrafo (2026-11-30)
+
+- Menú de inicio: se añadieron los dos bordes laterales a cada una de las siete opciones.
+- Selección de texto: SELECT ahora funciona como modificador mantenido junto con la cruceta. Al mantener SELECT y mover la cruceta, el texto se selecciona; al soltar SELECT, la selección queda fijada. Se corrigió el enrutamiento que confundía L (movimiento por palabra/párrafo) con el modo de selección. L conserva sus funciones originales.
+- Visibilidad de selección: el rectángulo de selección y el cursor se dibujaban detrás del papel (profundidad Z inferior a la página). Se elevó su profundidad para que se vean por delante del fondo y por detrás del texto.
+- Menú Aa: la indicación «Selecciona texto primero» ahora sustituye a «Actúa sobre texto seleccionado» en la misma posición; ya no se superponen.
+- Paletas: se dibuja un marco oscuro alrededor del color de texto y del color de fondo correspondientes al estilo efectivo en la posición del cursor. El estilo de escritura actual se usa como alternativa cuando el carácter bajo el cursor no tiene estilo explícito.
+- Calderón: el botón ya no depende del glifo `¶` de la fuente; se dibuja un símbolo propio. Se elevó la profundidad de las marcas de párrafo/salto para que no queden detrás de la página. El botón conserva su estado activo visual.
+- Archivos modificados en esta etapa: `source/editor.cpp` y este registro. No se modifican `main.cpp`, `include/editor.hpp`, `Makefile`, recursos ni `main`.
+- Pendiente: compilación GitHub Actions y validación en consola de selección, marcas, paletas y bordes.
+
+- Validación CI: GitHub Actions compiló correctamente el commit `2cdaa6ce713ef16933ace27564b53959856550e0` (run `46371287950`). La compilación no sustituye la prueba funcional en la consola.
+
+
+## Banners de título para menús (2026-11-30)
+
+- Se añadió una franja verde musgo de marca con extremos redondeados mediante bandas horizontales escalonadas, compatible con las primitivas gráficas ya utilizadas por Citro2D.
+- El título del menú principal ahora es `MENÚ DE INICIO`; el menú de formato usa `FORMATO`. Ambos se muestran en mayúsculas y blanco sobre el banner.
+- La cruz roja se conserva dentro del banner y sigue siendo el control visual para cerrar el menú; su zona táctil continúa conectada al cierre. No se duplica ni se elimina.
+- Se desplazó el contenido del menú Aa hacia abajo para dejar espacio al banner, actualizando sus zonas táctiles. Se conservó el área total del panel.
+- Archivos modificados: `source/editor.cpp` y este registro. Pendiente revisar el resultado de GitHub Actions y probar visualmente en consola.
+
+
+## Refinamiento de menús y correcciones de formato (2026-11-30)
+
+- Banner de menús: altura reducida a 24 px; el título se reposicionó para quedar centrado verticalmente. Los extremos ahora se construyen con un perfil circular calculado por fila, eliminando el remate triangular/escalonado anterior.
+- Listas: al rotar viñetas → numeración → guiones se reemplaza el prefijo del párrafo, conservando la selección original ajustada a los cambios de longitud. Esto permite seguir rotando sin perder la selección tras la primera aplicación.
+- Paletas: corregido el identificador de acciones de fondo, que se enviaba como 228–233 aunque el enrutador sólo acepta 220–225. Ahora las seis muestras de fondo llegan al manejador correcto.
+- Calderón: se retiró el dibujo geométrico improvisado y se restauró el glifo `¶` de la fuente en el botón de la barra.
+- Archivo modificado: `source/editor.cpp` y este registro. Pendiente build y validación en consola.
+
+
+## Barra de formato y aplicación dual de colores (2026-11-30)
+
+- Se reforzó el enrutamiento táctil para que, con el menú Aa abierto, los siete botones de la barra superior sigan recibiendo toques antes que el panel. El menú de inicio conserva su comportamiento modal: cubre la interfaz y no permite activar la barra que queda detrás.
+- Se reescribió `changeSelectedColor`: cada color elegido actualiza siempre el formato de escritura futura y, si existe selección, también se aplica inmediatamente a todos los caracteres seleccionados. Así la selección existente recibe el color y el texto que se escriba después hereda el mismo formato.
+- Al aplicar un fondo no blanco, el color de texto pasa a blanco tanto en la selección como en el formato de escritura. Elegir fondo blanco no fuerza un cambio de color de texto.
+- Se conserva el resto de los atributos por carácter (negrita, cursiva, subrayado y tamaño) al modificar colores.
+- Archivos modificados: `source/editor.cpp` y este registro. Rama: `work/diagnostico-inicial`. No se modifican `main`, `main.cpp`, `editor.hpp`, Makefile ni assets.
+- Pendiente: compilación automática y validación funcional en consola, especialmente ambos selectores con y sin selección.
+
+
+## Legibilidad al seleccionar fondo blanco (2026-11-30)
+
+- Al seleccionar fondo blanco, el color de fuente sólo cambia a carbón/negro si era exactamente blanco.
+- Si el color de fuente era cualquier otro color, se conserva.
+- La regla se aplica tanto al formato de escritura futura como a los caracteres seleccionados.
+- Al seleccionar un fondo no blanco se mantiene la regla previa: la fuente pasa a blanco.
+- Archivo modificado: `source/editor.cpp`; registro actualizado en `ESTADO_LAURA.md`. Rama `work/diagnostico-inicial`.
+- Pendiente: compilación y prueba en consola.
+
+
+## Correcciones de fondo, calderón, barras y previsualizador (2026-11-30)
+
+- Fondo de caracteres: se corrigió la profundidad de dibujo. Antes el rectángulo de fondo se dibujaba a Z=0.29, detrás del papel (Z=0.50), por lo que quedaba completamente oculto. Ahora se dibuja delante del papel y detrás del texto.
+- Calderón: se reemplazó el glifo de la fuente y el dibujo geométrico anterior por un símbolo tipográfico propio, de trazos uniformes, tanto en la barra como en las marcas de párrafo.
+- Barras de información: se limitaron a los márgenes libres de la página (0–12 px arriba y 228–240 px abajo) y se elevaron en profundidad para quedar visibles delante del fondo. Los textos se reposicionaron dentro de esas franjas.
+- Previsualizador: ahora dibuja la palabra en curso en tipografía neutra, sin consultar ni heredar negrita, cursiva o subrayado del documento.
+- Archivo modificado: `source/editor.cpp`. Rama: `work/diagnostico-inicial`. Commit: `bbedff6d8c54f6edffa7e267171eea977e939a51`.
+- Pendiente: compilación de GitHub Actions y prueba visual/funcional en Nintendo 3DS. No se considera validado hasta revisar ambos resultados.
+
+- Refinamiento posterior del calderón: se sustituyeron las líneas genéricas por trazos rectangulares de profundidad explícita, para asegurar que la marca del documento quede por delante del papel. Commit adicional de código: `ec94874c45f1de747f8401d54868edee7341bf14`.
+
+
+## Centrado vertical del contenido de los banners (2026-11-30)
+
+- Se centró el título de ambos banners (menú de inicio y menú de formato) usando la altura tipográfica real calculada por Citro2D, en lugar de una coordenada vertical fija.
+- Se reposicionó el botón de cierre para que su centro coincida con el centro vertical del banner de 24 px.
+- Cambio acotado a la presentación de ambos menús; no modifica sus dimensiones, colores, esquinas, acciones ni distribución interior.
+- Archivo modificado: `source/editor.cpp`. Rama: `work/diagnostico-inicial`.
+- Commit: `24edc1130290f4e69c8f56415763e973a67db942`.
+- Se utilizó `[skip ci]` intencionalmente para impedir que este commit dispare GitHub Actions. No se ha solicitado ni iniciado compilación para este cambio.
+
+
+## Navegación inicial del Manual del usuario (2026-11-30)
+
+- Se conectó la opción «Manual del usuario» del menú de inicio: al seleccionarla con A se abre una vista modal de manual y el editor queda bloqueado mientras esta vista está activa.
+- El manual inicia siempre en español. La cruceta izquierda cambia a español y la derecha a inglés; ambas pantallas cambian coordinadamente mediante fundido de salida y entrada. La apertura también utiliza un fundido desde negro.
+- B cierra el manual. Mientras está abierto, la cruceta no mueve el cursor ni modifica el documento.
+- Se integraron los cuatro PNG que el usuario había subido a `main` en `assets/manual/`, copiándolos a esta rama sin modificar `main`: `diagram_es.png` y `diagram_en.png` (pantalla superior), `manual_es.png` y `manual_en.png` (pantalla inferior). Se verificaron sus dimensiones reales: diagramas 800 × 480 px y páginas 640 × 480 px; son recursos al doble de resolución y se dibujan a escala 0,5 para ocupar exactamente 400 × 240 y 320 × 240 px. Si algún recurso no carga, queda una pantalla de respaldo con aviso.
+- El `Makefile` convierte los cuatro PNG a T3X dentro de `romfs/`, los incluye en el paquete y los elimina con `make clean`. `source/editor.cpp` carga y libera los cuatro spritesheets. No se implementaron el botón gráfico de cierre ni los botones de banderas, según lo acordado.
+- Archivo de código modificado: `source/editor.cpp`. Registro actualizado en este archivo. Rama: `work/diagnostico-inicial`. Commits: `be82267951bbbf2ad2a2f23b6ff20fff74b0c92a` y `5e5ac04e930a8091c820cc7c722c0063a4126bd3`.
+- Se añadió una salida temprana al abrir el manual para impedir que el mismo A que lo abre se interprete también como pegar texto en el documento. No se ejecutó compilación ni se inició GitHub Actions; los commits llevan `[skip ci]`. La implementación queda pendiente de compilación y prueba en Nintendo 3DS. Las cuatro ilustraciones ya están integradas en esta rama.
+
+- Commits posteriores para integrar los recursos y su renderizado: `03d89a4592b1ddcf23cc0a723e8e90114c605750` (copiar los cuatro PNG), `874079e8ce946edac510389059ee95c8fb6ec193` (mostrar las ilustraciones), `ef467aece037b3011eed2941a08cf35117f5516c` (reglas de conversión T3X).
+- Commits finales de renderizado y resguardo de entrada: `54b6e034b257e86da0789536c487455a7e6ba673` y `4ad9f2a4a14a40c0973382bd01367054436b9ecc`. Rama de trabajo: `work/diagnostico-inicial`; `main` no se modificó.
+
+- Se añadió liberación de las cuatro texturas del manual también en la ruta de error de `Editor_Init`, evitando fugas si falla la creación del búfer de texto. Commit: `a6e5435699b54dee979dfe275733218618a08a8d`.
+
+
+## Ajustes del manual y calderón de la barra (2026-11-30)
+
+- Se inspeccionaron visualmente los PNG del manual en ambas versiones. La X roja se superpone en la esquina superior derecha de la banda de título de la pantalla inferior, usando el recurso existente `assets/ui/close_red.png`.
+- La X táctil cierra el manual; también lo hace B. Se elevó su profundidad de dibujo para que quede por encima de la ilustración.
+- Las banderas de España y Reino Unido ya están impresas en la parte inferior de las páginas del manual. Se habilitaron sus zonas táctiles para cambiar de idioma con fundido coordinado; la cruceta izquierda/derecha sigue funcionando.
+- En la barra de formato, el calderón geométrico improvisado fue sustituido por el glifo tipográfico convencional Unicode `¶`. El calderón de los indicadores dentro del documento conserva su renderizado independiente.
+- Commit: `117c202cd1e7de45277a91c01bcf9db80f99b1d1`; ajuste de profundidad de la X: `0a2d576c51528d6f75d63c56788d5407a445db55`.
+- No se compiló ni se ejecutaron pruebas en hardware. Rama `work/diagnostico-inicial`; `main` permanece intacta.
+
+
+## Corrección del workflow tras Build 77 (2026-11-30)
+
+- Build 77 (run `46380151746`) falló antes de iniciar la compilación de C++: el paso «Identificar versión del código» ejecutó `sha256sum` con una barra invertida literal como argumento.
+- La causa fue el doble escape de las barras invertidas de continuación en el YAML. El mismo defecto afectaba otras instrucciones multilínea del diagnóstico `hidKeysDown` y al cálculo posterior de huellas.
+- Se corrigieron las continuaciones de línea para que el shell reciba una sola barra invertida y se corrigió el escape del salto de línea del `printf`.
+- Archivo modificado: `.github/workflows/build.yml`. Commit correctivo: `344ee263f4edcb3a1f2ded18dcca74da226f7847`.
+- La corrección está en `work/diagnostico-inicial`; `main` no se modificó.
+- La actualización del workflow debe disparar una nueva ejecución de GitHub Actions. Resultado pendiente de verificar; no se considera compilado hasta que la ejecución termine correctamente.
+
+
+## Confirmaciones del menú, cierre del manual y marcas de párrafo (2026-11-30)
+
+- Se añadieron diálogos modales para «Nuevo archivo», «Abrir» y «Salir del programa». «No» queda seleccionado por defecto; la cruceta cambia entre Sí/No y A confirma. El botón B cancela el diálogo sin cerrar el menú.
+- Las opciones Sí y No se muestran en recuadros verde y rojo. La opción enfocada tiene borde negro y un pulso luminoso. Con el stylus, el primer toque enfoca la opción y el segundo toque sobre esa misma opción confirma; tocar la otra opción sólo cambia el enfoque.
+- «Sí» en «Nuevo archivo» limpia el documento y sus estilos, formato de párrafo e historial de deshacer/rehacer. «Sí» en «Salir del programa» solicita la salida de la aplicación.
+- «Abrir» ya presenta la confirmación, pero la selección/navegación de archivos y la lectura desde SD todavía no están implementadas. No se inventó una ubicación ni una extensión de documentos; esos detalles deben definirse antes de completar el selector y el almacenamiento.
+- Al cerrar el manual con B o con la X táctil, ahora se ejecuta un fundido a negro y se regresa al Menú de Inicio; desde negro se revela el menú mediante otro fundido.
+- El botón de calderón ahora representa exclusivamente finales de párrafo (\n). Se eliminaron del indicador las representaciones de salto de línea manual (\v) y salto de página (\f).
+- Archivos: `source/editor.cpp` y `ESTADO_LAURA.md`. Rama: `work/diagnostico-inicial`. Commits de código: `ef2cd271f72012006c789c651434a0c1c133caec`, `9172e53b5fd46e178c38794a0813d88c957b9131` y `ae43218c49292fe45a55822f06faaea27696eebc`. La salida de la aplicación se realiza mediante la condición de salida de `Editor_Run`, permitiendo que `main.cpp` ejecute la liberación normal de recursos.
+- Los commits llevan `[skip ci]`: no se ha iniciado una compilación para estos cambios. Pendiente: definir la ubicación y extensión de los documentos para implementar el selector de archivos, Abrir, Guardar y Guardar como; después compilar y probar en Nintendo 3DS.
+
+
+## Sistema de archivos y documentos RTF (2026-11-30)
+
+- Se implementó almacenamiento en la tarjeta SD, dentro de `sdmc:/3ds/Laura/`. La carpeta se crea automáticamente si no existe; el listado sólo muestra archivos con extensión `.rtf`.
+- «Abrir» conserva su confirmación Sí/No. Al confirmar Sí se abre un explorador de documentos que permite recorrer la lista con la cruceta, abrir con A, seleccionar/abrir con doble toque y volver con B.
+- «Guardar» crea un documento RTF con nombre automático si todavía no existe una ruta asociada; si ya se abrió o guardó un documento, actualiza ese mismo archivo.
+- «Guardar como» genera una copia con nombre único basado en fecha y hora (`Documento_YYYYMMDD_HHMMSS.rtf`), agregando un sufijo si ya existe un archivo con ese nombre.
+- La exportación RTF conserva negrita, cursiva, subrayado, tamaño, color de texto, color de fondo, alineación, sangría e interlineado. También representa saltos de párrafo, saltos de línea manuales y saltos de página.
+- La importación RTF interpreta esos mismos atributos, códigos Unicode RTF (incluidos pares sustitutos), escapes hexadecimales ANSI/Windows-1252 y controles habituales de párrafo. La lectura rechaza archivos que no parezcan RTF y limita su tamaño a 2 MiB para evitar cargas desproporcionadas.
+- Se añadió al HUD el nombre del documento y la fecha/hora de última modificación, centrados en la barra superior. Los documentos sin ruta aparecen como «Sin título»; el asterisco indica cambios pendientes de guardar.
+- Se corrigió la activación táctil del menú principal: el primer toque enfoca una opción y un segundo toque sobre la misma opción la activa. Las opciones de confirmación mantienen su propio comportamiento de doble toque.
+- La lectura y escritura utilizan las rutas POSIX `sdmc:/...` proporcionadas por el montaje SDMC del entorno libctru. No se modificó `main.cpp` ni el flujo de inicialización global.
+- Archivo de código modificado: `source/editor.cpp`. Commits de esta etapa: `89811defda259b09f276c1f40a57db03ecf510d1`, `4603c204df579f826504d8c9485fbe6e0220622f`, `2e98a46b6d4e4c9205a28f1da9b700015750ba9a`, `2a9e3f4fb54fca0860f354d4ac7f6e9a4471e229`, `859935da9e7599d581a97b1fd3126b5f0a9cda34`, `7175d2f30a6e1c13b345651797a362a380025822` y `290c5278dbefb4c8df98fd7befc73b8eb6305c3e`.
+- Todos los commits de código llevan `[skip ci]`. No se ha iniciado una nueva compilación ni se ha probado el almacenamiento en una Nintendo 3DS. El formato RTF debe validarse mediante compilación y pruebas de ida y vuelta (guardar → abrir) antes de considerarlo verificado.
+- Limitación conocida de esta primera implementación: «Guardar como» asigna un nombre automático con fecha/hora; todavía no incluye un cuadro para escribir un nombre personalizado. La compatibilidad RTF cubre los formatos que utiliza Laura y controles habituales, no todas las extensiones posibles del estándar RTF.
+
+
+### Revisión adicional del sistema RTF y navegación (2026-11-30)
+
+- Las escrituras se realizan primero a un archivo temporal `.tmp`; sólo después de completar la escritura se renombra al destino, para reducir el riesgo de dejar un documento existente truncado si ocurre un error.
+- Se ajustó la serialización del interlineado RTF para expresar valores exactos en twips, en lugar de interpretarlos como múltiplos.
+- Se añadió compatibilidad de lectura para caracteres ANSI/Windows-1252, reinicio de formato con `\\plain` y reinicio de párrafo con `\\pard`. Se corrigió también la decodificación de pares sustitutos Unicode.
+- Al abrir un documento, el formato de escritura futuro se inicializa con el estilo del primer carácter, evitando heredar por accidente el formato del documento que estaba abierto antes.
+- El HUD muestra el nombre del archivo (abreviado si es necesario), fecha y hora de modificación, y un asterisco cuando existen cambios sin guardar.
+- Se corrigió el botón B dentro del explorador: ahora vuelve al menú de inicio en lugar de cerrar todo el menú.
+- Commits adicionales de código: `12b1209d80613b05b7ce9beed5e85084c041aba9`, `f179502905d2d03d49358ea86d72645f092281cc` y `87e8eb535b59f4772be7f65a11a997aea4ecfe7c`, además de los commits de la etapa RTF indicados arriba.
+- Sigue pendiente validar mediante GitHub Actions y pruebas en consola. No se ha solicitado ni iniciado una nueva compilación.
+
+- Se ajustaron los límites táctiles de las filas del menú y del explorador para que los bordes inferiores no generen índices fuera de rango. Commit: `bd95cbeee4b970fcdf02db0b7d463b39f83dfee4`.
+
+
+## Menú de inicio: selección táctil y respiración verde (30-11-2026)
+
+- Se verificó que las filas del menú ya admitían selección con stylus mediante doble toque: el primer toque enfoca la opción y el segundo toque sobre la misma opción la activa; tocar otra fila cambia el foco sin ejecutar.
+- Se añadió a la opción enfocada una animación sinusoidal de respiración verde, sincronizada con el ciclo visual de 1200 ms del diálogo Sí/No. El relleno y el borde verde varían suavemente mientras las opciones no seleccionadas mantienen el fondo habitual.
+- La selección por cruceta conserva el mismo foco y, por tanto, la misma animación.
+- Commit de código: `d2d364c164b0e60a81f0e51a8fdf4d180bf4fd34`.
+- Esta modificación queda pendiente de validación por GitHub Actions y en Nintendo 3DS.
+
+
+## Diálogo de confirmación y navegación vertical (30-11-2026)
+
+- Los diálogos de «Nuevo archivo», «Abrir» y «Salir del programa» comparten ahora el texto: «Se perderán todos los cambios no guardados. ¿Quieres proceder?».
+- El diálogo se rediseñó como modal de pantalla completa en la pantalla inferior: fondo opaco que oculta el menú, panel claro amplio, título, mensaje y botones Sí/No con foco visual. Se evita que el texto y los botones del menú queden mezclados por debajo.
+- Se actualizaron los hitboxes del stylus para que coincidan con la nueva posición y tamaño de Sí/No; se conserva el patrón de primer toque para seleccionar y segundo toque para confirmar.
+- La cruceta arriba lleva el cursor al inicio de la línea visual actual y abajo al final de esa línea. Con el modificador de párrafo se conserva la navegación a inicio/fin de párrafo.
+- Commits de código: `a4ba0d1379f1a01d68daa715ec392d864e95e502` y `9f6628ddd2ca07b25d10d08c79508f9d0d8727c0`.
+- Pendiente: validación mediante GitHub Actions y prueba física en Nintendo 3DS.
+
+
+## Consolidación de la versión base en main (30-11-2026)
+
+- Por decisión expresa del usuario, el contenido de `work/diagnostico-inicial` se integra en `main` para establecerlo como nueva línea base del proyecto.
+- Se conservan también en la integración los cinco recursos gráficos que existen en ambas ramas; sus SHA de contenido fueron comprobados y coinciden exactamente entre `main` y `work/diagnostico-inicial`.
+- Última compilación de código disponible antes de esta consolidación: Build 81, commit `9f6628ddd2ca07b25d10d08c79508f9d0d8727c0`, GitHub Actions `completed/success`, con artefacto publicado. Esta compilación incluye el diálogo de confirmación a pantalla completa y la corrección de navegación vertical.
+- El usuario confirmó que la imagen del diagrama aparece correctamente en la consola al iniciar el juego. Esto valida la carga y visualización de ese recurso en su prueba, no equivale a una prueba exhaustiva de todas las funciones del editor.
+- A partir de esta consolidación, `main` representa la base estable acordada. El desarrollo y las nuevas correcciones continuarán en `work/diagnostico-inicial`; no se harán cambios directos en `main` salvo nueva instrucción expresa.
+- No se solicita ni se inicia una compilación nueva como parte de esta consolidación. La ejecución automática se evita mediante la marca `[skip ci]` en los commits de integración.

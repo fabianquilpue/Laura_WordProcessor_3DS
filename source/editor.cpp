@@ -9,6 +9,12 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <cctype>
+#include <cstdlib>
+#include <dirent.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#include <sstream>
 #include <ctime>
 #include <map>
 #include <string>
@@ -62,6 +68,12 @@ namespace
     C3D_RenderTarget* topScreen = nullptr;
     C3D_RenderTarget* bottomScreen = nullptr;
     C2D_TextBuf textBuffer = nullptr;
+    bool ptmuAvailable = false;
+    C2D_SpriteSheet closeIconSheet = nullptr;
+    C2D_SpriteSheet manualDiagramES = nullptr;
+    C2D_SpriteSheet manualPageES = nullptr;
+    C2D_SpriteSheet manualDiagramEN = nullptr;
+    C2D_SpriteSheet manualPageEN = nullptr;
 
     std::string document;
     std::size_t cursorPosition = 0, firstVisibleLine = 0;
@@ -78,6 +90,9 @@ namespace
         bool bold = false;
         bool italic = false;
         bool underline = false;
+        float size = 12.0f;
+        u32 color = COLOR_CARBON;
+        u32 background = COLOR_BLANCO;
     };
 
     std::map<std::size_t,TextStyle> characterStyles;
@@ -97,8 +112,40 @@ namespace
 
     bool boldEnabled = false, italicEnabled = false, underlineEnabled = false;
     bool showParagraphMarks = false, hudVisible = true;
+    bool formatMenuOpen = false;
+    bool formatMenuNotice = false;
+    bool mainMenuOpen = false;
+    int mainMenuSelection = 0;
+    bool mainMenuNotice = false;
+    int confirmationAction = 0; // 1: nuevo, 2: abrir, 3: salir
+    int confirmationSelection = 1; // No seleccionado por defecto
+    int confirmationTouchArmed = -1;
+    bool manualOpen = false;
+    bool mainMenuFadeActive = false;
+    u64 mainMenuFadeStart = 0;
+    bool editorExitRequested = false;
+    bool manualEnglish = false;
+    bool manualTargetEnglish = false;
+    int manualFadeMode = 0; // 1: entrada, 2: salida para cambiar idioma, 3: entrada del nuevo idioma
+    u64 manualFadeStart = 0;
+    int listStyleIndex = 0;
+    float typingFontSize = 12.0f;
+    u32 typingTextColor = COLOR_CARBON;
+    u32 typingBackgroundColor = COLOR_BLANCO;
 
     std::time_t lastModified = 0;
+
+    constexpr const char* DOCUMENT_DIRECTORY = "sdmc:/3ds/Laura";
+    std::string currentFilePath;
+    bool documentModified = false;
+    bool fileBrowserOpen = false;
+    int fileBrowserMode = 0; // 0 abrir, 1 guardar como
+    std::vector<std::string> fileBrowserEntries;
+    int fileBrowserSelection = 0;
+    int fileBrowserFirstVisible = 0;
+    int mainMenuTouchArmed = -1;
+    int fileBrowserTouchArmed = -1;
+    std::string fileBrowserMessage;
 
     struct EditorSnapshot
     {
@@ -262,6 +309,7 @@ namespace
     void markModified()
     {
         lastModified=std::time(nullptr);
+        documentModified=true;
     }
 
     EditorSnapshot makeSnapshot()
@@ -563,7 +611,8 @@ namespace
 
             const std::size_t next=nextUTF8(value,i);
 
-            styles[p+i]={boldEnabled,italicEnabled,underlineEnabled};
+            styles[p+i]={boldEnabled,italicEnabled,underlineEnabled,
+                         typingFontSize,typingTextColor,typingBackgroundColor};
 
             i=next;
         }
@@ -1371,13 +1420,15 @@ namespace
         }
 
         if(cursorPosition>=document.size())
-            return {boldEnabled,italicEnabled,underlineEnabled};
+            return {boldEnabled,italicEnabled,underlineEnabled,
+                    typingFontSize,typingTextColor,typingBackgroundColor};
 
-        return {};
+        return {boldEnabled,italicEnabled,underlineEnabled,
+                typingFontSize,typingTextColor,typingBackgroundColor};
     }
 
     void drawText(const char* s,float x,float y,float scale,u32 color,
-                  float depth=0.45f)
+                  float depth=0.80f)
     {
         C2D_Text t;
 
@@ -1390,7 +1441,7 @@ namespace
     }
 
     void drawItalicText(const char* s,float x,float y,float scale,u32 color,
-                        float depth=0.45f)
+                        float depth=0.80f)
     {
         C2D_Text t;
 
@@ -1516,7 +1567,8 @@ namespace
             const auto it=characterStyles.find(p);
             const TextStyle st=it==characterStyles.end()?TextStyle{}:it->second;
 
-            const float w=measureTextWidth(ch);
+            const float scale=TEXT_SCALE*(st.size/12.0f);
+            const float w=measureTextWidthAtScale(ch,scale);
 
             if(ch=="\t")
             {
@@ -1528,27 +1580,31 @@ namespace
                 continue;
             }
 
+            // Delante del papel (Z=0.50) y detrás del texto (Z=0.80).
+            if(st.background!=COLOR_BLANCO)
+                C2D_DrawRectSolid(x,y,0.72f,std::max(1.0f,w),12.0f,st.background);
+
             if(st.italic)
-                drawItalicText(ch.c_str(),x,y,TEXT_SCALE,COLOR_CARBON);
+                drawItalicText(ch.c_str(),x,y,scale,st.color);
             else
-                drawText(ch.c_str(),x,y,TEXT_SCALE,COLOR_CARBON);
+                drawText(ch.c_str(),x,y,scale,st.color);
 
             if(st.bold)
             {
                 if(st.italic)
                     drawItalicText(
-                        ch.c_str(),x+0.45f,y,TEXT_SCALE,COLOR_CARBON
+                        ch.c_str(),x+0.45f,y,scale,st.color
                     );
                 else
                     drawText(
-                        ch.c_str(),x+0.45f,y,TEXT_SCALE,COLOR_CARBON
+                        ch.c_str(),x+0.45f,y,scale,st.color
                     );
             }
 
             if(st.underline)
             {
                 C2D_DrawRectSolid(
-                    x,y+14.0f,0.30f,std::max(1.0f,w),1.0f,COLOR_CARBON
+                    x,y+14.0f,0.85f,std::max(1.0f,w),1.35f,st.color
                 );
             }
 
@@ -1561,56 +1617,23 @@ namespace
         }
     }
 
+    void drawPilcrow(float x,float y,float scale,u32 color,float depth=0.88f)
+    {
+        const float t=1.35f*scale;
+        const float left=x+2.0f*scale, top=y+1.0f*scale;
+        const float right=x+12.0f*scale, bottom=y+14.0f*scale;
+        const float mid=y+7.5f*scale;
+        C2D_DrawRectSolid(left,top,depth,10.0f*scale,t,color);
+        C2D_DrawRectSolid(right-t,top,depth,t,7.0f*scale,color);
+        C2D_DrawRectSolid(left,top,depth,t,mid-top,color);
+        C2D_DrawRectSolid(left,mid,depth,10.0f*scale,t,color);
+        C2D_DrawRectSolid(left,bottom-6.5f*scale,depth,t,6.5f*scale,color);
+    }
+
     void drawParagraphMark(char separator,float x,float y)
     {
-        const float cy=y+5.5f;
-
         if(separator=='\n')
-        {
-            const float t=1.25f;
-
-            C2D_DrawRectSolid(x+1.0f,cy-5.0f,0.30f,t,11.0f,COLOR_MUSGO);
-            C2D_DrawRectSolid(x+1.0f,cy-5.0f,0.30f,7.0f,t,COLOR_MUSGO);
-            C2D_DrawRectSolid(x+7.0f,cy-5.0f,0.30f,t,5.5f,COLOR_MUSGO);
-            C2D_DrawRectSolid(x+1.0f,cy+0.0f,0.30f,7.0f,t,COLOR_MUSGO);
-            C2D_DrawRectSolid(x+5.0f,cy+0.0f,0.30f,t,6.0f,COLOR_MUSGO);
-        }
-        else if(separator=='\v')
-        {
-            const float t=1.3f;
-
-            C2D_DrawRectSolid(x+1.0f,cy-4.0f,0.30f,9.0f,t,COLOR_MUSGO);
-            C2D_DrawRectSolid(x+9.0f,cy-4.0f,0.30f,t,8.0f,COLOR_MUSGO);
-            C2D_DrawRectSolid(x+5.0f,cy+2.8f,0.30f,4.5f,t,COLOR_MUSGO);
-            C2D_DrawRectSolid(x+5.0f,cy+1.0f,0.30f,t,2.0f,COLOR_MUSGO);
-            C2D_DrawRectSolid(x+4.0f,cy+2.0f,0.30f,t,1.0f,COLOR_MUSGO);
-            C2D_DrawRectSolid(x+3.0f,cy+3.0f,0.30f,t,1.0f,COLOR_MUSGO);
-        }
-        else if(separator=='\f')
-        {
-            const float lineY=cy+1.0f;
-            const float labelWidth=68.0f;
-            const float labelX=TEXT_X+(TEXT_WIDTH-labelWidth)*0.5f;
-
-            for(float px=TEXT_X;px<TEXT_X+TEXT_WIDTH;px+=6.0f)
-            {
-                if(px>=labelX-3.0f && px<labelX+labelWidth+3.0f)
-                    continue;
-
-                C2D_DrawRectSolid(
-                    px,lineY,0.30f,3.0f,1.0f,COLOR_MUSGO
-                );
-            }
-
-            C2D_DrawRectSolid(
-                labelX-2.0f,cy-3.0f,0.25f,labelWidth+4.0f,9.0f,
-                COLOR_PAPEL
-            );
-
-            drawText(
-                "Salto de página",labelX,cy-2.5f,0.28f,COLOR_MUSGO
-            );
-        }
+            drawPilcrow(x,y,0.72f,COLOR_MUSGO,0.88f);
     }
 
     float getAlignedLineX(std::size_t a,float lineWidth)
@@ -1729,7 +1752,7 @@ namespace
                     const std::string selected=document.substr(sa,sb-sa);
 
                     C2D_DrawRectSolid(
-                        x+measureTextWidth(before),y,0.47f,
+                        x+measureTextWidth(before),y,0.65f,
                         std::max(1.0f,measureTextWidth(selected)),11.0f,
                         COLOR_SELECCION
                     );
@@ -1738,12 +1761,8 @@ namespace
 
             drawStyledLine(a,b,x,y,extraSpace);
 
-            if(showParagraphMarks &&
-               b<document.size() &&
-               isSeparator(document[b]))
-            {
-                drawParagraphMark(document[b],x+lineWidth+2.0f,y);
-            }
+            if(showParagraphMarks && b<document.size() && document[b]=='\n')
+                drawParagraphMark('\n',x+lineWidth+2.0f,y);
 
             if(showParagraphMarks &&
                a==b &&
@@ -1767,7 +1786,7 @@ namespace
                (osGetTime()/CURSOR_BLINK_INTERVAL)%2==0)
             {
                 C2D_DrawRectSolid(
-                    x,y,0.30f,1.5f,10.0f,COLOR_MUSGO
+                    x,y,0.65f,1.5f,10.0f,COLOR_MUSGO
                 );
             }
         }
@@ -1831,7 +1850,7 @@ namespace
             C2D_DrawText(
                 &t,C2D_WithColor,
                 r.x+(r.width-w)/2,r.y+(r.height-h)/2,
-                0.45f,scale,scale,COLOR_CARBON
+                0.80f,scale,scale,COLOR_CARBON
             );
         }
     }
@@ -1877,6 +1896,292 @@ namespace
         }
     }
 
+
+    const u32 FORMAT_COLORS[]={
+        C2D_Color32(30,30,30,255), C2D_Color32(255,255,255,255),
+        C2D_Color32(190,55,55,255), C2D_Color32(45,105,190,255),
+        C2D_Color32(55,135,80,255), C2D_Color32(210,160,35,255)
+    };
+
+    void drawCloseButton(float x,float y,float depth=0.90f)
+    {
+        if(closeIconSheet)
+        {
+            const C2D_Image image=C2D_SpriteSheetGetImage(closeIconSheet,0);
+            if(image.subtex && image.subtex->width>0 && image.subtex->height>0)
+            {
+                const float sx=22.0f/static_cast<float>(image.subtex->width);
+                const float sy=22.0f/static_cast<float>(image.subtex->height);
+                C2D_DrawImageAt(image,x,y,depth,nullptr,sx,sy);
+                return;
+            }
+        }
+        C2D_DrawRectSolid(x,y,depth,22.0f,22.0f,C2D_Color32(170,55,55,255));
+        C2D_DrawRectSolid(x+1.0f,y+1.0f,depth+0.01f,20.0f,20.0f,COLOR_PAPEL);
+        C2D_DrawLine(x+5.0f,y+5.0f,C2D_Color32(170,55,55,255),x+17.0f,y+17.0f,C2D_Color32(170,55,55,255),1.5f,1.5f);
+        C2D_DrawLine(x+17.0f,y+5.0f,C2D_Color32(170,55,55,255),x+5.0f,y+17.0f,C2D_Color32(170,55,55,255),1.5f,1.5f);
+    }
+
+    void drawMenuBanner(const char* title)
+    {
+        const u32 moss=C2D_Color32(78,122,101,255);
+        const float x=8.0f,y=29.0f,w=304.0f;
+        const float h=24.0f,r=12.0f;
+        for(int row=0;row<24;++row)
+        {
+            const float dy=std::fabs((static_cast<float>(row)+0.5f)-h*0.5f);
+            const float inset=r-std::sqrt(std::max(0.0f,r*r-dy*dy));
+            C2D_DrawRectSolid(
+                x+inset,y+static_cast<float>(row),0.24f,
+                w-2.0f*inset,1.0f,moss
+            );
+        }
+        // Centrar el título según su altura tipográfica real dentro del banner.
+        C2D_Text titleText;
+        C2D_TextParse(&titleText,textBuffer,title);
+        C2D_TextOptimize(&titleText);
+        float titleWidth=0.0f,titleHeight=0.0f;
+        C2D_TextGetDimensions(&titleText,0.40f,0.40f,&titleWidth,&titleHeight);
+        const float titleY=y+(h-titleHeight)*0.5f;
+        drawText(title,18.0f,titleY,0.40f,COLOR_PAPEL);
+    }
+
+    void drawFormatMenu()
+    {
+        C2D_DrawRectSolid(8,29,0.20f,304,202,COLOR_PAPEL);
+        C2D_DrawRectSolid(8,29,0.21f,304,1,COLOR_BORDE);
+        C2D_DrawRectSolid(8,230,0.21f,304,1,COLOR_BORDE);
+        drawMenuBanner("FORMATO");
+        drawCloseButton(286.0f,30.0f);
+
+        drawKey({18,60,42,23},"-",false,0.48f);
+        char sizeLabel[16];
+        std::snprintf(sizeLabel,sizeof(sizeLabel),"%.0f pt",typingFontSize);
+        drawKey({65,60,170,23},sizeLabel,false,0.43f);
+        drawKey({240,60,42,23},"+",false,0.48f);
+
+        drawText("LISTAS",18,92,0.34f,COLOR_CARBON);
+        const char* listLabel=listStyleIndex==0?"• Viñetas":
+                              listStyleIndex==1?"1. Numerada":"– Guiones";
+        drawKey({18,109,264,25},listLabel,false,0.40f);
+        drawText(formatMenuNotice?"Selecciona texto primero":"Actúa sobre texto seleccionado",18,138,0.27f,formatMenuNotice?COLOR_MUSGO:COLOR_SECUNDARIO);
+
+        drawText("COLOR DE TEXTO",18,156,0.30f,COLOR_CARBON);
+        drawText("FONDO DE TEXTO",18,196,0.30f,COLOR_CARBON);
+
+        for(int i=0;i<6;++i)
+        {
+            const float x=18.0f+i*43.0f;
+            C2D_DrawRectSolid(x,170,0.22f,29,18,FORMAT_COLORS[i]);
+            C2D_DrawRectSolid(x,170,0.23f,29,1,COLOR_BORDE);
+            C2D_DrawRectSolid(x,187,0.23f,29,1,COLOR_BORDE);
+            C2D_DrawRectSolid(x,210,0.22f,29,18,FORMAT_COLORS[i]);
+            C2D_DrawRectSolid(x,210,0.23f,29,1,COLOR_BORDE);
+            C2D_DrawRectSolid(x,227,0.23f,29,1,COLOR_BORDE);
+
+            const TextStyle cursorStyle=getCursorStyle();
+            if(cursorStyle.color==FORMAT_COLORS[i])
+            {
+                C2D_DrawRectSolid(x-2.0f,168,0.86f,33.0f,2.0f,COLOR_CARBON);
+                C2D_DrawRectSolid(x-2.0f,188,0.86f,33.0f,2.0f,COLOR_CARBON);
+                C2D_DrawRectSolid(x-2.0f,168,0.86f,2.0f,22.0f,COLOR_CARBON);
+                C2D_DrawRectSolid(x+29.0f,168,0.86f,2.0f,22.0f,COLOR_CARBON);
+            }
+            if(cursorStyle.background==FORMAT_COLORS[i])
+            {
+                C2D_DrawRectSolid(x-2.0f,208,0.86f,33.0f,2.0f,COLOR_CARBON);
+                C2D_DrawRectSolid(x-2.0f,228,0.86f,33.0f,2.0f,COLOR_CARBON);
+                C2D_DrawRectSolid(x-2.0f,208,0.86f,2.0f,22.0f,COLOR_CARBON);
+                C2D_DrawRectSolid(x+29.0f,208,0.86f,2.0f,22.0f,COLOR_CARBON);
+            }
+        }
+    }
+
+    int getFormatMenuAction(float x,float y)
+    {
+        if(x>=286.0f && x<=308.0f && y>=32.0f && y<=54.0f) return 204;
+        if(y>=60 && y<=83)
+        {
+            if(x>=18 && x<=60) return 201;
+            if(x>=240 && x<=282) return 202;
+        }
+        if(y>=109 && y<=134 && x>=18 && x<=282) return 203;
+        if(y>=170 && y<=188)
+        {
+            const int i=static_cast<int>((x-18.0f)/43.0f);
+            if(i>=0 && i<6) return 210+i;
+        }
+        if(y>=210 && y<=228)
+        {
+            const int i=static_cast<int>((x-18.0f)/43.0f);
+            if(i>=0 && i<6) return 220+i;
+        }
+        return -1;
+    }
+
+    void changeSelectedSize(float delta)
+    {
+        if(!hasSelection)
+        {
+            typingFontSize=std::max(6.0f,std::min(48.0f,typingFontSize+delta));
+            return;
+        }
+        const std::size_t a=selectionStart(),b=selectionEnd();
+        pushUndo();
+        for(std::size_t p=a;p<b;p=nextUTF8(document,p))
+        {
+            TextStyle& st=characterStyles[p];
+            st.size=std::max(6.0f,std::min(48.0f,st.size+delta));
+        }
+        typingFontSize=std::max(6.0f,std::min(48.0f,typingFontSize+delta));
+        markModified();
+    }
+
+    void changeSelectedColor(u32 color,bool background)
+    {
+        // El color elegido siempre pasa a ser el formato de escritura futuro.
+        // Si se trata de un fondo no blanco, el texto futuro pasa a blanco.
+        if(background)
+        {
+            typingBackgroundColor=color;
+            if(color!=COLOR_BLANCO)
+                typingTextColor=COLOR_BLANCO;
+            else if(typingTextColor==COLOR_BLANCO)
+                typingTextColor=COLOR_CARBON;
+        }
+        else
+        {
+            typingTextColor=color;
+        }
+
+        // Y, además, se aplica inmediatamente a todos los caracteres
+        // seleccionados, sin perder sus otros atributos de formato.
+        if(!hasSelection)
+            return;
+
+        const std::size_t a=selectionStart();
+        const std::size_t b=selectionEnd();
+        if(a>=b)
+            return;
+
+        pushUndo();
+
+        for(std::size_t p=a;p<b;p=nextUTF8(document,p))
+        {
+            auto it=characterStyles.find(p);
+            if(it==characterStyles.end())
+            {
+                TextStyle inherited{
+                    boldEnabled,italicEnabled,underlineEnabled,
+                    typingFontSize,typingTextColor,typingBackgroundColor
+                };
+                it=characterStyles.emplace(p,inherited).first;
+            }
+
+            if(background)
+            {
+                it->second.background=color;
+                if(color!=COLOR_BLANCO)
+                    it->second.color=COLOR_BLANCO;
+                else if(it->second.color==COLOR_BLANCO)
+                    it->second.color=COLOR_CARBON;
+            }
+            else
+            {
+                it->second.color=color;
+            }
+        }
+
+        markModified();
+    }
+
+    void applySelectedListStyle()
+    {
+        if(!hasSelection) return;
+        const std::size_t originalAnchor=selectionAnchor;
+        const std::size_t originalCursor=cursorPosition;
+        const std::size_t first= getParagraphStart(selectionStart());
+        const std::size_t last=getParagraphStart(selectionEnd());
+        std::vector<std::size_t> starts;
+        for(std::size_t p=first;p<=last;)
+        {
+            starts.push_back(p);
+            const std::size_t e=getParagraphEnd(p);
+            if(e>=document.size()) break;
+            p=e+1;
+        }
+        pushUndo();
+        std::ptrdiff_t anchorDelta=0,cursorDelta=0;
+        const std::string prefix=listStyleIndex==0?"• ":
+                                 listStyleIndex==1?"1. ":"– ";
+        for(auto it=starts.rbegin();it!=starts.rend();++it)
+        {
+            const std::size_t p=*it;
+            std::size_t oldLength=0;
+            if(document.compare(p,2,"• ")==0 || document.compare(p,2,"– ")==0 ||
+               document.compare(p,2,"- ")==0)
+                oldLength=2;
+            else if(document.compare(p,3,"1. ")==0 ||
+                    document.compare(p,3,"2. ")==0 ||
+                    document.compare(p,3,"3. ")==0 ||
+                    document.compare(p,3,"4. ")==0 ||
+                    document.compare(p,3,"5. ")==0 ||
+                    document.compare(p,3,"6. ")==0 ||
+                    document.compare(p,3,"7. ")==0 ||
+                    document.compare(p,3,"8. ")==0 ||
+                    document.compare(p,3,"9. ")==0)
+                oldLength=3;
+
+            if(oldLength)
+            {
+                cursorPosition=p+oldLength;
+                selectionAnchor=p;
+                hasSelection=true;
+                selectionMode=false;
+                deleteSelection();
+            }
+            insertDocumentText(p,prefix);
+            const std::ptrdiff_t delta=static_cast<std::ptrdiff_t>(prefix.size())-
+                                       static_cast<std::ptrdiff_t>(oldLength);
+            if(p<=originalAnchor) anchorDelta+=delta;
+            if(p<=originalCursor) cursorDelta+=delta;
+        }
+        selectionAnchor=static_cast<std::size_t>(std::max<std::ptrdiff_t>(
+            0,static_cast<std::ptrdiff_t>(originalAnchor)+anchorDelta));
+        cursorPosition=static_cast<std::size_t>(std::max<std::ptrdiff_t>(
+            0,static_cast<std::ptrdiff_t>(originalCursor)+cursorDelta));
+        selectionAnchor=std::min(selectionAnchor,document.size());
+        cursorPosition=std::min(cursorPosition,document.size());
+        selectionMode=false;
+        hasSelection=(selectionAnchor!=cursorPosition);
+        buildVisualLines();
+        updateScroll();
+        markModified();
+    }
+
+    void activateFormatMenu(int action)
+    {
+        if(action==204)
+        {
+            formatMenuOpen=false;
+            formatMenuNotice=false;
+            return;
+        }
+        if(action==201) changeSelectedSize(-1.0f);
+        else if(action==202) changeSelectedSize(1.0f);
+        else if(action==203)
+        {
+            if(!hasSelection) { formatMenuNotice=true; return; }
+            listStyleIndex=(listStyleIndex+1)%3;
+            applySelectedListStyle();
+            formatMenuNotice=false;
+        }
+        else if(action>=210 && action<216)
+            changeSelectedColor(FORMAT_COLORS[action-210],false);
+        else if(action>=220 && action<226)
+            changeSelectedColor(FORMAT_COLORS[action-220],true);
+    }
+
     void drawToolbar()
     {
         const TextStyle cursorStyle=getCursorStyle();
@@ -1910,7 +2215,7 @@ namespace
                     break;
 
                 case 5: label="Aa"; break;
-                case 6: label="¶"; break;
+                case 6: label=""; break;
             }
 
             drawKey(
@@ -1920,6 +2225,8 @@ namespace
 
             if(i==3)
                 drawAlignmentIcon(x+11.0f,6.0f);
+            else if(i==6)
+                drawText("¶",x+15.0f,2.0f,0.56f,COLOR_CARBON,0.90f);
         }
     }
 
@@ -1995,103 +2302,14 @@ namespace
     void drawFormattedPreview(const std::string& word,float centerX,float y)
     {
         if(word.empty()) return;
-
         constexpr float PREVIEW_SCALE=0.82f;
         constexpr float MAX_WIDTH=300.0f;
-
-        std::size_t wordStart=cursorPosition;
-
-        while(wordStart>0)
-        {
-            const std::size_t prev=previousUTF8(document,wordStart);
-
-            if(isWhitespace(document.substr(prev,wordStart-prev)))
-                break;
-
-            wordStart=prev;
-        }
-
-        const std::size_t documentWordLength=
-            word.size()>=pendingDeadKey.size()
-                ?word.size()-pendingDeadKey.size()
-                :word.size();
-
-        float naturalWidth=0.0f;
-
-        for(std::size_t p=0;p<word.size();)
-        {
-            const std::size_t q=nextUTF8(word,p);
-            naturalWidth+=measureTextWidthAtScale(
-                word.substr(p,q-p),PREVIEW_SCALE
-            );
-            p=q;
-        }
-
+        const float naturalWidth=measureTextWidthAtScale(word,PREVIEW_SCALE);
         const float scale=PREVIEW_SCALE*
             std::min(1.0f,MAX_WIDTH/std::max(1.0f,naturalWidth));
-
-        float totalWidth=0.0f;
-
-        for(std::size_t p=0;p<word.size();)
-        {
-            const std::size_t q=nextUTF8(word,p);
-            totalWidth+=measureTextWidthAtScale(
-                word.substr(p,q-p),scale
-            );
-            p=q;
-        }
-
-        float x=centerX-totalWidth*0.5f;
-
-        for(std::size_t p=0;p<word.size();)
-        {
-            const std::size_t q=nextUTF8(word,p);
-            const std::string ch=word.substr(p,q-p);
-
-            const float w=measureTextWidthAtScale(ch,scale);
-
-            TextStyle style{};
-
-            if(p<documentWordLength)
-            {
-                const std::size_t absolutePosition=wordStart+p;
-                auto it=characterStyles.find(absolutePosition);
-
-                if(it!=characterStyles.end())
-                    style=it->second;
-            }
-            else
-            {
-                style={boldEnabled,italicEnabled,underlineEnabled};
-            }
-
-            if(style.italic)
-                drawItalicText(ch.c_str(),x,y,scale,COLOR_CARBON);
-            else
-                drawText(ch.c_str(),x,y,scale,COLOR_CARBON);
-
-            if(style.bold)
-            {
-                if(style.italic)
-                    drawItalicText(
-                        ch.c_str(),x+0.55f,y,scale,COLOR_CARBON
-                    );
-                else
-                    drawText(
-                        ch.c_str(),x+0.55f,y,scale,COLOR_CARBON
-                    );
-            }
-
-            if(style.underline)
-            {
-                C2D_DrawRectSolid(
-                    x,y+17.0f,0.30f,std::max(1.0f,w),1.2f,COLOR_CARBON
-                );
-            }
-
-            x+=w;
-            p=q;
-        }
+        const float width=measureTextWidthAtScale(word,scale);
+        // Vista neutra: sólo la palabra en curso, sin estilos del documento.
+        drawText(word.c_str(),centerX-width*0.5f,y,scale,COLOR_CARBON,0.90f);
     }
 
     void drawWordViewer()
@@ -2185,52 +2403,49 @@ namespace
             );
         }
 
-        C2D_DrawRectSolid(
-            0,0,0.05f,400,14,COLOR_BLANCO
-        );
-
-        C2D_DrawRectSolid(
-            0,226,0.05f,400,14,COLOR_BLANCO
-        );
-
-        C2D_DrawRectSolid(
-            0,0,0.04f,400,1,COLOR_INFO_BORDE
-        );
-
-        C2D_DrawRectSolid(
-            0,13,0.04f,400,1,COLOR_INFO_BORDE
-        );
-
-        C2D_DrawRectSolid(
-            0,0,0.04f,1,14,COLOR_INFO_BORDE
-        );
-
-        C2D_DrawRectSolid(
-            399,0,0.04f,1,14,COLOR_INFO_BORDE
-        );
-
-        C2D_DrawRectSolid(
-            0,226,0.04f,400,1,COLOR_INFO_BORDE
-        );
-
-        C2D_DrawRectSolid(
-            0,239,0.04f,400,1,COLOR_INFO_BORDE
-        );
-
-        C2D_DrawRectSolid(
-            0,226,0.04f,1,14,COLOR_INFO_BORDE
-        );
-
-        C2D_DrawRectSolid(
-            399,226,0.04f,1,14,COLOR_INFO_BORDE
-        );
+        // Márgenes libres: arriba 0–12 px y abajo 228–240 px.
+        // Z alto para que las barras queden delante del papel.
+        C2D_DrawRectSolid(0,0,0.92f,400,12,COLOR_BLANCO);
+        C2D_DrawRectSolid(0,228,0.92f,400,12,COLOR_BLANCO);
+        C2D_DrawRectSolid(0,0,0.93f,400,1,COLOR_INFO_BORDE);
+        C2D_DrawRectSolid(0,11,0.93f,400,1,COLOR_INFO_BORDE);
+        C2D_DrawRectSolid(0,0,0.93f,1,12,COLOR_INFO_BORDE);
+        C2D_DrawRectSolid(399,0,0.93f,1,12,COLOR_INFO_BORDE);
+        C2D_DrawRectSolid(0,228,0.93f,400,1,COLOR_INFO_BORDE);
+        C2D_DrawRectSolid(0,239,0.93f,400,1,COLOR_INFO_BORDE);
+        C2D_DrawRectSolid(0,228,0.93f,1,12,COLOR_INFO_BORDE);
+        C2D_DrawRectSolid(399,228,0.93f,1,12,COLOR_INFO_BORDE);
 
         drawText(
-            batteryText,5,1,0.32f,COLOR_CARBON,0.0f
+            batteryText,5,0,0.30f,COLOR_CARBON,0.98f
         );
 
+        std::string documentName="Sin título";
+        if(!currentFilePath.empty())
+        {
+            const std::size_t slash=currentFilePath.find_last_of('/');
+            documentName=currentFilePath.substr(slash==std::string::npos?0:slash+1);
+            if(documentName.size()>19) documentName=documentName.substr(0,16)+"...";
+        }
+        std::tm modifiedTime{};
+        std::tm* modifiedLocal=std::localtime(&lastModified);
+        if(modifiedLocal) modifiedTime=*modifiedLocal;
+        char modifiedStamp[24]="--/--/-- --:--";
+        std::strftime(modifiedStamp,sizeof(modifiedStamp),"%d/%m/%y %H:%M",&modifiedTime);
+        char documentInfo[72];
+        std::snprintf(documentInfo,sizeof(documentInfo),"%s%s · %s",
+                      documentName.c_str(),documentModified?" *":"",modifiedStamp);
+        C2D_Text documentInfoText;
+        C2D_TextParse(&documentInfoText,textBuffer,documentInfo);
+        C2D_TextOptimize(&documentInfoText);
+        float documentInfoWidth=0.0f;
+        C2D_TextGetDimensions(&documentInfoText,0.25f,0.25f,&documentInfoWidth,nullptr);
+        C2D_DrawText(&documentInfoText,C2D_WithColor,
+                     (400.0f-documentInfoWidth)/2.0f,0.0f,0.98f,
+                     0.25f,0.25f,COLOR_CARBON);
+
         drawText(
-            clock,365,1,0.32f,COLOR_CARBON,0.0f
+            clock,365,0,0.30f,COLOR_CARBON,0.98f
         );
 
         const std::size_t words=countWords();
@@ -2263,26 +2478,680 @@ namespace
         );
 
         drawText(
-            wordText,8,227,0.31f,COLOR_CARBON,0.0f
+            wordText,8,229,0.30f,COLOR_CARBON,0.98f
         );
 
         drawText(
-            characterText,140,227,0.31f,COLOR_CARBON,0.0f
+            characterText,140,229,0.30f,COLOR_CARBON,0.98f
         );
 
         drawText(
-            pageText,290,227,0.31f,COLOR_CARBON,0.0f
+            pageText,290,229,0.30f,COLOR_CARBON,0.98f
         );
+    }
+
+
+    void resetDocumentForNewFile();
+
+    std::string rtfEscapeText(const std::string& input)
+    {
+        std::string out;
+        for(std::size_t i=0;i<input.size();)
+        {
+            const unsigned char c=static_cast<unsigned char>(input[i]);
+            if(c<0x80)
+            {
+                if(c=='\\' || c=='{' || c=='}') { out.push_back('\\'); out.push_back(static_cast<char>(c)); }
+                else if(c=='\n') out+="\\par\n";
+                else if(c=='\v') out+="\\line ";
+                else if(c=='\f') out+="\\page ";
+                else if(c=='\t') out+="\\tab ";
+                else out.push_back(static_cast<char>(c));
+                ++i;
+                continue;
+            }
+            std::uint32_t cp=0; std::size_t n=1;
+            if((c&0xE0)==0xC0 && i+1<input.size()) { cp=((c&0x1F)<<6)|(static_cast<unsigned char>(input[i+1])&0x3F); n=2; }
+            else if((c&0xF0)==0xE0 && i+2<input.size()) { cp=((c&0x0F)<<12)|((static_cast<unsigned char>(input[i+1])&0x3F)<<6)|(static_cast<unsigned char>(input[i+2])&0x3F); n=3; }
+            else if((c&0xF8)==0xF0 && i+3<input.size()) { cp=((c&7)<<18)|((static_cast<unsigned char>(input[i+1])&0x3F)<<12)|((static_cast<unsigned char>(input[i+2])&0x3F)<<6)|(static_cast<unsigned char>(input[i+3])&0x3F); n=4; }
+            if(cp<=0xFFFF) out+="\\u"+std::to_string(static_cast<int>(static_cast<std::int16_t>(cp)))+"?";
+            else
+            {
+                cp-=0x10000;
+                const int hi=static_cast<int>(0xD800+(cp>>10));
+                const int lo=static_cast<int>(0xDC00+(cp&0x3FF));
+                out+="\\u"+std::to_string(static_cast<int>(static_cast<std::int16_t>(hi)))+"?\\u"+std::to_string(static_cast<int>(static_cast<std::int16_t>(lo)))+"?";
+            }
+            i+=n;
+        }
+        return out;
+    }
+
+    std::uint32_t decodeRtfCodepoint(const std::string& s,std::size_t& p)
+    {
+        if(p>=s.size()) return 0;
+        const unsigned char c=static_cast<unsigned char>(s[p++]);
+        if(c<0x80) return c;
+        if((c&0xE0)==0xC0 && p<s.size()) return ((c&0x1F)<<6)|(static_cast<unsigned char>(s[p++])&0x3F);
+        if((c&0xF0)==0xE0 && p+1<s.size()) return ((c&0x0F)<<12)|((static_cast<unsigned char>(s[p++])&0x3F)<<6)|(static_cast<unsigned char>(s[p++])&0x3F);
+        if((c&0xF8)==0xF0 && p+2<s.size()) return ((c&7)<<18)|((static_cast<unsigned char>(s[p++])&0x3F)<<12)|((static_cast<unsigned char>(s[p++])&0x3F)<<6)|(static_cast<unsigned char>(s[p++])&0x3F);
+        return '?';
+    }
+
+    void appendUtf8(std::string& out,std::uint32_t cp)
+    {
+        if(cp<=0x7F) out.push_back(static_cast<char>(cp));
+        else if(cp<=0x7FF) { out.push_back(static_cast<char>(0xC0|(cp>>6))); out.push_back(static_cast<char>(0x80|(cp&0x3F))); }
+        else if(cp<=0xFFFF) { out.push_back(static_cast<char>(0xE0|(cp>>12))); out.push_back(static_cast<char>(0x80|((cp>>6)&0x3F))); out.push_back(static_cast<char>(0x80|(cp&0x3F))); }
+        else { out.push_back(static_cast<char>(0xF0|(cp>>18))); out.push_back(static_cast<char>(0x80|((cp>>12)&0x3F))); out.push_back(static_cast<char>(0x80|((cp>>6)&0x3F))); out.push_back(static_cast<char>(0x80|(cp&0x3F))); }
+    }
+
+    std::vector<u32> collectRtfColors()
+    {
+        std::vector<u32> colors={COLOR_CARBON,COLOR_BLANCO};
+        auto add=[&](u32 c){ if(std::find(colors.begin(),colors.end(),c)==colors.end()) colors.push_back(c); };
+        add(typingTextColor); add(typingBackgroundColor);
+        for(const auto& e:characterStyles) { add(e.second.color); add(e.second.background); }
+        return colors;
+    }
+
+    int rtfColorIndex(const std::vector<u32>& colors,u32 color)
+    {
+        auto it=std::find(colors.begin(),colors.end(),color);
+        return it==colors.end()?0:static_cast<int>(it-colors.begin())+1;
+    }
+
+    bool buildRtfDocument(std::string& out)
+    {
+        const auto colors=collectRtfColors();
+        out="{\\rtf1\\ansi\\ansicpg1252\\deff0\\uc1\\viewkind4\n{\\colortbl;";
+        for(u32 c:colors)
+        {
+            out+="\\red"+std::to_string(c&255);
+            out+="\\green"+std::to_string((c>>8)&255);
+            out+="\\blue"+std::to_string((c>>16)&255)+";";
+        }
+        out+="}\n\\pard\\ql\\f0\\fs24 ";
+        std::size_t paragraph=0;
+        int lastAlign=-1,lastIndent=-1; float lastSpacing=-1.0f;
+        for(std::size_t p=0;p<document.size();)
+        {
+            if(p==paragraph)
+            {
+                const int align=getParagraphAlignment(p);
+                const int indent=getParagraphIndent(p);
+                const float spacing=getParagraphSpacing(p);
+                if(align!=lastAlign) { out+=(align==1?"\\qc ":align==2?"\\qr ":align==3?"\\qj ":"\\ql "); lastAlign=align; }
+                if(indent!=lastIndent) { out+="\\li"+std::to_string(indent*240)+" "; lastIndent=indent; }
+                if(std::fabs(spacing-lastSpacing)>0.001f) { out+="\\sl"+std::to_string(static_cast<int>(spacing*240.0f))+"\\slmult0 "; lastSpacing=spacing; }
+            }
+            if(document[p]=='\n')
+            {
+                out+="\\par\n"; ++p; paragraph=p; lastAlign=-1; lastIndent=-1; lastSpacing=-1.0f; continue;
+            }
+            if(document[p]=='\v') { out+="\\line "; ++p; continue; }
+            if(document[p]=='\f') { out+="\\page "; ++p; continue; }
+            TextStyle st;
+            auto it=characterStyles.find(p);
+            if(it!=characterStyles.end()) st=it->second;
+            else { st.bold=boldEnabled; st.italic=italicEnabled; st.underline=underlineEnabled; st.size=typingFontSize; st.color=typingTextColor; st.background=typingBackgroundColor; }
+            out+="{";
+            out+=(st.bold?"\\b ":"\\b0 ");
+            out+=(st.italic?"\\i ":"\\i0 ");
+            out+=(st.underline?"\\ul ":"\\ulnone ");
+            out+="\\fs"+std::to_string(std::max(8,static_cast<int>(st.size*2.0f)));
+            out+="\\cf"+std::to_string(rtfColorIndex(colors,st.color));
+            out+="\\highlight"+std::to_string(rtfColorIndex(colors,st.background))+" ";
+            const std::size_t next=decodeRtfCodepoint(document,p);
+            const std::string one=document.substr(p-(next<0x80?1:next<=0x7FF?2:next<=0xFFFF?3:4), (next<0x80?1:next<=0x7FF?2:next<=0xFFFF?3:4));
+            out+=rtfEscapeText(one);
+            out+="}";
+        }
+        out+="}";
+        return true;
+    }
+
+    void appendCp1252(std::string& out,unsigned char value)
+    {
+        static const std::uint16_t table[32]={
+            0x20AC,0x0081,0x201A,0x0192,0x201E,0x2026,0x2020,0x2021,
+            0x02C6,0x2030,0x0160,0x2039,0x0152,0x008D,0x017D,0x008F,
+            0x0090,0x2018,0x2019,0x201C,0x201D,0x2022,0x2013,0x2014,
+            0x02DC,0x2122,0x0161,0x203A,0x0153,0x009D,0x017E,0x0178
+        };
+        const std::uint32_t cp=(value>=0x80&&value<=0x9F)?table[value-0x80]:value;
+        appendUtf8(out,cp);
+    }
+
+    bool parseRtfDocument(const std::string& input,std::string& out,
+                          std::map<std::size_t,TextStyle>& styles,
+                          std::map<std::size_t,int>& indents,
+                          std::map<std::size_t,int>& alignments,
+                          std::map<std::size_t,float>& spacings)
+    {
+        if(input.find("{\\rtf") == std::string::npos) return false;
+        std::vector<u32> colors;
+        const std::size_t ct=input.find("{\\colortbl");
+        if(ct!=std::string::npos)
+        {
+            const std::size_t ce=input.find('}',ct);
+            if(ce!=std::string::npos)
+            {
+                std::size_t q=ct;
+                while((q=input.find("\\red",q))!=std::string::npos && q<ce)
+                {
+                    q+=4; int r=std::atoi(input.c_str()+q);
+                    const auto gpos=input.find("\\green",q); if(gpos==std::string::npos||gpos>ce) break;
+                    int g=std::atoi(input.c_str()+gpos+6);
+                    const auto bpos=input.find("\\blue",gpos); if(bpos==std::string::npos||bpos>ce) break;
+                    int b=std::atoi(input.c_str()+bpos+5);
+                    colors.push_back(C2D_Color32(r,g,b,255)); q=bpos+5;
+                }
+            }
+        }
+        struct State { TextStyle style; int align=0; int indent=0; float spacing=1.0f; int uc=1; bool skip=false; };
+        State st; std::vector<State> stack; out.clear(); styles.clear(); indents.clear(); alignments.clear(); spacings.clear();
+        indents[0]=0; alignments[0]=0; spacings[0]=1.0f;
+        int fallback=0;
+        for(std::size_t i=0;i<input.size();)
+        {
+            char c=input[i++];
+            if(c=='{') { stack.push_back(st); continue; }
+            if(c=='}') { if(!stack.empty()) { st=stack.back(); stack.pop_back(); } continue; }
+            if(st.skip) continue;
+            if(c!='\\') { if(c=='\r'||c=='\n') continue; const std::size_t pos=out.size(); out.push_back(c); styles[pos]=st.style; continue; }
+            if(i>=input.size()) break;
+            char sym=input[i++];
+            if(sym=='\\'||sym=='{'||sym=='}') { const std::size_t pos=out.size(); out.push_back(sym); styles[pos]=st.style; continue; }
+            if(sym=='\'')
+            {
+                if(i+1<input.size())
+                {
+                    char hex[3]={input[i],input[i+1],0}; i+=2;
+                    const unsigned char v=static_cast<unsigned char>(std::strtoul(hex,nullptr,16));
+                    const std::size_t pos=out.size(); appendCp1252(out,v); styles[pos]=st.style;
+                }
+                continue;
+            }
+            if(!std::isalpha(static_cast<unsigned char>(sym)))
+            {
+                if(sym=='~') { const std::size_t pos=out.size(); out.push_back(' '); styles[pos]=st.style; }
+                else if(sym=='-'||sym=='_') { const std::size_t pos=out.size(); out.push_back('-'); styles[pos]=st.style; }
+                continue;
+            }
+            std::string word(1,sym);
+            while(i<input.size() && std::isalpha(static_cast<unsigned char>(input[i]))) word.push_back(input[i++]);
+            bool negative=false; if(i<input.size()&&input[i]=='-') { negative=true; ++i; }
+            int number=0; bool hasNumber=false;
+            while(i<input.size()&&std::isdigit(static_cast<unsigned char>(input[i]))) { hasNumber=true; number=number*10+(input[i++]-'0'); }
+            if(negative) number=-number;
+            if(i<input.size()&&input[i]==' ') ++i;
+            if(word=="fonttbl"||word=="stylesheet"||word=="info"||word=="generator"||word=="colortbl"||word=="pict"||word=="object"||word=="header"||word=="footer") { st.skip=true; continue; }
+            if(word=="pard") { st.align=0; st.indent=0; st.spacing=1.0f; }
+            else if(word=="plain") st.style=TextStyle{};
+            else if(word=="b") st.style.bold=!hasNumber||number!=0;
+            else if(word=="i") st.style.italic=!hasNumber||number!=0;
+            else if(word=="ul") st.style.underline=true;
+            else if(word=="ulnone") st.style.underline=false;
+            else if(word=="fs"&&hasNumber) st.style.size=std::max(4.0f,number/2.0f);
+            else if(word=="cf"&&hasNumber) st.style.color=(number>0&&static_cast<std::size_t>(number)<=colors.size())?colors[number-1]:COLOR_CARBON;
+            else if(word=="highlight"&&hasNumber) st.style.background=(number>0&&static_cast<std::size_t>(number)<=colors.size())?colors[number-1]:COLOR_BLANCO;
+            else if(word=="ql") st.align=0;
+            else if(word=="qc") st.align=1;
+            else if(word=="qr") st.align=2;
+            else if(word=="qj") st.align=3;
+            else if(word=="li"&&hasNumber) st.indent=std::max(0,std::min(MAX_INDENT_LEVEL,number/240));
+            else if(word=="sl"&&hasNumber) st.spacing=std::max(0.5f,std::min(3.0f,std::fabs(number/240.0f)));
+            else if(word=="uc"&&hasNumber) st.uc=std::max(0,std::min(8,number));
+            else if(word=="u"&&hasNumber)
+            {
+                int signedValue=number; if(signedValue<0) signedValue+=65536;
+                std::uint32_t cp=static_cast<std::uint32_t>(signedValue);
+                bool consumedSurrogateFallback=false;
+                if(cp>=0xD800&&cp<=0xDBFF&&i<input.size()&&input[i]=='?')
+                {
+                    ++i;
+                    consumedSurrogateFallback=true;
+                    if(i+2<input.size()&&input.compare(i,2,"\\u")==0)
+                    {
+                        i+=2;
+                        bool lowNegative=false;
+                        if(i<input.size()&&input[i]=='-') { lowNegative=true; ++i; }
+                        int low=0;
+                        while(i<input.size()&&std::isdigit(static_cast<unsigned char>(input[i]))) low=low*10+(input[i++]-'0');
+                        if(lowNegative) low=-low;
+                        if(i<input.size()&&input[i]=='?') ++i;
+                        const std::uint32_t lo=static_cast<std::uint32_t>(low<0?low+65536:low);
+                        if(lo>=0xDC00&&lo<=0xDFFF) cp=0x10000+((cp-0xD800)<<10)+(lo-0xDC00);
+                    }
+                    fallback=0;
+                }
+                const std::size_t pos=out.size(); appendUtf8(out,cp); styles[pos]=st.style;
+                fallback=consumedSurrogateFallback?0:st.uc;
+            }
+            else if(word=="par"||word=="line"||word=="page"||word=="tab")
+            {
+                const std::size_t pos=out.size();
+                if(word=="par") { out.push_back('\n'); indents[pos+1]=st.indent; alignments[pos+1]=st.align; spacings[pos+1]=st.spacing; }
+                else if(word=="line") out.push_back('\v');
+                else if(word=="page") out.push_back('\f');
+                else out.push_back('\t');
+            }
+            if(fallback>0 && i<input.size() && input[i]!='\\') { ++i; --fallback; }
+        }
+        return true;
+    }
+
+    bool ensureDocumentDirectory()
+    {
+        mkdir("sdmc:/3ds",0777);
+        mkdir(DOCUMENT_DIRECTORY,0777);
+        struct stat st;
+        return stat(DOCUMENT_DIRECTORY,&st)==0 && S_ISDIR(st.st_mode);
+    }
+
+    void refreshFileBrowser()
+    {
+        fileBrowserEntries.clear(); fileBrowserSelection=0; fileBrowserFirstVisible=0; fileBrowserTouchArmed=-1;
+        if(!ensureDocumentDirectory()) { fileBrowserMessage="No se pudo acceder a la SD"; return; }
+        DIR* dir=opendir(DOCUMENT_DIRECTORY);
+        if(!dir) { fileBrowserMessage="No se pudo abrir la carpeta"; return; }
+        dirent* ent;
+        while((ent=readdir(dir))!=nullptr)
+        {
+            const std::string name=ent->d_name;
+            if(name.size()>4 && name.substr(name.size()-4)==".rtf") fileBrowserEntries.push_back(name);
+        }
+        closedir(dir);
+        std::sort(fileBrowserEntries.begin(),fileBrowserEntries.end());
+        fileBrowserMessage=fileBrowserEntries.empty()?"No hay documentos RTF": "Selecciona un documento";
+    }
+
+    std::string makeNewDocumentPath()
+    {
+        std::time_t now=std::time(nullptr); std::tm* tmv=std::localtime(&now);
+        char name[80]; std::strftime(name,sizeof(name),"Documento_%Y%m%d_%H%M%S.rtf",tmv);
+        std::string path=std::string(DOCUMENT_DIRECTORY)+"/"+name;
+        for(int suffix=2;access(path.c_str(),F_OK)==0;++suffix)
+        {
+            char extra[24]; std::snprintf(extra,sizeof(extra),"_%d.rtf",suffix);
+            path=std::string(DOCUMENT_DIRECTORY)+"/Documento_"+std::string(name+10,15)+extra;
+        }
+        return path;
+    }
+
+    bool saveDocumentToPath(const std::string& path)
+    {
+        if(!ensureDocumentDirectory()) { fileBrowserMessage="Error: tarjeta SD no disponible"; return false; }
+        std::string rtf; buildRtfDocument(rtf);
+        const std::string temporaryPath=path+".tmp";
+        FILE* file=std::fopen(temporaryPath.c_str(),"wb");
+        if(!file) { fileBrowserMessage="No se pudo crear el archivo"; return false; }
+        const std::size_t written=std::fwrite(rtf.data(),1,rtf.size(),file);
+        const int closeResult=std::fclose(file);
+        if(written!=rtf.size() || closeResult!=0 ||
+           std::rename(temporaryPath.c_str(),path.c_str())!=0)
+        {
+            std::remove(temporaryPath.c_str());
+            fileBrowserMessage="Error al escribir el documento";
+            return false;
+        }
+        currentFilePath=path; documentModified=false; lastModified=std::time(nullptr); fileBrowserMessage="Documento guardado";
+        return true;
+    }
+
+    bool loadDocumentFromPath(const std::string& path)
+    {
+        FILE* file=std::fopen(path.c_str(),"rb");
+        if(!file) { fileBrowserMessage="No se pudo abrir el archivo"; return false; }
+        if(std::fseek(file,0,SEEK_END)!=0) { std::fclose(file); return false; }
+        const long length=std::ftell(file);
+        if(length<0||length>2*1024*1024) { std::fclose(file); fileBrowserMessage="Archivo demasiado grande"; return false; }
+        std::rewind(file); std::string data(static_cast<std::size_t>(length),'\0');
+        const std::size_t got=std::fread(&data[0],1,data.size(),file); std::fclose(file);
+        if(got!=data.size()) { fileBrowserMessage="Lectura incompleta"; return false; }
+        std::string loaded;
+        std::map<std::size_t,TextStyle> styles;
+        std::map<std::size_t,int> indents,alignments;
+        std::map<std::size_t,float> spacings;
+        if(!parseRtfDocument(data,loaded,styles,indents,alignments,spacings))
+        { fileBrowserMessage="El archivo no parece ser RTF válido"; return false; }
+        document.swap(loaded); characterStyles.swap(styles);
+        paragraphIndents.swap(indents); paragraphAlignments.swap(alignments); paragraphLineSpacing.swap(spacings);
+        if(paragraphIndents.empty()) paragraphIndents[0]=0;
+        if(paragraphAlignments.empty()) paragraphAlignments[0]=0;
+        if(paragraphLineSpacing.empty()) paragraphLineSpacing[0]=1.0f;
+        cursorPosition=firstVisibleLine=0; preferredVerticalColumn=-1;
+        hasSelection=selectionMode=false; selectionAnchor=0;
+        typingFontSize=12.0f;
+        typingTextColor=COLOR_CARBON;
+        typingBackgroundColor=COLOR_BLANCO;
+        boldEnabled=italicEnabled=underlineEnabled=false;
+        const TextStyle initialStyle=getCursorStyle();
+        boldEnabled=initialStyle.bold;
+        italicEnabled=initialStyle.italic;
+        underlineEnabled=initialStyle.underline;
+        typingFontSize=initialStyle.size;
+        typingTextColor=initialStyle.color;
+        typingBackgroundColor=initialStyle.background;
+        undoHistory.clear(); redoHistory.clear(); pendingDeadKey.clear();
+        currentFilePath=path; documentModified=false; lastModified=std::time(nullptr);
+        buildVisualLines(); updateScroll(); return true;
+    }
+
+    void openFileBrowser(int mode)
+    {
+        fileBrowserMode=mode; fileBrowserOpen=true; refreshFileBrowser();
+    }
+
+    void closeFileBrowser()
+    {
+        fileBrowserOpen=false; fileBrowserTouchArmed=-1;
+    }
+
+    void activateFileBrowserRow(int row)
+    {
+        if(row<0||row>=static_cast<int>(fileBrowserEntries.size())) return;
+        if(fileBrowserMode==0)
+        {
+            const std::string path=std::string(DOCUMENT_DIRECTORY)+"/"+fileBrowserEntries[row];
+            if(loadDocumentFromPath(path)) { closeFileBrowser(); mainMenuNotice=false; }
+        }
+        else
+        {
+            const std::string path=std::string(DOCUMENT_DIRECTORY)+"/"+fileBrowserEntries[row];
+            if(saveDocumentToPath(path)) closeFileBrowser();
+        }
+    }
+
+    void saveAsNewDocument()
+    {
+        const std::string path=makeNewDocumentPath();
+        if(saveDocumentToPath(path)) mainMenuNotice=false;
+        else mainMenuNotice=true;
+    }
+
+    void performConfirmedAction(int action)
+    {
+        if(action==1) { resetDocumentForNewFile(); currentFilePath.clear(); documentModified=false; }
+        else if(action==2) openFileBrowser(0);
+        else if(action==3) editorExitRequested=true;
+    }
+
+    void drawFileBrowser()
+    {
+        C2D_DrawRectSolid(15,38,0.70f,290,190,COLOR_PAPEL);
+        C2D_DrawRectSolid(15,38,0.71f,290,2,COLOR_MUSGO);
+        drawText(fileBrowserMode==0?"ABRIR DOCUMENTO":"GUARDAR COMO",25,45,0.40f,COLOR_MUSGO,0.94f);
+        drawText(fileBrowserMessage.c_str(),25,66,0.27f,COLOR_SECUNDARIO,0.94f);
+        const int count=static_cast<int>(fileBrowserEntries.size());
+        for(int i=0;i<5 && fileBrowserFirstVisible+i<count;++i)
+        {
+            const int index=fileBrowserFirstVisible+i;
+            const float y=88.0f+i*23.0f;
+            if(index==fileBrowserSelection)
+                C2D_DrawRectSolid(22,y,0.74f,276,21,C2D_Color32(218,231,220,255));
+            drawText(fileBrowserEntries[index].c_str(),29,y+4,0.29f,COLOR_CARBON,0.95f);
+        }
+        drawText("A: abrir/guardar   B: volver",25,207,0.25f,COLOR_MUSGO,0.94f);
+    }
+
+
+    void resetDocumentForNewFile()
+    {
+        document.clear();
+        currentFilePath.clear();
+        documentModified=false;
+        cursorPosition=firstVisibleLine=0;
+        preferredVerticalColumn=-1;
+        paragraphIndents.clear();
+        paragraphIndents[0]=0;
+        paragraphAlignments.clear();
+        paragraphAlignments[0]=0;
+        paragraphLineSpacing.clear();
+        paragraphLineSpacing[0]=1.0f;
+        characterStyles.clear();
+        hasSelection=selectionMode=false;
+        selectionAnchor=0;
+        boldEnabled=italicEnabled=underlineEnabled=false;
+        typingFontSize=12.0f;
+        typingTextColor=COLOR_CARBON;
+        typingBackgroundColor=COLOR_BLANCO;
+        undoHistory.clear();
+        redoHistory.clear();
+        pendingDeadKey.clear();
+        buildVisualLines();
+        markModified();
+    }
+
+    void drawConfirmationDialog()
+    {
+        const float pulse=0.5f+0.5f*std::sin(
+            static_cast<float>(osGetTime()%1200)*6.2831853f/1200.0f
+        );
+        const u8 glow=static_cast<u8>(35.0f+70.0f*pulse);
+
+        // Modal de pantalla completa: tapa por completo el menú subyacente.
+        C2D_DrawRectSolid(0,0,0.94f,320,240,C2D_Color32(18,24,20,238));
+        C2D_DrawRectSolid(8,8,0.96f,304,224,COLOR_PAPEL);
+        C2D_DrawRectSolid(8,8,0.97f,304,4,COLOR_MUSGO);
+        C2D_DrawRectSolid(8,228,0.97f,304,4,COLOR_MUSGO);
+        C2D_DrawRectSolid(8,8,0.97f,4,224,COLOR_MUSGO);
+        C2D_DrawRectSolid(308,8,0.97f,4,224,COLOR_MUSGO);
+
+        drawText("CONFIRMAR",24,34,0.42f,COLOR_MUSGO,0.99f);
+        drawText("Se perderán todos los cambios no guardados.",24,83,0.34f,COLOR_CARBON,0.99f);
+        drawText("¿Quieres proceder?",24,108,0.34f,COLOR_CARBON,0.99f);
+
+        const float yesX=48.0f, noX=176.0f, optionY=158.0f;
+        const u32 yesFill=confirmationSelection==0
+            ? C2D_Color32(70+glow/5,150+glow/3,91+glow/4,255)
+            : C2D_Color32(78,145,94,255);
+        const u32 noFill=confirmationSelection==1
+            ? C2D_Color32(190+glow/4,68+glow/6,68+glow/6,255)
+            : C2D_Color32(190,82,82,255);
+
+        C2D_DrawRectSolid(yesX,optionY,0.98f,96,42,yesFill);
+        C2D_DrawRectSolid(noX,optionY,0.98f,96,42,noFill);
+        drawText("Sí",yesX+40,optionY+10,0.38f,COLOR_BLANCO,0.99f);
+        drawText("No",noX+40,optionY+10,0.38f,COLOR_BLANCO,0.99f);
+
+        const float selectedX=confirmationSelection==0?yesX:noX;
+        C2D_DrawRectSolid(selectedX-3,optionY-3,0.99f,102,2,COLOR_CARBON);
+        C2D_DrawRectSolid(selectedX-3,optionY+43,0.99f,102,2,COLOR_CARBON);
+        C2D_DrawRectSolid(selectedX-3,optionY-3,0.99f,2,48,COLOR_CARBON);
+        C2D_DrawRectSolid(selectedX+97,optionY-3,0.99f,2,48,COLOR_CARBON);
+
+        drawText("A: confirmar     B: cancelar",24,213,0.27f,COLOR_MUSGO,0.99f);
+    }
+
+    void drawMainMenu()
+    {
+        C2D_DrawRectSolid(8.0f,29.0f,0.20f,304.0f,202.0f,COLOR_PAPEL);
+        C2D_DrawRectSolid(8.0f,29.0f,0.21f,304.0f,1.0f,COLOR_BORDE);
+        C2D_DrawRectSolid(8.0f,230.0f,0.21f,304.0f,1.0f,COLOR_BORDE);
+        drawMenuBanner("MENÚ DE INICIO");
+        drawCloseButton(286.0f,30.0f);
+
+        const char* items[]={
+            "Nuevo archivo", "Abrir", "Guardar", "Guardar como",
+            "Manual del usuario", "Acerca de", "Salir del programa"
+        };
+
+        const float menuPulse=0.5f+0.5f*std::sin(
+            static_cast<float>(osGetTime()%1200)*6.2831853f/1200.0f
+        );
+        const u8 menuGlow=static_cast<u8>(35.0f+70.0f*menuPulse);
+
+        for(int i=0;i<7;++i)
+        {
+            const float y=59.0f+i*22.0f;
+            const bool active=(i==mainMenuSelection);
+            const u32 rowFill=active
+                ? C2D_Color32(
+                    static_cast<u8>(190-menuGlow/5),
+                    static_cast<u8>(218+menuGlow/5),
+                    static_cast<u8>(194-menuGlow/7),
+                    255
+                  )
+                : COLOR_PAPEL;
+
+            C2D_DrawRectSolid(18.0f,y,0.30f,264.0f,20.0f,rowFill);
+            C2D_DrawRectSolid(18.0f,y,0.31f,264.0f,1.0f,COLOR_BORDE);
+            C2D_DrawRectSolid(18.0f,y+19.0f,0.31f,264.0f,1.0f,COLOR_BORDE);
+            C2D_DrawRectSolid(18.0f,y,0.31f,1.0f,20.0f,COLOR_BORDE);
+            C2D_DrawRectSolid(281.0f,y,0.31f,1.0f,20.0f,COLOR_BORDE);
+
+            if(active)
+            {
+                const u32 borderColor=C2D_Color32(
+                    static_cast<u8>(35+menuGlow/5),
+                    static_cast<u8>(105+menuGlow/3),
+                    static_cast<u8>(55+menuGlow/5),
+                    255
+                );
+                C2D_DrawRectSolid(17.0f,y-1.0f,0.33f,266.0f,1.5f,borderColor);
+                C2D_DrawRectSolid(17.0f,y+19.5f,0.33f,266.0f,1.5f,borderColor);
+                C2D_DrawRectSolid(17.0f,y-1.0f,0.33f,1.5f,22.0f,borderColor);
+                C2D_DrawRectSolid(281.5f,y-1.0f,0.33f,1.5f,22.0f,borderColor);
+            }
+
+            drawText(items[i],27.0f,y+3.0f,0.32f,COLOR_CARBON,0.90f);
+        }
+
+        if(mainMenuNotice)
+            drawText(fileBrowserMessage.empty()?"Accion no disponible":fileBrowserMessage.c_str(),18.0f,218.0f,0.25f,COLOR_MUSGO);
+        if(fileBrowserOpen)
+            drawFileBrowser();
+        if(confirmationAction!=0)
+            drawConfirmationDialog();
+    }
+
+    void drawManualPage(u8 fadeAlpha)
+    {
+        C2D_TargetClear(topScreen,COLOR_CREMA);
+        C2D_SceneBegin(topScreen);
+        C2D_SpriteSheet topSheet=manualEnglish?manualDiagramEN:manualDiagramES;
+        if(topSheet)
+        {
+            const C2D_Image image=C2D_SpriteSheetGetImage(topSheet,0);
+            C2D_DrawImageAt(image,0.0f,0.0f,0.90f,nullptr,0.5f,0.5f);
+        }
+        else
+        {
+            C2D_DrawRectSolid(12,12,0.20f,376,216,COLOR_PAPEL);
+            C2D_DrawRectSolid(12,12,0.21f,376,2,COLOR_MUSGO);
+            drawText(manualEnglish?"LAURA USER GUIDE":"MANUAL DE LAURA",
+                     24,24,0.58f,COLOR_MUSGO,0.90f);
+            drawText(manualEnglish?"The diagram image could not be loaded."
+                                  :"No se pudo cargar la imagen del esquema.",
+                     24,110,0.36f,COLOR_SECUNDARIO,0.90f);
+        }
+        if(fadeAlpha>0)
+            C2D_DrawRectSolid(0,0,0.99f,400,240,
+                              C2D_Color32(0,0,0,fadeAlpha));
+
+        C2D_TargetClear(bottomScreen,COLOR_CREMA);
+        C2D_SceneBegin(bottomScreen);
+        C2D_SpriteSheet bottomSheet=manualEnglish?manualPageEN:manualPageES;
+        if(bottomSheet)
+        {
+            const C2D_Image image=C2D_SpriteSheetGetImage(bottomSheet,0);
+            C2D_DrawImageAt(image,0.0f,0.0f,0.90f,nullptr,0.5f,0.5f);
+        }
+        else
+        {
+            C2D_DrawRectSolid(8,8,0.20f,304,224,COLOR_PAPEL);
+            C2D_DrawRectSolid(8,8,0.21f,304,2,COLOR_MUSGO);
+            drawText(manualEnglish?"USER MANUAL":"MANUAL DEL USUARIO",
+                     20,22,0.48f,COLOR_MUSGO,0.90f);
+            drawText(manualEnglish?"The manual page image could not be loaded."
+                                  :"No se pudo cargar la imagen del manual.",
+                     20,100,0.34f,COLOR_SECUNDARIO,0.90f);
+            drawText(manualEnglish?"Press B to close."
+                                  :"Presiona B para cerrar.",
+                     20,210,0.28f,COLOR_MUSGO,0.90f);
+        }
+        // La X se superpone al extremo derecho de la banda de título.
+        drawCloseButton(290.0f,4.0f,0.97f);
+
+        if(fadeAlpha>0)
+            C2D_DrawRectSolid(0,0,0.99f,320,240,
+                              C2D_Color32(0,0,0,fadeAlpha));
+    }
+
+    void drawManualScreen(u64 now)
+    {
+        u8 alpha=0;
+        constexpr u64 HALF_FADE=450;
+        constexpr u64 ENTRY_FADE=900;
+
+        if(manualFadeMode==1)
+        {
+            const u64 elapsed=std::min<u64>(now-manualFadeStart,ENTRY_FADE);
+            alpha=static_cast<u8>(255-(elapsed*255)/ENTRY_FADE);
+            if(elapsed>=ENTRY_FADE)
+                manualFadeMode=0;
+        }
+        else if(manualFadeMode==2)
+        {
+            const u64 elapsed=std::min<u64>(now-manualFadeStart,HALF_FADE);
+            alpha=static_cast<u8>((elapsed*255)/HALF_FADE);
+            if(elapsed>=HALF_FADE)
+            {
+                manualEnglish=manualTargetEnglish;
+                manualFadeMode=3;
+                manualFadeStart=now;
+                alpha=255;
+            }
+        }
+        else if(manualFadeMode==3)
+        {
+            const u64 elapsed=std::min<u64>(now-manualFadeStart,HALF_FADE);
+            alpha=static_cast<u8>(255-(elapsed*255)/HALF_FADE);
+            if(elapsed>=HALF_FADE)
+                manualFadeMode=0;
+        }
+        else if(manualFadeMode==4)
+        {
+            const u64 elapsed=std::min<u64>(now-manualFadeStart,HALF_FADE);
+            alpha=static_cast<u8>((elapsed*255)/HALF_FADE);
+            if(elapsed>=HALF_FADE)
+            {
+                manualOpen=false;
+                manualFadeMode=0;
+                mainMenuOpen=true;
+                mainMenuFadeActive=true;
+                mainMenuFadeStart=now;
+                mainMenuNotice=false;
+            }
+        }
+
+        drawManualPage(alpha);
     }
 
     void drawBottomScreen(bool shift,bool alt)
     {
-        drawToolbar();
-        drawWordViewer();
-        drawKeyboard(shift,alt);
+        if(mainMenuOpen)
+        {
+            drawMainMenu();
+            return;
+        }
 
-        if(capsLock)
-            drawText("MAY",283,64,0.30f,COLOR_MUSGO);
+        // La barra permanece visible y operativa sobre el panel Aa.
+        drawToolbar();
+
+        if(formatMenuOpen)
+        {
+            drawFormatMenu();
+        }
+        else
+        {
+            drawWordViewer();
+            drawKeyboard(shift,alt);
+            if(capsLock)
+                drawText("MAY",283,64,0.30f,COLOR_MUSGO);
+        }
     }
 
     void drawEditor(bool shift,bool alt)
@@ -2290,6 +3159,13 @@ namespace
         C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
 
         C2D_TextBufClear(textBuffer);
+
+        if(manualOpen)
+        {
+            drawManualScreen(osGetTime());
+            C3D_FrameEnd(0);
+            return;
+        }
 
         C2D_TargetClear(topScreen,COLOR_CREMA);
         C2D_SceneBegin(topScreen);
@@ -2304,23 +3180,62 @@ namespace
         if(hudVisible)
             drawInfoBars();
 
+        const u64 fadeNow=osGetTime();
+        const u64 fadeElapsed=fadeNow-mainMenuFadeStart;
+        const u8 menuFadeAlpha=mainMenuFadeActive
+            ? static_cast<u8>(fadeElapsed>=450 ? 0 : 255-(fadeElapsed*255)/450)
+            : 0;
+        if(mainMenuFadeActive && fadeElapsed>=450)
+            mainMenuFadeActive=false;
+        if(menuFadeAlpha>0)
+            C2D_DrawRectSolid(0,0,0.99f,400,240,C2D_Color32(0,0,0,menuFadeAlpha));
+
         C2D_TargetClear(bottomScreen,COLOR_CREMA);
         C2D_SceneBegin(bottomScreen);
 
         drawBottomScreen(shift,alt);
+        if(menuFadeAlpha>0)
+            C2D_DrawRectSolid(0,0,0.99f,320,240,C2D_Color32(0,0,0,menuFadeAlpha));
 
         C3D_FrameEnd(0);
     }
 
     int getTouchedKey(float x,float y)
     {
-        if(y>=3 && y<=22)
+        if(mainMenuOpen)
+        {
+            if(fileBrowserOpen)
+            {
+                if(x>=22.0f && x<=298.0f && y>=88.0f && y<=203.0f)
+                    return 400+fileBrowserFirstVisible+std::min(4,static_cast<int>((y-88.0f)/23.0f));
+                return -1;
+            }
+            if(confirmationAction!=0) return -1;
+            if(x>=286.0f && x<=308.0f && y>=32.0f && y<=54.0f) return 310;
+            if(x>=18.0f && x<=282.0f && y>=59.0f && y<=213.0f)
+                return 300+std::min(6,static_cast<int>((y-59.0f)/22.0f));
+            return -1;
+        }
+
+        // El menú de inicio sí es modal y ya retornó arriba.
+        // En Aa, la barra conserva prioridad táctil: sus siete botones
+        // siguen activos mientras el panel de formato permanece desplegado.
+        if(y>=3.0f && y<=22.0f)
         {
             for(int i=0;i<7;++i)
             {
-                if(x>=4+i*45 && x<=47+i*45)
+                const float left=4.0f+static_cast<float>(i)*45.0f;
+                if(x>=left && x<=left+43.0f)
                     return 110+i;
             }
+            return -1;
+        }
+
+        if(formatMenuOpen)
+        {
+            // Sólo las áreas del propio panel reciben toques mientras Aa
+            // está abierto; el teclado virtual queda bloqueado.
+            return getFormatMenuAction(x,y);
         }
 
         if(y>=KEY_START_Y &&
@@ -2388,6 +3303,8 @@ namespace
                 break;
 
             case 115:
+                formatMenuOpen=!formatMenuOpen;
+                formatMenuNotice=false;
                 break;
 
             case 116:
@@ -2398,6 +3315,60 @@ namespace
 
     void activateKeyboardKey(int key,bool shift,bool alt)
     {
+        if(mainMenuOpen && fileBrowserOpen && key>=400 && key<400+static_cast<int>(fileBrowserEntries.size()))
+        {
+            const int row=key-400;
+            if(fileBrowserTouchArmed==row) activateFileBrowserRow(row);
+            else { fileBrowserSelection=row; fileBrowserTouchArmed=row; if(row<fileBrowserFirstVisible) fileBrowserFirstVisible=row; if(row>=fileBrowserFirstVisible+5) fileBrowserFirstVisible=row-4; }
+            return;
+        }
+        if(mainMenuOpen && key>=300 && key<=306)
+        {
+            const int selected=key-300;
+            if(mainMenuTouchArmed==selected)
+            {
+                mainMenuSelection=selected;
+                mainMenuTouchArmed=-1;
+                if(selected==0 || selected==1 || selected==6)
+                {
+                    confirmationAction=selected==0?1:selected==1?2:3;
+                    confirmationSelection=1;
+                    confirmationTouchArmed=-1;
+                    mainMenuNotice=false;
+                }
+                else if(selected==2)
+                {
+                    if(currentFilePath.empty()) saveAsNewDocument();
+                    else if(saveDocumentToPath(currentFilePath)) mainMenuNotice=false;
+                    else mainMenuNotice=true;
+                }
+                else if(selected==3) saveAsNewDocument();
+                else if(selected==4)
+                {
+                    manualOpen=true; manualEnglish=false; manualTargetEnglish=false;
+                    manualFadeMode=1; manualFadeStart=osGetTime();
+                    mainMenuOpen=false; mainMenuNotice=false;
+                    activeTouchKey=-1; nextRepeatTime=0;
+                }
+                else mainMenuNotice=true;
+            }
+            else { mainMenuSelection=selected; mainMenuTouchArmed=selected; mainMenuNotice=false; }
+            return;
+        }
+        if(mainMenuOpen && key==310)
+        {
+            if(fileBrowserOpen) { closeFileBrowser(); return; }
+            mainMenuOpen=false;
+            mainMenuTouchArmed=-1;
+            mainMenuNotice=false;
+            return;
+        }
+        if(key>=201 && key<=225)
+        {
+            activateFormatMenu(key);
+            return;
+        }
+
         if(key>=110 && key<=116)
         {
             activateToolbar(key);
@@ -2538,35 +3509,35 @@ namespace
         }
     }
 
-    void performNavigation(u32 key,bool shift)
+    void performNavigation(u32 key,bool wordMode,bool selecting)
     {
         if(key==KEY_LEFT)
         {
-            if(shift)
-                moveCursorWord(-1,selectionMode);
+            if(wordMode)
+                moveCursorWord(-1,selecting);
             else
-                moveCursorHorizontal(-1,selectionMode);
+                moveCursorHorizontal(-1,selecting);
         }
         else if(key==KEY_RIGHT)
         {
-            if(shift)
-                moveCursorWord(1,selectionMode);
+            if(wordMode)
+                moveCursorWord(1,selecting);
             else
-                moveCursorHorizontal(1,selectionMode);
+                moveCursorHorizontal(1,selecting);
         }
         else if(key==KEY_UP)
         {
-            if(shift)
-                moveCursorToParagraphBoundary(false,selectionMode);
+            if(wordMode)
+                moveCursorToParagraphBoundary(false,selecting);
             else
-                moveCursorVertical(-1,selectionMode);
+                moveCursorToLineBoundary(false,selecting);
         }
         else if(key==KEY_DOWN)
         {
-            if(shift)
-                moveCursorToParagraphBoundary(true,selectionMode);
+            if(wordMode)
+                moveCursorToParagraphBoundary(true,selecting);
             else
-                moveCursorVertical(1,selectionMode);
+                moveCursorToLineBoundary(true,selecting);
         }
     }
 
@@ -2597,7 +3568,7 @@ namespace
 
         if(pressedDirection)
         {
-            performNavigation(pressedDirection,shift);
+            performNavigation(pressedDirection,shift,(held&KEY_SELECT)!=0);
 
             navigationKey=pressedDirection;
             navigationShift=shift;
@@ -2625,7 +3596,7 @@ namespace
 
         if(now>=nextNavigationRepeat)
         {
-            performNavigation(heldDirection,shift);
+            performNavigation(heldDirection,shift,(held&KEY_SELECT)!=0);
             nextNavigationRepeat=now+PHYSICAL_REPEAT_INTERVAL;
         }
     }
@@ -2639,12 +3610,41 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
     topScreen=topTarget;
     bottomScreen=bottomTarget;
 
+    ptmuAvailable=R_SUCCEEDED(ptmuInit());
+    closeIconSheet=C2D_SpriteSheetLoad("romfs:/close_red.t3x");
+    manualDiagramES=C2D_SpriteSheetLoad("romfs:/diagram_es.t3x");
+    manualPageES=C2D_SpriteSheetLoad("romfs:/manual_es.t3x");
+    manualDiagramEN=C2D_SpriteSheetLoad("romfs:/diagram_en.t3x");
+    manualPageEN=C2D_SpriteSheetLoad("romfs:/manual_en.t3x");
+
     textBuffer=C2D_TextBufNew(32768);
 
     if(!textBuffer)
+    {
+        if(closeIconSheet)
+        {
+            C2D_SpriteSheetFree(closeIconSheet);
+            closeIconSheet=nullptr;
+        }
+
+        if(manualDiagramES) C2D_SpriteSheetFree(manualDiagramES);
+        if(manualPageES) C2D_SpriteSheetFree(manualPageES);
+        if(manualDiagramEN) C2D_SpriteSheetFree(manualDiagramEN);
+        if(manualPageEN) C2D_SpriteSheetFree(manualPageEN);
+        manualDiagramES=manualPageES=manualDiagramEN=manualPageEN=nullptr;
+
+        if(ptmuAvailable)
+        {
+            ptmuExit();
+            ptmuAvailable=false;
+        }
+
         return false;
+    }
 
     document.clear();
+    currentFilePath.clear();
+    documentModified=false;
 
     cursorPosition=firstVisibleLine=0;
     preferredVerticalColumn=-1;
@@ -2686,6 +3686,35 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
     navigationShift=false;
 
     activeTouchKey=-1;
+    formatMenuOpen=false;
+    formatMenuNotice=false;
+    mainMenuOpen=false;
+    mainMenuSelection=0;
+    mainMenuNotice=false;
+    confirmationAction=0;
+    confirmationSelection=1;
+    confirmationTouchArmed=-1;
+    mainMenuFadeActive=false;
+    mainMenuFadeStart=0;
+    fileBrowserOpen=false;
+    fileBrowserMode=0;
+    fileBrowserEntries.clear();
+    fileBrowserSelection=0;
+    fileBrowserFirstVisible=0;
+    fileBrowserTouchArmed=-1;
+    mainMenuTouchArmed=-1;
+    fileBrowserMessage.clear();
+    currentFilePath.clear();
+    documentModified=false;
+    manualOpen=false;
+    manualEnglish=false;
+    manualTargetEnglish=false;
+    manualFadeMode=0;
+    manualFadeStart=0;
+    listStyleIndex=0;
+    typingFontSize=12.0f;
+    typingTextColor=COLOR_CARBON;
+    typingBackgroundColor=COLOR_BLANCO;
 
     buildVisualLines();
 
@@ -2694,7 +3723,7 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
 
 void Editor_Run()
 {
-    while(aptMainLoop())
+    while(aptMainLoop() && !editorExitRequested)
     {
         hidScanInput();
 
@@ -2706,13 +3735,101 @@ void Editor_Run()
 
         const u64 now=osGetTime();
 
-        if(pressed&KEY_START)
-            break;
+        if(manualOpen)
+        {
+            if((pressed&KEY_B) && manualFadeMode==0)
+            {
+                manualFadeMode=4;
+                manualFadeStart=now;
+                activeTouchKey=-1;
+                navigationKey=0;
+                nextNavigationRepeat=0;
+            }
+            else if((pressed&KEY_LEFT) && manualFadeMode==0 && manualEnglish)
+            {
+                manualTargetEnglish=false;
+                manualFadeMode=2;
+                manualFadeStart=now;
+            }
+            else if((pressed&KEY_RIGHT) && manualFadeMode==0 && !manualEnglish)
+            {
+                manualTargetEnglish=true;
+                manualFadeMode=2;
+                manualFadeStart=now;
+            }
+            else if((pressed&KEY_TOUCH) && manualFadeMode==0)
+            {
+                touchPosition touch;
+                hidTouchRead(&touch);
+                const float tx=static_cast<float>(touch.px);
+                const float ty=static_cast<float>(touch.py);
+
+                // X roja, superpuesta en la esquina superior derecha.
+                if(tx>=287.0f && tx<=319.0f && ty>=0.0f && ty<=28.0f)
+                {
+                    manualFadeMode=4;
+                    manualFadeStart=now;
+                }
+                // Banderas impresas en la propia página: España e Inglaterra.
+                else if(ty>=207.0f && ty<=237.0f)
+                {
+                    if(tx>=258.0f && tx<=282.0f && manualEnglish)
+                    {
+                        manualTargetEnglish=false;
+                        manualFadeMode=2;
+                        manualFadeStart=now;
+                    }
+                    else if(tx>=284.0f && tx<=312.0f && !manualEnglish)
+                    {
+                        manualTargetEnglish=true;
+                        manualFadeMode=2;
+                        manualFadeStart=now;
+                    }
+                }
+            }
+
+            drawEditor(false,false);
+            continue;
+        }
+
+        bool closedMenuWithB=false;
+
+        if((pressed&KEY_START) && !mainMenuOpen)
+        {
+            formatMenuOpen=false;
+            formatMenuNotice=false;
+            mainMenuOpen=true;
+            mainMenuTouchArmed=-1;
+            mainMenuNotice=false;
+            activeTouchKey=-1;
+            nextRepeatTime=0;
+        }
+
+        if((pressed&KEY_B) && (mainMenuOpen || formatMenuOpen) && confirmationAction==0)
+        {
+            if(mainMenuOpen)
+            {
+                if(fileBrowserOpen)
+                    closeFileBrowser();
+                else
+                {
+                    mainMenuOpen=false;
+                    mainMenuTouchArmed=-1;
+                }
+            }
+            else
+                formatMenuOpen=false;
+            mainMenuNotice=false;
+            formatMenuNotice=false;
+            closedMenuWithB=true;
+            activeTouchKey=-1;
+            nextRepeatTime=0;
+        }
 
         if(pressed&KEY_X)
             hudVisible=!hudVisible;
 
-        if(pressed&KEY_L)
+        if((pressed&KEY_L) && !mainMenuOpen && !formatMenuOpen)
         {
             if(lastLPress && now-lastLPress<=CAPS_DOUBLE_PRESS_MS)
             {
@@ -2725,25 +3842,153 @@ void Editor_Run()
             }
         }
 
-        if(pressed&KEY_SELECT)
+        if(mainMenuOpen)
         {
-            if(selectionMode)
+            if(fileBrowserOpen)
             {
-                selectionMode=false;
-                hasSelection=(cursorPosition!=selectionAnchor);
+                    if(pressed&KEY_UP) fileBrowserSelection=std::max(0,fileBrowserSelection-1);
+                if(pressed&KEY_DOWN) fileBrowserSelection=std::min(std::max(0,static_cast<int>(fileBrowserEntries.size())-1),fileBrowserSelection+1);
+                if(fileBrowserSelection<fileBrowserFirstVisible) fileBrowserFirstVisible=fileBrowserSelection;
+                if(fileBrowserSelection>=fileBrowserFirstVisible+5) fileBrowserFirstVisible=fileBrowserSelection-4;
+                if(pressed&KEY_B) closeFileBrowser();
+                if(pressed&KEY_A)
+                {
+                    if(fileBrowserMode==0) activateFileBrowserRow(fileBrowserSelection);
+                    else
+                    {
+                        const std::string path=std::string(DOCUMENT_DIRECTORY)+"/"+fileBrowserEntries[fileBrowserSelection];
+                        if(saveDocumentToPath(path)) closeFileBrowser();
+                    }
+                }
+            }
+            else if(confirmationAction!=0)
+            {
+                if(pressed&(KEY_UP|KEY_DOWN|KEY_LEFT|KEY_RIGHT))
+                    confirmationSelection=1-confirmationSelection;
 
-                if(!hasSelection)
-                    selectionAnchor=cursorPosition;
+                if(pressed&KEY_B)
+                {
+                    confirmationAction=0;
+                    confirmationTouchArmed=-1;
+                    mainMenuNotice=false;
+                }
+                else if(pressed&KEY_A)
+                {
+                    const int action=confirmationAction;
+                    const int choice=confirmationSelection;
+                    confirmationAction=0;
+                    confirmationTouchArmed=-1;
+                    if(choice==0)
+                    {
+                        performConfirmedAction(action);
+                    }
+                }
+                if(pressed&KEY_TOUCH)
+                {
+                    touchPosition touch;
+                    hidTouchRead(&touch);
+                    const int target=(touch.px>=45 && touch.px<=147 && touch.py>=155 && touch.py<=203) ? 0 :
+                                     (touch.px>=173 && touch.px<=275 && touch.py>=155 && touch.py<=203) ? 1 : -1;
+                    if(target>=0)
+                    {
+                        if(confirmationTouchArmed==target)
+                        {
+                            confirmationSelection=target;
+                            const int action=confirmationAction;
+                            confirmationAction=0;
+                            confirmationTouchArmed=-1;
+                            if(target==0)
+                            {
+                                performConfirmedAction(action);
+                            }
+                        }
+                        else
+                        {
+                            confirmationSelection=target;
+                            confirmationTouchArmed=target;
+                        }
+                    }
+                    else
+                        confirmationTouchArmed=-1;
+                }
             }
             else
+            {
+                if(pressed&KEY_UP)
+                {
+                    mainMenuSelection=(mainMenuSelection+6)%7;
+                    mainMenuTouchArmed=-1;
+                }
+                if(pressed&KEY_DOWN)
+                {
+                    mainMenuSelection=(mainMenuSelection+1)%7;
+                    mainMenuTouchArmed=-1;
+                }
+                if(pressed&KEY_A)
+                {
+                    mainMenuTouchArmed=-1;
+                    if(mainMenuSelection==0 || mainMenuSelection==1 || mainMenuSelection==6)
+                    {
+                        confirmationAction=mainMenuSelection==0 ? 1 : mainMenuSelection==1 ? 2 : 3;
+                        confirmationSelection=1;
+                        confirmationTouchArmed=-1;
+                        mainMenuNotice=false;
+                    }
+                    else if(mainMenuSelection==2)
+                    {
+                        if(currentFilePath.empty()) saveAsNewDocument();
+                        else if(saveDocumentToPath(currentFilePath)) mainMenuNotice=false;
+                        else mainMenuNotice=true;
+                    }
+                    else if(mainMenuSelection==3)
+                    {
+                        saveAsNewDocument();
+                    }
+                    else if(mainMenuSelection==4)
+                    {
+                    manualOpen=true;
+                    manualEnglish=false;
+                    manualTargetEnglish=false;
+                    manualFadeMode=1;
+                    manualFadeStart=now;
+                    mainMenuOpen=false;
+                    mainMenuNotice=false;
+                    activeTouchKey=-1;
+                    nextRepeatTime=0;
+                }
+                    else
+                        mainMenuNotice=true;
+                }
+            }
+        }
+
+        // La apertura del manual ocurre en este mismo ciclo de entrada:
+        // cortar aquí evita que A se interprete también como pegar.
+        if(manualOpen)
+        {
+            drawEditor(false,false);
+            continue;
+        }
+
+        const bool selecting=(held&KEY_SELECT)!=0;
+        if(!mainMenuOpen && !formatMenuOpen)
+        {
+            if(selecting && !selectionMode)
             {
                 selectionMode=true;
                 selectionAnchor=cursorPosition;
                 hasSelection=false;
             }
+            else if(!selecting && selectionMode)
+            {
+                selectionMode=false;
+                hasSelection=(cursorPosition!=selectionAnchor);
+                if(!hasSelection)
+                    selectionAnchor=cursorPosition;
+            }
         }
 
-        if(pressed&KEY_Y)
+        if(!mainMenuOpen && !formatMenuOpen && (pressed&KEY_Y))
         {
             if(hasSelection)
             {
@@ -2761,10 +4006,10 @@ void Editor_Run()
             }
         }
 
-        if(pressed&KEY_A)
+        if(!mainMenuOpen && !formatMenuOpen && (pressed&KEY_A))
             pasteClipboard(shift||alt);
 
-        if(pressed&KEY_B)
+        if((pressed&KEY_B) && !closedMenuWithB && !mainMenuOpen && !formatMenuOpen)
         {
             if(shift || alt)
                 redoAction();
@@ -2773,7 +4018,7 @@ void Editor_Run()
 
             nextUndoRepeat=now+PHYSICAL_REPEAT_DELAY;
         }
-        else if((held&KEY_B) && now>=nextUndoRepeat)
+        else if((held&KEY_B) && !closedMenuWithB && !mainMenuOpen && !formatMenuOpen && now>=nextUndoRepeat)
         {
             if(shift || alt)
                 redoAction();
@@ -2786,11 +4031,12 @@ void Editor_Run()
         if(!(held&KEY_B))
             nextUndoRepeat=0;
 
-        processPhysicalNavigation(pressed,held,shift,now);
+        if(!mainMenuOpen && !formatMenuOpen)
+            processPhysicalNavigation(pressed,held,shift,now);
 
         const bool pageCombo=(pressed&KEY_R)&&(held&KEY_ZR);
 
-        if(pressed&KEY_R)
+        if(!mainMenuOpen && !formatMenuOpen && (pressed&KEY_R))
         {
             if(pageCombo)
                 insertPageBreak();
@@ -2803,7 +4049,7 @@ void Editor_Run()
         const bool erasePressed=(pressed&KEY_ZR)!=0;
         const bool eraseHeld=(held&KEY_ZR)!=0;
 
-        if(erasePressed && !pageCombo)
+        if(!mainMenuOpen && !formatMenuOpen && erasePressed && !pageCombo)
         {
             nextPhysicalRepeat=now+PHYSICAL_REPEAT_DELAY;
 
@@ -2814,7 +4060,7 @@ void Editor_Run()
             else
                 backspace();
         }
-        else if(eraseHeld && !pageCombo && now>=nextPhysicalRepeat)
+        else if(!mainMenuOpen && !formatMenuOpen && eraseHeld && !pageCombo && now>=nextPhysicalRepeat)
         {
             if(alt)
                 deleteLine();
@@ -2826,7 +4072,20 @@ void Editor_Run()
             nextPhysicalRepeat=now+PHYSICAL_REPEAT_INTERVAL;
         }
 
-        processTouch(shift,alt);
+        if(mainMenuOpen || formatMenuOpen)
+        {
+            if(pressed&KEY_B)
+            {
+                activeTouchKey=-1;
+                nextRepeatTime=0;
+            }
+            if(confirmationAction==0)
+                processTouch(shift,alt);
+        }
+        else
+        {
+            processTouch(shift,alt);
+        }
 
         drawEditor(shift,alt);
     }
@@ -2838,6 +4097,23 @@ void Editor_Fini()
     {
         C2D_TextBufDelete(textBuffer);
         textBuffer=nullptr;
+    }
+
+    if(closeIconSheet)
+    {
+        C2D_SpriteSheetFree(closeIconSheet);
+        closeIconSheet=nullptr;
+    }
+    if(manualDiagramES) C2D_SpriteSheetFree(manualDiagramES);
+    if(manualPageES) C2D_SpriteSheetFree(manualPageES);
+    if(manualDiagramEN) C2D_SpriteSheetFree(manualDiagramEN);
+    if(manualPageEN) C2D_SpriteSheetFree(manualPageEN);
+    manualDiagramES=manualPageES=manualDiagramEN=manualPageEN=nullptr;
+
+    if(ptmuAvailable)
+    {
+        ptmuExit();
+        ptmuAvailable=false;
     }
 
     topScreen=bottomScreen=nullptr;

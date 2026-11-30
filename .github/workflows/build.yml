@@ -1,11 +1,19 @@
 
 name: Compilar Laura para Nintendo 3DS
 
+# Compilacion solicitada por el usuario el 2026-11-30.
 on:
   push:
     branches:
-      - main
-      - master
+      - "**"
+    paths:
+      - ".github/workflows/build.yml"
+      - "Makefile"
+      - "source/**"
+      - "include/**"
+      - "assets/**"
+      - "romfs/**"
+      - "tools/**"
 
   pull_request:
 
@@ -67,6 +75,7 @@ jobs:
           test -f include/editor.hpp
           test -f assets/icon.png
           test -f assets/splash.png
+          test -f assets/ui/close_red.png
           test -d romfs
 
       - name: Diagnosticar hidKeysDown
