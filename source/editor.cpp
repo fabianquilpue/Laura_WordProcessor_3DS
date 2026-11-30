@@ -1928,16 +1928,17 @@ namespace
     {
         const u32 moss=C2D_Color32(78,122,101,255);
         const float x=8.0f,y=29.0f,w=304.0f;
-        const float inset[14]={10,7,5,4,3,2,1,0,0,1,2,3,4,5};
-        for(int row=0;row<28;++row)
+        const float h=24.0f,r=12.0f;
+        for(int row=0;row<24;++row)
         {
-            const int edge=row<14?row:27-row;
+            const float dy=std::fabs((static_cast<float>(row)+0.5f)-h*0.5f);
+            const float inset=r-std::sqrt(std::max(0.0f,r*r-dy*dy));
             C2D_DrawRectSolid(
-                x+inset[edge],y+static_cast<float>(row),0.24f,
-                w-2.0f*inset[edge],1.0f,moss
+                x+inset,y+static_cast<float>(row),0.24f,
+                w-2.0f*inset,1.0f,moss
             );
         }
-        drawText(title,18.0f,33.0f,0.40f,COLOR_PAPEL);
+        drawText(title,18.0f,31.0f,0.40f,COLOR_PAPEL);
     }
 
     void drawFormatMenu()
@@ -2008,7 +2009,7 @@ namespace
         if(y>=210 && y<=228)
         {
             const int i=static_cast<int>((x-18.0f)/43.0f);
-            if(i>=0 && i<6) return 228+i;
+            if(i>=0 && i<6) return 220+i;
         }
         return -1;
     }
@@ -2067,10 +2068,12 @@ namespace
     void applySelectedListStyle()
     {
         if(!hasSelection) return;
-        const std::size_t a=getParagraphStart(selectionStart());
-        const std::size_t b=getParagraphStart(selectionEnd());
+        const std::size_t originalAnchor=selectionAnchor;
+        const std::size_t originalCursor=cursorPosition;
+        const std::size_t first= getParagraphStart(selectionStart());
+        const std::size_t last=getParagraphStart(selectionEnd());
         std::vector<std::size_t> starts;
-        for(std::size_t p=a;p<=b;)
+        for(std::size_t p=first;p<=last;)
         {
             starts.push_back(p);
             const std::size_t e=getParagraphEnd(p);
@@ -2078,15 +2081,16 @@ namespace
             p=e+1;
         }
         pushUndo();
-        const std::size_t originalCursor=cursorPosition;
-        std::ptrdiff_t cursorDelta=0;
+        std::ptrdiff_t anchorDelta=0,cursorDelta=0;
+        const std::string prefix=listStyleIndex==0?"• ":
+                                 listStyleIndex==1?"1. ":"– ";
         for(auto it=starts.rbegin();it!=starts.rend();++it)
         {
             const std::size_t p=*it;
-            std::size_t n=0;
+            std::size_t oldLength=0;
             if(document.compare(p,2,"• ")==0 || document.compare(p,2,"– ")==0 ||
                document.compare(p,2,"- ")==0)
-                n=2;
+                oldLength=2;
             else if(document.compare(p,3,"1. ")==0 ||
                     document.compare(p,3,"2. ")==0 ||
                     document.compare(p,3,"3. ")==0 ||
@@ -2096,27 +2100,30 @@ namespace
                     document.compare(p,3,"7. ")==0 ||
                     document.compare(p,3,"8. ")==0 ||
                     document.compare(p,3,"9. ")==0)
-                n=3;
+                oldLength=3;
 
-            if(n)
+            if(oldLength)
             {
-                cursorPosition=p+n;
+                cursorPosition=p+oldLength;
                 selectionAnchor=p;
                 hasSelection=true;
                 selectionMode=false;
                 deleteSelection();
-                cursorDelta-=static_cast<std::ptrdiff_t>(n);
             }
-
-            const std::string prefix=listStyleIndex==0?"• ":
-                                     listStyleIndex==1?"1. ":"– ";
             insertDocumentText(p,prefix);
-            cursorDelta+=static_cast<std::ptrdiff_t>(prefix.size());
+            const std::ptrdiff_t delta=static_cast<std::ptrdiff_t>(prefix.size())-
+                                       static_cast<std::ptrdiff_t>(oldLength);
+            if(p<=originalAnchor) anchorDelta+=delta;
+            if(p<=originalCursor) cursorDelta+=delta;
         }
+        selectionAnchor=static_cast<std::size_t>(std::max<std::ptrdiff_t>(
+            0,static_cast<std::ptrdiff_t>(originalAnchor)+anchorDelta));
         cursorPosition=static_cast<std::size_t>(std::max<std::ptrdiff_t>(
             0,static_cast<std::ptrdiff_t>(originalCursor)+cursorDelta));
+        selectionAnchor=std::min(selectionAnchor,document.size());
         cursorPosition=std::min(cursorPosition,document.size());
-        clearSelection();
+        selectionMode=false;
+        hasSelection=(selectionAnchor!=cursorPosition);
         buildVisualLines();
         updateScroll();
         markModified();
@@ -2182,19 +2189,9 @@ namespace
             }
 
             drawKey(
-                {x,3,43,19},i==6?"":label,active,
+                {x,3,43,19},label,active,
                 i==5?0.42f:0.40f
             );
-
-            if(i==6)
-            {
-                const u32 markColor=active?COLOR_PAPEL:COLOR_CARBON;
-                C2D_DrawRectSolid(x+17.0f,6.0f,0.82f,2.0f,11.0f,markColor);
-                C2D_DrawRectSolid(x+12.0f,6.0f,0.82f,7.0f,2.0f,markColor);
-                C2D_DrawRectSolid(x+12.0f,10.0f,0.82f,6.0f,2.0f,markColor);
-                C2D_DrawRectSolid(x+12.0f,6.0f,0.82f,2.0f,6.0f,markColor);
-                C2D_DrawRectSolid(x+18.0f,6.0f,0.82f,2.0f,5.0f,markColor);
-            }
 
             if(i==3)
                 drawAlignmentIcon(x+11.0f,6.0f);
