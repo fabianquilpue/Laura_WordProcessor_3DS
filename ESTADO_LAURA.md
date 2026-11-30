@@ -125,3 +125,12 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - La cruz roja se conserva dentro del banner y sigue siendo el control visual para cerrar el menú; su zona táctil continúa conectada al cierre. No se duplica ni se elimina.
 - Se desplazó el contenido del menú Aa hacia abajo para dejar espacio al banner, actualizando sus zonas táctiles. Se conservó el área total del panel.
 - Archivos modificados: `source/editor.cpp` y este registro. Pendiente revisar el resultado de GitHub Actions y probar visualmente en consola.
+
+
+## Refinamiento de menús y correcciones de formato (2026-11-30)
+
+- Banner de menús: altura reducida a 24 px; el título se reposicionó para quedar centrado verticalmente. Los extremos ahora se construyen con un perfil circular calculado por fila, eliminando el remate triangular/escalonado anterior.
+- Listas: al rotar viñetas → numeración → guiones se reemplaza el prefijo del párrafo, conservando la selección original ajustada a los cambios de longitud. Esto permite seguir rotando sin perder la selección tras la primera aplicación.
+- Paletas: corregido el identificador de acciones de fondo, que se enviaba como 228–233 aunque el enrutador sólo acepta 220–225. Ahora las seis muestras de fondo llegan al manejador correcto.
+- Calderón: se retiró el dibujo geométrico improvisado y se restauró el glifo `¶` de la fuente en el botón de la barra.
+- Archivo modificado: `source/editor.cpp` y este registro. Pendiente build y validación en consola.
