@@ -273,3 +273,13 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - La cruceta arriba lleva el cursor al inicio de la línea visual actual y abajo al final de esa línea. Con el modificador de párrafo se conserva la navegación a inicio/fin de párrafo.
 - Commits de código: `a4ba0d1379f1a01d68daa715ec392d864e95e502` y `9f6628ddd2ca07b25d10d08c79508f9d0d8727c0`.
 - Pendiente: validación mediante GitHub Actions y prueba física en Nintendo 3DS.
+
+
+## Consolidación de la versión base en main (30-11-2026)
+
+- Por decisión expresa del usuario, el contenido de `work/diagnostico-inicial` se integra en `main` para establecerlo como nueva línea base del proyecto.
+- Se conservan también en la integración los cinco recursos gráficos que existen en ambas ramas; sus SHA de contenido fueron comprobados y coinciden exactamente entre `main` y `work/diagnostico-inicial`.
+- Última compilación de código disponible antes de esta consolidación: Build 81, commit `9f6628ddd2ca07b25d10d08c79508f9d0d8727c0`, GitHub Actions `completed/success`, con artefacto publicado. Esta compilación incluye el diálogo de confirmación a pantalla completa y la corrección de navegación vertical.
+- El usuario confirmó que la imagen del diagrama aparece correctamente en la consola al iniciar el juego. Esto valida la carga y visualización de ese recurso en su prueba, no equivale a una prueba exhaustiva de todas las funciones del editor.
+- A partir de esta consolidación, `main` representa la base estable acordada. El desarrollo y las nuevas correcciones continuarán en `work/diagnostico-inicial`; no se harán cambios directos en `main` salvo nueva instrucción expresa.
+- No se solicita ni se inicia una compilación nueva como parte de esta consolidación. La ejecución automática se evita mediante la marca `[skip ci]` en los commits de integración.
