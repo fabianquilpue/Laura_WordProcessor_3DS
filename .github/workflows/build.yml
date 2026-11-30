@@ -74,6 +74,7 @@ jobs:
           test -f include/editor.hpp
           test -f assets/icon.png
           test -f assets/splash.png
+          test -f assets/ui/close_red.png
           test -d romfs
 
       - name: Diagnosticar hidKeysDown
