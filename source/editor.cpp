@@ -3887,8 +3887,8 @@ void Editor_Run()
                 {
                     touchPosition touch;
                     hidTouchRead(&touch);
-                    const int target=(touch.px>=64 && touch.px<=146 && touch.py>=121 && touch.py<=158) ? 0 :
-                                     (touch.px>=172 && touch.px<=254 && touch.py>=121 && touch.py<=158) ? 1 : -1;
+                    const int target=(touch.px>=45 && touch.px<=147 && touch.py>=155 && touch.py<=203) ? 0 :
+                                     (touch.px>=173 && touch.px<=275 && touch.py>=155 && touch.py<=203) ? 1 : -1;
                     if(target>=0)
                     {
                         if(confirmationTouchArmed==target)
