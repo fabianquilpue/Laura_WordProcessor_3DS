@@ -1895,7 +1895,7 @@ namespace
         C2D_Color32(55,135,80,255), C2D_Color32(210,160,35,255)
     };
 
-    void drawCloseButton(float x,float y)
+    void drawCloseButton(float x,float y,float depth=0.90f)
     {
         if(closeIconSheet)
         {
@@ -1904,12 +1904,12 @@ namespace
             {
                 const float sx=22.0f/static_cast<float>(image.subtex->width);
                 const float sy=22.0f/static_cast<float>(image.subtex->height);
-                C2D_DrawImageAt(image,x,y,0.90f,nullptr,sx,sy);
+                C2D_DrawImageAt(image,x,y,depth,nullptr,sx,sy);
                 return;
             }
         }
-        C2D_DrawRectSolid(x,y,0.24f,22.0f,22.0f,C2D_Color32(170,55,55,255));
-        C2D_DrawRectSolid(x+1.0f,y+1.0f,0.25f,20.0f,20.0f,COLOR_PAPEL);
+        C2D_DrawRectSolid(x,y,depth,22.0f,22.0f,C2D_Color32(170,55,55,255));
+        C2D_DrawRectSolid(x+1.0f,y+1.0f,depth+0.01f,20.0f,20.0f,COLOR_PAPEL);
         C2D_DrawLine(x+5.0f,y+5.0f,C2D_Color32(170,55,55,255),x+17.0f,y+17.0f,C2D_Color32(170,55,55,255),1.5f,1.5f);
         C2D_DrawLine(x+17.0f,y+5.0f,C2D_Color32(170,55,55,255),x+5.0f,y+17.0f,C2D_Color32(170,55,55,255),1.5f,1.5f);
     }
@@ -2536,7 +2536,7 @@ namespace
                      20,210,0.28f,COLOR_MUSGO,0.90f);
         }
         // La X se superpone al extremo derecho de la banda de título.
-        drawCloseButton(290.0f,4.0f);
+        drawCloseButton(290.0f,4.0f,0.97f);
 
         if(fadeAlpha>0)
             C2D_DrawRectSolid(0,0,0.99f,320,240,
