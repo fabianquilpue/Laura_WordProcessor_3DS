@@ -107,6 +107,10 @@ namespace
     bool mainMenuOpen = false;
     int mainMenuSelection = 0;
     bool mainMenuNotice = false;
+    bool manualOpen = false;
+    bool manualEnglish = false;
+    int manualFadeMode = 0; // 1: entrada, 2: salida para cambiar idioma, 3: entrada del nuevo idioma
+    u64 manualFadeStart = 0;
     int listStyleIndex = 0;
     float typingFontSize = 12.0f;
     u32 typingTextColor = COLOR_CARBON;
@@ -2481,6 +2485,92 @@ namespace
             drawText("Accion pendiente de implementar",18.0f,218.0f,0.25f,COLOR_MUSGO);
     }
 
+    void drawManualPage(u8 fadeAlpha)
+    {
+        const char* language = manualEnglish ? "ENGLISH" : "ESPAÑOL";
+        const char* topTitle = manualEnglish ? "LAURA USER GUIDE" : "MANUAL DE LAURA";
+        const char* topSubtitle = manualEnglish
+            ? "Keyboard and editor overview"
+            : "Esquema del teclado y del editor";
+        const char* bottomTitle = manualEnglish
+            ? "USER MANUAL" : "MANUAL DEL USUARIO";
+        const char* pendingTop = manualEnglish
+            ? "The illustrated diagram will appear here."
+            : "Aquí aparecerá el diagrama ilustrado.";
+        const char* pendingBottom = manualEnglish
+            ? "The illustrated guide page will appear here."
+            : "Aquí aparecerá la página ilustrada del manual.";
+        const char* controls = manualEnglish
+            ? "LEFT: ESPANOL     RIGHT: ENGLISH     B: CLOSE"
+            : "IZQUIERDA: ESPAÑOL   DERECHA: ENGLISH   B: CERRAR";
+
+        C2D_TargetClear(topScreen,COLOR_CREMA);
+        C2D_SceneBegin(topScreen);
+        C2D_DrawRectSolid(12,12,0.20f,376,216,COLOR_PAPEL);
+        C2D_DrawRectSolid(12,12,0.21f,376,2,COLOR_MUSGO);
+        drawText(topTitle,24,24,0.58f,COLOR_MUSGO,0.90f);
+        drawText(topSubtitle,24,48,0.34f,COLOR_CARBON,0.90f);
+        C2D_DrawRectSolid(24,72,0.22f,352,132,COLOR_CREMA);
+        C2D_DrawRectSolid(24,72,0.23f,352,1,COLOR_BORDE);
+        C2D_DrawRectSolid(24,203,0.23f,352,1,COLOR_BORDE);
+        drawText(pendingTop,42,125,0.40f,COLOR_SECUNDARIO,0.90f);
+        drawText(language,330,215,0.28f,COLOR_MUSGO,0.90f);
+
+        C2D_TargetClear(bottomScreen,COLOR_CREMA);
+        C2D_SceneBegin(bottomScreen);
+        C2D_DrawRectSolid(8,8,0.20f,304,224,COLOR_PAPEL);
+        C2D_DrawRectSolid(8,8,0.21f,304,2,COLOR_MUSGO);
+        drawText(bottomTitle,20,22,0.48f,COLOR_MUSGO,0.90f);
+        C2D_DrawRectSolid(20,54,0.22f,280,145,COLOR_CREMA);
+        C2D_DrawRectSolid(20,54,0.23f,280,1,COLOR_BORDE);
+        C2D_DrawRectSolid(20,198,0.23f,280,1,COLOR_BORDE);
+        drawText(pendingBottom,31,111,0.34f,COLOR_SECUNDARIO,0.90f);
+        drawText(controls,15,211,0.25f,COLOR_MUSGO,0.90f);
+
+        if(fadeAlpha>0)
+        {
+            const u32 overlay=C2D_Color32(0,0,0,fadeAlpha);
+            C2D_DrawRectSolid(0,0,0.99f,400,240,overlay);
+            C2D_DrawRectSolid(0,0,0.99f,320,240,overlay);
+        }
+    }
+
+    void drawManualScreen(u64 now)
+    {
+        u8 alpha=0;
+        constexpr u64 HALF_FADE=450;
+        constexpr u64 ENTRY_FADE=900;
+
+        if(manualFadeMode==1)
+        {
+            const u64 elapsed=std::min<u64>(now-manualFadeStart,ENTRY_FADE);
+            alpha=static_cast<u8>(255-(elapsed*255)/ENTRY_FADE);
+            if(elapsed>=ENTRY_FADE)
+                manualFadeMode=0;
+        }
+        else if(manualFadeMode==2)
+        {
+            const u64 elapsed=std::min<u64>(now-manualFadeStart,HALF_FADE);
+            alpha=static_cast<u8>((elapsed*255)/HALF_FADE);
+            if(elapsed>=HALF_FADE)
+            {
+                manualEnglish=!manualEnglish;
+                manualFadeMode=3;
+                manualFadeStart=now;
+                alpha=255;
+            }
+        }
+        else if(manualFadeMode==3)
+        {
+            const u64 elapsed=std::min<u64>(now-manualFadeStart,HALF_FADE);
+            alpha=static_cast<u8>(255-(elapsed*255)/HALF_FADE);
+            if(elapsed>=HALF_FADE)
+                manualFadeMode=0;
+        }
+
+        drawManualPage(alpha);
+    }
+
     void drawBottomScreen(bool shift,bool alt)
     {
         if(mainMenuOpen)
@@ -2510,6 +2600,13 @@ namespace
         C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
 
         C2D_TextBufClear(textBuffer);
+
+        if(manualOpen)
+        {
+            drawManualScreen(osGetTime());
+            C3D_FrameEnd(0);
+            return;
+        }
 
         C2D_TargetClear(topScreen,COLOR_CREMA);
         C2D_SceneBegin(topScreen);
@@ -2968,6 +3065,10 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
     mainMenuOpen=false;
     mainMenuSelection=0;
     mainMenuNotice=false;
+    manualOpen=false;
+    manualEnglish=false;
+    manualFadeMode=0;
+    manualFadeStart=0;
     listStyleIndex=0;
     typingFontSize=12.0f;
     typingTextColor=COLOR_CARBON;
@@ -2991,6 +3092,37 @@ void Editor_Run()
         const bool alt=(held&KEY_ZL)!=0;
 
         const u64 now=osGetTime();
+
+        if(manualOpen)
+        {
+            if(pressed&KEY_B)
+            {
+                manualOpen=false;
+                manualFadeMode=0;
+                activeTouchKey=-1;
+                navigationKey=0;
+                nextNavigationRepeat=0;
+            }
+            else if((pressed&KEY_LEFT) && manualFadeMode==0)
+            {
+                if(manualEnglish)
+                {
+                    manualFadeMode=2;
+                    manualFadeStart=now;
+                }
+            }
+            else if((pressed&KEY_RIGHT) && manualFadeMode==0)
+            {
+                if(!manualEnglish)
+                {
+                    manualFadeMode=2;
+                    manualFadeStart=now;
+                }
+            }
+
+            drawEditor(false,false);
+            continue;
+        }
 
         bool closedMenuWithB=false;
 
@@ -3040,7 +3172,21 @@ void Editor_Run()
             if(pressed&KEY_DOWN)
                 mainMenuSelection=(mainMenuSelection+1)%7;
             if(pressed&KEY_A)
-                mainMenuNotice=true;
+            {
+                if(mainMenuSelection==4)
+                {
+                    manualOpen=true;
+                    manualEnglish=false;
+                    manualFadeMode=1;
+                    manualFadeStart=now;
+                    mainMenuOpen=false;
+                    mainMenuNotice=false;
+                    activeTouchKey=-1;
+                    nextRepeatTime=0;
+                }
+                else
+                    mainMenuNotice=true;
+            }
         }
 
         const bool selecting=(held&KEY_SELECT)!=0;
