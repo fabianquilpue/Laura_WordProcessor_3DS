@@ -3169,7 +3169,7 @@ namespace
 
         for(int i=0;i<7;++i)
         {
-            const float y=43.0f+i*26.0f;
+            const float y=57.0f+i*24.0f;
             const bool active=(i==mainMenuSelection);
             const u32 rowFill=active
                 ? C2D_Color32(
@@ -3405,8 +3405,8 @@ namespace
             }
             if(confirmationAction!=0) return -1;
             if(x>=286.0f && x<=308.0f && y>=32.0f && y<=54.0f) return 310;
-            if(x>=18.0f && x<=302.0f && y>=43.0f && y<=225.0f)
-                return 300+std::min(6,static_cast<int>((y-43.0f)/26.0f));
+            if(x>=18.0f && x<=302.0f && y>=57.0f && y<=225.0f)
+                return 300+std::min(6,static_cast<int>((y-57.0f)/24.0f));
             return -1;
         }
 
@@ -4275,10 +4275,12 @@ void Editor_Run()
                 insertLineBreak();
             nextEnterRepeat=now+PHYSICAL_REPEAT_DELAY;
         }
-        else if(!mainMenuOpen && !formatMenuOpen && (held&KEY_R) && !pageCombo &&
+        else if(!mainMenuOpen && !formatMenuOpen && (held&KEY_R) &&
                 now>=nextEnterRepeat)
         {
-            if(shift)
+            if(held&KEY_ZR)
+                insertPageBreak();
+            else if(shift)
                 insertParagraphBreak();
             else
                 insertLineBreak();
