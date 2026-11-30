@@ -1498,6 +1498,18 @@ namespace
         );
     }
 
+    void drawCenteredText(const char* s,float centerX,float y,float scale,
+                          u32 color,float depth=0.80f)
+    {
+        C2D_Text t;
+        C2D_TextParse(&t,textBuffer,s);
+        C2D_TextOptimize(&t);
+        float width=0.0f;
+        C2D_TextGetDimensions(&t,scale,scale,&width,nullptr);
+        C2D_DrawText(&t,C2D_WithColor,centerX-width/2.0f,y,depth,
+                     scale,scale,color);
+    }
+
     void drawItalicText(const char* s,float x,float y,float scale,u32 color,
                         float depth=0.80f)
     {
@@ -2484,21 +2496,21 @@ namespace
             );
         }
 
-        // Márgenes libres: arriba 0–12 px y abajo 228–240 px.
-        // Z alto para que las barras queden delante del papel.
-        C2D_DrawRectSolid(0,0,0.92f,400,12,COLOR_BLANCO);
+        // La barra superior gana altura para alojar tipografía legible.
+        // La barra inferior conserva exactamente su tamaño y posición.
+        C2D_DrawRectSolid(0,0,0.92f,400,16,COLOR_BLANCO);
         C2D_DrawRectSolid(0,228,0.92f,400,12,COLOR_BLANCO);
         C2D_DrawRectSolid(0,0,0.93f,400,1,COLOR_INFO_BORDE);
-        C2D_DrawRectSolid(0,11,0.93f,400,1,COLOR_INFO_BORDE);
-        C2D_DrawRectSolid(0,0,0.93f,1,12,COLOR_INFO_BORDE);
-        C2D_DrawRectSolid(399,0,0.93f,1,12,COLOR_INFO_BORDE);
+        C2D_DrawRectSolid(0,15,0.93f,400,1,COLOR_INFO_BORDE);
+        C2D_DrawRectSolid(0,0,0.93f,1,16,COLOR_INFO_BORDE);
+        C2D_DrawRectSolid(399,0,0.93f,1,16,COLOR_INFO_BORDE);
         C2D_DrawRectSolid(0,228,0.93f,400,1,COLOR_INFO_BORDE);
         C2D_DrawRectSolid(0,239,0.93f,400,1,COLOR_INFO_BORDE);
         C2D_DrawRectSolid(0,228,0.93f,1,12,COLOR_INFO_BORDE);
         C2D_DrawRectSolid(399,228,0.93f,1,12,COLOR_INFO_BORDE);
 
         drawText(
-            batteryText,5,0,0.30f,COLOR_CARBON,0.98f
+            batteryText,5,1,0.34f,COLOR_CARBON,0.98f
         );
 
         std::string documentName="Sin título";
@@ -2520,13 +2532,13 @@ namespace
         C2D_TextParse(&documentInfoText,textBuffer,documentInfo);
         C2D_TextOptimize(&documentInfoText);
         float documentInfoWidth=0.0f;
-        C2D_TextGetDimensions(&documentInfoText,0.30f,0.30f,&documentInfoWidth,nullptr);
+        C2D_TextGetDimensions(&documentInfoText,0.34f,0.34f,&documentInfoWidth,nullptr);
         C2D_DrawText(&documentInfoText,C2D_WithColor,
-                     (400.0f-documentInfoWidth)/2.0f,0.0f,0.98f,
-                     0.30f,0.30f,COLOR_CARBON);
+                     (400.0f-documentInfoWidth)/2.0f,1.0f,0.98f,
+                     0.34f,0.34f,COLOR_CARBON);
 
         drawText(
-            clock,365,0,0.30f,COLOR_CARBON,0.98f
+            clock,360,1,0.34f,COLOR_CARBON,0.98f
         );
 
         const std::size_t words=countWords();
@@ -3156,9 +3168,9 @@ namespace
         C2D_DrawRectSolid(8,8,0.97f,4,224,COLOR_MUSGO);
         C2D_DrawRectSolid(308,8,0.97f,4,224,COLOR_MUSGO);
 
-        drawText("CONFIRMAR",24,34,0.42f,COLOR_MUSGO,0.99f);
-        drawText("Se perderán todos los cambios no guardados.",24,83,0.34f,COLOR_CARBON,0.99f);
-        drawText("¿Quieres proceder?",24,108,0.34f,COLOR_CARBON,0.99f);
+        drawCenteredText("CONFIRMAR",160,31,0.50f,COLOR_MUSGO,0.99f);
+        drawCenteredText("Se perderán todos los cambios no guardados.",160,78,0.39f,COLOR_CARBON,0.99f);
+        drawCenteredText("¿Quieres proceder?",160,108,0.39f,COLOR_CARBON,0.99f);
 
         const float yesX=48.0f, noX=176.0f, optionY=158.0f;
         const u32 yesFill=confirmationSelection==0
@@ -3170,8 +3182,8 @@ namespace
 
         C2D_DrawRectSolid(yesX,optionY,0.98f,96,42,yesFill);
         C2D_DrawRectSolid(noX,optionY,0.98f,96,42,noFill);
-        drawText("Sí",yesX+40,optionY+10,0.38f,COLOR_BLANCO,0.99f);
-        drawText("No",noX+40,optionY+10,0.38f,COLOR_BLANCO,0.99f);
+        drawCenteredText("Sí",yesX+48,optionY+8,0.46f,COLOR_BLANCO,0.99f);
+        drawCenteredText("No",noX+48,optionY+8,0.46f,COLOR_BLANCO,0.99f);
 
         const float selectedX=confirmationSelection==0?yesX:noX;
         C2D_DrawRectSolid(selectedX-3,optionY-3,0.99f,102,2,COLOR_CARBON);
@@ -3179,7 +3191,7 @@ namespace
         C2D_DrawRectSolid(selectedX-3,optionY-3,0.99f,2,48,COLOR_CARBON);
         C2D_DrawRectSolid(selectedX+97,optionY-3,0.99f,2,48,COLOR_CARBON);
 
-        drawText("A: confirmar     B: cancelar",24,213,0.27f,COLOR_MUSGO,0.99f);
+        drawCenteredText("A: confirmar     B: cancelar",160,210,0.34f,COLOR_MUSGO,0.99f);
     }
 
     void drawMainMenu()
