@@ -3783,7 +3783,15 @@ void Editor_Run()
         if((pressed&KEY_B) && (mainMenuOpen || formatMenuOpen) && confirmationAction==0)
         {
             if(mainMenuOpen)
-                mainMenuOpen=false;
+            {
+                if(fileBrowserOpen)
+                    closeFileBrowser();
+                else
+                {
+                    mainMenuOpen=false;
+                    mainMenuTouchArmed=-1;
+                }
+            }
             else
                 formatMenuOpen=false;
             mainMenuNotice=false;
