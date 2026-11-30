@@ -85,6 +85,18 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - Se añadió el menú principal, abierto/cerrado con START, con las siete entradas acordadas: Nuevo archivo, Abrir, Guardar, Guardar como, Manual del usuario, Acerca de y Salir del programa. La interfaz permite seleccionar entradas con el stylus o recorrerlas con arriba/abajo; A marca la selección. Las acciones de archivo, manual, acerca de y salida aún no están implementadas y se mantienen explícitamente pendientes.
 - El menú Aa ahora tiene un botón X rojo en la esquina superior derecha. También se puede cerrar con B. B conserva su función de deshacer cuando no hay ningún menú abierto.
 - Se establece como convención que B cierra el menú activo antes de ejecutar cualquier acción de edición/deshacer.
-- Icono rojo solicitado para sustituir el botón provisional dibujado: `assets/ui/close_red.png`, PNG con transparencia, 64 × 64 píxeles. El directorio `assets/ui/` deberá crearse si no existe.
+- Recurso gráfico recibido en `assets/ui/close_red.png` (PNG transparente, 64 × 64 px), integrado también en `work/diagnostico-inicial`.
 - Archivos modificados: `source/editor.cpp` y `ESTADO_LAURA.md`. No se modifican `main.cpp`, `include/editor.hpp` ni `main`.
 - Pendiente: compilación automática y prueba en hardware. El menú principal es por ahora una estructura de navegación; las siete acciones no deben considerarse terminadas.
+
+
+## Integración del icono de cierre y activación del menú (2026-11-30)
+
+- Se incorporó a `work/diagnostico-inicial` el recurso existente `assets/ui/close_red.png` (copiado desde `main`, sin modificar `main`).
+- `Makefile` convierte el PNG a `romfs/close_red.t3x` mediante `tex3ds`, incluye ese recurso en la compilación y lo elimina en `make clean`.
+- `source/editor.cpp` carga la textura desde `romfs:/close_red.t3x`, la dibuja en el botón X de los menús Aa e Inicio y libera el spritesheet al cerrar el editor. Si el recurso no carga, mantiene un símbolo de cierre dibujado como alternativa.
+- START abre el menú de inicio desde el editor y ya no actúa como salida/cierre del bucle del editor. Si el menú de inicio ya está abierto, START no lo cierra: se cierra mediante B o la X roja.
+- Se ajustó la detección táctil para que los menús sean modales: al estar abiertos, los toques no activan los botones de la barra de herramientas que queda detrás.
+- B cierra el menú abierto sin ejecutar deshacer en el mismo evento. Sin menús abiertos, B conserva deshacer/rehacer.
+- Archivos modificados en esta etapa: `assets/ui/close_red.png`, `source/editor.cpp`, `Makefile` y este registro. `source/main.cpp` e `include/editor.hpp` permanecen sin cambios; START se gestiona dentro del bucle del editor.
+- Pendiente: compilación GitHub Actions y prueba en Nintendo 3DS. Las opciones del menú principal siguen siendo estructura de navegación; los flujos de archivo y pantallas informativas no están implementados.
