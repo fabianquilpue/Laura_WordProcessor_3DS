@@ -4,8 +4,15 @@ name: Compilar Laura para Nintendo 3DS
 on:
   push:
     branches:
-      - main
-      - master
+      - "**"
+    paths:
+      - ".github/workflows/build.yml"
+      - "Makefile"
+      - "source/**"
+      - "include/**"
+      - "assets/**"
+      - "romfs/**"
+      - "tools/**"
 
   pull_request:
 
