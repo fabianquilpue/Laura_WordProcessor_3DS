@@ -9,6 +9,11 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <cctype>
+#include <dirent.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#include <sstream>
 #include <ctime>
 #include <map>
 #include <string>
@@ -128,6 +133,16 @@ namespace
     u32 typingBackgroundColor = COLOR_BLANCO;
 
     std::time_t lastModified = 0;
+
+    constexpr const char* DOCUMENT_DIRECTORY = "sdmc:/3ds/Laura";
+    std::string currentFilePath;
+    bool documentModified = false;
+    bool fileBrowserOpen = false;
+    int fileBrowserMode = 0; // 0 abrir, 1 guardar como
+    std::vector<std::string> fileBrowserEntries;
+    int fileBrowserSelection = 0;
+    int fileBrowserTouchArmed = -1;
+    std::string fileBrowserMessage;
 
     struct EditorSnapshot
     {
@@ -291,6 +306,7 @@ namespace
     void markModified()
     {
         lastModified=std::time(nullptr);
+        documentModified=true;
     }
 
     EditorSnapshot makeSnapshot()
@@ -2447,9 +2463,371 @@ namespace
         );
     }
 
+
+    std::string rtfEscapeText(const std::string& input)
+    {
+        std::string out;
+        for(std::size_t i=0;i<input.size();)
+        {
+            const unsigned char c=static_cast<unsigned char>(input[i]);
+            if(c<0x80)
+            {
+                if(c=='\\' || c=='{' || c=='}') { out.push_back('\\'); out.push_back(static_cast<char>(c)); }
+                else if(c=='\n') out+="\\par\n";
+                else if(c=='\v') out+="\\line ";
+                else if(c=='\f') out+="\\page ";
+                else if(c=='\t') out+="\\tab ";
+                else out.push_back(static_cast<char>(c));
+                ++i;
+                continue;
+            }
+            std::uint32_t cp=0; std::size_t n=1;
+            if((c&0xE0)==0xC0 && i+1<input.size()) { cp=((c&0x1F)<<6)|(static_cast<unsigned char>(input[i+1])&0x3F); n=2; }
+            else if((c&0xF0)==0xE0 && i+2<input.size()) { cp=((c&0x0F)<<12)|((static_cast<unsigned char>(input[i+1])&0x3F)<<6)|(static_cast<unsigned char>(input[i+2])&0x3F); n=3; }
+            else if((c&0xF8)==0xF0 && i+3<input.size()) { cp=((c&7)<<18)|((static_cast<unsigned char>(input[i+1])&0x3F)<<12)|((static_cast<unsigned char>(input[i+2])&0x3F)<<6)|(static_cast<unsigned char>(input[i+3])&0x3F); n=4; }
+            if(cp<=0xFFFF) out+="\\u"+std::to_string(static_cast<int>(static_cast<std::int16_t>(cp)))+"?";
+            else
+            {
+                cp-=0x10000;
+                const int hi=static_cast<int>(0xD800+(cp>>10));
+                const int lo=static_cast<int>(0xDC00+(cp&0x3FF));
+                out+="\\u"+std::to_string(static_cast<int>(static_cast<std::int16_t>(hi)))+"?\\u"+std::to_string(static_cast<int>(static_cast<std::int16_t>(lo)))+"?";
+            }
+            i+=n;
+        }
+        return out;
+    }
+
+    std::uint32_t decodeRtfCodepoint(const std::string& s,std::size_t& p)
+    {
+        if(p>=s.size()) return 0;
+        const unsigned char c=static_cast<unsigned char>(s[p++]);
+        if(c<0x80) return c;
+        if((c&0xE0)==0xC0 && p<s.size()) return ((c&0x1F)<<6)|(static_cast<unsigned char>(s[p++])&0x3F);
+        if((c&0xF0)==0xE0 && p+1<s.size()) return ((c&0x0F)<<12)|((static_cast<unsigned char>(s[p++])&0x3F)<<6)|(static_cast<unsigned char>(s[p++])&0x3F);
+        if((c&0xF8)==0xF0 && p+2<s.size()) return ((c&7)<<18)|((static_cast<unsigned char>(s[p++])&0x3F)<<12)|((static_cast<unsigned char>(s[p++])&0x3F)<<6)|(static_cast<unsigned char>(s[p++])&0x3F);
+        return '?';
+    }
+
+    void appendUtf8(std::string& out,std::uint32_t cp)
+    {
+        if(cp<=0x7F) out.push_back(static_cast<char>(cp));
+        else if(cp<=0x7FF) { out.push_back(static_cast<char>(0xC0|(cp>>6))); out.push_back(static_cast<char>(0x80|(cp&0x3F))); }
+        else if(cp<=0xFFFF) { out.push_back(static_cast<char>(0xE0|(cp>>12))); out.push_back(static_cast<char>(0x80|((cp>>6)&0x3F))); out.push_back(static_cast<char>(0x80|(cp&0x3F))); }
+        else { out.push_back(static_cast<char>(0xF0|(cp>>18))); out.push_back(static_cast<char>(0x80|((cp>>12)&0x3F))); out.push_back(static_cast<char>(0x80|((cp>>6)&0x3F))); out.push_back(static_cast<char>(0x80|(cp&0x3F))); }
+    }
+
+    std::vector<u32> collectRtfColors()
+    {
+        std::vector<u32> colors={COLOR_CARBON,COLOR_BLANCO};
+        auto add=[&](u32 c){ if(std::find(colors.begin(),colors.end(),c)==colors.end()) colors.push_back(c); };
+        add(typingTextColor); add(typingBackgroundColor);
+        for(const auto& e:characterStyles) { add(e.second.color); add(e.second.background); }
+        return colors;
+    }
+
+    int rtfColorIndex(const std::vector<u32>& colors,u32 color)
+    {
+        auto it=std::find(colors.begin(),colors.end(),color);
+        return it==colors.end()?0:static_cast<int>(it-colors.begin())+1;
+    }
+
+    bool buildRtfDocument(std::string& out)
+    {
+        const auto colors=collectRtfColors();
+        out="{\\rtf1\\ansi\\deff0\\uc1\\viewkind4\n{\\colortbl;";
+        for(u32 c:colors)
+        {
+            out+="\\red"+std::to_string((c>>24)&255);
+            out+="\\green"+std::to_string((c>>16)&255);
+            out+="\\blue"+std::to_string((c>>8)&255)+";";
+        }
+        out+="}\n\\pard\\ql\\f0\\fs24 ";
+        std::size_t paragraph=0;
+        int lastAlign=-1,lastIndent=-1; float lastSpacing=-1.0f;
+        for(std::size_t p=0;p<document.size();)
+        {
+            if(p==paragraph)
+            {
+                const int align=getParagraphAlignment(p);
+                const int indent=getParagraphIndent(p);
+                const float spacing=getParagraphSpacing(p);
+                if(align!=lastAlign) { out+=(align==1?"\\qc ":align==2?"\\qr ":align==3?"\\qj ":"\\ql "); lastAlign=align; }
+                if(indent!=lastIndent) { out+="\\li"+std::to_string(indent*240)+" "; lastIndent=indent; }
+                if(std::fabs(spacing-lastSpacing)>0.001f) { out+="\\sl"+std::to_string(static_cast<int>(spacing*240.0f))+"\\slmult1 "; lastSpacing=spacing; }
+            }
+            if(document[p]=='\n')
+            {
+                out+="\\par\n"; ++p; paragraph=p; lastAlign=-1; lastIndent=-1; lastSpacing=-1.0f; continue;
+            }
+            if(document[p]=='\v') { out+="\\line "; ++p; continue; }
+            if(document[p]=='\f') { out+="\\page "; ++p; continue; }
+            TextStyle st;
+            auto it=characterStyles.find(p);
+            if(it!=characterStyles.end()) st=it->second;
+            else { st.bold=boldEnabled; st.italic=italicEnabled; st.underline=underlineEnabled; st.size=typingFontSize; st.color=typingTextColor; st.background=typingBackgroundColor; }
+            out+="{";
+            out+=(st.bold?"\\b ":"\\b0 ");
+            out+=(st.italic?"\\i ":"\\i0 ");
+            out+=(st.underline?"\\ul ":"\\ulnone ");
+            out+="\\fs"+std::to_string(std::max(8,static_cast<int>(st.size*2.0f)));
+            out+="\\cf"+std::to_string(rtfColorIndex(colors,st.color));
+            out+="\\highlight"+std::to_string(rtfColorIndex(colors,st.background))+" ";
+            const std::size_t next=decodeRtfCodepoint(document,p);
+            const std::string one=document.substr(p-(next<0x80?1:next<=0x7FF?2:next<=0xFFFF?3:4), (next<0x80?1:next<=0x7FF?2:next<=0xFFFF?3:4));
+            out+=rtfEscapeText(one);
+            out+="}";
+        }
+        out+="\\par}";
+        return true;
+    }
+
+    bool parseRtfDocument(const std::string& input,std::string& out,
+                          std::map<std::size_t,TextStyle>& styles,
+                          std::map<std::size_t,int>& indents,
+                          std::map<std::size_t,int>& alignments,
+                          std::map<std::size_t,float>& spacings)
+    {
+        if(input.find("{\\rtf") == std::string::npos) return false;
+        std::vector<u32> colors={COLOR_CARBON};
+        const std::size_t ct=input.find("{\\colortbl");
+        if(ct!=std::string::npos)
+        {
+            const std::size_t ce=input.find('}',ct);
+            if(ce!=std::string::npos)
+            {
+                std::size_t q=ct;
+                while((q=input.find("\\red",q))!=std::string::npos && q<ce)
+                {
+                    q+=4; int r=std::atoi(input.c_str()+q);
+                    const auto gpos=input.find("\\green",q); if(gpos==std::string::npos||gpos>ce) break;
+                    int g=std::atoi(input.c_str()+gpos+6);
+                    const auto bpos=input.find("\\blue",gpos); if(bpos==std::string::npos||bpos>ce) break;
+                    int b=std::atoi(input.c_str()+bpos+5);
+                    colors.push_back(C2D_Color32(r,g,b,255)); q=bpos+5;
+                }
+            }
+        }
+        struct State { TextStyle style; int align=0; int indent=0; float spacing=1.0f; int uc=1; bool skip=false; };
+        State st; std::vector<State> stack; out.clear(); styles.clear(); indents.clear(); alignments.clear(); spacings.clear();
+        indents[0]=0; alignments[0]=0; spacings[0]=1.0f;
+        int fallback=0;
+        for(std::size_t i=0;i<input.size();)
+        {
+            char c=input[i++];
+            if(c=='{') { stack.push_back(st); continue; }
+            if(c=='}') { if(!stack.empty()) { st=stack.back(); stack.pop_back(); } continue; }
+            if(st.skip) continue;
+            if(c!='\\') { if(c=='\r'||c=='\n') continue; const std::size_t pos=out.size(); out.push_back(c); styles[pos]=st.style; continue; }
+            if(i>=input.size()) break;
+            char sym=input[i++];
+            if(sym=='\\'||sym=='{'||sym=='}') { const std::size_t pos=out.size(); out.push_back(sym); styles[pos]=st.style; continue; }
+            if(sym=='\'')
+            {
+                if(i+1<input.size())
+                {
+                    char hex[3]={input[i],input[i+1],0}; i+=2;
+                    const unsigned char v=static_cast<unsigned char>(std::strtoul(hex,nullptr,16));
+                    const std::size_t pos=out.size(); appendUtf8(out,v); styles[pos]=st.style;
+                }
+                continue;
+            }
+            if(!std::isalpha(static_cast<unsigned char>(sym)))
+            {
+                if(sym=='~') { const std::size_t pos=out.size(); out.push_back(' '); styles[pos]=st.style; }
+                else if(sym=='-'||sym=='_') { const std::size_t pos=out.size(); out.push_back('-'); styles[pos]=st.style; }
+                continue;
+            }
+            std::string word(1,sym);
+            while(i<input.size() && std::isalpha(static_cast<unsigned char>(input[i]))) word.push_back(input[i++]);
+            bool negative=false; if(i<input.size()&&input[i]=='-') { negative=true; ++i; }
+            int number=0; bool hasNumber=false;
+            while(i<input.size()&&std::isdigit(static_cast<unsigned char>(input[i]))) { hasNumber=true; number=number*10+(input[i++]-'0'); }
+            if(negative) number=-number;
+            if(i<input.size()&&input[i]==' ') ++i;
+            if(word=="fonttbl"||word=="stylesheet"||word=="info"||word=="generator"||word=="colortbl"||word=="pict"||word=="object"||word=="header"||word=="footer") { st.skip=true; continue; }
+            if(word=="b") st.style.bold=!hasNumber||number!=0;
+            else if(word=="i") st.style.italic=!hasNumber||number!=0;
+            else if(word=="ul") st.style.underline=true;
+            else if(word=="ulnone") st.style.underline=false;
+            else if(word=="fs"&&hasNumber) st.style.size=std::max(4.0f,number/2.0f);
+            else if(word=="cf"&&hasNumber&&number>0&&static_cast<std::size_t>(number)<=colors.size()) st.style.color=colors[number-1];
+            else if(word=="highlight"&&hasNumber&&number>0&&static_cast<std::size_t>(number)<=colors.size()) st.style.background=colors[number-1];
+            else if(word=="ql") st.align=0;
+            else if(word=="qc") st.align=1;
+            else if(word=="qr") st.align=2;
+            else if(word=="qj") st.align=3;
+            else if(word=="li"&&hasNumber) st.indent=std::max(0,std::min(MAX_INDENT_LEVEL,number/240));
+            else if(word=="sl"&&hasNumber) st.spacing=std::max(0.5f,std::min(3.0f,std::fabs(number/240.0f)));
+            else if(word=="uc"&&hasNumber) st.uc=std::max(0,std::min(8,number));
+            else if(word=="u"&&hasNumber)
+            {
+                int signedValue=number; if(signedValue<0) signedValue+=65536;
+                std::uint32_t cp=static_cast<std::uint32_t>(signedValue);
+                if(cp>=0xD800&&cp<=0xDBFF&&i+2<input.size()&&input.compare(i,2,"\\u")==0)
+                {
+                    i+=2; int low=std::atoi(input.c_str()+i); while(i<input.size()&&input[i]!='?'&&input[i]!=' ') ++i; if(i<input.size()&&input[i]=='?') ++i;
+                    const std::uint32_t lo=static_cast<std::uint32_t>(low<0?low+65536:low);
+                    cp=0x10000+((cp-0xD800)<<10)+(lo-0xDC00);
+                }
+                const std::size_t pos=out.size(); appendUtf8(out,cp); styles[pos]=st.style; fallback=st.uc;
+            }
+            else if(word=="par"||word=="line"||word=="page"||word=="tab")
+            {
+                const std::size_t pos=out.size();
+                if(word=="par") { out.push_back('\n'); indents[pos+1]=st.indent; alignments[pos+1]=st.align; spacings[pos+1]=st.spacing; }
+                else if(word=="line") out.push_back('\v');
+                else if(word=="page") out.push_back('\f');
+                else out.push_back('\t');
+            }
+            if(fallback>0 && i<input.size() && input[i]!='\\') { ++i; --fallback; }
+        }
+        return true;
+    }
+
+    bool ensureDocumentDirectory()
+    {
+        mkdir("sdmc:/3ds",0777);
+        mkdir(DOCUMENT_DIRECTORY,0777);
+        struct stat st;
+        return stat(DOCUMENT_DIRECTORY,&st)==0 && (st.st_mode&S_IFDIR);
+    }
+
+    void refreshFileBrowser()
+    {
+        fileBrowserEntries.clear(); fileBrowserSelection=0; fileBrowserTouchArmed=-1;
+        if(!ensureDocumentDirectory()) { fileBrowserMessage="No se pudo acceder a la SD"; return; }
+        DIR* dir=opendir(DOCUMENT_DIRECTORY);
+        if(!dir) { fileBrowserMessage="No se pudo abrir la carpeta"; return; }
+        dirent* ent;
+        while((ent=readdir(dir))!=nullptr)
+        {
+            const std::string name=ent->d_name;
+            if(name.size()>4 && name.substr(name.size()-4)==".rtf") fileBrowserEntries.push_back(name);
+        }
+        closedir(dir);
+        std::sort(fileBrowserEntries.begin(),fileBrowserEntries.end());
+        fileBrowserMessage=fileBrowserEntries.empty()?"No hay documentos RTF": "Selecciona un documento";
+    }
+
+    std::string makeNewDocumentPath()
+    {
+        std::time_t now=std::time(nullptr); std::tm* tmv=std::localtime(&now);
+        char name[80]; std::strftime(name,sizeof(name),"Documento_%Y%m%d_%H%M%S.rtf",tmv);
+        std::string path=std::string(DOCUMENT_DIRECTORY)+"/"+name;
+        for(int suffix=2;access(path.c_str(),F_OK)==0;++suffix)
+        {
+            char extra[24]; std::snprintf(extra,sizeof(extra),"_%d.rtf",suffix);
+            path=std::string(DOCUMENT_DIRECTORY)+"/Documento_"+std::string(name+10,15)+extra;
+        }
+        return path;
+    }
+
+    bool saveDocumentToPath(const std::string& path)
+    {
+        if(!ensureDocumentDirectory()) { fileBrowserMessage="Error: tarjeta SD no disponible"; return false; }
+        std::string rtf; buildRtfDocument(rtf);
+        FILE* file=std::fopen(path.c_str(),"wb");
+        if(!file) { fileBrowserMessage="No se pudo crear el archivo"; return false; }
+        const std::size_t written=std::fwrite(rtf.data(),1,rtf.size(),file);
+        const bool ok=written==rtf.size() && std::fclose(file)==0;
+        if(!ok) { fileBrowserMessage="Error al escribir el documento"; return false; }
+        currentFilePath=path; documentModified=false; fileBrowserMessage="Documento guardado";
+        return true;
+    }
+
+    bool loadDocumentFromPath(const std::string& path)
+    {
+        FILE* file=std::fopen(path.c_str(),"rb");
+        if(!file) { fileBrowserMessage="No se pudo abrir el archivo"; return false; }
+        if(std::fseek(file,0,SEEK_END)!=0) { std::fclose(file); return false; }
+        const long length=std::ftell(file);
+        if(length<0||length>2*1024*1024) { std::fclose(file); fileBrowserMessage="Archivo demasiado grande"; return false; }
+        std::rewind(file); std::string data(static_cast<std::size_t>(length),'\0');
+        const std::size_t got=std::fread(&data[0],1,data.size(),file); std::fclose(file);
+        if(got!=data.size()) { fileBrowserMessage="Lectura incompleta"; return false; }
+        std::string loaded;
+        std::map<std::size_t,TextStyle> styles;
+        std::map<std::size_t,int> indents,alignments;
+        std::map<std::size_t,float> spacings;
+        if(!parseRtfDocument(data,loaded,styles,indents,alignments,spacings))
+        { fileBrowserMessage="El archivo no parece ser RTF válido"; return false; }
+        document.swap(loaded); characterStyles.swap(styles);
+        paragraphIndents.swap(indents); paragraphAlignments.swap(alignments); paragraphLineSpacing.swap(spacings);
+        if(paragraphIndents.empty()) paragraphIndents[0]=0;
+        if(paragraphAlignments.empty()) paragraphAlignments[0]=0;
+        if(paragraphLineSpacing.empty()) paragraphLineSpacing[0]=1.0f;
+        cursorPosition=firstVisibleLine=0; preferredVerticalColumn=-1;
+        hasSelection=selectionMode=false; selectionAnchor=0;
+        boldEnabled=italicEnabled=underlineEnabled=false;
+        undoHistory.clear(); redoHistory.clear(); pendingDeadKey.clear();
+        currentFilePath=path; documentModified=false; lastModified=std::time(nullptr);
+        buildVisualLines(); updateScroll(); return true;
+    }
+
+    void openFileBrowser(int mode)
+    {
+        fileBrowserMode=mode; fileBrowserOpen=true; refreshFileBrowser();
+    }
+
+    void closeFileBrowser()
+    {
+        fileBrowserOpen=false; fileBrowserTouchArmed=-1;
+    }
+
+    void activateFileBrowserRow(int row)
+    {
+        if(row<0||row>=static_cast<int>(fileBrowserEntries.size())) return;
+        if(fileBrowserMode==0)
+        {
+            const std::string path=std::string(DOCUMENT_DIRECTORY)+"/"+fileBrowserEntries[row];
+            if(loadDocumentFromPath(path)) { closeFileBrowser(); mainMenuNotice=false; }
+        }
+        else
+        {
+            const std::string path=std::string(DOCUMENT_DIRECTORY)+"/"+fileBrowserEntries[row];
+            if(saveDocumentToPath(path)) closeFileBrowser();
+        }
+    }
+
+    void saveAsNewDocument()
+    {
+        const std::string path=makeNewDocumentPath();
+        if(saveDocumentToPath(path)) mainMenuNotice=false;
+        else mainMenuNotice=true;
+    }
+
+    void performConfirmedAction(int action)
+    {
+        if(action==1) { resetDocumentForNewFile(); currentFilePath.clear(); documentModified=false; }
+        else if(action==2) openFileBrowser(0);
+        else if(action==3) editorExitRequested=true;
+    }
+
+    void drawFileBrowser()
+    {
+        C2D_DrawRectSolid(15,38,0.70f,290,190,COLOR_PAPEL);
+        C2D_DrawRectSolid(15,38,0.71f,290,2,COLOR_MUSGO);
+        drawText(fileBrowserMode==0?"ABRIR DOCUMENTO":"GUARDAR COMO",25,45,0.40f,COLOR_MUSGO,0.94f);
+        drawText(fileBrowserMessage.c_str(),25,66,0.27f,COLOR_SECUNDARIO,0.94f);
+        const int count=static_cast<int>(fileBrowserEntries.size());
+        for(int i=0;i<std::min(5,count);++i)
+        {
+            const int index=i;
+            const float y=88.0f+i*23.0f;
+            if(index==fileBrowserSelection)
+                C2D_DrawRectSolid(22,y,0.74f,276,21,C2D_Color32(218,231,220,255));
+            drawText(fileBrowserEntries[index].c_str(),29,y+4,0.29f,COLOR_CARBON,0.95f);
+        }
+        drawText("A: abrir/guardar   B: volver",25,207,0.25f,COLOR_MUSGO,0.94f);
+    }
+
+
     void resetDocumentForNewFile()
     {
         document.clear();
+        currentFilePath.clear();
+        documentModified=false;
         cursorPosition=firstVisibleLine=0;
         preferredVerticalColumn=-1;
         paragraphIndents.clear();
@@ -2543,8 +2921,9 @@ namespace
         }
 
         if(mainMenuNotice)
-            drawText("Accion pendiente de implementar",18.0f,218.0f,0.25f,COLOR_MUSGO);
-
+            drawText(fileBrowserMessage.empty()?"Accion no disponible":fileBrowserMessage.c_str(),18.0f,218.0f,0.25f,COLOR_MUSGO);
+        if(fileBrowserOpen)
+            drawFileBrowser();
         if(confirmationAction!=0)
             drawConfirmationDialog();
     }
@@ -2726,6 +3105,12 @@ namespace
     {
         if(mainMenuOpen)
         {
+            if(fileBrowserOpen)
+            {
+                if(x>=22.0f && x<=298.0f && y>=88.0f && y<=203.0f)
+                    return 400+static_cast<int>((y-88.0f)/23.0f);
+                return -1;
+            }
             if(confirmationAction!=0) return -1;
             if(x>=286.0f && x<=308.0f && y>=32.0f && y<=54.0f) return 310;
             if(x>=18.0f && x<=282.0f && y>=59.0f && y<=213.0f)
@@ -2831,14 +3216,22 @@ namespace
 
     void activateKeyboardKey(int key,bool shift,bool alt)
     {
+        if(mainMenuOpen && fileBrowserOpen && key>=400 && key<=404)
+        {
+            const int row=key-400;
+            if(fileBrowserTouchArmed==row) activateFileBrowserRow(row);
+            else { fileBrowserSelection=row; fileBrowserTouchArmed=row; }
+            return;
+        }
         if(mainMenuOpen && key>=300 && key<=306)
         {
             mainMenuSelection=key-300;
-            mainMenuNotice=true;
+            mainMenuNotice=false;
             return;
         }
         if(mainMenuOpen && key==310)
         {
+            if(fileBrowserOpen) { closeFileBrowser(); return; }
             mainMenuOpen=false;
             mainMenuNotice=false;
             return;
@@ -3123,6 +3516,8 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
     }
 
     document.clear();
+    currentFilePath.clear();
+    documentModified=false;
 
     cursorPosition=firstVisibleLine=0;
     preferredVerticalColumn=-1;
@@ -3174,7 +3569,19 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
     confirmationTouchArmed=-1;
     mainMenuFadeActive=false;
     mainMenuFadeStart=0;
+    fileBrowserOpen=false;
+    fileBrowserMode=0;
+    fileBrowserEntries.clear();
+    fileBrowserSelection=0;
+    fileBrowserTouchArmed=-1;
+    fileBrowserMessage.clear();
+    currentFilePath.clear();
+    documentModified=false;
     manualOpen=false;
+    fileBrowserOpen=false;
+    fileBrowserEntries.clear();
+    currentFilePath.clear();
+    documentModified=false;
     manualEnglish=false;
     manualTargetEnglish=false;
     manualFadeMode=0;
@@ -3303,7 +3710,32 @@ void Editor_Run()
 
         if(mainMenuOpen)
         {
-            if(confirmationAction!=0)
+            if(fileBrowserOpen)
+            {
+                if(pressed&KEY_UP) fileBrowserSelection=std::max(0,fileBrowserSelection-1);
+                if(pressed&KEY_DOWN) fileBrowserSelection=std::min(std::max(0,static_cast<int>(fileBrowserEntries.size())-1),fileBrowserSelection+1);
+                if(pressed&KEY_B) closeFileBrowser();
+                if(pressed&KEY_A)
+                {
+                    if(fileBrowserMode==0) activateFileBrowserRow(fileBrowserSelection);
+                    else
+                    {
+                        const std::string path=std::string(DOCUMENT_DIRECTORY)+"/"+fileBrowserEntries[fileBrowserSelection];
+                        if(saveDocumentToPath(path)) closeFileBrowser();
+                    }
+                }
+                if(pressed&KEY_TOUCH)
+                {
+                    touchPosition touch; hidTouchRead(&touch);
+                    const int row=(touch.py>=88&&touch.py<=203)?static_cast<int>((touch.py-88)/23):-1;
+                    if(row>=0&&row<static_cast<int>(fileBrowserEntries.size()))
+                    {
+                        if(fileBrowserTouchArmed==row) activateFileBrowserRow(row);
+                        else { fileBrowserSelection=row; fileBrowserTouchArmed=row; }
+                    }
+                }
+            }
+            else if(confirmationAction!=0)
             {
                 if(pressed&(KEY_UP|KEY_DOWN|KEY_LEFT|KEY_RIGHT))
                     confirmationSelection=1-confirmationSelection;
@@ -3322,12 +3754,7 @@ void Editor_Run()
                     confirmationTouchArmed=-1;
                     if(choice==0)
                     {
-                        if(action==1)
-                            resetDocumentForNewFile();
-                        else if(action==2)
-                            mainMenuNotice=true; // El selector se implementa junto con el almacenamiento.
-                        else if(action==3)
-                            editorExitRequested=true;
+                        performConfirmedAction(action);
                     }
                 }
                 if(pressed&KEY_TOUCH)
@@ -3346,12 +3773,7 @@ void Editor_Run()
                             confirmationTouchArmed=-1;
                             if(target==0)
                             {
-                                if(action==1)
-                                    resetDocumentForNewFile();
-                                else if(action==2)
-                                    mainMenuNotice=true;
-                                else if(action==3)
-                                    editorExitRequested=true;
+                                performConfirmedAction(action);
                             }
                         }
                         else
@@ -3378,6 +3800,17 @@ void Editor_Run()
                         confirmationSelection=1;
                         confirmationTouchArmed=-1;
                         mainMenuNotice=false;
+                    }
+                    else if(mainMenuSelection==2)
+                    {
+                        if(currentFilePath.empty()) saveAsNewDocument();
+                        else if(saveDocumentToPath(currentFilePath)) mainMenuNotice=false;
+                        else mainMenuNotice=true;
+                    }
+                    else if(mainMenuSelection==3)
+                    {
+                        if(fileBrowserEntries.empty()) refreshFileBrowser();
+                        saveAsNewDocument();
                     }
                     else if(mainMenuSelection==4)
                     {
