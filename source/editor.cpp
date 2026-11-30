@@ -2926,44 +2926,43 @@ namespace
 
     void drawConfirmationDialog()
     {
-        const char* question = confirmationAction==1 ? "¿Crear un archivo nuevo?" :
-                               confirmationAction==2 ? "¿Abrir un archivo?" :
-                                                       "¿Salir del programa?";
-        const float pulse=0.5f+0.5f*std::sin(static_cast<float>(osGetTime()%1200)*6.2831853f/1200.0f);
+        const float pulse=0.5f+0.5f*std::sin(
+            static_cast<float>(osGetTime()%1200)*6.2831853f/1200.0f
+        );
         const u8 glow=static_cast<u8>(35.0f+70.0f*pulse);
-        C2D_DrawRectSolid(0,0,0.70f,320,240,C2D_Color32(0,0,0,145));
-        C2D_DrawRectSolid(34,76,0.72f,252,92,COLOR_PAPEL);
-        C2D_DrawRectSolid(34,76,0.73f,252,2,COLOR_MUSGO);
-        C2D_DrawRectSolid(34,166,0.73f,252,2,COLOR_MUSGO);
-        C2D_DrawRectSolid(34,76,0.73f,2,92,COLOR_MUSGO);
-        C2D_DrawRectSolid(284,76,0.73f,2,92,COLOR_MUSGO);
-        drawText(question,48,91,0.36f,COLOR_CARBON,0.94f);
 
-        const float yesX=66.0f, noX=174.0f, optionY=124.0f;
+        // Modal de pantalla completa: tapa por completo el menú subyacente.
+        C2D_DrawRectSolid(0,0,0.94f,320,240,C2D_Color32(18,24,20,238));
+        C2D_DrawRectSolid(8,8,0.96f,304,224,COLOR_PAPEL);
+        C2D_DrawRectSolid(8,8,0.97f,304,4,COLOR_MUSGO);
+        C2D_DrawRectSolid(8,228,0.97f,304,4,COLOR_MUSGO);
+        C2D_DrawRectSolid(8,8,0.97f,4,224,COLOR_MUSGO);
+        C2D_DrawRectSolid(308,8,0.97f,4,224,COLOR_MUSGO);
+
+        drawText("CONFIRMAR",24,34,0.42f,COLOR_MUSGO,0.99f);
+        drawText("Se perderán todos los cambios no guardados.",24,83,0.34f,COLOR_CARBON,0.99f);
+        drawText("¿Quieres proceder?",24,108,0.34f,COLOR_CARBON,0.99f);
+
+        const float yesX=48.0f, noX=176.0f, optionY=158.0f;
         const u32 yesFill=confirmationSelection==0
             ? C2D_Color32(70+glow/5,150+glow/3,91+glow/4,255)
             : C2D_Color32(78,145,94,255);
         const u32 noFill=confirmationSelection==1
             ? C2D_Color32(190+glow/4,68+glow/6,68+glow/6,255)
             : C2D_Color32(190,82,82,255);
-        C2D_DrawRectSolid(yesX,optionY,0.76f,80,30,yesFill);
-        C2D_DrawRectSolid(noX,optionY,0.76f,80,30,noFill);
-        drawText("Sí",yesX+29,optionY+7,0.38f,COLOR_BLANCO,0.95f);
-        drawText("No",noX+27,optionY+7,0.38f,COLOR_BLANCO,0.95f);
-        if(confirmationSelection==0)
-        {
-            C2D_DrawRectSolid(yesX-2,optionY-2,0.80f,84,2,COLOR_CARBON);
-            C2D_DrawRectSolid(yesX-2,optionY+30,0.80f,84,2,COLOR_CARBON);
-            C2D_DrawRectSolid(yesX-2,optionY-2,0.80f,2,34,COLOR_CARBON);
-            C2D_DrawRectSolid(yesX+80,optionY-2,0.80f,2,34,COLOR_CARBON);
-        }
-        else
-        {
-            C2D_DrawRectSolid(noX-2,optionY-2,0.80f,84,2,COLOR_CARBON);
-            C2D_DrawRectSolid(noX-2,optionY+30,0.80f,84,2,COLOR_CARBON);
-            C2D_DrawRectSolid(noX-2,optionY-2,0.80f,2,34,COLOR_CARBON);
-            C2D_DrawRectSolid(noX+80,optionY-2,0.80f,2,34,COLOR_CARBON);
-        }
+
+        C2D_DrawRectSolid(yesX,optionY,0.98f,96,42,yesFill);
+        C2D_DrawRectSolid(noX,optionY,0.98f,96,42,noFill);
+        drawText("Sí",yesX+40,optionY+10,0.38f,COLOR_BLANCO,0.99f);
+        drawText("No",noX+40,optionY+10,0.38f,COLOR_BLANCO,0.99f);
+
+        const float selectedX=confirmationSelection==0?yesX:noX;
+        C2D_DrawRectSolid(selectedX-3,optionY-3,0.99f,102,2,COLOR_CARBON);
+        C2D_DrawRectSolid(selectedX-3,optionY+43,0.99f,102,2,COLOR_CARBON);
+        C2D_DrawRectSolid(selectedX-3,optionY-3,0.99f,2,48,COLOR_CARBON);
+        C2D_DrawRectSolid(selectedX+97,optionY-3,0.99f,2,48,COLOR_CARBON);
+
+        drawText("A: confirmar     B: cancelar",24,213,0.27f,COLOR_MUSGO,0.99f);
     }
 
     void drawMainMenu()
@@ -3531,14 +3530,14 @@ namespace
             if(wordMode)
                 moveCursorToParagraphBoundary(false,selecting);
             else
-                moveCursorVertical(-1,selecting);
+                moveCursorToLineBoundary(false,selecting);
         }
         else if(key==KEY_DOWN)
         {
             if(wordMode)
                 moveCursorToParagraphBoundary(true,selecting);
             else
-                moveCursorVertical(1,selecting);
+                moveCursorToLineBoundary(true,selecting);
         }
     }
 
