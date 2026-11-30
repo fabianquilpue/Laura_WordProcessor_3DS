@@ -102,3 +102,15 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - Pendiente: compilación GitHub Actions y prueba en Nintendo 3DS. Las opciones del menú principal siguen siendo estructura de navegación; los flujos de archivo y pantallas informativas no están implementados.
 
 - Validación CI: la compilación del commit `e7eacc13ab38f62b17202eec69f484d06ba6929a` terminó correctamente en GitHub Actions (run `46369958812`). La primera compilación de integración había detectado una firma incorrecta de `C2D_DrawLine` en el fallback; se corrigió antes del build exitoso. El workflow ahora comprueba también que exista `assets/ui/close_red.png`.
+
+
+## Ajustes de selección, paletas y marcas de párrafo (2026-11-30)
+
+- Menú de inicio: se añadieron los dos bordes laterales a cada una de las siete opciones.
+- Selección de texto: SELECT ahora funciona como modificador mantenido junto con la cruceta. Al mantener SELECT y mover la cruceta, el texto se selecciona; al soltar SELECT, la selección queda fijada. Se corrigió el enrutamiento que confundía L (movimiento por palabra/párrafo) con el modo de selección. L conserva sus funciones originales.
+- Visibilidad de selección: el rectángulo de selección y el cursor se dibujaban detrás del papel (profundidad Z inferior a la página). Se elevó su profundidad para que se vean por delante del fondo y por detrás del texto.
+- Menú Aa: la indicación «Selecciona texto primero» ahora sustituye a «Actúa sobre texto seleccionado» en la misma posición; ya no se superponen.
+- Paletas: se dibuja un marco oscuro alrededor del color de texto y del color de fondo correspondientes al estilo efectivo en la posición del cursor. El estilo de escritura actual se usa como alternativa cuando el carácter bajo el cursor no tiene estilo explícito.
+- Calderón: el botón ya no depende del glifo `¶` de la fuente; se dibuja un símbolo propio. Se elevó la profundidad de las marcas de párrafo/salto para que no queden detrás de la página. El botón conserva su estado activo visual.
+- Archivos modificados en esta etapa: `source/editor.cpp` y este registro. No se modifican `main.cpp`, `include/editor.hpp`, `Makefile`, recursos ni `main`.
+- Pendiente: compilación GitHub Actions y validación en consola de selección, marcas, paletas y bordes.
