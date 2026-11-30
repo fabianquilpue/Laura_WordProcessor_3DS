@@ -3271,7 +3271,7 @@ void Editor_Run()
             nextRepeatTime=0;
         }
 
-        if((pressed&KEY_B) && (mainMenuOpen || formatMenuOpen))
+        if((pressed&KEY_B) && (mainMenuOpen || formatMenuOpen) && confirmationAction==0)
         {
             if(mainMenuOpen)
                 mainMenuOpen=false;
