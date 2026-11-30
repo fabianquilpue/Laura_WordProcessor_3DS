@@ -190,3 +190,5 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 
 - Commits posteriores para integrar los recursos y su renderizado: `03d89a4592b1ddcf23cc0a723e8e90114c605750` (copiar los cuatro PNG), `874079e8ce946edac510389059ee95c8fb6ec193` (mostrar las ilustraciones), `ef467aece037b3011eed2941a08cf35117f5516c` (reglas de conversión T3X).
 - Commits finales de renderizado y resguardo de entrada: `54b6e034b257e86da0789536c487455a7e6ba673` y `4ad9f2a4a14a40c0973382bd01367054436b9ecc`. Rama de trabajo: `work/diagnostico-inicial`; `main` no se modificó.
+
+- Se añadió liberación de las cuatro texturas del manual también en la ruta de error de `Editor_Init`, evitando fugas si falla la creación del búfer de texto. Commit: `a6e5435699b54dee979dfe275733218618a08a8d`.
