@@ -240,3 +240,15 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - Archivo de código modificado: `source/editor.cpp`. Commits de esta etapa: `89811defda259b09f276c1f40a57db03ecf510d1`, `4603c204df579f826504d8c9485fbe6e0220622f`, `2e98a46b6d4e4c9205a28f1da9b700015750ba9a`, `2a9e3f4fb54fca0860f354d4ac7f6e9a4471e229`, `859935da9e7599d581a97b1fd3126b5f0a9cda34`, `7175d2f30a6e1c13b345651797a362a380025822` y `290c5278dbefb4c8df98fd7befc73b8eb6305c3e`.
 - Todos los commits de código llevan `[skip ci]`. No se ha iniciado una nueva compilación ni se ha probado el almacenamiento en una Nintendo 3DS. El formato RTF debe validarse mediante compilación y pruebas de ida y vuelta (guardar → abrir) antes de considerarlo verificado.
 - Limitación conocida de esta primera implementación: «Guardar como» asigna un nombre automático con fecha/hora; todavía no incluye un cuadro para escribir un nombre personalizado. La compatibilidad RTF cubre los formatos que utiliza Laura y controles habituales, no todas las extensiones posibles del estándar RTF.
+
+
+### Revisión adicional del sistema RTF y navegación (2026-11-30)
+
+- Las escrituras se realizan primero a un archivo temporal `.tmp`; sólo después de completar la escritura se renombra al destino, para reducir el riesgo de dejar un documento existente truncado si ocurre un error.
+- Se ajustó la serialización del interlineado RTF para expresar valores exactos en twips, en lugar de interpretarlos como múltiplos.
+- Se añadió compatibilidad de lectura para caracteres ANSI/Windows-1252, reinicio de formato con `\\plain` y reinicio de párrafo con `\\pard`. Se corrigió también la decodificación de pares sustitutos Unicode.
+- Al abrir un documento, el formato de escritura futuro se inicializa con el estilo del primer carácter, evitando heredar por accidente el formato del documento que estaba abierto antes.
+- El HUD muestra el nombre del archivo (abreviado si es necesario), fecha y hora de modificación, y un asterisco cuando existen cambios sin guardar.
+- Se corrigió el botón B dentro del explorador: ahora vuelve al menú de inicio en lugar de cerrar todo el menú.
+- Commits adicionales de código: `12b1209d80613b05b7ce9beed5e85084c041aba9`, `f179502905d2d03d49358ea86d72645f092281cc` y `87e8eb535b59f4772be7f65a11a997aea4ecfe7c`, además de los commits de la etapa RTF indicados arriba.
+- Sigue pendiente validar mediante GitHub Actions y pruebas en consola. No se ha solicitado ni iniciado una nueva compilación.
