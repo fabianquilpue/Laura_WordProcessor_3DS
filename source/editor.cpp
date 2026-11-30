@@ -2543,9 +2543,9 @@ namespace
         out="{\\rtf1\\ansi\\deff0\\uc1\\viewkind4\n{\\colortbl;";
         for(u32 c:colors)
         {
-            out+="\\red"+std::to_string((c>>24)&255);
-            out+="\\green"+std::to_string((c>>16)&255);
-            out+="\\blue"+std::to_string((c>>8)&255)+";";
+            out+="\\red"+std::to_string(c&255);
+            out+="\\green"+std::to_string((c>>8)&255);
+            out+="\\blue"+std::to_string((c>>16)&255)+";";
         }
         out+="}\n\\pard\\ql\\f0\\fs24 ";
         std::size_t paragraph=0;
@@ -2669,13 +2669,25 @@ namespace
             {
                 int signedValue=number; if(signedValue<0) signedValue+=65536;
                 std::uint32_t cp=static_cast<std::uint32_t>(signedValue);
-                if(cp>=0xD800&&cp<=0xDBFF&&i+2<input.size()&&input.compare(i,2,"\\u")==0)
+                if(cp>=0xD800&&cp<=0xDBFF&&i<input.size()&&input[i]=='?')
                 {
-                    i+=2; int low=std::atoi(input.c_str()+i); while(i<input.size()&&input[i]!='?'&&input[i]!=' ') ++i; if(i<input.size()&&input[i]=='?') ++i;
-                    const std::uint32_t lo=static_cast<std::uint32_t>(low<0?low+65536:low);
-                    cp=0x10000+((cp-0xD800)<<10)+(lo-0xDC00);
+                    ++i;
+                    if(i+2<input.size()&&input.compare(i,2,"\\u")==0)
+                    {
+                        i+=2;
+                        bool lowNegative=false;
+                        if(i<input.size()&&input[i]=='-') { lowNegative=true; ++i; }
+                        int low=0;
+                        while(i<input.size()&&std::isdigit(static_cast<unsigned char>(input[i]))) low=low*10+(input[i++]-'0');
+                        if(lowNegative) low=-low;
+                        if(i<input.size()&&input[i]=='?') ++i;
+                        const std::uint32_t lo=static_cast<std::uint32_t>(low<0?low+65536:low);
+                        if(lo>=0xDC00&&lo<=0xDFFF) cp=0x10000+((cp-0xD800)<<10)+(lo-0xDC00);
+                    }
+                    fallback=0;
                 }
-                const std::size_t pos=out.size(); appendUtf8(out,cp); styles[pos]=st.style; fallback=st.uc;
+                const std::size_t pos=out.size(); appendUtf8(out,cp); styles[pos]=st.style;
+                if(fallback==0) fallback=st.uc;
             }
             else if(word=="par"||word=="line"||word=="page"||word=="tab")
             {
