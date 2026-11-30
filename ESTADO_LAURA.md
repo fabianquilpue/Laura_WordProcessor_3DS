@@ -308,3 +308,12 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - El menú de inicio aprovecha más altura de la pantalla inferior: panel ampliado, filas más altas, texto algo mayor y centrado horizontalmente. Se actualizaron también las zonas táctiles para que coincidan con las nuevas filas; se mantiene la selección táctil de dos toques y la respiración verde.
 - La cruceta física arriba/abajo repite su acción al mantenerse presionada, tanto en el editor como al recorrer el menú, el explorador de archivos y el diálogo de confirmación. El botón físico Enter (R en la distribución actual) también repite la inserción de salto según el modificador activo. El Enter táctil (tecla virtual 104) conserva intacto su mecanismo de repetición existente.
 - Archivo de código: source/editor.cpp. No se modificó main ni .github/workflows/build.yml; el workflow continúa limitado a ejecución manual. No se inició compilación ni se realizaron pruebas en hardware. Cambios pendientes de validar mediante una build autorizada y prueba en Nintendo 3DS.
+
+
+## Selector de tamaño: cursor y selección mixta (30-11-2026)
+
+- El selector del menú de formato muestra ahora el tamaño del carácter situado bajo el cursor, en lugar de utilizar siempre el tamaño global de escritura.
+- Cuando hay una selección, se examinan los tamaños de sus caracteres. Si son distintos, el selector muestra «Varios tamaños»; si son uniformes, muestra ese tamaño.
+- Los botones «+» y «−» siguen aplicándose a toda la selección. Al modificarla, los caracteres que no tenían una entrada explícita de estilo heredan primero el estilo de escritura efectivo, evitando que se conviertan accidentalmente al estilo predeterminado.
+- Archivo de código: `source/editor.cpp`. Commit: `0a5c0f89ff4fef0339df28e4b3d277e59f1ad091`.
+- La compilación fue solicitada expresamente por el usuario. El workflow está configurado sólo para `workflow_dispatch`; en las herramientas GitHub disponibles en esta sesión no existe una acción para iniciar ese despacho manual. Por tanto, el cambio está guardado, pero la compilación y sus artefactos aún no están confirmados. La prueba en Nintendo 3DS también queda pendiente.
