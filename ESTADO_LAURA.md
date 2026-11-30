@@ -192,3 +192,13 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - Commits finales de renderizado y resguardo de entrada: `54b6e034b257e86da0789536c487455a7e6ba673` y `4ad9f2a4a14a40c0973382bd01367054436b9ecc`. Rama de trabajo: `work/diagnostico-inicial`; `main` no se modificó.
 
 - Se añadió liberación de las cuatro texturas del manual también en la ruta de error de `Editor_Init`, evitando fugas si falla la creación del búfer de texto. Commit: `a6e5435699b54dee979dfe275733218618a08a8d`.
+
+
+## Ajustes del manual y calderón de la barra (2026-11-30)
+
+- Se inspeccionaron visualmente los PNG del manual en ambas versiones. La X roja se superpone en la esquina superior derecha de la banda de título de la pantalla inferior, usando el recurso existente `assets/ui/close_red.png`.
+- La X táctil cierra el manual; también lo hace B. Se elevó su profundidad de dibujo para que quede por encima de la ilustración.
+- Las banderas de España y Reino Unido ya están impresas en la parte inferior de las páginas del manual. Se habilitaron sus zonas táctiles para cambiar de idioma con fundido coordinado; la cruceta izquierda/derecha sigue funcionando.
+- En la barra de formato, el calderón geométrico improvisado fue sustituido por el glifo tipográfico convencional Unicode `¶`. El calderón de los indicadores dentro del documento conserva su renderizado independiente.
+- Commit: `117c202cd1e7de45277a91c01bcf9db80f99b1d1`; ajuste de profundidad de la X: `0a2d576c51528d6f75d63c56788d5407a445db55`.
+- No se compiló ni se ejecutaron pruebas en hardware. Rama `work/diagnostico-inicial`; `main` permanece intacta.
