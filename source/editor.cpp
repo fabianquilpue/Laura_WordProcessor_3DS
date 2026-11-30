@@ -2584,12 +2584,16 @@ namespace
 
     void drawBottomScreen(bool shift,bool alt)
     {
-        drawToolbar();
         if(mainMenuOpen)
         {
             drawMainMenu();
+            return;
         }
-        else if(formatMenuOpen)
+
+        // La barra permanece visible y operativa sobre el panel Aa.
+        drawToolbar();
+
+        if(formatMenuOpen)
         {
             drawFormatMenu();
         }
@@ -2639,17 +2643,18 @@ namespace
             return -1;
         }
 
-        if(formatMenuOpen)
-        {
-            const int action=getFormatMenuAction(x,y);
-            return action;
-        }
-
+        // La barra de formato tiene prioridad táctil sobre el panel Aa.
         if(y>=3 && y<=22)
         {
             for(int i=0;i<7;++i)
                 if(x>=4+i*45 && x<=47+i*45)
                     return 110+i;
+        }
+
+        if(formatMenuOpen)
+        {
+            const int action=getFormatMenuAction(x,y);
+            return action;
         }
 
         if(y>=KEY_START_Y &&
