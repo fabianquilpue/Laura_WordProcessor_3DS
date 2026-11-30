@@ -4290,8 +4290,9 @@ void Editor_Run()
 
         const bool erasePressed=(pressed&KEY_ZR)!=0;
         const bool eraseHeld=(held&KEY_ZR)!=0;
+        const bool pageComboHeld=(held&KEY_R)&&(held&KEY_ZR);
 
-        if(!mainMenuOpen && !formatMenuOpen && erasePressed && !pageCombo)
+        if(!mainMenuOpen && !formatMenuOpen && erasePressed && !pageCombo && !pageComboHeld)
         {
             nextPhysicalRepeat=now+PHYSICAL_REPEAT_DELAY;
 
@@ -4302,7 +4303,7 @@ void Editor_Run()
             else
                 backspace();
         }
-        else if(!mainMenuOpen && !formatMenuOpen && eraseHeld && !pageCombo && now>=nextPhysicalRepeat)
+        else if(!mainMenuOpen && !formatMenuOpen && eraseHeld && !pageCombo && !pageComboHeld && now>=nextPhysicalRepeat)
         {
             if(alt)
                 deleteLine();
