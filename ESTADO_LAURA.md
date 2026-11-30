@@ -27,7 +27,6 @@
 ## Próximo paso
 Completar la inspección de `source/editor.cpp` y del historial de commits, identificar la causa del fallo de inicialización/renderizado y proponer una corrección mínima en esta rama. No hacer merge a `main` sin aprobación del usuario.
 
-
 ## Implementación inicial del menú Aa (2026-11-30)
 
 - Se mantiene el trabajo exclusivamente en `work/diagnostico-inicial`; `main` permanece intacta.
@@ -39,3 +38,34 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - Se pospone la integración de fuentes. Se buscarán tres alternativas de licencia abierta: sans serif, serif y monoespaciada/typewriter; Arial y Times New Roman no son libres.
 - Commits de esta etapa: `899e543` (estado), `a58ef66` (panel y formato), `4b51145` (preservación de índices de estilos al aplicar listas).
 - Pendiente: revisión de wrapping/alineación/cursor con tamaños variables, comportamiento de continuación de listas al pulsar Enter y compilación en GitHub Actions/hardware. No se ha validado compilación ni ejecución en esta etapa.
+
+## Próxima etapa: menú de inicio y cierre de menús (especificación acordada, 2026-11-30)
+
+**Condición de entrada:** comenzar esta etapa únicamente después de que el usuario compile y compruebe la implementación actual del menú Aa y comunique el resultado.
+
+### Menú de inicio
+- Se abrirá mediante el botón físico START (función prevista; todavía no debe presentarse como implementada).
+- Opciones, en este orden:
+  1. Nuevo archivo
+  2. Abrir
+  3. Guardar
+  4. Guardar como
+  5. Manual del usuario
+  6. Acerca de
+  7. Salir del programa
+- No inventar todavía subflujos ni diálogos no definidos. Al implementar cada opción, revisar primero las capacidades actuales de archivos y persistencia para conectarla con funciones reales.
+
+### Cierre uniforme de menús
+- Todos los menús/paneles que se implementen de ahora en adelante tendrán un botón de cierre con una cruz roja en la esquina superior derecha.
+- El usuario proporcionará el recurso gráfico de la cruz roja. Antes de integrar el recurso, indicarle una ubicación concreta dentro del repositorio y confirmar dimensiones/formato cuando corresponda.
+- La cruz cerrará el menú/panel actual y regresará a la vista o contexto anterior; no debe confundirse con «Salir del programa», que es una opción propia del menú de inicio.
+- Aplicar un patrón visual y de interacción consistente a los menús futuros, incluido Aa si el usuario solicita adaptar también los menús ya existentes.
+- No crear ni sustituir el icono por uno improvisado: esperar el asset del usuario.
+- La implementación debe respetar la pantalla superior/inferior y el enrutamiento táctil existente, sin alterar atajos del editor.
+
+### Pendientes de definición para cuando corresponda
+- Apariencia y distribución exactas del menú de inicio.
+- Comportamiento de «Nuevo archivo» si hay cambios sin guardar.
+- Comportamiento de «Salir del programa» si hay cambios sin guardar.
+- Flujo de «Abrir», «Guardar» y «Guardar como» según el sistema de archivos actualmente implementado.
+- Formato y dimensiones definitivas del icono de cierre.
