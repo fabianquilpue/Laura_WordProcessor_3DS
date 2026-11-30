@@ -1919,8 +1919,8 @@ namespace
         }
         C2D_DrawRectSolid(x,y,0.24f,22.0f,22.0f,C2D_Color32(170,55,55,255));
         C2D_DrawRectSolid(x+1.0f,y+1.0f,0.25f,20.0f,20.0f,COLOR_PAPEL);
-        C2D_DrawLine(x+5.0f,y+5.0f,0.90f,x+17.0f,y+17.0f,1.5f,1.5f,C2D_Color32(170,55,55,255),C2D_Color32(170,55,55,255));
-        C2D_DrawLine(x+17.0f,y+5.0f,0.90f,x+5.0f,y+17.0f,1.5f,1.5f,C2D_Color32(170,55,55,255),C2D_Color32(170,55,55,255));
+        C2D_DrawLine(x+5.0f,y+5.0f,C2D_Color32(170,55,55,255),x+17.0f,y+17.0f,C2D_Color32(170,55,55,255),1.5f,1.5f);
+        C2D_DrawLine(x+17.0f,y+5.0f,C2D_Color32(170,55,55,255),x+5.0f,y+17.0f,C2D_Color32(170,55,55,255),1.5f,1.5f);
     }
 
     void drawFormatMenu()
