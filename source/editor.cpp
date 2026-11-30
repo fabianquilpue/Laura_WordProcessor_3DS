@@ -2564,7 +2564,7 @@ namespace
     bool buildRtfDocument(std::string& out)
     {
         const auto colors=collectRtfColors();
-        out="{\\rtf1\\ansi\\deff0\\uc1\\viewkind4\n{\\colortbl;";
+        out="{\\rtf1\\ansi\\ansicpg1252\\deff0\\uc1\\viewkind4\n{\\colortbl;";
         for(u32 c:colors)
         {
             out+="\\red"+std::to_string(c&255);
@@ -2784,12 +2784,18 @@ namespace
     {
         if(!ensureDocumentDirectory()) { fileBrowserMessage="Error: tarjeta SD no disponible"; return false; }
         std::string rtf; buildRtfDocument(rtf);
-        FILE* file=std::fopen(path.c_str(),"wb");
+        const std::string temporaryPath=path+".tmp";
+        FILE* file=std::fopen(temporaryPath.c_str(),"wb");
         if(!file) { fileBrowserMessage="No se pudo crear el archivo"; return false; }
         const std::size_t written=std::fwrite(rtf.data(),1,rtf.size(),file);
         const int closeResult=std::fclose(file);
-        const bool ok=written==rtf.size() && closeResult==0;
-        if(!ok) { fileBrowserMessage="Error al escribir el documento"; return false; }
+        if(written!=rtf.size() || closeResult!=0 ||
+           std::rename(temporaryPath.c_str(),path.c_str())!=0)
+        {
+            std::remove(temporaryPath.c_str());
+            fileBrowserMessage="Error al escribir el documento";
+            return false;
+        }
         currentFilePath=path; documentModified=false; lastModified=std::time(nullptr); fileBrowserMessage="Documento guardado";
         return true;
     }
@@ -3866,11 +3872,18 @@ void Editor_Run()
             else
             {
                 if(pressed&KEY_UP)
+                {
                     mainMenuSelection=(mainMenuSelection+6)%7;
+                    mainMenuTouchArmed=-1;
+                }
                 if(pressed&KEY_DOWN)
+                {
                     mainMenuSelection=(mainMenuSelection+1)%7;
+                    mainMenuTouchArmed=-1;
+                }
                 if(pressed&KEY_A)
                 {
+                    mainMenuTouchArmed=-1;
                     if(mainMenuSelection==0 || mainMenuSelection==1 || mainMenuSelection==6)
                     {
                         confirmationAction=mainMenuSelection==0 ? 1 : mainMenuSelection==1 ? 2 : 3;
@@ -3886,7 +3899,6 @@ void Editor_Run()
                     }
                     else if(mainMenuSelection==3)
                     {
-                        if(fileBrowserEntries.empty()) refreshFileBrowser();
                         saveAsNewDocument();
                     }
                     else if(mainMenuSelection==4)
