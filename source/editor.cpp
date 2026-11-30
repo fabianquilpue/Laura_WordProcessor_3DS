@@ -2515,6 +2515,11 @@ namespace
         C2D_DrawRectSolid(24,203,0.23f,352,1,COLOR_BORDE);
         drawText(pendingTop,42,125,0.40f,COLOR_SECUNDARIO,0.90f);
         drawText(language,330,215,0.28f,COLOR_MUSGO,0.90f);
+        if(fadeAlpha>0)
+            C2D_DrawRectSolid(
+                0,0,0.99f,400,240,
+                C2D_Color32(0,0,0,fadeAlpha)
+            );
 
         C2D_TargetClear(bottomScreen,COLOR_CREMA);
         C2D_SceneBegin(bottomScreen);
@@ -2526,13 +2531,11 @@ namespace
         C2D_DrawRectSolid(20,198,0.23f,280,1,COLOR_BORDE);
         drawText(pendingBottom,31,111,0.34f,COLOR_SECUNDARIO,0.90f);
         drawText(controls,15,211,0.25f,COLOR_MUSGO,0.90f);
-
         if(fadeAlpha>0)
-        {
-            const u32 overlay=C2D_Color32(0,0,0,fadeAlpha);
-            C2D_DrawRectSolid(0,0,0.99f,400,240,overlay);
-            C2D_DrawRectSolid(0,0,0.99f,320,240,overlay);
-        }
+            C2D_DrawRectSolid(
+                0,0,0.99f,320,240,
+                C2D_Color32(0,0,0,fadeAlpha)
+            );
     }
 
     void drawManualScreen(u64 now)
