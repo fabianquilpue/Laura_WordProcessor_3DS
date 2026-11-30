@@ -386,8 +386,10 @@ namespace
     {
         for(std::size_t i=0;i<visualLines.size();++i)
         {
+            const bool isLast=(i+1==visualLines.size());
             if(cursorPosition>=visualLines[i].first &&
-               cursorPosition<=visualLines[i].second)
+               (cursorPosition<visualLines[i].second ||
+                (isLast && cursorPosition==visualLines[i].second)))
                 return i;
         }
 
@@ -1577,7 +1579,10 @@ namespace
             const std::string ch=document.substr(p,q-p);
 
             const auto it=characterStyles.find(p);
-            const TextStyle st=it==characterStyles.end()?TextStyle{}:it->second;
+            const TextStyle st=it==characterStyles.end()
+                ?TextStyle{boldEnabled,italicEnabled,underlineEnabled,
+                           typingFontSize,typingTextColor,typingBackgroundColor}
+                :it->second;
 
             const float clampedSize=std::max(MIN_FONT_SIZE,
                                       std::min(MAX_FONT_SIZE,st.size));
@@ -2921,7 +2926,8 @@ namespace
         sliderAnchorPosition=std::max(0.0f,std::min(1.0f,osGet3DSliderState()));
         sliderLastPosition=sliderAnchorPosition;
         sliderAnchorSize=std::max(MIN_FONT_SIZE,
-                                  std::min(MAX_FONT_SIZE,getCursorStyle().size));
+                                  std::min(MAX_FONT_SIZE,
+                                      hasSelection?getCursorStyle().size:typingFontSize));
         sliderLastAppliedSize=sliderAnchorSize;
         sliderCalibrated=true;
         sliderMovementActive=false;
@@ -2969,7 +2975,7 @@ namespace
         {
             sliderAnchorPosition=position;
             sliderLastPosition=position;
-            sliderAnchorSize=getCursorStyle().size;
+            sliderAnchorSize=hasSelection?getCursorStyle().size:typingFontSize;
             sliderLastAppliedSize=sliderAnchorSize;
             sliderCalibrated=true;
             return;
@@ -2980,18 +2986,18 @@ namespace
         const float movement=std::fabs(position-previousPosition);
         sliderLastPosition=position;
 
-        if(movement>0.006f)
+        if(!sliderMovementActive &&
+           std::fabs(position-sliderAnchorPosition)>0.006f)
         {
-            if(!sliderMovementActive)
-            {
-                sliderAnchorPosition=previousPosition;
-                sliderAnchorSize=std::max(MIN_FONT_SIZE,
-                                          std::min(MAX_FONT_SIZE,getCursorStyle().size));
-                sliderLastAppliedSize=sliderAnchorSize;
-                sliderMovementActive=true;
-                sliderUndoPushed=false;
-            }
+            sliderAnchorSize=std::max(MIN_FONT_SIZE,
+                std::min(MAX_FONT_SIZE,hasSelection?getCursorStyle().size:typingFontSize));
+            sliderLastAppliedSize=sliderAnchorSize;
+            sliderMovementActive=true;
+            sliderUndoPushed=false;
+        }
 
+        if(sliderMovementActive)
+        {
             float rawSize=sliderAnchorSize;
             if(position>=sliderAnchorPosition)
             {
@@ -3011,15 +3017,16 @@ namespace
             }
 
             applySliderFontSize(rawSize);
+            if(movement>0.001f || !sizeIndicatorVisible)
+                sizeIndicatorUntil=now+2000;
             sizeIndicatorVisible=true;
-            sizeIndicatorUntil=now+2000;
         }
 
         if(sliderMovementActive && now>=sizeIndicatorUntil)
         {
             sliderAnchorPosition=position;
-            sliderAnchorSize=typingFontSize;
-            sliderLastAppliedSize=typingFontSize;
+            sliderAnchorSize=hasSelection?getCursorStyle().size:typingFontSize;
+            sliderLastAppliedSize=sliderAnchorSize;
             sliderMovementActive=false;
             sliderUndoPushed=false;
             sizeIndicatorVisible=false;
