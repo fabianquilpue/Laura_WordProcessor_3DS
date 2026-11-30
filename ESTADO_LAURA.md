@@ -100,3 +100,5 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - B cierra el menú abierto sin ejecutar deshacer en el mismo evento. Sin menús abiertos, B conserva deshacer/rehacer.
 - Archivos modificados en esta etapa: `assets/ui/close_red.png`, `source/editor.cpp`, `Makefile` y este registro. `source/main.cpp` e `include/editor.hpp` permanecen sin cambios; START se gestiona dentro del bucle del editor.
 - Pendiente: compilación GitHub Actions y prueba en Nintendo 3DS. Las opciones del menú principal siguen siendo estructura de navegación; los flujos de archivo y pantallas informativas no están implementados.
+
+- Validación CI: la compilación del commit `e7eacc13ab38f62b17202eec69f484d06ba6929a` terminó correctamente en GitHub Actions (run `46369958812`). La primera compilación de integración había detectado una firma incorrecta de `C2D_DrawLine` en el fallback; se corrigió antes del build exitoso. El workflow ahora comprueba también que exista `assets/ui/close_red.png`.
