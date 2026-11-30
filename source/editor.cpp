@@ -78,6 +78,9 @@ namespace
         bool bold = false;
         bool italic = false;
         bool underline = false;
+        float size = 12.0f;
+        u32 color = COLOR_CARBON;
+        u32 background = COLOR_BLANCO;
     };
 
     std::map<std::size_t,TextStyle> characterStyles;
@@ -97,6 +100,12 @@ namespace
 
     bool boldEnabled = false, italicEnabled = false, underlineEnabled = false;
     bool showParagraphMarks = false, hudVisible = true;
+    bool formatMenuOpen = false;
+    bool formatMenuNotice = false;
+    int listStyleIndex = 0;
+    float typingFontSize = 12.0f;
+    u32 typingTextColor = COLOR_CARBON;
+    u32 typingBackgroundColor = COLOR_BLANCO;
 
     std::time_t lastModified = 0;
 
