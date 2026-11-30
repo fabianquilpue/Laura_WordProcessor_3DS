@@ -2524,7 +2524,7 @@ namespace
         }
 
         if(mainMenuNotice)
-            drawText("Opcion seleccionada",18.0f,218.0f,0.25f,COLOR_MUSGO);
+            drawText("Accion pendiente de implementar",18.0f,218.0f,0.25f,COLOR_MUSGO);
     }
 
     void drawBottomScreen(bool shift,bool alt)
@@ -3021,6 +3021,8 @@ void Editor_Run()
 
         const u64 now=osGetTime();
 
+        bool closedMenuWithB=false;
+
         if(pressed&KEY_START)
         {
             if(mainMenuOpen)
@@ -3040,6 +3042,7 @@ void Editor_Run()
                 formatMenuOpen=false;
             mainMenuNotice=false;
             formatMenuNotice=false;
+            closedMenuWithB=true;
             activeTouchKey=-1;
             nextRepeatTime=0;
         }
@@ -3047,7 +3050,7 @@ void Editor_Run()
         if(pressed&KEY_X)
             hudVisible=!hudVisible;
 
-        if(pressed&KEY_L)
+        if((pressed&KEY_L) && !mainMenuOpen && !formatMenuOpen)
         {
             if(lastLPress && now-lastLPress<=CAPS_DOUBLE_PRESS_MS)
             {
@@ -3060,7 +3063,17 @@ void Editor_Run()
             }
         }
 
-        if(pressed&KEY_SELECT)
+        if(mainMenuOpen)
+        {
+            if(pressed&KEY_UP)
+                mainMenuSelection=(mainMenuSelection+6)%7;
+            if(pressed&KEY_DOWN)
+                mainMenuSelection=(mainMenuSelection+1)%7;
+            if(pressed&KEY_A)
+                mainMenuNotice=true;
+        }
+
+        if(!mainMenuOpen && !formatMenuOpen && (pressed&KEY_SELECT))
         {
             if(selectionMode)
             {
@@ -3078,7 +3091,7 @@ void Editor_Run()
             }
         }
 
-        if(pressed&KEY_Y)
+        if(!mainMenuOpen && !formatMenuOpen && (pressed&KEY_Y))
         {
             if(hasSelection)
             {
@@ -3096,10 +3109,10 @@ void Editor_Run()
             }
         }
 
-        if(pressed&KEY_A)
+        if(!mainMenuOpen && !formatMenuOpen && (pressed&KEY_A))
             pasteClipboard(shift||alt);
 
-        if((pressed&KEY_B) && !mainMenuOpen && !formatMenuOpen)
+        if((pressed&KEY_B) && !closedMenuWithB && !mainMenuOpen && !formatMenuOpen)
         {
             if(shift || alt)
                 redoAction();
@@ -3108,7 +3121,7 @@ void Editor_Run()
 
             nextUndoRepeat=now+PHYSICAL_REPEAT_DELAY;
         }
-        else if((held&KEY_B) && !mainMenuOpen && !formatMenuOpen && now>=nextUndoRepeat)
+        else if((held&KEY_B) && !closedMenuWithB && !mainMenuOpen && !formatMenuOpen && now>=nextUndoRepeat)
         {
             if(shift || alt)
                 redoAction();
