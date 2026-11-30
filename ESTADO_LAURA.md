@@ -144,3 +144,13 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - Se conserva el resto de los atributos por carácter (negrita, cursiva, subrayado y tamaño) al modificar colores.
 - Archivos modificados: `source/editor.cpp` y este registro. Rama: `work/diagnostico-inicial`. No se modifican `main`, `main.cpp`, `editor.hpp`, Makefile ni assets.
 - Pendiente: compilación automática y validación funcional en consola, especialmente ambos selectores con y sin selección.
+
+
+## Legibilidad al seleccionar fondo blanco (2026-11-30)
+
+- Al seleccionar fondo blanco, el color de fuente sólo cambia a carbón/negro si era exactamente blanco.
+- Si el color de fuente era cualquier otro color, se conserva.
+- La regla se aplica tanto al formato de escritura futura como a los caracteres seleccionados.
+- Al seleccionar un fondo no blanco se mantiene la regla previa: la fuente pasa a blanco.
+- Archivo modificado: `source/editor.cpp`; registro actualizado en `ESTADO_LAURA.md`. Rama `work/diagnostico-inicial`.
+- Pendiente: compilación y prueba en consola.
