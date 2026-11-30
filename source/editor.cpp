@@ -425,7 +425,7 @@ namespace
                                       std::min(MAX_FONT_SIZE,size)));
         }
 
-        return std::max(LINE_HEIGHT,16.0f*largestSize/12.0f)*
+        return std::max(LINE_HEIGHT,LINE_HEIGHT*largestSize/12.0f)*
                getParagraphSpacing(a);
     }
 
@@ -1651,7 +1651,7 @@ namespace
             if(st.underline)
             {
                 C2D_DrawRectSolid(
-                    x,y+14.0f*glyphRatio,0.85f,std::max(1.0f,w),
+                    x,y+11.0f*glyphRatio,0.85f,std::max(1.0f,w),
                     std::max(1.0f,1.35f*glyphRatio),st.color
                 );
             }
@@ -1818,7 +1818,7 @@ namespace
 
             const TextStyle cursorStyle=getCursorStyle();
             const float cursorHeight=std::max(
-                10.0f,14.0f*std::min(MAX_FONT_SIZE,
+                10.0f,LINE_HEIGHT*std::min(MAX_FONT_SIZE,
                 std::max(MIN_FONT_SIZE,cursorStyle.size))/12.0f
             );
             if(y+cursorHeight<=TEXT_BOTTOM &&
