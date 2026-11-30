@@ -176,3 +176,14 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - Archivo modificado: `source/editor.cpp`. Rama: `work/diagnostico-inicial`.
 - Commit: `24edc1130290f4e69c8f56415763e973a67db942`.
 - Se utilizó `[skip ci]` intencionalmente para impedir que este commit dispare GitHub Actions. No se ha solicitado ni iniciado compilación para este cambio.
+
+
+## Navegación inicial del Manual del usuario (2026-11-30)
+
+- Se conectó la opción «Manual del usuario» del menú de inicio: al seleccionarla con A se abre una vista modal de manual y el editor queda bloqueado mientras esta vista está activa.
+- El manual inicia siempre en español. La cruceta izquierda cambia a español y la derecha a inglés; ambas pantallas cambian coordinadamente mediante fundido de salida y entrada. La apertura también utiliza un fundido desde negro.
+- B cierra el manual. Mientras está abierto, la cruceta no mueve el cursor ni modifica el documento.
+- Se preparó una vista provisional en ambas pantallas con las dimensiones de referencia (400 × 240 arriba y 320 × 240 abajo). Como los cuatro PNG indicados aún no existen en `assets/manual/` de esta rama, se muestran marcadores temporales en lugar de ilustraciones. No se añadieron dependencias de recursos ausentes ni se alteró el Makefile.
+- No se implementaron el botón gráfico de cierre ni los botones de banderas, según lo acordado.
+- Archivo de código modificado: `source/editor.cpp`. Registro actualizado en este archivo. Rama: `work/diagnostico-inicial`. Commits: `be82267951bbbf2ad2a2f23b6ff20fff74b0c92a` y `5e5ac04e930a8091c820cc7c722c0063a4126bd3`.
+- No se ejecutó compilación ni se inició GitHub Actions; los commits llevan `[skip ci]`. La implementación queda pendiente de compilación y prueba en Nintendo 3DS. Las ilustraciones finales quedan pendientes de subir a `assets/manual/`.
