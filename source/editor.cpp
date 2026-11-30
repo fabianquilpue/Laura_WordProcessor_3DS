@@ -1589,11 +1589,11 @@ namespace
         const float left=x+2.0f*scale, top=y+1.0f*scale;
         const float right=x+12.0f*scale, bottom=y+14.0f*scale;
         const float mid=y+7.5f*scale;
-        C2D_DrawLine(left,top,color,right,top,color,t,t);
-        C2D_DrawLine(right,top,color,right,bottom,color,t,t);
-        C2D_DrawLine(left,top,color,left,mid,color,t,t);
-        C2D_DrawLine(left,mid,color,right,mid,color,t,t);
-        C2D_DrawLine(left,mid,color,left,bottom,color,t,t);
+        C2D_DrawRectSolid(left,top,depth,10.0f*scale,t,color);
+        C2D_DrawRectSolid(right-t,top,depth,t,7.0f*scale,color);
+        C2D_DrawRectSolid(left,top,depth,t,mid-top,color);
+        C2D_DrawRectSolid(left,mid,depth,10.0f*scale,t,color);
+        C2D_DrawRectSolid(left,bottom-6.5f*scale,depth,t,6.5f*scale,color);
     }
 
     void drawParagraphMark(char separator,float x,float y)
