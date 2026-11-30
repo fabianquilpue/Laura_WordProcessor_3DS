@@ -26,3 +26,16 @@
 
 ## Próximo paso
 Completar la inspección de `source/editor.cpp` y del historial de commits, identificar la causa del fallo de inicialización/renderizado y proponer una corrección mínima en esta rama. No hacer merge a `main` sin aprobación del usuario.
+
+
+## Implementación inicial del menú Aa (2026-11-30)
+
+- Se mantiene el trabajo exclusivamente en `work/diagnostico-inicial`; `main` permanece intacta.
+- `source/editor.cpp` incorpora estado de formato por carácter para tamaño, color de texto y color de fondo.
+- El botón Aa abre un panel inferior con control de tamaño `[-] [12 pt] [+]`, selector rotativo de viñetas/numeración/guiones y paletas de color de texto/fondo.
+- Los controles de tamaño y color actúan sobre la selección cuando existe; sin selección cambian el formato de escritura.
+- Las listas requieren selección y se aplican por párrafo. El texto de ayuda visible es «Actúa sobre texto seleccionado».
+- Al elegir un fondo distinto del blanco, el color de texto cambia a blanco. Elegir fondo blanco no fuerza un cambio de texto.
+- Se pospone la integración de fuentes. Se buscarán tres alternativas de licencia abierta: sans serif, serif y monoespaciada/typewriter; Arial y Times New Roman no son libres.
+- Commits de esta etapa: `899e543` (estado), `a58ef66` (panel y formato), `4b51145` (preservación de índices de estilos al aplicar listas).
+- Pendiente: revisión de wrapping/alineación/cursor con tamaños variables, comportamiento de continuación de listas al pulsar Enter y compilación en GitHub Actions/hardware. No se ha validado compilación ni ejecución en esta etapa.
