@@ -3182,13 +3182,13 @@ namespace
             if(fileBrowserOpen)
             {
                 if(x>=22.0f && x<=298.0f && y>=88.0f && y<=203.0f)
-                    return 400+fileBrowserFirstVisible+static_cast<int>((y-88.0f)/23.0f);
+                    return 400+fileBrowserFirstVisible+std::min(4,static_cast<int>((y-88.0f)/23.0f));
                 return -1;
             }
             if(confirmationAction!=0) return -1;
             if(x>=286.0f && x<=308.0f && y>=32.0f && y<=54.0f) return 310;
             if(x>=18.0f && x<=282.0f && y>=59.0f && y<=213.0f)
-                return 300+static_cast<int>((y-59.0f)/22.0f);
+                return 300+std::min(6,static_cast<int>((y-59.0f)/22.0f));
             return -1;
         }
 
