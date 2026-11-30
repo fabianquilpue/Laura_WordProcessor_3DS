@@ -317,3 +317,14 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - Los botones «+» y «−» siguen aplicándose a toda la selección. Al modificarla, los caracteres que no tenían una entrada explícita de estilo heredan primero el estilo de escritura efectivo, evitando que se conviertan accidentalmente al estilo predeterminado.
 - Archivo de código: `source/editor.cpp`. Commit: `0a5c0f89ff4fef0339df28e4b3d277e59f1ad091`.
 - La compilación fue solicitada expresamente por el usuario. El workflow está configurado sólo para `workflow_dispatch`; en las herramientas GitHub disponibles en esta sesión no existe una acción para iniciar ese despacho manual. Por tanto, el cambio está guardado, pero la compilación y sus artefactos aún no están confirmados. La prueba en Nintendo 3DS también queda pendiente.
+
+
+## Legibilidad de confirmaciones y barra superior (30-11-2026)
+
+- Se aumentó y centró horizontalmente el título «CONFIRMAR»; también se aumentó y centró el mensaje de advertencia y la pregunta «¿Quieres proceder?».
+- Se amplió la tipografía de los botones «Sí» y «No», manteniendo sus dimensiones, colores, selección por cruceta/stylus y animación de respiración.
+- Se aumentó y centró la glosa «A: confirmar  B: cancelar».
+- La barra superior de información pasó de 12 a 16 px de alto. Se aumentó la tipografía de batería, nombre/fecha del documento y reloj a escala 0.34, en línea con la escala de la barra inferior. La barra inferior no fue modificada.
+- Se añadió un auxiliar de dibujo centrado para alinear los textos de forma precisa.
+- Archivo de código: `source/editor.cpp`. Commit: `bce8f77b14b3575927fc3d10ecd80a90e8c481b0`.
+- Cambios realizados exclusivamente en `work/diagnostico-inicial`; `main` permanece intacta. No se inició compilación ni se ejecutaron pruebas en hardware. La compilación y validación física quedan pendientes de autorización expresa.
