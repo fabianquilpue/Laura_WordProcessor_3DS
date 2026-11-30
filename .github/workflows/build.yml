@@ -49,10 +49,10 @@ jobs:
           echo "HUELLAS DEL CODIGO FUENTE"
           echo "======================================"
 
-          sha256sum \\
-            source/main.cpp \\
-            source/editor.cpp \\
-            include/editor.hpp \\
+          sha256sum \
+            source/main.cpp \
+            source/editor.cpp \
+            include/editor.hpp \
             Makefile
 
       - name: Comprobar entorno devkitPro
@@ -82,23 +82,23 @@ jobs:
         run: |
           export PATH="$DEVKITARM/bin:$DEVKITPRO/tools/bin:$PATH"
 
-          printf '#include <3ds.h>\\n' | \\
-            arm-none-eabi-g++ \\
-              -x c++ \\
-              -std=gnu++17 \\
-              -D__3DS__ \\
-              -I"$DEVKITPRO/libctru/include" \\
+          printf '#include <3ds.h>\n' | \
+            arm-none-eabi-g++ \
+              -x c++ \
+              -std=gnu++17 \
+              -D__3DS__ \
+              -I"$DEVKITPRO/libctru/include" \
               -dM -E - | grep -n 'hidKeysDown' || true
 
-          arm-none-eabi-g++ \\
-            -std=gnu++17 \\
-            -D__3DS__ \\
-            -I"$DEVKITPRO/libctru/include" \\
-            -Iinclude \\
-            -E source/main.cpp \\
+          arm-none-eabi-g++ \
+            -std=gnu++17 \
+            -D__3DS__ \
+            -I"$DEVKITPRO/libctru/include" \
+            -Iinclude \
+            -E source/main.cpp \
             -o /tmp/laura_preprocessed.cpp
 
-          grep -n -C 3 'hidKeysDown' \\
+          grep -n -C 3 'hidKeysDown' \
             /tmp/laura_preprocessed.cpp || true
 
       - name: Compilar Laura
@@ -126,16 +126,16 @@ jobs:
             echo "Fecha UTC: $(date -u)"
             echo ""
             echo "HUELLAS DEL CODIGO FUENTE"
-            sha256sum \\
-              source/main.cpp \\
-              source/editor.cpp \\
-              include/editor.hpp \\
+            sha256sum \
+              source/main.cpp \
+              source/editor.cpp \
+              include/editor.hpp \
               Makefile
             echo ""
             echo "HUELLAS DE LOS EJECUTABLES"
-            sha256sum \\
-              Laura.3dsx \\
-              Laura.smdh \\
+            sha256sum \
+              Laura.3dsx \
+              Laura.smdh \
               Laura.elf
           } > LAURA_BUILD_INFO.txt
 
