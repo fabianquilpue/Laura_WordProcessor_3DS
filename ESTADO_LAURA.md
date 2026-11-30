@@ -212,3 +212,15 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - Archivo modificado: `.github/workflows/build.yml`. Commit correctivo: `344ee263f4edcb3a1f2ded18dcca74da226f7847`.
 - La corrección está en `work/diagnostico-inicial`; `main` no se modificó.
 - La actualización del workflow debe disparar una nueva ejecución de GitHub Actions. Resultado pendiente de verificar; no se considera compilado hasta que la ejecución termine correctamente.
+
+
+## Confirmaciones del menú, cierre del manual y marcas de párrafo (2026-11-30)
+
+- Se añadieron diálogos modales para «Nuevo archivo», «Abrir» y «Salir del programa». «No» queda seleccionado por defecto; la cruceta cambia entre Sí/No y A confirma. El botón B cancela el diálogo sin cerrar el menú.
+- Las opciones Sí y No se muestran en recuadros verde y rojo. La opción enfocada tiene borde negro y un pulso luminoso. Con el stylus, el primer toque enfoca la opción y el segundo toque sobre esa misma opción confirma; tocar la otra opción sólo cambia el enfoque.
+- «Sí» en «Nuevo archivo» limpia el documento y sus estilos, formato de párrafo e historial de deshacer/rehacer. «Sí» en «Salir del programa» solicita la salida de la aplicación.
+- «Abrir» ya presenta la confirmación, pero la selección/navegación de archivos y la lectura desde SD todavía no están implementadas. No se inventó una ubicación ni una extensión de documentos; esos detalles deben definirse antes de completar el selector y el almacenamiento.
+- Al cerrar el manual con B o con la X táctil, ahora se ejecuta un fundido a negro y se regresa al Menú de Inicio; desde negro se revela el menú mediante otro fundido.
+- El botón de calderón ahora representa exclusivamente finales de párrafo (\n). Se eliminaron del indicador las representaciones de salto de línea manual (\v) y salto de página (\f).
+- Archivos: `source/editor.cpp` y `ESTADO_LAURA.md`. Rama: `work/diagnostico-inicial`. Commits de código: `ef2cd271f72012006c789c651434a0c1c133caec` y `9172e53b5fd46e178c38794a0813d88c957b9131`.
+- Los commits llevan `[skip ci]`: no se ha iniciado una compilación para estos cambios. Pendiente: definir la ubicación y extensión de los documentos para implementar el selector de archivos, Abrir, Guardar y Guardar como; después compilar y probar en Nintendo 3DS.
