@@ -2420,6 +2420,30 @@ namespace
             batteryText,5,0,0.30f,COLOR_CARBON,0.98f
         );
 
+        std::string documentName="Sin título";
+        if(!currentFilePath.empty())
+        {
+            const std::size_t slash=currentFilePath.find_last_of('/');
+            documentName=currentFilePath.substr(slash==std::string::npos?0:slash+1);
+            if(documentName.size()>19) documentName=documentName.substr(0,16)+"...";
+        }
+        std::tm modifiedTime{};
+        std::tm* modifiedLocal=std::localtime(&lastModified);
+        if(modifiedLocal) modifiedTime=*modifiedLocal;
+        char modifiedStamp[24]="--/--/-- --:--";
+        std::strftime(modifiedStamp,sizeof(modifiedStamp),"%d/%m/%y %H:%M",&modifiedTime);
+        char documentInfo[72];
+        std::snprintf(documentInfo,sizeof(documentInfo),"%s%s · %s",
+                      documentName.c_str(),documentModified?" *":"",modifiedStamp);
+        C2D_Text documentInfoText;
+        C2D_TextParse(&documentInfoText,textBuffer,documentInfo);
+        C2D_TextOptimize(&documentInfoText);
+        float documentInfoWidth=0.0f;
+        C2D_TextGetDimensions(&documentInfoText,0.25f,0.25f,&documentInfoWidth,nullptr);
+        C2D_DrawText(&documentInfoText,C2D_WithColor,
+                     (400.0f-documentInfoWidth)/2.0f,0.0f,0.98f,
+                     0.25f,0.25f,COLOR_CARBON);
+
         drawText(
             clock,365,0,0.30f,COLOR_CARBON,0.98f
         );
@@ -2764,7 +2788,7 @@ namespace
         const int closeResult=std::fclose(file);
         const bool ok=written==rtf.size() && closeResult==0;
         if(!ok) { fileBrowserMessage="Error al escribir el documento"; return false; }
-        currentFilePath=path; documentModified=false; fileBrowserMessage="Documento guardado";
+        currentFilePath=path; documentModified=false; lastModified=std::time(nullptr); fileBrowserMessage="Documento guardado";
         return true;
     }
 
