@@ -117,6 +117,7 @@ namespace
     bool manualOpen = false;
     bool mainMenuFadeActive = false;
     u64 mainMenuFadeStart = 0;
+    bool editorExitRequested = false;
     bool manualEnglish = false;
     bool manualTargetEnglish = false;
     int manualFadeMode = 0; // 1: entrada, 2: salida para cambiar idioma, 3: entrada del nuevo idioma
@@ -3190,7 +3191,7 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
 
 void Editor_Run()
 {
-    while(aptMainLoop())
+    while(aptMainLoop() && !editorExitRequested)
     {
         hidScanInput();
 
@@ -3326,7 +3327,7 @@ void Editor_Run()
                         else if(action==2)
                             mainMenuNotice=true; // El selector se implementa junto con el almacenamiento.
                         else if(action==3)
-                            aptExit();
+                            editorExitRequested=true;
                     }
                 }
                 if(pressed&KEY_TOUCH)
@@ -3350,7 +3351,7 @@ void Editor_Run()
                                 else if(action==2)
                                     mainMenuNotice=true;
                                 else if(action==3)
-                                    aptExit();
+                                    editorExitRequested=true;
                             }
                         }
                         else
