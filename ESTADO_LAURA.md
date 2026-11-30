@@ -328,3 +328,17 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - Se añadió un auxiliar de dibujo centrado para alinear los textos de forma precisa.
 - Archivo de código: `source/editor.cpp`. Commit: `bce8f77b14b3575927fc3d10ecd80a90e8c481b0`.
 - Cambios realizados exclusivamente en `work/diagnostico-inicial`; `main` permanece intacta. No se inició compilación ni se ejecutaron pruebas en hardware. La compilación y validación física quedan pendientes de autorización expresa.
+
+
+## Ajustes de legibilidad, cursor y slider 3D (2026-11-30)
+
+- Rama de trabajo: `work/diagnostico-inicial`. No se modifica `main`.
+- Ventana CONFIRMAR: se amplían las fuentes del título, advertencia, pregunta, botones «Sí»/«No» y glosa inferior. Se compacta la distribución vertical para acercar la advertencia al título y subir los botones; se actualizan las zonas táctiles a la nueva posición.
+- Menú de inicio: se eleva el banner, se agrandan las filas y la tipografía, y todas las opciones se muestran en mayúsculas. Se reajustan las zonas táctiles de filas y cierre.
+- Indicador del 3D Slider: se baja a una posición más próxima a la altura física del control. El temporizador solo se reinicia ante movimiento físico real, por lo que el indicador no reaparece espontáneamente después de ocultarse. Abrir menús continúa ocultándolo.
+- Slider: el recorrido físico completo se normaliza directamente a 8–48 pt, sin depender del tamaño ni de la posición inicial. Se amplía la lista de stops a 8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 36 y 48 pt.
+- Cursor: se mantiene visible durante un breve intervalo después de cada movimiento de cruceta y se limita su altura al espacio disponible en la página para evitar que desaparezca por clipping.
+- Repetición vertical: arriba/abajo ahora utilizan estado y temporizador propios, independientes de izquierda/derecha, con retardo inicial de 350 ms y repetición cada 65 ms.
+- Archivo modificado: `source/editor.cpp`. Este registro se actualiza en el commit siguiente.
+- Compilación: autorizada por el usuario. Pendiente de resultado de GitHub Actions; no declarar la compilación exitosa hasta verificar el run y sus artefactos.
+- Prueba en consola/emulador: pendiente; la compilación por sí sola no valida el comportamiento visual ni la navegación en hardware.
