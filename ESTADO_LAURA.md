@@ -252,3 +252,5 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - Se corrigió el botón B dentro del explorador: ahora vuelve al menú de inicio en lugar de cerrar todo el menú.
 - Commits adicionales de código: `12b1209d80613b05b7ce9beed5e85084c041aba9`, `f179502905d2d03d49358ea86d72645f092281cc` y `87e8eb535b59f4772be7f65a11a997aea4ecfe7c`, además de los commits de la etapa RTF indicados arriba.
 - Sigue pendiente validar mediante GitHub Actions y pruebas en consola. No se ha solicitado ni iniciado una nueva compilación.
+
+- Se ajustaron los límites táctiles de las filas del menú y del explorador para que los bordes inferiores no generen índices fuera de rango. Commit: `bd95cbeee4b970fcdf02db0b7d463b39f83dfee4`.
