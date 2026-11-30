@@ -111,7 +111,12 @@ namespace
     bool mainMenuOpen = false;
     int mainMenuSelection = 0;
     bool mainMenuNotice = false;
+    int confirmationAction = 0; // 1: nuevo, 2: abrir, 3: salir
+    int confirmationSelection = 1; // No seleccionado por defecto
+    int confirmationTouchArmed = -1;
     bool manualOpen = false;
+    bool mainMenuFadeActive = false;
+    u64 mainMenuFadeStart = 0;
     bool manualEnglish = false;
     bool manualTargetEnglish = false;
     int manualFadeMode = 0; // 1: entrada, 2: salida para cambiar idioma, 3: entrada del nuevo idioma
@@ -1609,19 +1614,6 @@ namespace
     {
         if(separator=='\n')
             drawPilcrow(x,y,0.72f,COLOR_MUSGO,0.88f);
-        else if(separator=='\v')
-        {
-            const float yy=y+6.0f;
-            C2D_DrawLine(x+2.0f,yy,COLOR_MUSGO,x+11.0f,yy,COLOR_MUSGO,1.2f,1.2f);
-            C2D_DrawLine(x+8.0f,yy-3.0f,COLOR_MUSGO,x+11.0f,yy,COLOR_MUSGO,1.2f,1.2f);
-            C2D_DrawLine(x+11.0f,yy,COLOR_MUSGO,x+8.0f,yy+3.0f,COLOR_MUSGO,1.2f,1.2f);
-        }
-        else if(separator=='\f')
-        {
-            const float yy=y+6.0f;
-            C2D_DrawLine(TEXT_X,yy,COLOR_MUSGO,TEXT_X+TEXT_WIDTH,yy,COLOR_MUSGO,0.8f,0.8f);
-            drawText("SALTO DE PÁGINA",TEXT_X+TEXT_WIDTH*0.5f-30.0f,y+1.0f,0.28f,COLOR_MUSGO,0.90f);
-        }
     }
 
     float getAlignedLineX(std::size_t a,float lineWidth)
@@ -1749,12 +1741,8 @@ namespace
 
             drawStyledLine(a,b,x,y,extraSpace);
 
-            if(showParagraphMarks &&
-               b<document.size() &&
-               isSeparator(document[b]))
-            {
-                drawParagraphMark(document[b],x+lineWidth+2.0f,y);
-            }
+            if(showParagraphMarks && b<document.size() && document[b]=='\n')
+                drawParagraphMark('\n',x+lineWidth+2.0f,y);
 
             if(showParagraphMarks &&
                a==b &&
@@ -2458,6 +2446,73 @@ namespace
         );
     }
 
+    void resetDocumentForNewFile()
+    {
+        document.clear();
+        cursorPosition=firstVisibleLine=0;
+        preferredVerticalColumn=-1;
+        paragraphIndents.clear();
+        paragraphIndents[0]=0;
+        paragraphAlignments.clear();
+        paragraphAlignments[0]=0;
+        paragraphLineSpacing.clear();
+        paragraphLineSpacing[0]=1.0f;
+        characterStyles.clear();
+        hasSelection=selectionMode=false;
+        selectionAnchor=0;
+        boldEnabled=italicEnabled=underlineEnabled=false;
+        typingFontSize=12.0f;
+        typingTextColor=COLOR_CARBON;
+        typingBackgroundColor=COLOR_BLANCO;
+        undoHistory.clear();
+        redoHistory.clear();
+        pendingDeadKey.clear();
+        buildVisualLines();
+        markModified();
+    }
+
+    void drawConfirmationDialog()
+    {
+        const char* question = confirmationAction==1 ? "¿Crear un archivo nuevo?" :
+                               confirmationAction==2 ? "¿Abrir un archivo?" :
+                                                       "¿Salir del programa?";
+        const float pulse=0.5f+0.5f*std::sin(static_cast<float>(osGetTime()%1200)*6.2831853f/1200.0f);
+        const u8 glow=static_cast<u8>(35.0f+70.0f*pulse);
+        C2D_DrawRectSolid(0,0,0.70f,320,240,C2D_Color32(0,0,0,145));
+        C2D_DrawRectSolid(34,76,0.72f,252,92,COLOR_PAPEL);
+        C2D_DrawRectSolid(34,76,0.73f,252,2,COLOR_MUSGO);
+        C2D_DrawRectSolid(34,166,0.73f,252,2,COLOR_MUSGO);
+        C2D_DrawRectSolid(34,76,0.73f,2,92,COLOR_MUSGO);
+        C2D_DrawRectSolid(284,76,0.73f,2,92,COLOR_MUSGO);
+        drawText(question,48,91,0.36f,COLOR_CARBON,0.94f);
+
+        const float yesX=66.0f, noX=174.0f, optionY=124.0f;
+        const u32 yesFill=confirmationSelection==0
+            ? C2D_Color32(70+glow/5,150+glow/3,91+glow/4,255)
+            : C2D_Color32(78,145,94,255);
+        const u32 noFill=confirmationSelection==1
+            ? C2D_Color32(190+glow/4,68+glow/6,68+glow/6,255)
+            : C2D_Color32(190,82,82,255);
+        C2D_DrawRectSolid(yesX,optionY,0.76f,80,30,yesFill);
+        C2D_DrawRectSolid(noX,optionY,0.76f,80,30,noFill);
+        drawText("Sí",yesX+29,optionY+7,0.38f,COLOR_BLANCO,0.95f);
+        drawText("No",noX+27,optionY+7,0.38f,COLOR_BLANCO,0.95f);
+        if(confirmationSelection==0)
+        {
+            C2D_DrawRectSolid(yesX-2,optionY-2,0.80f,84,2,COLOR_CARBON);
+            C2D_DrawRectSolid(yesX-2,optionY+30,0.80f,84,2,COLOR_CARBON);
+            C2D_DrawRectSolid(yesX-2,optionY-2,0.80f,2,34,COLOR_CARBON);
+            C2D_DrawRectSolid(yesX+80,optionY-2,0.80f,2,34,COLOR_CARBON);
+        }
+        else
+        {
+            C2D_DrawRectSolid(noX-2,optionY-2,0.80f,84,2,COLOR_CARBON);
+            C2D_DrawRectSolid(noX-2,optionY+30,0.80f,84,2,COLOR_CARBON);
+            C2D_DrawRectSolid(noX-2,optionY-2,0.80f,2,34,COLOR_CARBON);
+            C2D_DrawRectSolid(noX+80,optionY-2,0.80f,2,34,COLOR_CARBON);
+        }
+    }
+
     void drawMainMenu()
     {
         C2D_DrawRectSolid(8.0f,29.0f,0.20f,304.0f,202.0f,COLOR_PAPEL);
@@ -2488,6 +2543,9 @@ namespace
 
         if(mainMenuNotice)
             drawText("Accion pendiente de implementar",18.0f,218.0f,0.25f,COLOR_MUSGO);
+
+        if(confirmationAction!=0)
+            drawConfirmationDialog();
     }
 
     void drawManualPage(u8 fadeAlpha)
@@ -2575,6 +2633,20 @@ namespace
             if(elapsed>=HALF_FADE)
                 manualFadeMode=0;
         }
+        else if(manualFadeMode==4)
+        {
+            const u64 elapsed=std::min<u64>(now-manualFadeStart,HALF_FADE);
+            alpha=static_cast<u8>((elapsed*255)/HALF_FADE);
+            if(elapsed>=HALF_FADE)
+            {
+                manualOpen=false;
+                manualFadeMode=0;
+                mainMenuOpen=true;
+                mainMenuFadeActive=true;
+                mainMenuFadeStart=now;
+                mainMenuNotice=false;
+            }
+        }
 
         drawManualPage(alpha);
     }
@@ -2629,10 +2701,22 @@ namespace
         if(hudVisible)
             drawInfoBars();
 
+        const u64 fadeNow=osGetTime();
+        const u64 fadeElapsed=fadeNow-mainMenuFadeStart;
+        const u8 menuFadeAlpha=mainMenuFadeActive
+            ? static_cast<u8>(fadeElapsed>=450 ? 0 : 255-(fadeElapsed*255)/450)
+            : 0;
+        if(mainMenuFadeActive && fadeElapsed>=450)
+            mainMenuFadeActive=false;
+        if(menuFadeAlpha>0)
+            C2D_DrawRectSolid(0,0,0.99f,400,240,C2D_Color32(0,0,0,menuFadeAlpha));
+
         C2D_TargetClear(bottomScreen,COLOR_CREMA);
         C2D_SceneBegin(bottomScreen);
 
         drawBottomScreen(shift,alt);
+        if(menuFadeAlpha>0)
+            C2D_DrawRectSolid(0,0,0.99f,320,240,C2D_Color32(0,0,0,menuFadeAlpha));
 
         C3D_FrameEnd(0);
     }
@@ -2641,6 +2725,7 @@ namespace
     {
         if(mainMenuOpen)
         {
+            if(confirmationAction!=0) return -1;
             if(x>=286.0f && x<=308.0f && y>=32.0f && y<=54.0f) return 310;
             if(x>=18.0f && x<=282.0f && y>=59.0f && y<=213.0f)
                 return 300+static_cast<int>((y-59.0f)/22.0f);
@@ -3083,6 +3168,11 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
     mainMenuOpen=false;
     mainMenuSelection=0;
     mainMenuNotice=false;
+    confirmationAction=0;
+    confirmationSelection=1;
+    confirmationTouchArmed=-1;
+    mainMenuFadeActive=false;
+    mainMenuFadeStart=0;
     manualOpen=false;
     manualEnglish=false;
     manualTargetEnglish=false;
@@ -3114,10 +3204,10 @@ void Editor_Run()
 
         if(manualOpen)
         {
-            if(pressed&KEY_B)
+            if((pressed&KEY_B) && manualFadeMode==0)
             {
-                manualOpen=false;
-                manualFadeMode=0;
+                manualFadeMode=4;
+                manualFadeStart=now;
                 activeTouchKey=-1;
                 navigationKey=0;
                 nextNavigationRepeat=0;
@@ -3144,8 +3234,8 @@ void Editor_Run()
                 // X roja, superpuesta en la esquina superior derecha.
                 if(tx>=287.0f && tx<=319.0f && ty>=0.0f && ty<=28.0f)
                 {
-                    manualOpen=false;
-                    manualFadeMode=0;
+                    manualFadeMode=4;
+                    manualFadeStart=now;
                 }
                 // Banderas impresas en la propia página: España e Inglaterra.
                 else if(ty>=207.0f && ty<=237.0f)
@@ -3212,14 +3302,84 @@ void Editor_Run()
 
         if(mainMenuOpen)
         {
-            if(pressed&KEY_UP)
-                mainMenuSelection=(mainMenuSelection+6)%7;
-            if(pressed&KEY_DOWN)
-                mainMenuSelection=(mainMenuSelection+1)%7;
-            if(pressed&KEY_A)
+            if(confirmationAction!=0)
             {
-                if(mainMenuSelection==4)
+                if(pressed&(KEY_UP|KEY_DOWN|KEY_LEFT|KEY_RIGHT))
+                    confirmationSelection=1-confirmationSelection;
+
+                if(pressed&KEY_B)
                 {
+                    confirmationAction=0;
+                    confirmationTouchArmed=-1;
+                    mainMenuNotice=false;
+                }
+                else if(pressed&KEY_A)
+                {
+                    const int action=confirmationAction;
+                    const int choice=confirmationSelection;
+                    confirmationAction=0;
+                    confirmationTouchArmed=-1;
+                    if(choice==0)
+                    {
+                        if(action==1)
+                            resetDocumentForNewFile();
+                        else if(action==2)
+                            mainMenuNotice=true; // El selector se implementa junto con el almacenamiento.
+                        else if(action==3)
+                            aptExit();
+                    }
+                }
+                if(pressed&KEY_TOUCH)
+                {
+                    touchPosition touch;
+                    hidTouchRead(&touch);
+                    const int target=(touch.px>=64 && touch.px<=146 && touch.py>=121 && touch.py<=158) ? 0 :
+                                     (touch.px>=172 && touch.px<=254 && touch.py>=121 && touch.py<=158) ? 1 : -1;
+                    if(target>=0)
+                    {
+                        if(confirmationTouchArmed==target)
+                        {
+                            confirmationSelection=target;
+                            const int action=confirmationAction;
+                            confirmationAction=0;
+                            confirmationTouchArmed=-1;
+                            if(target==0)
+                            {
+                                if(action==1)
+                                    resetDocumentForNewFile();
+                                else if(action==2)
+                                    mainMenuNotice=true;
+                                else if(action==3)
+                                    aptExit();
+                            }
+                        }
+                        else
+                        {
+                            confirmationSelection=target;
+                            confirmationTouchArmed=target;
+                        }
+                    }
+                    else
+                        confirmationTouchArmed=-1;
+                }
+            }
+            else
+            {
+                if(pressed&KEY_UP)
+                    mainMenuSelection=(mainMenuSelection+6)%7;
+                if(pressed&KEY_DOWN)
+                    mainMenuSelection=(mainMenuSelection+1)%7;
+                if(pressed&KEY_A)
+                {
+                    if(mainMenuSelection==0 || mainMenuSelection==1 || mainMenuSelection==6)
+                    {
+                        confirmationAction=mainMenuSelection==0 ? 1 : mainMenuSelection==1 ? 2 : 3;
+                        confirmationSelection=1;
+                        confirmationTouchArmed=-1;
+                        mainMenuNotice=false;
+                    }
+                    else if(mainMenuSelection==4)
+                    {
                     manualOpen=true;
                     manualEnglish=false;
                     manualTargetEnglish=false;
@@ -3230,8 +3390,9 @@ void Editor_Run()
                     activeTouchKey=-1;
                     nextRepeatTime=0;
                 }
-                else
-                    mainMenuNotice=true;
+                    else
+                        mainMenuNotice=true;
+                }
             }
         }
 
@@ -3352,7 +3513,8 @@ void Editor_Run()
                 activeTouchKey=-1;
                 nextRepeatTime=0;
             }
-            processTouch(shift,alt);
+            if(confirmationAction==0)
+                processTouch(shift,alt);
         }
         else
         {
