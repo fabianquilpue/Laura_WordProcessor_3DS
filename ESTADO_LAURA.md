@@ -116,3 +116,12 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - Pendiente: compilación GitHub Actions y validación en consola de selección, marcas, paletas y bordes.
 
 - Validación CI: GitHub Actions compiló correctamente el commit `2cdaa6ce713ef16933ace27564b53959856550e0` (run `46371287950`). La compilación no sustituye la prueba funcional en la consola.
+
+
+## Banners de título para menús (2026-11-30)
+
+- Se añadió una franja verde musgo de marca con extremos redondeados mediante bandas horizontales escalonadas, compatible con las primitivas gráficas ya utilizadas por Citro2D.
+- El título del menú principal ahora es `MENÚ DE INICIO`; el menú de formato usa `FORMATO`. Ambos se muestran en mayúsculas y blanco sobre el banner.
+- La cruz roja se conserva dentro del banner y sigue siendo el control visual para cerrar el menú; su zona táctil continúa conectada al cierre. No se duplica ni se elimina.
+- Se desplazó el contenido del menú Aa hacia abajo para dejar espacio al banner, actualizando sus zonas táctiles. Se conservó el área total del panel.
+- Archivos modificados: `source/editor.cpp` y este registro. Pendiente revisar el resultado de GitHub Actions y probar visualmente en consola.
