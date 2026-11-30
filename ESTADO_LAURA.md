@@ -263,3 +263,13 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - La selección por cruceta conserva el mismo foco y, por tanto, la misma animación.
 - Commit de código: `d2d364c164b0e60a81f0e51a8fdf4d180bf4fd34`.
 - Esta modificación queda pendiente de validación por GitHub Actions y en Nintendo 3DS.
+
+
+## Diálogo de confirmación y navegación vertical (30-11-2026)
+
+- Los diálogos de «Nuevo archivo», «Abrir» y «Salir del programa» comparten ahora el texto: «Se perderán todos los cambios no guardados. ¿Quieres proceder?».
+- El diálogo se rediseñó como modal de pantalla completa en la pantalla inferior: fondo opaco que oculta el menú, panel claro amplio, título, mensaje y botones Sí/No con foco visual. Se evita que el texto y los botones del menú queden mezclados por debajo.
+- Se actualizaron los hitboxes del stylus para que coincidan con la nueva posición y tamaño de Sí/No; se conserva el patrón de primer toque para seleccionar y segundo toque para confirmar.
+- La cruceta arriba lleva el cursor al inicio de la línea visual actual y abajo al final de esa línea. Con el modificador de párrafo se conserva la navegación a inicio/fin de párrafo.
+- Commits de código: `a4ba0d1379f1a01d68daa715ec392d864e95e502` y `9f6628ddd2ca07b25d10d08c79508f9d0d8727c0`.
+- Pendiente: validación mediante GitHub Actions y prueba física en Nintendo 3DS.
