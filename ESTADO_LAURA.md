@@ -164,3 +164,5 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - Previsualizador: ahora dibuja la palabra en curso en tipografía neutra, sin consultar ni heredar negrita, cursiva o subrayado del documento.
 - Archivo modificado: `source/editor.cpp`. Rama: `work/diagnostico-inicial`. Commit: `bbedff6d8c54f6edffa7e267171eea977e939a51`.
 - Pendiente: compilación de GitHub Actions y prueba visual/funcional en Nintendo 3DS. No se considera validado hasta revisar ambos resultados.
+
+- Refinamiento posterior del calderón: se sustituyeron las líneas genéricas por trazos rectangulares de profundidad explícita, para asegurar que la marca del documento quede por delante del papel. Commit adicional de código: `ec94874c45f1de747f8401d54868edee7341bf14`.
