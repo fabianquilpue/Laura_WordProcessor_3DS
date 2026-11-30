@@ -154,3 +154,13 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - Al seleccionar un fondo no blanco se mantiene la regla previa: la fuente pasa a blanco.
 - Archivo modificado: `source/editor.cpp`; registro actualizado en `ESTADO_LAURA.md`. Rama `work/diagnostico-inicial`.
 - Pendiente: compilación y prueba en consola.
+
+
+## Correcciones de fondo, calderón, barras y previsualizador (2026-11-30)
+
+- Fondo de caracteres: se corrigió la profundidad de dibujo. Antes el rectángulo de fondo se dibujaba a Z=0.29, detrás del papel (Z=0.50), por lo que quedaba completamente oculto. Ahora se dibuja delante del papel y detrás del texto.
+- Calderón: se reemplazó el glifo de la fuente y el dibujo geométrico anterior por un símbolo tipográfico propio, de trazos uniformes, tanto en la barra como en las marcas de párrafo.
+- Barras de información: se limitaron a los márgenes libres de la página (0–12 px arriba y 228–240 px abajo) y se elevaron en profundidad para quedar visibles delante del fondo. Los textos se reposicionaron dentro de esas franjas.
+- Previsualizador: ahora dibuja la palabra en curso en tipografía neutra, sin consultar ni heredar negrita, cursiva o subrayado del documento.
+- Archivo modificado: `source/editor.cpp`. Rama: `work/diagnostico-inicial`. Commit: `bbedff6d8c54f6edffa7e267171eea977e939a51`.
+- Pendiente: compilación de GitHub Actions y prueba visual/funcional en Nintendo 3DS. No se considera validado hasta revisar ambos resultados.
