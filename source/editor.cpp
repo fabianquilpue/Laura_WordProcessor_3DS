@@ -2587,6 +2587,18 @@ namespace
         return true;
     }
 
+    void appendCp1252(std::string& out,unsigned char value)
+    {
+        static const std::uint16_t table[32]={
+            0x20AC,0x0081,0x201A,0x0192,0x201E,0x2026,0x2020,0x2021,
+            0x02C6,0x2030,0x0160,0x2039,0x0152,0x008D,0x017D,0x008F,
+            0x0090,0x2018,0x2019,0x201C,0x201D,0x2022,0x2013,0x2014,
+            0x02DC,0x2122,0x0161,0x203A,0x0153,0x009D,0x017E,0x0178
+        };
+        const std::uint32_t cp=(value>=0x80&&value<=0x9F)?table[value-0x80]:value;
+        appendUtf8(out,cp);
+    }
+
     bool parseRtfDocument(const std::string& input,std::string& out,
                           std::map<std::size_t,TextStyle>& styles,
                           std::map<std::size_t,int>& indents,
@@ -2633,7 +2645,7 @@ namespace
                 {
                     char hex[3]={input[i],input[i+1],0}; i+=2;
                     const unsigned char v=static_cast<unsigned char>(std::strtoul(hex,nullptr,16));
-                    const std::size_t pos=out.size(); appendUtf8(out,v); styles[pos]=st.style;
+                    const std::size_t pos=out.size(); appendCp1252(out,v); styles[pos]=st.style;
                 }
                 continue;
             }
@@ -2651,13 +2663,15 @@ namespace
             if(negative) number=-number;
             if(i<input.size()&&input[i]==' ') ++i;
             if(word=="fonttbl"||word=="stylesheet"||word=="info"||word=="generator"||word=="colortbl"||word=="pict"||word=="object"||word=="header"||word=="footer") { st.skip=true; continue; }
-            if(word=="b") st.style.bold=!hasNumber||number!=0;
+            if(word=="pard") { st.align=0; st.indent=0; st.spacing=1.0f; }
+            else if(word=="plain") st.style=TextStyle{};
+            else if(word=="b") st.style.bold=!hasNumber||number!=0;
             else if(word=="i") st.style.italic=!hasNumber||number!=0;
             else if(word=="ul") st.style.underline=true;
             else if(word=="ulnone") st.style.underline=false;
             else if(word=="fs"&&hasNumber) st.style.size=std::max(4.0f,number/2.0f);
-            else if(word=="cf"&&hasNumber&&number>0&&static_cast<std::size_t>(number)<=colors.size()) st.style.color=colors[number-1];
-            else if(word=="highlight"&&hasNumber&&number>0&&static_cast<std::size_t>(number)<=colors.size()) st.style.background=colors[number-1];
+            else if(word=="cf"&&hasNumber) st.style.color=(number>0&&static_cast<std::size_t>(number)<=colors.size())?colors[number-1]:COLOR_CARBON;
+            else if(word=="highlight"&&hasNumber) st.style.background=(number>0&&static_cast<std::size_t>(number)<=colors.size())?colors[number-1]:COLOR_BLANCO;
             else if(word=="ql") st.align=0;
             else if(word=="qc") st.align=1;
             else if(word=="qr") st.align=2;
