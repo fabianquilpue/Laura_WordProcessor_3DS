@@ -1942,7 +1942,7 @@ namespace
 
     void drawFormatMenu()
     {
-        C2D_DrawRectSolid(8,29,0.20f,304,210,COLOR_PAPEL);
+        C2D_DrawRectSolid(8,29,0.20f,304,202,COLOR_PAPEL);
         C2D_DrawRectSolid(8,29,0.21f,304,1,COLOR_BORDE);
         C2D_DrawRectSolid(8,230,0.21f,304,1,COLOR_BORDE);
         drawMenuBanner("FORMATO");
@@ -1997,7 +1997,7 @@ namespace
         if(y>=60 && y<=83)
         {
             if(x>=18 && x<=60) return 201;
-            if(x>=240 && x<=282) return 210;
+            if(x>=240 && x<=282) return 202;
         }
         if(y>=109 && y<=134 && x>=18 && x<=282) return 203;
         if(y>=170 && y<=188)
