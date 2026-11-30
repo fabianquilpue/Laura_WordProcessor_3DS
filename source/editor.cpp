@@ -2497,7 +2497,7 @@ namespace
         if(topSheet)
         {
             const C2D_Image image=C2D_SpriteSheetGetImage(topSheet,0);
-            C2D_DrawImageAt(image,0.0f,0.0f,0.90f,nullptr,1.0f,1.0f);
+            C2D_DrawImageAt(image,0.0f,0.0f,0.90f,nullptr,0.5f,0.5f);
         }
         else
         {
@@ -2519,7 +2519,7 @@ namespace
         if(bottomSheet)
         {
             const C2D_Image image=C2D_SpriteSheetGetImage(bottomSheet,0);
-            C2D_DrawImageAt(image,0.0f,0.0f,0.90f,nullptr,1.0f,1.0f);
+            C2D_DrawImageAt(image,0.0f,0.0f,0.90f,nullptr,0.5f,0.5f);
         }
         else
         {
