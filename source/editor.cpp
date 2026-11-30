@@ -178,6 +178,8 @@ namespace
     u64 nextNavigationRepeat = 0;
     u32 navigationKey = 0;
     bool navigationShift = false;
+    u64 nextMenuNavigationRepeat = 0;
+    u64 nextEnterRepeat = 0;
 
     int activeTouchKey = -1;
 
@@ -1681,7 +1683,7 @@ namespace
     void drawParagraphMark(char separator,float x,float y)
     {
         if(separator=='\n')
-            drawPilcrow(x,y,0.72f,COLOR_MUSGO,0.88f);
+            drawText("¶",x,y,0.56f,COLOR_MUSGO,0.88f);
     }
 
     float getAlignedLineX(std::size_t a,float lineWidth)
@@ -3056,14 +3058,7 @@ namespace
         }
 
         if(sliderMovementActive && now>=sizeIndicatorUntil)
-        {
-            sliderAnchorPosition=position;
-            sliderAnchorSize=hasSelection?getCursorStyle().size:typingFontSize;
-            sliderLastAppliedSize=sliderAnchorSize;
-            sliderMovementActive=false;
-            sliderUndoPushed=false;
             sizeIndicatorVisible=false;
-        }
     }
 
     void drawSizeIndicator(u64 now)
@@ -3156,9 +3151,9 @@ namespace
 
     void drawMainMenu()
     {
-        C2D_DrawRectSolid(8.0f,29.0f,0.20f,304.0f,202.0f,COLOR_PAPEL);
-        C2D_DrawRectSolid(8.0f,29.0f,0.21f,304.0f,1.0f,COLOR_BORDE);
-        C2D_DrawRectSolid(8.0f,230.0f,0.21f,304.0f,1.0f,COLOR_BORDE);
+        C2D_DrawRectSolid(8.0f,8.0f,0.20f,304.0f,224.0f,COLOR_PAPEL);
+        C2D_DrawRectSolid(8.0f,8.0f,0.21f,304.0f,1.0f,COLOR_BORDE);
+        C2D_DrawRectSolid(8.0f,231.0f,0.21f,304.0f,1.0f,COLOR_BORDE);
         drawMenuBanner("MENÚ DE INICIO");
         drawCloseButton(286.0f,30.0f);
 
@@ -3174,7 +3169,7 @@ namespace
 
         for(int i=0;i<7;++i)
         {
-            const float y=59.0f+i*22.0f;
+            const float y=43.0f+i*26.0f;
             const bool active=(i==mainMenuSelection);
             const u32 rowFill=active
                 ? C2D_Color32(
@@ -3185,11 +3180,11 @@ namespace
                   )
                 : COLOR_PAPEL;
 
-            C2D_DrawRectSolid(18.0f,y,0.30f,264.0f,20.0f,rowFill);
-            C2D_DrawRectSolid(18.0f,y,0.31f,264.0f,1.0f,COLOR_BORDE);
-            C2D_DrawRectSolid(18.0f,y+19.0f,0.31f,264.0f,1.0f,COLOR_BORDE);
-            C2D_DrawRectSolid(18.0f,y,0.31f,1.0f,20.0f,COLOR_BORDE);
-            C2D_DrawRectSolid(281.0f,y,0.31f,1.0f,20.0f,COLOR_BORDE);
+            C2D_DrawRectSolid(18.0f,y,0.30f,284.0f,23.0f,rowFill);
+            C2D_DrawRectSolid(18.0f,y,0.31f,284.0f,1.0f,COLOR_BORDE);
+            C2D_DrawRectSolid(18.0f,y+22.0f,0.31f,284.0f,1.0f,COLOR_BORDE);
+            C2D_DrawRectSolid(18.0f,y,0.31f,1.0f,23.0f,COLOR_BORDE);
+            C2D_DrawRectSolid(301.0f,y,0.31f,1.0f,23.0f,COLOR_BORDE);
 
             if(active)
             {
@@ -3199,13 +3194,21 @@ namespace
                     static_cast<u8>(55+menuGlow/5),
                     255
                 );
-                C2D_DrawRectSolid(17.0f,y-1.0f,0.33f,266.0f,1.5f,borderColor);
-                C2D_DrawRectSolid(17.0f,y+19.5f,0.33f,266.0f,1.5f,borderColor);
-                C2D_DrawRectSolid(17.0f,y-1.0f,0.33f,1.5f,22.0f,borderColor);
-                C2D_DrawRectSolid(281.5f,y-1.0f,0.33f,1.5f,22.0f,borderColor);
+                C2D_DrawRectSolid(17.0f,y-1.0f,0.33f,286.0f,1.5f,borderColor);
+                C2D_DrawRectSolid(17.0f,y+22.5f,0.33f,286.0f,1.5f,borderColor);
+                C2D_DrawRectSolid(17.0f,y-1.0f,0.33f,1.5f,25.0f,borderColor);
+                C2D_DrawRectSolid(301.5f,y-1.0f,0.33f,1.5f,25.0f,borderColor);
             }
 
-            drawText(items[i],27.0f,y+3.0f,0.32f,COLOR_CARBON,0.90f);
+            C2D_Text menuLabel;
+            C2D_TextParse(&menuLabel,textBuffer,items[i]);
+            C2D_TextOptimize(&menuLabel);
+            float labelWidth=0.0f,labelHeight=0.0f;
+            C2D_TextGetDimensions(&menuLabel,0.36f,0.36f,&labelWidth,&labelHeight);
+            C2D_DrawText(&menuLabel,C2D_WithColor,
+                         (320.0f-labelWidth)*0.5f,
+                         y+(23.0f-labelHeight)*0.5f,
+                         0.90f,0.36f,0.36f,COLOR_CARBON);
         }
 
         if(mainMenuNotice)
@@ -3402,8 +3405,8 @@ namespace
             }
             if(confirmationAction!=0) return -1;
             if(x>=286.0f && x<=308.0f && y>=32.0f && y<=54.0f) return 310;
-            if(x>=18.0f && x<=282.0f && y>=59.0f && y<=213.0f)
-                return 300+std::min(6,static_cast<int>((y-59.0f)/22.0f));
+            if(x>=18.0f && x<=302.0f && y>=43.0f && y<=225.0f)
+                return 300+std::min(6,static_cast<int>((y-43.0f)/26.0f));
             return -1;
         }
 
@@ -3870,6 +3873,8 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
     redoHistory.clear();
 
     lastLPress=nextRepeatTime=nextPhysicalRepeat=nextUndoRepeat=0;
+    nextEnterRepeat=0;
+    nextMenuNavigationRepeat=0;
 
     nextNavigationRepeat=0;
     navigationKey=0;
@@ -4046,8 +4051,20 @@ void Editor_Run()
         {
             if(fileBrowserOpen)
             {
-                    if(pressed&KEY_UP) fileBrowserSelection=std::max(0,fileBrowserSelection-1);
-                if(pressed&KEY_DOWN) fileBrowserSelection=std::min(std::max(0,static_cast<int>(fileBrowserEntries.size())-1),fileBrowserSelection+1);
+                    if(pressed&(KEY_UP|KEY_DOWN))
+                {
+                    fileBrowserSelection=std::max(0,std::min(
+                        std::max(0,static_cast<int>(fileBrowserEntries.size())-1),
+                        fileBrowserSelection+((pressed&KEY_UP)?-1:1)));
+                    nextMenuNavigationRepeat=now+PHYSICAL_REPEAT_DELAY;
+                }
+                else if((held&(KEY_UP|KEY_DOWN)) && now>=nextMenuNavigationRepeat)
+                {
+                    fileBrowserSelection=std::max(0,std::min(
+                        std::max(0,static_cast<int>(fileBrowserEntries.size())-1),
+                        fileBrowserSelection+((held&KEY_UP)?-1:1)));
+                    nextMenuNavigationRepeat=now+PHYSICAL_REPEAT_INTERVAL;
+                }
                 if(fileBrowserSelection<fileBrowserFirstVisible) fileBrowserFirstVisible=fileBrowserSelection;
                 if(fileBrowserSelection>=fileBrowserFirstVisible+5) fileBrowserFirstVisible=fileBrowserSelection-4;
                 if(pressed&KEY_B) closeFileBrowser();
@@ -4064,7 +4081,15 @@ void Editor_Run()
             else if(confirmationAction!=0)
             {
                 if(pressed&(KEY_UP|KEY_DOWN|KEY_LEFT|KEY_RIGHT))
+                {
                     confirmationSelection=1-confirmationSelection;
+                    nextMenuNavigationRepeat=now+PHYSICAL_REPEAT_DELAY;
+                }
+                else if((held&(KEY_UP|KEY_DOWN)) && now>=nextMenuNavigationRepeat)
+                {
+                    confirmationSelection=1-confirmationSelection;
+                    nextMenuNavigationRepeat=now+PHYSICAL_REPEAT_INTERVAL;
+                }
 
                 if(pressed&KEY_B)
                 {
@@ -4114,15 +4139,19 @@ void Editor_Run()
             }
             else
             {
-                if(pressed&KEY_UP)
+                if(pressed&(KEY_UP|KEY_DOWN))
                 {
-                    mainMenuSelection=(mainMenuSelection+6)%7;
+                    const bool up=(pressed&KEY_UP)!=0;
+                    mainMenuSelection=(mainMenuSelection+(up?6:1))%7;
                     mainMenuTouchArmed=-1;
+                    nextMenuNavigationRepeat=now+PHYSICAL_REPEAT_DELAY;
                 }
-                if(pressed&KEY_DOWN)
+                else if((held&(KEY_UP|KEY_DOWN)) && now>=nextMenuNavigationRepeat)
                 {
-                    mainMenuSelection=(mainMenuSelection+1)%7;
+                    const bool up=(held&KEY_UP)!=0;
+                    mainMenuSelection=(mainMenuSelection+(up?6:1))%7;
                     mainMenuTouchArmed=-1;
+                    nextMenuNavigationRepeat=now+PHYSICAL_REPEAT_INTERVAL;
                 }
                 if(pressed&KEY_A)
                 {
@@ -4244,7 +4273,18 @@ void Editor_Run()
                 insertParagraphBreak();
             else
                 insertLineBreak();
+            nextEnterRepeat=now+PHYSICAL_REPEAT_DELAY;
         }
+        else if(!mainMenuOpen && !formatMenuOpen && (held&KEY_R) && !pageCombo &&
+                now>=nextEnterRepeat)
+        {
+            if(shift)
+                insertParagraphBreak();
+            else
+                insertLineBreak();
+            nextEnterRepeat=now+PHYSICAL_REPEAT_INTERVAL;
+        }
+        if(!(held&KEY_R)) nextEnterRepeat=0;
 
         const bool erasePressed=(pressed&KEY_ZR)!=0;
         const bool eraseHeld=(held&KEY_ZR)!=0;
