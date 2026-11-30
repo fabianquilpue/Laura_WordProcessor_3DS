@@ -1919,7 +1919,14 @@ namespace
                 w-2.0f*inset,1.0f,moss
             );
         }
-        drawText(title,18.0f,31.0f,0.40f,COLOR_PAPEL);
+        // Centrar el título según su altura tipográfica real dentro del banner.
+        C2D_Text titleText;
+        C2D_TextParse(&titleText,textBuffer,title);
+        C2D_TextOptimize(&titleText);
+        float titleWidth=0.0f,titleHeight=0.0f;
+        C2D_TextGetDimensions(&titleText,0.40f,0.40f,&titleWidth,&titleHeight);
+        const float titleY=y+(h-titleHeight)*0.5f;
+        drawText(title,18.0f,titleY,0.40f,COLOR_PAPEL);
     }
 
     void drawFormatMenu()
@@ -1928,7 +1935,7 @@ namespace
         C2D_DrawRectSolid(8,29,0.21f,304,1,COLOR_BORDE);
         C2D_DrawRectSolid(8,230,0.21f,304,1,COLOR_BORDE);
         drawMenuBanner("FORMATO");
-        drawCloseButton(286.0f,32.0f);
+        drawCloseButton(286.0f,30.0f);
 
         drawKey({18,60,42,23},"-",false,0.48f);
         char sizeLabel[16];
@@ -2448,7 +2455,7 @@ namespace
         C2D_DrawRectSolid(8.0f,29.0f,0.21f,304.0f,1.0f,COLOR_BORDE);
         C2D_DrawRectSolid(8.0f,230.0f,0.21f,304.0f,1.0f,COLOR_BORDE);
         drawMenuBanner("MENÚ DE INICIO");
-        drawCloseButton(286.0f,32.0f);
+        drawCloseButton(286.0f,30.0f);
 
         const char* items[]={
             "Nuevo archivo", "Abrir", "Guardar", "Guardar como",
