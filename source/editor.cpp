@@ -2034,34 +2034,55 @@ namespace
 
     void changeSelectedColor(u32 color,bool background)
     {
-        if(!hasSelection)
-        {
-            if(background)
-            {
-                typingBackgroundColor=color;
-                if(color!=COLOR_BLANCO) typingTextColor=COLOR_BLANCO;
-            }
-            else typingTextColor=color;
-            return;
-        }
-        const std::size_t a=selectionStart(),b=selectionEnd();
-        pushUndo();
-        for(std::size_t p=a;p<b;p=nextUTF8(document,p))
-        {
-            TextStyle& st=characterStyles[p];
-            if(background)
-            {
-                st.background=color;
-                if(color!=COLOR_BLANCO) st.color=COLOR_BLANCO;
-            }
-            else st.color=color;
-        }
+        // El color elegido siempre pasa a ser el formato de escritura futuro.
+        // Si se trata de un fondo no blanco, el texto futuro pasa a blanco.
         if(background)
         {
             typingBackgroundColor=color;
-            if(color!=COLOR_BLANCO) typingTextColor=COLOR_BLANCO;
+            if(color!=COLOR_BLANCO)
+                typingTextColor=COLOR_BLANCO;
         }
-        else typingTextColor=color;
+        else
+        {
+            typingTextColor=color;
+        }
+
+        // Y, además, se aplica inmediatamente a todos los caracteres
+        // seleccionados, sin perder sus otros atributos de formato.
+        if(!hasSelection)
+            return;
+
+        const std::size_t a=selectionStart();
+        const std::size_t b=selectionEnd();
+        if(a>=b)
+            return;
+
+        pushUndo();
+
+        for(std::size_t p=a;p<b;p=nextUTF8(document,p))
+        {
+            auto it=characterStyles.find(p);
+            if(it==characterStyles.end())
+            {
+                TextStyle inherited{
+                    boldEnabled,italicEnabled,underlineEnabled,
+                    typingFontSize,typingTextColor,typingBackgroundColor
+                };
+                it=characterStyles.emplace(p,inherited).first;
+            }
+
+            if(background)
+            {
+                it->second.background=color;
+                if(color!=COLOR_BLANCO)
+                    it->second.color=COLOR_BLANCO;
+            }
+            else
+            {
+                it->second.color=color;
+            }
+        }
+
         markModified();
     }
 
@@ -2643,18 +2664,25 @@ namespace
             return -1;
         }
 
-        // La barra de formato tiene prioridad táctil sobre el panel Aa.
-        if(y>=3 && y<=22)
+        // El menú de inicio sí es modal y ya retornó arriba.
+        // En Aa, la barra conserva prioridad táctil: sus siete botones
+        // siguen activos mientras el panel de formato permanece desplegado.
+        if(y>=3.0f && y<=22.0f)
         {
             for(int i=0;i<7;++i)
-                if(x>=4+i*45 && x<=47+i*45)
+            {
+                const float left=4.0f+static_cast<float>(i)*45.0f;
+                if(x>=left && x<=left+43.0f)
                     return 110+i;
+            }
+            return -1;
         }
 
         if(formatMenuOpen)
         {
-            const int action=getFormatMenuAction(x,y);
-            return action;
+            // Sólo las áreas del propio panel reciben toques mientras Aa
+            // está abierto; el teclado virtual queda bloqueado.
+            return getFormatMenuAction(x,y);
         }
 
         if(y>=KEY_START_Y &&
