@@ -2707,9 +2707,11 @@ namespace
             {
                 int signedValue=number; if(signedValue<0) signedValue+=65536;
                 std::uint32_t cp=static_cast<std::uint32_t>(signedValue);
+                bool consumedSurrogateFallback=false;
                 if(cp>=0xD800&&cp<=0xDBFF&&i<input.size()&&input[i]=='?')
                 {
                     ++i;
+                    consumedSurrogateFallback=true;
                     if(i+2<input.size()&&input.compare(i,2,"\\u")==0)
                     {
                         i+=2;
@@ -2725,7 +2727,7 @@ namespace
                     fallback=0;
                 }
                 const std::size_t pos=out.size(); appendUtf8(out,cp); styles[pos]=st.style;
-                if(fallback==0) fallback=st.uc;
+                fallback=consumedSurrogateFallback?0:st.uc;
             }
             else if(word=="par"||word=="line"||word=="page"||word=="tab")
             {
