@@ -33,7 +33,7 @@ namespace
     constexpr int MAX_LINE_CHARACTERS = 43, VISIBLE_LINES = 15;
     constexpr int MAX_INDENT_LEVEL = 8;
     constexpr float MIN_FONT_SIZE = 8.0f, MAX_FONT_SIZE = 48.0f;
-    constexpr float FONT_SIZE_STEPS[] = {8,12,14,18,22,30,36,48};
+    constexpr float FONT_SIZE_STEPS[] = {8,9,10,11,12,14,16,18,20,24,28,36,48};
 
     constexpr float KEY_WIDTH = 25.0f, KEY_HEIGHT = 18.0f;
     constexpr float KEY_GAP = 0.0f, KEY_START_X = 22.0f;
@@ -177,6 +177,9 @@ namespace
 
     u64 nextNavigationRepeat = 0;
     u32 navigationKey = 0;
+    u32 verticalNavigationKey = 0;
+    u64 nextVerticalNavigationRepeat = 0;
+    u64 cursorLastMoved = 0;
     bool navigationShift = false;
     u64 nextMenuNavigationRepeat = 0;
     u64 nextEnterRepeat = 0;
@@ -1127,6 +1130,7 @@ namespace
         if(selectionMode)
             hasSelection=(cursorPosition!=selectionAnchor);
 
+        cursorLastMoved=osGetTime();
         updateScroll();
     }
 
@@ -1858,12 +1862,16 @@ namespace
             const float y=getLineY(line);
 
             const TextStyle cursorStyle=getCursorStyle();
-            const float cursorHeight=std::max(
+            const float desiredCursorHeight=std::max(
                 10.0f,LINE_HEIGHT*std::min(MAX_FONT_SIZE,
                 std::max(MIN_FONT_SIZE,cursorStyle.size))/12.0f
             );
-            if(y+cursorHeight<=TEXT_BOTTOM &&
-               (osGetTime()/CURSOR_BLINK_INTERVAL)%2==0)
+            const float cursorHeight=std::min(desiredCursorHeight,
+                                               std::max(1.0f,TEXT_BOTTOM-y));
+            const u64 blinkNow=osGetTime();
+            const bool recentlyMoved=blinkNow-cursorLastMoved<700;
+            if(y<TEXT_BOTTOM && (recentlyMoved ||
+               (blinkNow/CURSOR_BLINK_INTERVAL)%2==0))
                 C2D_DrawRectSolid(x,y,0.65f,1.5f,cursorHeight,COLOR_MUSGO);
         }
     }
@@ -1998,12 +2006,12 @@ namespace
         C2D_DrawLine(x+17.0f,y+5.0f,C2D_Color32(170,55,55,255),x+5.0f,y+17.0f,C2D_Color32(170,55,55,255),1.5f,1.5f);
     }
 
-    void drawMenuBanner(const char* title)
+    void drawMenuBanner(const char* title,float y=29.0f,float h=24.0f,float scale=0.40f)
     {
         const u32 moss=C2D_Color32(78,122,101,255);
-        const float x=8.0f,y=29.0f,w=304.0f;
-        const float h=24.0f,r=12.0f;
-        for(int row=0;row<24;++row)
+        const float x=8.0f,w=304.0f;
+        const float r=h*0.5f;
+        for(int row=0;row<static_cast<int>(h);++row)
         {
             const float dy=std::fabs((static_cast<float>(row)+0.5f)-h*0.5f);
             const float inset=r-std::sqrt(std::max(0.0f,r*r-dy*dy));
@@ -2017,9 +2025,9 @@ namespace
         C2D_TextParse(&titleText,textBuffer,title);
         C2D_TextOptimize(&titleText);
         float titleWidth=0.0f,titleHeight=0.0f;
-        C2D_TextGetDimensions(&titleText,0.40f,0.40f,&titleWidth,&titleHeight);
+        C2D_TextGetDimensions(&titleText,scale,scale,&titleWidth,&titleHeight);
         const float titleY=y+(h-titleHeight)*0.5f;
-        drawText(title,18.0f,titleY,0.40f,COLOR_PAPEL);
+        drawText(title,18.0f,titleY,scale,COLOR_PAPEL);
     }
 
     void drawFormatMenu()
@@ -3066,50 +3074,31 @@ namespace
         const float movement=std::fabs(position-previousPosition);
         sliderLastPosition=position;
 
-        if(!sliderMovementActive &&
-           std::fabs(position-sliderAnchorPosition)>0.006f)
+        if(movement>0.0005f)
         {
-            sliderAnchorSize=std::max(MIN_FONT_SIZE,
-                std::min(MAX_FONT_SIZE,hasSelection?getCursorStyle().size:typingFontSize));
-            sliderLastAppliedSize=sliderAnchorSize;
             sliderMovementActive=true;
             sliderUndoPushed=false;
+            sizeIndicatorVisible=true;
+            sizeIndicatorUntil=now+2000;
         }
 
         if(sliderMovementActive)
         {
-            float rawSize=sliderAnchorSize;
-            if(position>=sliderAnchorPosition)
-            {
-                const float span=1.0f-sliderAnchorPosition;
-                rawSize=span>0.0001f
-                    ?sliderAnchorSize+(MAX_FONT_SIZE-sliderAnchorSize)*
-                       ((position-sliderAnchorPosition)/span)
-                    :MAX_FONT_SIZE;
-            }
-            else
-            {
-                const float span=sliderAnchorPosition;
-                rawSize=span>0.0001f
-                    ?MIN_FONT_SIZE+(sliderAnchorSize-MIN_FONT_SIZE)*
-                       (position/span)
-                    :MIN_FONT_SIZE;
-            }
-
+            // El recorrido físico completo representa siempre 8–48 pt;
+            // no depende del tamaño ni de la posición al iniciar el editor.
+            const float rawSize=MIN_FONT_SIZE+
+                (MAX_FONT_SIZE-MIN_FONT_SIZE)*position;
             applySliderFontSize(rawSize);
-            if(movement>0.0002f || !sizeIndicatorVisible)
-                sizeIndicatorUntil=now+2000;
-            sizeIndicatorVisible=true;
         }
 
-        if(sliderMovementActive && now>=sizeIndicatorUntil)
+        if(sizeIndicatorVisible && now>=sizeIndicatorUntil)
             sizeIndicatorVisible=false;
     }
 
     void drawSizeIndicator(u64 now)
     {
         if(!sizeIndicatorVisible || now>=sizeIndicatorUntil) return;
-        const float x=368.0f,y=105.0f,size=28.0f;
+        const float x=368.0f,y=137.0f,size=28.0f;
         C2D_DrawRectSolid(x,y,0.985f,size,size,COLOR_MUSGO);
         C2D_DrawRectSolid(x,y,0.986f,size,2.0f,COLOR_BLANCO);
         C2D_DrawRectSolid(x,y+size-2.0f,0.986f,size,2.0f,COLOR_BLANCO);
@@ -3168,11 +3157,11 @@ namespace
         C2D_DrawRectSolid(8,8,0.97f,4,224,COLOR_MUSGO);
         C2D_DrawRectSolid(308,8,0.97f,4,224,COLOR_MUSGO);
 
-        drawCenteredText("CONFIRMAR",160,31,0.50f,COLOR_MUSGO,0.99f);
-        drawCenteredText("Se perderán todos los cambios no guardados.",160,78,0.39f,COLOR_CARBON,0.99f);
-        drawCenteredText("¿Quieres proceder?",160,108,0.39f,COLOR_CARBON,0.99f);
+        drawCenteredText("CONFIRMAR",160,23,0.58f,COLOR_MUSGO,0.99f);
+        drawCenteredText("Se perderán todos los cambios no guardados.",160,63,0.43f,COLOR_CARBON,0.99f);
+        drawCenteredText("¿Quieres proceder?",160,96,0.46f,COLOR_CARBON,0.99f);
 
-        const float yesX=48.0f, noX=176.0f, optionY=158.0f;
+        const float yesX=45.0f, noX=179.0f, optionY=137.0f;
         const u32 yesFill=confirmationSelection==0
             ? C2D_Color32(70+glow/5,150+glow/3,91+glow/4,255)
             : C2D_Color32(78,145,94,255);
@@ -3180,18 +3169,18 @@ namespace
             ? C2D_Color32(190+glow/4,68+glow/6,68+glow/6,255)
             : C2D_Color32(190,82,82,255);
 
-        C2D_DrawRectSolid(yesX,optionY,0.98f,96,42,yesFill);
-        C2D_DrawRectSolid(noX,optionY,0.98f,96,42,noFill);
-        drawCenteredText("Sí",yesX+48,optionY+8,0.46f,COLOR_BLANCO,0.99f);
-        drawCenteredText("No",noX+48,optionY+8,0.46f,COLOR_BLANCO,0.99f);
+        C2D_DrawRectSolid(yesX,optionY,0.98f,96,46,yesFill);
+        C2D_DrawRectSolid(noX,optionY,0.98f,96,46,noFill);
+        drawCenteredText("Sí",yesX+48,optionY+7,0.56f,COLOR_BLANCO,0.99f);
+        drawCenteredText("No",noX+48,optionY+7,0.56f,COLOR_BLANCO,0.99f);
 
         const float selectedX=confirmationSelection==0?yesX:noX;
         C2D_DrawRectSolid(selectedX-3,optionY-3,0.99f,102,2,COLOR_CARBON);
-        C2D_DrawRectSolid(selectedX-3,optionY+43,0.99f,102,2,COLOR_CARBON);
-        C2D_DrawRectSolid(selectedX-3,optionY-3,0.99f,2,48,COLOR_CARBON);
-        C2D_DrawRectSolid(selectedX+97,optionY-3,0.99f,2,48,COLOR_CARBON);
+        C2D_DrawRectSolid(selectedX-3,optionY+47,0.99f,102,2,COLOR_CARBON);
+        C2D_DrawRectSolid(selectedX-3,optionY-3,0.99f,2,52,COLOR_CARBON);
+        C2D_DrawRectSolid(selectedX+97,optionY-3,0.99f,2,52,COLOR_CARBON);
 
-        drawCenteredText("A: confirmar     B: cancelar",160,210,0.34f,COLOR_MUSGO,0.99f);
+        drawCenteredText("A: confirmar     B: cancelar",160,204,0.42f,COLOR_MUSGO,0.99f);
     }
 
     void drawMainMenu()
@@ -3199,12 +3188,12 @@ namespace
         C2D_DrawRectSolid(8.0f,8.0f,0.20f,304.0f,224.0f,COLOR_PAPEL);
         C2D_DrawRectSolid(8.0f,8.0f,0.21f,304.0f,1.0f,COLOR_BORDE);
         C2D_DrawRectSolid(8.0f,231.0f,0.21f,304.0f,1.0f,COLOR_BORDE);
-        drawMenuBanner("MENÚ DE INICIO");
-        drawCloseButton(286.0f,30.0f);
+        drawMenuBanner("MENÚ DE INICIO",17.0f,27.0f,0.45f);
+        drawCloseButton(286.0f,19.0f);
 
         const char* items[]={
-            "Nuevo archivo", "Abrir", "Guardar", "Guardar como",
-            "Manual del usuario", "Acerca de", "Salir del programa"
+            "NUEVO ARCHIVO", "ABRIR", "GUARDAR", "GUARDAR COMO",
+            "MANUAL DEL USUARIO", "ACERCA DE", "SALIR DEL PROGRAMA"
         };
 
         const float menuPulse=0.5f+0.5f*std::sin(
@@ -3214,7 +3203,7 @@ namespace
 
         for(int i=0;i<7;++i)
         {
-            const float y=57.0f+i*24.0f;
+            const float y=49.0f+i*25.0f;
             const bool active=(i==mainMenuSelection);
             const u32 rowFill=active
                 ? C2D_Color32(
@@ -3225,11 +3214,11 @@ namespace
                   )
                 : COLOR_PAPEL;
 
-            C2D_DrawRectSolid(18.0f,y,0.30f,284.0f,23.0f,rowFill);
+            C2D_DrawRectSolid(18.0f,y,0.30f,284.0f,24.0f,rowFill);
             C2D_DrawRectSolid(18.0f,y,0.31f,284.0f,1.0f,COLOR_BORDE);
-            C2D_DrawRectSolid(18.0f,y+22.0f,0.31f,284.0f,1.0f,COLOR_BORDE);
-            C2D_DrawRectSolid(18.0f,y,0.31f,1.0f,23.0f,COLOR_BORDE);
-            C2D_DrawRectSolid(301.0f,y,0.31f,1.0f,23.0f,COLOR_BORDE);
+            C2D_DrawRectSolid(18.0f,y+23.0f,0.31f,284.0f,1.0f,COLOR_BORDE);
+            C2D_DrawRectSolid(18.0f,y,0.31f,1.0f,24.0f,COLOR_BORDE);
+            C2D_DrawRectSolid(301.0f,y,0.31f,1.0f,24.0f,COLOR_BORDE);
 
             if(active)
             {
@@ -3240,24 +3229,24 @@ namespace
                     255
                 );
                 C2D_DrawRectSolid(17.0f,y-1.0f,0.33f,286.0f,1.5f,borderColor);
-                C2D_DrawRectSolid(17.0f,y+22.5f,0.33f,286.0f,1.5f,borderColor);
-                C2D_DrawRectSolid(17.0f,y-1.0f,0.33f,1.5f,25.0f,borderColor);
-                C2D_DrawRectSolid(301.5f,y-1.0f,0.33f,1.5f,25.0f,borderColor);
+                C2D_DrawRectSolid(17.0f,y+23.5f,0.33f,286.0f,1.5f,borderColor);
+                C2D_DrawRectSolid(17.0f,y-1.0f,0.33f,1.5f,26.0f,borderColor);
+                C2D_DrawRectSolid(301.5f,y-1.0f,0.33f,1.5f,26.0f,borderColor);
             }
 
             C2D_Text menuLabel;
             C2D_TextParse(&menuLabel,textBuffer,items[i]);
             C2D_TextOptimize(&menuLabel);
             float labelWidth=0.0f,labelHeight=0.0f;
-            C2D_TextGetDimensions(&menuLabel,0.36f,0.36f,&labelWidth,&labelHeight);
+            C2D_TextGetDimensions(&menuLabel,0.40f,0.40f,&labelWidth,&labelHeight);
             C2D_DrawText(&menuLabel,C2D_WithColor,
                          (320.0f-labelWidth)*0.5f,
-                         y+(23.0f-labelHeight)*0.5f,
-                         0.90f,0.36f,0.36f,COLOR_CARBON);
+                         y+(24.0f-labelHeight)*0.5f,
+                         0.90f,0.40f,0.40f,COLOR_CARBON);
         }
 
         if(mainMenuNotice)
-            drawText(fileBrowserMessage.empty()?"Accion no disponible":fileBrowserMessage.c_str(),18.0f,218.0f,0.25f,COLOR_MUSGO);
+            drawText(fileBrowserMessage.empty()?"Accion no disponible":fileBrowserMessage.c_str(),18.0f,226.0f,0.25f,COLOR_MUSGO);
         if(fileBrowserOpen)
             drawFileBrowser();
         if(confirmationAction!=0)
@@ -3449,9 +3438,9 @@ namespace
                 return -1;
             }
             if(confirmationAction!=0) return -1;
-            if(x>=286.0f && x<=308.0f && y>=32.0f && y<=54.0f) return 310;
-            if(x>=18.0f && x<=302.0f && y>=57.0f && y<=225.0f)
-                return 300+std::min(6,static_cast<int>((y-57.0f)/24.0f));
+            if(x>=286.0f && x<=308.0f && y>=20.0f && y<=42.0f) return 310;
+            if(x>=18.0f && x<=302.0f && y>=49.0f && y<=224.0f)
+                return 300+std::min(6,static_cast<int>((y-49.0f)/25.0f));
             return -1;
         }
 
@@ -3781,7 +3770,38 @@ namespace
 
     void processPhysicalNavigation(u32 pressed,u32 held,bool shift,u64 now)
     {
-        const u32 directions[]={KEY_LEFT,KEY_RIGHT,KEY_UP,KEY_DOWN};
+        // Arriba/abajo usan un temporizador independiente para que la
+        // autorrepetición vertical no comparta estado con izquierda/derecha.
+        const u32 verticalPressed=pressed&(KEY_UP|KEY_DOWN);
+        const u32 verticalHeld=held&(KEY_UP|KEY_DOWN);
+        if(verticalPressed)
+        {
+            verticalNavigationKey=(verticalPressed&KEY_UP)?KEY_UP:KEY_DOWN;
+            performNavigation(verticalNavigationKey,shift,(held&KEY_SELECT)!=0);
+            nextVerticalNavigationRepeat=now+PHYSICAL_REPEAT_DELAY;
+            navigationKey=0;
+            return;
+        }
+        if(verticalHeld)
+        {
+            const u32 direction=(verticalHeld&KEY_UP)?KEY_UP:KEY_DOWN;
+            if(verticalNavigationKey!=direction)
+            {
+                verticalNavigationKey=direction;
+                nextVerticalNavigationRepeat=now+PHYSICAL_REPEAT_DELAY;
+            }
+            else if(now>=nextVerticalNavigationRepeat)
+            {
+                performNavigation(direction,shift,(held&KEY_SELECT)!=0);
+                nextVerticalNavigationRepeat=now+PHYSICAL_REPEAT_INTERVAL;
+            }
+            navigationKey=0;
+            return;
+        }
+        verticalNavigationKey=0;
+        nextVerticalNavigationRepeat=0;
+
+        const u32 directions[]={KEY_LEFT,KEY_RIGHT};
 
         u32 pressedDirection=0;
         u32 heldDirection=0;
@@ -4157,8 +4177,8 @@ void Editor_Run()
                 {
                     touchPosition touch;
                     hidTouchRead(&touch);
-                    const int target=(touch.px>=45 && touch.px<=147 && touch.py>=155 && touch.py<=203) ? 0 :
-                                     (touch.px>=173 && touch.px<=275 && touch.py>=155 && touch.py<=203) ? 1 : -1;
+                    const int target=(touch.px>=42 && touch.px<=144 && touch.py>=134 && touch.py<=186) ? 0 :
+                                     (touch.px>=176 && touch.px<=278 && touch.py>=134 && touch.py<=186) ? 1 : -1;
                     if(target>=0)
                     {
                         if(confirmationTouchArmed==target)
