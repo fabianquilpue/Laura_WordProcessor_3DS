@@ -113,6 +113,7 @@ namespace
     bool mainMenuNotice = false;
     bool manualOpen = false;
     bool manualEnglish = false;
+    bool manualTargetEnglish = false;
     int manualFadeMode = 0; // 1: entrada, 2: salida para cambiar idioma, 3: entrada del nuevo idioma
     u64 manualFadeStart = 0;
     int listStyleIndex = 0;
@@ -2217,7 +2218,7 @@ namespace
             if(i==3)
                 drawAlignmentIcon(x+11.0f,6.0f);
             else if(i==6)
-                drawPilcrow(x+14.0f,5.0f,0.72f,COLOR_CARBON,0.90f);
+                drawText("¶",x+15.0f,2.0f,0.56f,COLOR_CARBON,0.90f);
         }
     }
 
@@ -2534,6 +2535,9 @@ namespace
                                   :"Presiona B para cerrar.",
                      20,210,0.28f,COLOR_MUSGO,0.90f);
         }
+        // La X se superpone al extremo derecho de la banda de título.
+        drawCloseButton(290.0f,4.0f);
+
         if(fadeAlpha>0)
             C2D_DrawRectSolid(0,0,0.99f,320,240,
                               C2D_Color32(0,0,0,fadeAlpha));
@@ -2558,7 +2562,7 @@ namespace
             alpha=static_cast<u8>((elapsed*255)/HALF_FADE);
             if(elapsed>=HALF_FADE)
             {
-                manualEnglish=!manualEnglish;
+                manualEnglish=manualTargetEnglish;
                 manualFadeMode=3;
                 manualFadeStart=now;
                 alpha=255;
@@ -3081,6 +3085,7 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
     mainMenuNotice=false;
     manualOpen=false;
     manualEnglish=false;
+    manualTargetEnglish=false;
     manualFadeMode=0;
     manualFadeStart=0;
     listStyleIndex=0;
@@ -3117,20 +3122,46 @@ void Editor_Run()
                 navigationKey=0;
                 nextNavigationRepeat=0;
             }
-            else if((pressed&KEY_LEFT) && manualFadeMode==0)
+            else if((pressed&KEY_LEFT) && manualFadeMode==0 && manualEnglish)
             {
-                if(manualEnglish)
-                {
-                    manualFadeMode=2;
-                    manualFadeStart=now;
-                }
+                manualTargetEnglish=false;
+                manualFadeMode=2;
+                manualFadeStart=now;
             }
-            else if((pressed&KEY_RIGHT) && manualFadeMode==0)
+            else if((pressed&KEY_RIGHT) && manualFadeMode==0 && !manualEnglish)
             {
-                if(!manualEnglish)
+                manualTargetEnglish=true;
+                manualFadeMode=2;
+                manualFadeStart=now;
+            }
+            else if((pressed&KEY_TOUCH) && manualFadeMode==0)
+            {
+                touchPosition touch;
+                hidTouchRead(&touch);
+                const float tx=static_cast<float>(touch.px);
+                const float ty=static_cast<float>(touch.py);
+
+                // X roja, superpuesta en la esquina superior derecha.
+                if(tx>=287.0f && tx<=319.0f && ty>=0.0f && ty<=28.0f)
                 {
-                    manualFadeMode=2;
-                    manualFadeStart=now;
+                    manualOpen=false;
+                    manualFadeMode=0;
+                }
+                // Banderas impresas en la propia página: España e Inglaterra.
+                else if(ty>=207.0f && ty<=237.0f)
+                {
+                    if(tx>=258.0f && tx<=282.0f && manualEnglish)
+                    {
+                        manualTargetEnglish=false;
+                        manualFadeMode=2;
+                        manualFadeStart=now;
+                    }
+                    else if(tx>=284.0f && tx<=312.0f && !manualEnglish)
+                    {
+                        manualTargetEnglish=true;
+                        manualFadeMode=2;
+                        manualFadeStart=now;
+                    }
                 }
             }
 
@@ -3191,6 +3222,7 @@ void Editor_Run()
                 {
                     manualOpen=true;
                     manualEnglish=false;
+                    manualTargetEnglish=false;
                     manualFadeMode=1;
                     manualFadeStart=now;
                     mainMenuOpen=false;
