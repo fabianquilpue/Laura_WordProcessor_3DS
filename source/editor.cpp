@@ -2041,6 +2041,8 @@ namespace
             typingBackgroundColor=color;
             if(color!=COLOR_BLANCO)
                 typingTextColor=COLOR_BLANCO;
+            else if(typingTextColor==COLOR_BLANCO)
+                typingTextColor=COLOR_CARBON;
         }
         else
         {
@@ -2076,6 +2078,8 @@ namespace
                 it->second.background=color;
                 if(color!=COLOR_BLANCO)
                     it->second.color=COLOR_BLANCO;
+                else if(it->second.color==COLOR_BLANCO)
+                    it->second.color=COLOR_CARBON;
             }
             else
             {
