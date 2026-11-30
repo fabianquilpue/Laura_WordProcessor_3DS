@@ -3069,7 +3069,7 @@ namespace
     void drawSizeIndicator(u64 now)
     {
         if(!sizeIndicatorVisible || now>=sizeIndicatorUntil) return;
-        const float x=356.0f,y=102.0f,size=34.0f;
+        const float x=368.0f,y=105.0f,size=28.0f;
         C2D_DrawRectSolid(x,y,0.985f,size,size,COLOR_MUSGO);
         C2D_DrawRectSolid(x,y,0.986f,size,2.0f,COLOR_BLANCO);
         C2D_DrawRectSolid(x,y+size-2.0f,0.986f,size,2.0f,COLOR_BLANCO);
@@ -3081,9 +3081,9 @@ namespace
         C2D_TextParse(&t,textBuffer,label);
         C2D_TextOptimize(&t);
         float w=0.0f,h=0.0f;
-        C2D_TextGetDimensions(&t,0.46f,0.46f,&w,&h);
+        C2D_TextGetDimensions(&t,0.40f,0.40f,&w,&h);
         C2D_DrawText(&t,C2D_WithColor,x+(size-w)*0.5f,y+(size-h)*0.5f,
-                     0.99f,0.46f,0.46f,COLOR_BLANCO);
+                     0.99f,0.40f,0.40f,COLOR_BLANCO);
     }
 
     void resetDocumentForNewFile()
