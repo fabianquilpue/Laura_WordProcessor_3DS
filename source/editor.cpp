@@ -1924,53 +1924,69 @@ namespace
         C2D_DrawLine(x+17.0f,y+5.0f,C2D_Color32(170,55,55,255),x+5.0f,y+17.0f,C2D_Color32(170,55,55,255),1.5f,1.5f);
     }
 
+    void drawMenuBanner(const char* title)
+    {
+        const u32 moss=C2D_Color32(78,122,101,255);
+        const float x=8.0f,y=29.0f,w=304.0f;
+        const float inset[14]={10,7,5,4,3,2,1,0,0,1,2,3,4,5};
+        for(int row=0;row<28;++row)
+        {
+            const int edge=row<14?row:27-row;
+            C2D_DrawRectSolid(
+                x+inset[edge],y+static_cast<float>(row),0.24f,
+                w-2.0f*inset[edge],1.0f,moss
+            );
+        }
+        drawText(title,18.0f,33.0f,0.40f,COLOR_PAPEL);
+    }
+
     void drawFormatMenu()
     {
-        C2D_DrawRectSolid(8,29,0.20f,304,202,COLOR_PAPEL);
+        C2D_DrawRectSolid(8,29,0.20f,304,210,COLOR_PAPEL);
         C2D_DrawRectSolid(8,29,0.21f,304,1,COLOR_BORDE);
         C2D_DrawRectSolid(8,230,0.21f,304,1,COLOR_BORDE);
-        drawText("FORMATO",18,33,0.38f,COLOR_CARBON);
+        drawMenuBanner("FORMATO");
         drawCloseButton(286.0f,32.0f);
 
-        drawKey({18,52,42,23},"-",false,0.48f);
+        drawKey({18,60,42,23},"-",false,0.48f);
         char sizeLabel[16];
         std::snprintf(sizeLabel,sizeof(sizeLabel),"%.0f pt",typingFontSize);
-        drawKey({65,52,170,23},sizeLabel,false,0.43f);
-        drawKey({240,52,42,23},"+",false,0.48f);
+        drawKey({65,60,170,23},sizeLabel,false,0.43f);
+        drawKey({240,60,42,23},"+",false,0.48f);
 
-        drawText("LISTAS",18,84,0.34f,COLOR_CARBON);
+        drawText("LISTAS",18,92,0.34f,COLOR_CARBON);
         const char* listLabel=listStyleIndex==0?"• Viñetas":
                               listStyleIndex==1?"1. Numerada":"– Guiones";
-        drawKey({18,101,264,25},listLabel,false,0.40f);
-        drawText(formatMenuNotice?"Selecciona texto primero":"Actúa sobre texto seleccionado",18,130,0.27f,formatMenuNotice?COLOR_MUSGO:COLOR_SECUNDARIO);
+        drawKey({18,109,264,25},listLabel,false,0.40f);
+        drawText(formatMenuNotice?"Selecciona texto primero":"Actúa sobre texto seleccionado",18,138,0.27f,formatMenuNotice?COLOR_MUSGO:COLOR_SECUNDARIO);
 
-        drawText("COLOR DE TEXTO",18,148,0.30f,COLOR_CARBON);
-        drawText("FONDO DE TEXTO",18,188,0.30f,COLOR_CARBON);
+        drawText("COLOR DE TEXTO",18,156,0.30f,COLOR_CARBON);
+        drawText("FONDO DE TEXTO",18,196,0.30f,COLOR_CARBON);
 
         for(int i=0;i<6;++i)
         {
             const float x=18.0f+i*43.0f;
-            C2D_DrawRectSolid(x,162,0.22f,29,18,FORMAT_COLORS[i]);
-            C2D_DrawRectSolid(x,162,0.23f,29,1,COLOR_BORDE);
-            C2D_DrawRectSolid(x,179,0.23f,29,1,COLOR_BORDE);
-            C2D_DrawRectSolid(x,202,0.22f,29,18,FORMAT_COLORS[i]);
-            C2D_DrawRectSolid(x,202,0.23f,29,1,COLOR_BORDE);
-            C2D_DrawRectSolid(x,219,0.23f,29,1,COLOR_BORDE);
+            C2D_DrawRectSolid(x,170,0.22f,29,18,FORMAT_COLORS[i]);
+            C2D_DrawRectSolid(x,170,0.23f,29,1,COLOR_BORDE);
+            C2D_DrawRectSolid(x,187,0.23f,29,1,COLOR_BORDE);
+            C2D_DrawRectSolid(x,210,0.22f,29,18,FORMAT_COLORS[i]);
+            C2D_DrawRectSolid(x,210,0.23f,29,1,COLOR_BORDE);
+            C2D_DrawRectSolid(x,227,0.23f,29,1,COLOR_BORDE);
 
             const TextStyle cursorStyle=getCursorStyle();
             if(cursorStyle.color==FORMAT_COLORS[i])
             {
-                C2D_DrawRectSolid(x-2.0f,160.0f,0.86f,33.0f,2.0f,COLOR_CARBON);
-                C2D_DrawRectSolid(x-2.0f,180.0f,0.86f,33.0f,2.0f,COLOR_CARBON);
-                C2D_DrawRectSolid(x-2.0f,160.0f,0.86f,2.0f,22.0f,COLOR_CARBON);
-                C2D_DrawRectSolid(x+29.0f,160.0f,0.86f,2.0f,22.0f,COLOR_CARBON);
+                C2D_DrawRectSolid(x-2.0f,168,0.86f,33.0f,2.0f,COLOR_CARBON);
+                C2D_DrawRectSolid(x-2.0f,188,0.86f,33.0f,2.0f,COLOR_CARBON);
+                C2D_DrawRectSolid(x-2.0f,168,0.86f,2.0f,22.0f,COLOR_CARBON);
+                C2D_DrawRectSolid(x+29.0f,168,0.86f,2.0f,22.0f,COLOR_CARBON);
             }
             if(cursorStyle.background==FORMAT_COLORS[i])
             {
-                C2D_DrawRectSolid(x-2.0f,200.0f,0.86f,33.0f,2.0f,COLOR_CARBON);
-                C2D_DrawRectSolid(x-2.0f,220.0f,0.86f,33.0f,2.0f,COLOR_CARBON);
-                C2D_DrawRectSolid(x-2.0f,200.0f,0.86f,2.0f,22.0f,COLOR_CARBON);
-                C2D_DrawRectSolid(x+29.0f,200.0f,0.86f,2.0f,22.0f,COLOR_CARBON);
+                C2D_DrawRectSolid(x-2.0f,208,0.86f,33.0f,2.0f,COLOR_CARBON);
+                C2D_DrawRectSolid(x-2.0f,228,0.86f,33.0f,2.0f,COLOR_CARBON);
+                C2D_DrawRectSolid(x-2.0f,208,0.86f,2.0f,22.0f,COLOR_CARBON);
+                C2D_DrawRectSolid(x+29.0f,208,0.86f,2.0f,22.0f,COLOR_CARBON);
             }
         }
     }
@@ -1978,21 +1994,21 @@ namespace
     int getFormatMenuAction(float x,float y)
     {
         if(x>=286.0f && x<=308.0f && y>=32.0f && y<=54.0f) return 204;
-        if(y>=52 && y<=75)
+        if(y>=60 && y<=83)
         {
             if(x>=18 && x<=60) return 201;
-            if(x>=240 && x<=282) return 202;
+            if(x>=240 && x<=282) return 210;
         }
-        if(y>=101 && y<=126 && x>=18 && x<=282) return 203;
-        if(y>=162 && y<=180)
+        if(y>=109 && y<=134 && x>=18 && x<=282) return 203;
+        if(y>=170 && y<=188)
         {
             const int i=static_cast<int>((x-18.0f)/43.0f);
             if(i>=0 && i<6) return 210+i;
         }
-        if(y>=202 && y<=220)
+        if(y>=210 && y<=228)
         {
             const int i=static_cast<int>((x-18.0f)/43.0f);
-            if(i>=0 && i<6) return 220+i;
+            if(i>=0 && i<6) return 228+i;
         }
         return -1;
     }
@@ -2542,7 +2558,7 @@ namespace
         C2D_DrawRectSolid(8.0f,29.0f,0.20f,304.0f,202.0f,COLOR_PAPEL);
         C2D_DrawRectSolid(8.0f,29.0f,0.21f,304.0f,1.0f,COLOR_BORDE);
         C2D_DrawRectSolid(8.0f,230.0f,0.21f,304.0f,1.0f,COLOR_BORDE);
-        drawText("LAURA",18.0f,33.0f,0.40f,COLOR_CARBON);
+        drawMenuBanner("MENÚ DE INICIO");
         drawCloseButton(286.0f,32.0f);
 
         const char* items[]={
