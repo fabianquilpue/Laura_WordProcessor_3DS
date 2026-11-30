@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cctype>
+#include <cstdlib>
 #include <dirent.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -141,6 +142,8 @@ namespace
     int fileBrowserMode = 0; // 0 abrir, 1 guardar como
     std::vector<std::string> fileBrowserEntries;
     int fileBrowserSelection = 0;
+    int fileBrowserFirstVisible = 0;
+    int mainMenuTouchArmed = -1;
     int fileBrowserTouchArmed = -1;
     std::string fileBrowserMessage;
 
@@ -2464,6 +2467,8 @@ namespace
     }
 
 
+    void resetDocumentForNewFile();
+
     std::string rtfEscapeText(const std::string& input)
     {
         std::string out;
@@ -2695,7 +2700,7 @@ namespace
 
     void refreshFileBrowser()
     {
-        fileBrowserEntries.clear(); fileBrowserSelection=0; fileBrowserTouchArmed=-1;
+        fileBrowserEntries.clear(); fileBrowserSelection=0; fileBrowserFirstVisible=0; fileBrowserTouchArmed=-1;
         if(!ensureDocumentDirectory()) { fileBrowserMessage="No se pudo acceder a la SD"; return; }
         DIR* dir=opendir(DOCUMENT_DIRECTORY);
         if(!dir) { fileBrowserMessage="No se pudo abrir la carpeta"; return; }
@@ -2730,7 +2735,8 @@ namespace
         FILE* file=std::fopen(path.c_str(),"wb");
         if(!file) { fileBrowserMessage="No se pudo crear el archivo"; return false; }
         const std::size_t written=std::fwrite(rtf.data(),1,rtf.size(),file);
-        const bool ok=written==rtf.size() && std::fclose(file)==0;
+        const int closeResult=std::fclose(file);
+        const bool ok=written==rtf.size() && closeResult==0;
         if(!ok) { fileBrowserMessage="Error al escribir el documento"; return false; }
         currentFilePath=path; documentModified=false; fileBrowserMessage="Documento guardado";
         return true;
@@ -2811,9 +2817,9 @@ namespace
         drawText(fileBrowserMode==0?"ABRIR DOCUMENTO":"GUARDAR COMO",25,45,0.40f,COLOR_MUSGO,0.94f);
         drawText(fileBrowserMessage.c_str(),25,66,0.27f,COLOR_SECUNDARIO,0.94f);
         const int count=static_cast<int>(fileBrowserEntries.size());
-        for(int i=0;i<std::min(5,count);++i)
+        for(int i=0;i<5 && fileBrowserFirstVisible+i<count;++i)
         {
-            const int index=i;
+            const int index=fileBrowserFirstVisible+i;
             const float y=88.0f+i*23.0f;
             if(index==fileBrowserSelection)
                 C2D_DrawRectSolid(22,y,0.74f,276,21,C2D_Color32(218,231,220,255));
@@ -3108,7 +3114,7 @@ namespace
             if(fileBrowserOpen)
             {
                 if(x>=22.0f && x<=298.0f && y>=88.0f && y<=203.0f)
-                    return 400+static_cast<int>((y-88.0f)/23.0f);
+                    return 400+fileBrowserFirstVisible+static_cast<int>((y-88.0f)/23.0f);
                 return -1;
             }
             if(confirmationAction!=0) return -1;
@@ -3220,19 +3226,47 @@ namespace
         {
             const int row=key-400;
             if(fileBrowserTouchArmed==row) activateFileBrowserRow(row);
-            else { fileBrowserSelection=row; fileBrowserTouchArmed=row; }
+            else { fileBrowserSelection=row; fileBrowserTouchArmed=row; if(row<fileBrowserFirstVisible) fileBrowserFirstVisible=row; if(row>=fileBrowserFirstVisible+5) fileBrowserFirstVisible=row-4; }
             return;
         }
         if(mainMenuOpen && key>=300 && key<=306)
         {
-            mainMenuSelection=key-300;
-            mainMenuNotice=false;
+            const int selected=key-300;
+            if(mainMenuTouchArmed==selected)
+            {
+                mainMenuSelection=selected;
+                mainMenuTouchArmed=-1;
+                if(selected==0 || selected==1 || selected==6)
+                {
+                    confirmationAction=selected==0?1:selected==1?2:3;
+                    confirmationSelection=1;
+                    confirmationTouchArmed=-1;
+                    mainMenuNotice=false;
+                }
+                else if(selected==2)
+                {
+                    if(currentFilePath.empty()) saveAsNewDocument();
+                    else if(saveDocumentToPath(currentFilePath)) mainMenuNotice=false;
+                    else mainMenuNotice=true;
+                }
+                else if(selected==3) saveAsNewDocument();
+                else if(selected==4)
+                {
+                    manualOpen=true; manualEnglish=false; manualTargetEnglish=false;
+                    manualFadeMode=1; manualFadeStart=osGetTime();
+                    mainMenuOpen=false; mainMenuNotice=false;
+                    activeTouchKey=-1; nextRepeatTime=0;
+                }
+                else mainMenuNotice=true;
+            }
+            else { mainMenuSelection=selected; mainMenuTouchArmed=selected; mainMenuNotice=false; }
             return;
         }
         if(mainMenuOpen && key==310)
         {
             if(fileBrowserOpen) { closeFileBrowser(); return; }
             mainMenuOpen=false;
+            mainMenuTouchArmed=-1;
             mainMenuNotice=false;
             return;
         }
@@ -3674,6 +3708,7 @@ void Editor_Run()
             formatMenuOpen=false;
             formatMenuNotice=false;
             mainMenuOpen=true;
+            mainMenuTouchArmed=-1;
             mainMenuNotice=false;
             activeTouchKey=-1;
             nextRepeatTime=0;
@@ -3712,8 +3747,10 @@ void Editor_Run()
         {
             if(fileBrowserOpen)
             {
-                if(pressed&KEY_UP) fileBrowserSelection=std::max(0,fileBrowserSelection-1);
+                    if(pressed&KEY_UP) fileBrowserSelection=std::max(0,fileBrowserSelection-1);
                 if(pressed&KEY_DOWN) fileBrowserSelection=std::min(std::max(0,static_cast<int>(fileBrowserEntries.size())-1),fileBrowserSelection+1);
+                if(fileBrowserSelection<fileBrowserFirstVisible) fileBrowserFirstVisible=fileBrowserSelection;
+                if(fileBrowserSelection>=fileBrowserFirstVisible+5) fileBrowserFirstVisible=fileBrowserSelection-4;
                 if(pressed&KEY_B) closeFileBrowser();
                 if(pressed&KEY_A)
                 {
@@ -3727,11 +3764,11 @@ void Editor_Run()
                 if(pressed&KEY_TOUCH)
                 {
                     touchPosition touch; hidTouchRead(&touch);
-                    const int row=(touch.py>=88&&touch.py<=203)?static_cast<int>((touch.py-88)/23):-1;
+                    const int row=(touch.py>=88&&touch.py<=203)?fileBrowserFirstVisible+static_cast<int>((touch.py-88)/23):-1;
                     if(row>=0&&row<static_cast<int>(fileBrowserEntries.size()))
                     {
                         if(fileBrowserTouchArmed==row) activateFileBrowserRow(row);
-                        else { fileBrowserSelection=row; fileBrowserTouchArmed=row; }
+                        else { fileBrowserSelection=row; fileBrowserTouchArmed=row; if(row<fileBrowserFirstVisible) fileBrowserFirstVisible=row; if(row>=fileBrowserFirstVisible+5) fileBrowserFirstVisible=row-4; }
                     }
                 }
             }
