@@ -1501,11 +1501,21 @@ namespace
         const std::size_t next=nextUTF8(document,position);
         const std::string ch=document.substr(position,next-position);
         auto it=characterStyles.find(position);
-        const float size=it==characterStyles.end()?typingFontSize:it->second.size;
-        const float scale=TEXT_SCALE*(std::max(MIN_FONT_SIZE,
-                              std::min(MAX_FONT_SIZE,size))/12.0f);
-        if(ch=="\t") return measureTextWidthAtScale(" ",scale)*4.0f;
-        return measureTextWidthAtScale(ch,scale);
+        const float size=std::max(MIN_FONT_SIZE,std::min(MAX_FONT_SIZE,
+            it==characterStyles.end()?typingFontSize:it->second.size));
+        const float scale=TEXT_SCALE*(size/12.0f);
+        const int sizeKey=static_cast<int>(std::round(size*10.0f));
+        static std::map<std::pair<std::string,int>,float> widthCache;
+        const auto key=std::make_pair(ch,sizeKey);
+        auto cached=widthCache.find(key);
+        if(cached!=widthCache.end()) return cached->second;
+
+        const float width=ch=="\t"
+            ?measureTextWidthAtScale(" ",scale)*4.0f
+            :measureTextWidthAtScale(ch,scale);
+        if(widthCache.size()>4096) widthCache.clear();
+        widthCache[key]=width;
+        return width;
     }
 
     float measureStyledRangeWidth(std::size_t start,std::size_t end)
@@ -1588,7 +1598,9 @@ namespace
                                       std::min(MAX_FONT_SIZE,st.size));
             const float scale=TEXT_SCALE*(clampedSize/12.0f);
             const float glyphRatio=clampedSize/12.0f;
-            const float w=measureTextWidthAtScale(ch,scale);
+            const float w=ch=="\t"
+                ?measureTextWidthAtScale(" ",scale)*4.0f
+                :measureTextWidthAtScale(ch,scale);
 
             if(ch=="\t")
             {
@@ -2623,7 +2635,10 @@ namespace
             out+=(st.bold?"\\b ":"\\b0 ");
             out+=(st.italic?"\\i ":"\\i0 ");
             out+=(st.underline?"\\ul ":"\\ulnone ");
-            out+="\\fs"+std::to_string(std::max(8,static_cast<int>(st.size*2.0f)));
+            out+="\\fs"+std::to_string(std::max(
+                static_cast<int>(MIN_FONT_SIZE*2.0f),
+                std::min(static_cast<int>(MAX_FONT_SIZE*2.0f),
+                         static_cast<int>(st.size*2.0f))));
             out+="\\cf"+std::to_string(rtfColorIndex(colors,st.color));
             out+="\\highlight"+std::to_string(rtfColorIndex(colors,st.background))+" ";
             const std::size_t next=decodeRtfCodepoint(document,p);
@@ -2954,16 +2969,20 @@ namespace
         size=snapFontSize(size);
         if(std::fabs(size-sliderLastAppliedSize)<0.01f) return;
 
-        if(!sliderUndoPushed) { pushUndo(); sliderUndoPushed=true; }
+        if(hasSelection && !sliderUndoPushed)
+        {
+            pushUndo();
+            sliderUndoPushed=true;
+        }
         typingFontSize=size;
         if(hasSelection)
         {
             const std::size_t a=selectionStart(),b=selectionEnd();
             for(std::size_t p=a;p<b;p=nextUTF8(document,p))
                 characterStyles[p].size=size;
+            markModified();
         }
         sliderLastAppliedSize=size;
-        markModified();
         buildVisualLines();
         updateScroll();
     }
@@ -3017,7 +3036,7 @@ namespace
             }
 
             applySliderFontSize(rawSize);
-            if(movement>0.001f || !sizeIndicatorVisible)
+            if(movement>0.0002f || !sizeIndicatorVisible)
                 sizeIndicatorUntil=now+2000;
             sizeIndicatorVisible=true;
         }
