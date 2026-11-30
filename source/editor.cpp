@@ -103,6 +103,9 @@ namespace
     bool showParagraphMarks = false, hudVisible = true;
     bool formatMenuOpen = false;
     bool formatMenuNotice = false;
+    bool mainMenuOpen = false;
+    int mainMenuSelection = 0;
+    bool mainMenuNotice = false;
     int listStyleIndex = 0;
     float typingFontSize = 12.0f;
     u32 typingTextColor = COLOR_CARBON;
@@ -1564,7 +1567,7 @@ namespace
             if(st.underline)
             {
                 C2D_DrawRectSolid(
-                    x,y+14.0f,0.30f,std::max(1.0f,w),1.0f,st.color
+                    x,y+14.0f,0.85f,std::max(1.0f,w),1.35f,st.color
                 );
             }
 
@@ -1900,12 +1903,20 @@ namespace
         C2D_Color32(55,135,80,255), C2D_Color32(210,160,35,255)
     };
 
+    void drawCloseButton(float x,float y)
+    {
+        C2D_DrawRectSolid(x,y,0.24f,22.0f,22.0f,C2D_Color32(170,55,55,255));
+        C2D_DrawRectSolid(x+1.0f,y+1.0f,0.25f,20.0f,20.0f,COLOR_PAPEL);
+        drawText("X",x+6.0f,y+2.0f,0.52f,C2D_Color32(170,55,55,255),0.90f);
+    }
+
     void drawFormatMenu()
     {
         C2D_DrawRectSolid(8,29,0.20f,304,202,COLOR_PAPEL);
         C2D_DrawRectSolid(8,29,0.21f,304,1,COLOR_BORDE);
         C2D_DrawRectSolid(8,230,0.21f,304,1,COLOR_BORDE);
         drawText("FORMATO",18,33,0.38f,COLOR_CARBON);
+        drawCloseButton(286.0f,32.0f);
 
         drawKey({18,52,42,23},"-",false,0.48f);
         char sizeLabel[16];
@@ -1936,6 +1947,7 @@ namespace
 
     int getFormatMenuAction(float x,float y)
     {
+        if(x>=286.0f && x<=308.0f && y>=32.0f && y<=54.0f) return 204;
         if(y>=52 && y<=75)
         {
             if(x>=18 && x<=60) return 201;
@@ -2066,6 +2078,12 @@ namespace
 
     void activateFormatMenu(int action)
     {
+        if(action==204)
+        {
+            formatMenuOpen=false;
+            formatMenuNotice=false;
+            return;
+        }
         if(action==201) changeSelectedSize(-1.0f);
         else if(action==202) changeSelectedSize(1.0f);
         else if(action==203)
@@ -2479,10 +2497,44 @@ namespace
         );
     }
 
+    void drawMainMenu()
+    {
+        C2D_DrawRectSolid(8.0f,29.0f,0.20f,304.0f,202.0f,COLOR_PAPEL);
+        C2D_DrawRectSolid(8.0f,29.0f,0.21f,304.0f,1.0f,COLOR_BORDE);
+        C2D_DrawRectSolid(8.0f,230.0f,0.21f,304.0f,1.0f,COLOR_BORDE);
+        drawText("LAURA",18.0f,33.0f,0.40f,COLOR_CARBON);
+        drawCloseButton(286.0f,32.0f);
+
+        const char* items[]={
+            "Nuevo archivo", "Abrir", "Guardar", "Guardar como",
+            "Manual del usuario", "Acerca de", "Salir del programa"
+        };
+
+        for(int i=0;i<7;++i)
+        {
+            const float y=59.0f+i*22.0f;
+            const bool active=(i==mainMenuSelection);
+            C2D_DrawRectSolid(
+                18.0f,y,0.30f,264.0f,20.0f,
+                active?C2D_Color32(218,231,220,255):COLOR_PAPEL
+            );
+            C2D_DrawRectSolid(18.0f,y,0.31f,264.0f,1.0f,COLOR_BORDE);
+            C2D_DrawRectSolid(18.0f,y+19.0f,0.31f,264.0f,1.0f,COLOR_BORDE);
+            drawText(items[i],27.0f,y+3.0f,0.32f,COLOR_CARBON,0.90f);
+        }
+
+        if(mainMenuNotice)
+            drawText("Opcion seleccionada",18.0f,218.0f,0.25f,COLOR_MUSGO);
+    }
+
     void drawBottomScreen(bool shift,bool alt)
     {
         drawToolbar();
-        if(formatMenuOpen)
+        if(mainMenuOpen)
+        {
+            drawMainMenu();
+        }
+        else if(formatMenuOpen)
         {
             drawFormatMenu();
             if(formatMenuNotice)
@@ -2531,6 +2583,14 @@ namespace
             for(int i=0;i<7;++i)
                 if(x>=4+i*45 && x<=47+i*45)
                     return 110+i;
+        }
+
+        if(mainMenuOpen)
+        {
+            if(x>=286.0f && x<=308.0f && y>=32.0f && y<=54.0f) return 310;
+            if(x>=18.0f && x<=282.0f && y>=59.0f && y<=213.0f)
+                return 300+static_cast<int>((y-59.0f)/22.0f);
+            return -1;
         }
 
         if(formatMenuOpen)
@@ -2616,6 +2676,18 @@ namespace
 
     void activateKeyboardKey(int key,bool shift,bool alt)
     {
+        if(mainMenuOpen && key>=300 && key<=306)
+        {
+            mainMenuSelection=key-300;
+            mainMenuNotice=true;
+            return;
+        }
+        if(mainMenuOpen && key==310)
+        {
+            mainMenuOpen=false;
+            mainMenuNotice=false;
+            return;
+        }
         if(key>=201 && key<=225)
         {
             activateFormatMenu(key);
@@ -2922,6 +2994,9 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
     activeTouchKey=-1;
     formatMenuOpen=false;
     formatMenuNotice=false;
+    mainMenuOpen=false;
+    mainMenuSelection=0;
+    mainMenuNotice=false;
     listStyleIndex=0;
     typingFontSize=12.0f;
     typingTextColor=COLOR_CARBON;
@@ -2947,7 +3022,27 @@ void Editor_Run()
         const u64 now=osGetTime();
 
         if(pressed&KEY_START)
-            break;
+        {
+            if(mainMenuOpen)
+                mainMenuOpen=false;
+            else if(formatMenuOpen)
+                formatMenuOpen=false;
+            else
+                mainMenuOpen=true;
+            mainMenuNotice=false;
+        }
+
+        if((pressed&KEY_B) && (mainMenuOpen || formatMenuOpen))
+        {
+            if(mainMenuOpen)
+                mainMenuOpen=false;
+            else
+                formatMenuOpen=false;
+            mainMenuNotice=false;
+            formatMenuNotice=false;
+            activeTouchKey=-1;
+            nextRepeatTime=0;
+        }
 
         if(pressed&KEY_X)
             hudVisible=!hudVisible;
@@ -3004,7 +3099,7 @@ void Editor_Run()
         if(pressed&KEY_A)
             pasteClipboard(shift||alt);
 
-        if(pressed&KEY_B)
+        if((pressed&KEY_B) && !mainMenuOpen && !formatMenuOpen)
         {
             if(shift || alt)
                 redoAction();
@@ -3013,7 +3108,7 @@ void Editor_Run()
 
             nextUndoRepeat=now+PHYSICAL_REPEAT_DELAY;
         }
-        else if((held&KEY_B) && now>=nextUndoRepeat)
+        else if((held&KEY_B) && !mainMenuOpen && !formatMenuOpen && now>=nextUndoRepeat)
         {
             if(shift || alt)
                 redoAction();
@@ -3026,11 +3121,12 @@ void Editor_Run()
         if(!(held&KEY_B))
             nextUndoRepeat=0;
 
-        processPhysicalNavigation(pressed,held,shift,now);
+        if(!mainMenuOpen && !formatMenuOpen)
+            processPhysicalNavigation(pressed,held,shift,now);
 
         const bool pageCombo=(pressed&KEY_R)&&(held&KEY_ZR);
 
-        if(pressed&KEY_R)
+        if(!mainMenuOpen && !formatMenuOpen && (pressed&KEY_R))
         {
             if(pageCombo)
                 insertPageBreak();
@@ -3043,7 +3139,7 @@ void Editor_Run()
         const bool erasePressed=(pressed&KEY_ZR)!=0;
         const bool eraseHeld=(held&KEY_ZR)!=0;
 
-        if(erasePressed && !pageCombo)
+        if(!mainMenuOpen && !formatMenuOpen && erasePressed && !pageCombo)
         {
             nextPhysicalRepeat=now+PHYSICAL_REPEAT_DELAY;
 
@@ -3054,7 +3150,7 @@ void Editor_Run()
             else
                 backspace();
         }
-        else if(eraseHeld && !pageCombo && now>=nextPhysicalRepeat)
+        else if(!mainMenuOpen && !formatMenuOpen && eraseHeld && !pageCombo && now>=nextPhysicalRepeat)
         {
             if(alt)
                 deleteLine();
@@ -3066,7 +3162,19 @@ void Editor_Run()
             nextPhysicalRepeat=now+PHYSICAL_REPEAT_INTERVAL;
         }
 
-        processTouch(shift,alt);
+        if(mainMenuOpen || formatMenuOpen)
+        {
+            if(pressed&KEY_B)
+            {
+                activeTouchKey=-1;
+                nextRepeatTime=0;
+            }
+            processTouch(shift,alt);
+        }
+        else
+        {
+            processTouch(shift,alt);
+        }
 
         drawEditor(shift,alt);
     }
