@@ -224,3 +224,19 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - El botón de calderón ahora representa exclusivamente finales de párrafo (\n). Se eliminaron del indicador las representaciones de salto de línea manual (\v) y salto de página (\f).
 - Archivos: `source/editor.cpp` y `ESTADO_LAURA.md`. Rama: `work/diagnostico-inicial`. Commits de código: `ef2cd271f72012006c789c651434a0c1c133caec`, `9172e53b5fd46e178c38794a0813d88c957b9131` y `ae43218c49292fe45a55822f06faaea27696eebc`. La salida de la aplicación se realiza mediante la condición de salida de `Editor_Run`, permitiendo que `main.cpp` ejecute la liberación normal de recursos.
 - Los commits llevan `[skip ci]`: no se ha iniciado una compilación para estos cambios. Pendiente: definir la ubicación y extensión de los documentos para implementar el selector de archivos, Abrir, Guardar y Guardar como; después compilar y probar en Nintendo 3DS.
+
+
+## Sistema de archivos y documentos RTF (2026-11-30)
+
+- Se implementó almacenamiento en la tarjeta SD, dentro de `sdmc:/3ds/Laura/`. La carpeta se crea automáticamente si no existe; el listado sólo muestra archivos con extensión `.rtf`.
+- «Abrir» conserva su confirmación Sí/No. Al confirmar Sí se abre un explorador de documentos que permite recorrer la lista con la cruceta, abrir con A, seleccionar/abrir con doble toque y volver con B.
+- «Guardar» crea un documento RTF con nombre automático si todavía no existe una ruta asociada; si ya se abrió o guardó un documento, actualiza ese mismo archivo.
+- «Guardar como» genera una copia con nombre único basado en fecha y hora (`Documento_YYYYMMDD_HHMMSS.rtf`), agregando un sufijo si ya existe un archivo con ese nombre.
+- La exportación RTF conserva negrita, cursiva, subrayado, tamaño, color de texto, color de fondo, alineación, sangría e interlineado. También representa saltos de párrafo, saltos de línea manuales y saltos de página.
+- La importación RTF interpreta esos mismos atributos, códigos Unicode RTF (incluidos pares sustitutos), escapes hexadecimales ANSI/Windows-1252 y controles habituales de párrafo. La lectura rechaza archivos que no parezcan RTF y limita su tamaño a 2 MiB para evitar cargas desproporcionadas.
+- Se añadió al HUD el nombre del documento y la fecha/hora de última modificación, centrados en la barra superior. Los documentos sin ruta aparecen como «Sin título»; el asterisco indica cambios pendientes de guardar.
+- Se corrigió la activación táctil del menú principal: el primer toque enfoca una opción y un segundo toque sobre la misma opción la activa. Las opciones de confirmación mantienen su propio comportamiento de doble toque.
+- La lectura y escritura utilizan las rutas POSIX `sdmc:/...` proporcionadas por el montaje SDMC del entorno libctru. No se modificó `main.cpp` ni el flujo de inicialización global.
+- Archivo de código modificado: `source/editor.cpp`. Commits de esta etapa: `89811defda259b09f276c1f40a57db03ecf510d1`, `4603c204df579f826504d8c9485fbe6e0220622f`, `2e98a46b6d4e4c9205a28f1da9b700015750ba9a`, `2a9e3f4fb54fca0860f354d4ac7f6e9a4471e229`, `859935da9e7599d581a97b1fd3126b5f0a9cda34`, `7175d2f30a6e1c13b345651797a362a380025822` y `290c5278dbefb4c8df98fd7befc73b8eb6305c3e`.
+- Todos los commits de código llevan `[skip ci]`. No se ha iniciado una nueva compilación ni se ha probado el almacenamiento en una Nintendo 3DS. El formato RTF debe validarse mediante compilación y pruebas de ida y vuelta (guardar → abrir) antes de considerarlo verificado.
+- Limitación conocida de esta primera implementación: «Guardar como» asigna un nombre automático con fecha/hora; todavía no incluye un cuadro para escribir un nombre personalizado. La compatibilidad RTF cubre los formatos que utiliza Laura y controles habituales, no todas las extensiones posibles del estándar RTF.
