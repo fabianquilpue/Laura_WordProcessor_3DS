@@ -1546,8 +1546,9 @@ namespace
                 continue;
             }
 
+            // Delante del papel (Z=0.50) y detrás del texto (Z=0.80).
             if(st.background!=COLOR_BLANCO)
-                C2D_DrawRectSolid(x,y,0.29f,std::max(1.0f,w),12.0f,st.background);
+                C2D_DrawRectSolid(x,y,0.72f,std::max(1.0f,w),12.0f,st.background);
 
             if(st.italic)
                 drawItalicText(ch.c_str(),x,y,scale,st.color);
@@ -1582,55 +1583,35 @@ namespace
         }
     }
 
+    void drawPilcrow(float x,float y,float scale,u32 color,float depth=0.88f)
+    {
+        const float t=1.35f*scale;
+        const float left=x+2.0f*scale, top=y+1.0f*scale;
+        const float right=x+12.0f*scale, bottom=y+14.0f*scale;
+        const float mid=y+7.5f*scale;
+        C2D_DrawLine(left,top,color,right,top,color,t,t);
+        C2D_DrawLine(right,top,color,right,bottom,color,t,t);
+        C2D_DrawLine(left,top,color,left,mid,color,t,t);
+        C2D_DrawLine(left,mid,color,right,mid,color,t,t);
+        C2D_DrawLine(left,mid,color,left,bottom,color,t,t);
+    }
+
     void drawParagraphMark(char separator,float x,float y)
     {
-        const float cy=y+5.5f;
-
         if(separator=='\n')
-        {
-            const float t=1.25f;
-
-            C2D_DrawRectSolid(x+1.0f,cy-5.0f,0.85f,t,11.0f,COLOR_MUSGO);
-            C2D_DrawRectSolid(x+1.0f,cy-5.0f,0.85f,7.0f,t,COLOR_MUSGO);
-            C2D_DrawRectSolid(x+7.0f,cy-5.0f,0.85f,t,5.5f,COLOR_MUSGO);
-            C2D_DrawRectSolid(x+1.0f,cy+0.0f,0.85f,7.0f,t,COLOR_MUSGO);
-            C2D_DrawRectSolid(x+5.0f,cy+0.0f,0.85f,t,6.0f,COLOR_MUSGO);
-        }
+            drawPilcrow(x,y,0.72f,COLOR_MUSGO,0.88f);
         else if(separator=='\v')
         {
-            const float t=1.3f;
-
-            C2D_DrawRectSolid(x+1.0f,cy-4.0f,0.85f,9.0f,t,COLOR_MUSGO);
-            C2D_DrawRectSolid(x+9.0f,cy-4.0f,0.85f,t,8.0f,COLOR_MUSGO);
-            C2D_DrawRectSolid(x+5.0f,cy+2.8f,0.85f,4.5f,t,COLOR_MUSGO);
-            C2D_DrawRectSolid(x+5.0f,cy+1.0f,0.85f,t,2.0f,COLOR_MUSGO);
-            C2D_DrawRectSolid(x+4.0f,cy+2.0f,0.85f,t,1.0f,COLOR_MUSGO);
-            C2D_DrawRectSolid(x+3.0f,cy+3.0f,0.85f,t,1.0f,COLOR_MUSGO);
+            const float yy=y+6.0f;
+            C2D_DrawLine(x+2.0f,yy,COLOR_MUSGO,x+11.0f,yy,COLOR_MUSGO,1.2f,1.2f);
+            C2D_DrawLine(x+8.0f,yy-3.0f,COLOR_MUSGO,x+11.0f,yy,COLOR_MUSGO,1.2f,1.2f);
+            C2D_DrawLine(x+11.0f,yy,COLOR_MUSGO,x+8.0f,yy+3.0f,COLOR_MUSGO,1.2f,1.2f);
         }
         else if(separator=='\f')
         {
-            const float lineY=cy+1.0f;
-            const float labelWidth=68.0f;
-            const float labelX=TEXT_X+(TEXT_WIDTH-labelWidth)*0.5f;
-
-            for(float px=TEXT_X;px<TEXT_X+TEXT_WIDTH;px+=6.0f)
-            {
-                if(px>=labelX-3.0f && px<labelX+labelWidth+3.0f)
-                    continue;
-
-                C2D_DrawRectSolid(
-                    px,lineY,0.85f,3.0f,1.0f,COLOR_MUSGO
-                );
-            }
-
-            C2D_DrawRectSolid(
-                labelX-2.0f,cy-3.0f,0.74f,labelWidth+4.0f,9.0f,
-                COLOR_PAPEL
-            );
-
-            drawText(
-                "Salto de página",labelX,cy-2.5f,0.28f,COLOR_MUSGO
-            );
+            const float yy=y+6.0f;
+            C2D_DrawLine(TEXT_X,yy,COLOR_MUSGO,TEXT_X+TEXT_WIDTH,yy,COLOR_MUSGO,0.8f,0.8f);
+            drawText("SALTO DE PÁGINA",TEXT_X+TEXT_WIDTH*0.5f-30.0f,y+1.0f,0.28f,COLOR_MUSGO,0.90f);
         }
     }
 
@@ -2210,7 +2191,7 @@ namespace
                     break;
 
                 case 5: label="Aa"; break;
-                case 6: label="¶"; break;
+                case 6: label=""; break;
             }
 
             drawKey(
@@ -2220,6 +2201,8 @@ namespace
 
             if(i==3)
                 drawAlignmentIcon(x+11.0f,6.0f);
+            else if(i==6)
+                drawPilcrow(x+14.0f,5.0f,0.72f,COLOR_CARBON,0.90f);
         }
     }
 
@@ -2295,103 +2278,14 @@ namespace
     void drawFormattedPreview(const std::string& word,float centerX,float y)
     {
         if(word.empty()) return;
-
         constexpr float PREVIEW_SCALE=0.82f;
         constexpr float MAX_WIDTH=300.0f;
-
-        std::size_t wordStart=cursorPosition;
-
-        while(wordStart>0)
-        {
-            const std::size_t prev=previousUTF8(document,wordStart);
-
-            if(isWhitespace(document.substr(prev,wordStart-prev)))
-                break;
-
-            wordStart=prev;
-        }
-
-        const std::size_t documentWordLength=
-            word.size()>=pendingDeadKey.size()
-                ?word.size()-pendingDeadKey.size()
-                :word.size();
-
-        float naturalWidth=0.0f;
-
-        for(std::size_t p=0;p<word.size();)
-        {
-            const std::size_t q=nextUTF8(word,p);
-            naturalWidth+=measureTextWidthAtScale(
-                word.substr(p,q-p),PREVIEW_SCALE
-            );
-            p=q;
-        }
-
+        const float naturalWidth=measureTextWidthAtScale(word,PREVIEW_SCALE);
         const float scale=PREVIEW_SCALE*
             std::min(1.0f,MAX_WIDTH/std::max(1.0f,naturalWidth));
-
-        float totalWidth=0.0f;
-
-        for(std::size_t p=0;p<word.size();)
-        {
-            const std::size_t q=nextUTF8(word,p);
-            totalWidth+=measureTextWidthAtScale(
-                word.substr(p,q-p),scale
-            );
-            p=q;
-        }
-
-        float x=centerX-totalWidth*0.5f;
-
-        for(std::size_t p=0;p<word.size();)
-        {
-            const std::size_t q=nextUTF8(word,p);
-            const std::string ch=word.substr(p,q-p);
-
-            const float w=measureTextWidthAtScale(ch,scale);
-
-            TextStyle style{};
-
-            if(p<documentWordLength)
-            {
-                const std::size_t absolutePosition=wordStart+p;
-                auto it=characterStyles.find(absolutePosition);
-
-                if(it!=characterStyles.end())
-                    style=it->second;
-            }
-            else
-            {
-                style={boldEnabled,italicEnabled,underlineEnabled};
-            }
-
-            if(style.italic)
-                drawItalicText(ch.c_str(),x,y,scale,COLOR_CARBON);
-            else
-                drawText(ch.c_str(),x,y,scale,COLOR_CARBON);
-
-            if(style.bold)
-            {
-                if(style.italic)
-                    drawItalicText(
-                        ch.c_str(),x+0.55f,y,scale,COLOR_CARBON
-                    );
-                else
-                    drawText(
-                        ch.c_str(),x+0.55f,y,scale,COLOR_CARBON
-                    );
-            }
-
-            if(style.underline)
-            {
-                C2D_DrawRectSolid(
-                    x,y+17.0f,0.30f,std::max(1.0f,w),1.2f,COLOR_CARBON
-                );
-            }
-
-            x+=w;
-            p=q;
-        }
+        const float width=measureTextWidthAtScale(word,scale);
+        // Vista neutra: sólo la palabra en curso, sin estilos del documento.
+        drawText(word.c_str(),centerX-width*0.5f,y,scale,COLOR_CARBON,0.90f);
     }
 
     void drawWordViewer()
@@ -2485,52 +2379,25 @@ namespace
             );
         }
 
-        C2D_DrawRectSolid(
-            0,0,0.05f,400,14,COLOR_BLANCO
-        );
+        // Márgenes libres: arriba 0–12 px y abajo 228–240 px.
+        // Z alto para que las barras queden delante del papel.
+        C2D_DrawRectSolid(0,0,0.92f,400,12,COLOR_BLANCO);
+        C2D_DrawRectSolid(0,228,0.92f,400,12,COLOR_BLANCO);
+        C2D_DrawRectSolid(0,0,0.93f,400,1,COLOR_INFO_BORDE);
+        C2D_DrawRectSolid(0,11,0.93f,400,1,COLOR_INFO_BORDE);
+        C2D_DrawRectSolid(0,0,0.93f,1,12,COLOR_INFO_BORDE);
+        C2D_DrawRectSolid(399,0,0.93f,1,12,COLOR_INFO_BORDE);
+        C2D_DrawRectSolid(0,228,0.93f,400,1,COLOR_INFO_BORDE);
+        C2D_DrawRectSolid(0,239,0.93f,400,1,COLOR_INFO_BORDE);
+        C2D_DrawRectSolid(0,228,0.93f,1,12,COLOR_INFO_BORDE);
+        C2D_DrawRectSolid(399,228,0.93f,1,12,COLOR_INFO_BORDE);
 
-        C2D_DrawRectSolid(
-            0,226,0.05f,400,14,COLOR_BLANCO
-        );
-
-        C2D_DrawRectSolid(
-            0,0,0.04f,400,1,COLOR_INFO_BORDE
-        );
-
-        C2D_DrawRectSolid(
-            0,13,0.04f,400,1,COLOR_INFO_BORDE
-        );
-
-        C2D_DrawRectSolid(
-            0,0,0.04f,1,14,COLOR_INFO_BORDE
-        );
-
-        C2D_DrawRectSolid(
-            399,0,0.04f,1,14,COLOR_INFO_BORDE
-        );
-
-        C2D_DrawRectSolid(
-            0,226,0.04f,400,1,COLOR_INFO_BORDE
-        );
-
-        C2D_DrawRectSolid(
-            0,239,0.04f,400,1,COLOR_INFO_BORDE
-        );
-
-        C2D_DrawRectSolid(
-            0,226,0.04f,1,14,COLOR_INFO_BORDE
-        );
-
-        C2D_DrawRectSolid(
-            399,226,0.04f,1,14,COLOR_INFO_BORDE
+        drawText(
+            batteryText,5,0,0.30f,COLOR_CARBON,0.98f
         );
 
         drawText(
-            batteryText,5,1,0.32f,COLOR_CARBON,0.80f
-        );
-
-        drawText(
-            clock,365,1,0.32f,COLOR_CARBON,0.80f
+            clock,365,0,0.30f,COLOR_CARBON,0.98f
         );
 
         const std::size_t words=countWords();
@@ -2563,15 +2430,15 @@ namespace
         );
 
         drawText(
-            wordText,8,227,0.31f,COLOR_CARBON,0.80f
+            wordText,8,229,0.30f,COLOR_CARBON,0.98f
         );
 
         drawText(
-            characterText,140,227,0.31f,COLOR_CARBON,0.80f
+            characterText,140,229,0.30f,COLOR_CARBON,0.98f
         );
 
         drawText(
-            pageText,290,227,0.31f,COLOR_CARBON,0.80f
+            pageText,290,229,0.30f,COLOR_CARBON,0.98f
         );
     }
 
