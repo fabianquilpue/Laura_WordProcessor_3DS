@@ -1182,7 +1182,7 @@ namespace
 
     void insertParagraphBreak(bool continueList=true)
     {
-        // Enter crea el siguiente elemento de lista; L+Enter termina la lista.
+        // L+Enter crea un párrafo nuevo y termina el elemento de lista actual.
         if(!continueList) { insertCharacter("\n"); return; }
         if(hasSelection) { insertCharacter("\n"); return; }
         const std::size_t start=getParagraphStart(cursorPosition); int number=0;
