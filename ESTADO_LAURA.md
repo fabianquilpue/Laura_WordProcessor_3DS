@@ -553,3 +553,13 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - No se ha ejecutado una compilación de GitHub Actions para este cambio. La navegación y el ajuste visual requieren además validación en una Nintendo 3DS real.
 
 - Aclaración legal posterior: se precisó en ambos formatos que cualquier autorización adicional no puede levantar la prohibición absoluta de uso comercial.
+
+## Licencia bilingüe y copia local automática (2026-12-01)
+
+- `LICENSE.RTF` del repositorio contiene ahora la licencia completa en castellano seguida de su versión completa en inglés, dentro de un único documento RTF.
+- `LICENSE` (texto plano en la raíz) se actualiza con el mismo orden e idiomas: castellano primero, inglés después.
+- Al inicializar el editor, Laura comprueba/crea `sdmc:/3ds/Laura` y genera allí `LICENSE.RTF` si todavía no existe. No sobrescribe una copia ya presente.
+- El explorador de documentos reconoce extensiones RTF sin distinguir mayúsculas y minúsculas, por lo que `LICENSE.RTF` aparece entre los documentos disponibles para abrir.
+- La generación local escribe el RTF completo en una sola operación y elimina un archivo incompleto si ocurre un error de escritura.
+- Archivos modificados: `LICENSE`, `LICENSE.RTF`, `source/editor.cpp` y este registro. Todo el trabajo se mantiene en `work/diagnostico-inicial`; `main` no se modifica.
+- Pendiente: compilar mediante GitHub Actions y comprobar en una Nintendo 3DS que el archivo se cree al iniciar y pueda abrirse desde el explorador.
