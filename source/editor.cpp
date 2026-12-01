@@ -75,6 +75,8 @@ namespace
     C2D_SpriteSheet closeIconSheet = nullptr;
     C2D_SpriteSheet manualDiagramES = nullptr;
     C2D_SpriteSheet manualDiagramEN = nullptr;
+    C2D_SpriteSheet manualBottomES = nullptr;
+    C2D_SpriteSheet manualBottomEN = nullptr;
 
     std::string document;
     std::size_t cursorPosition = 0, firstVisibleLine = 0;
@@ -3849,6 +3851,16 @@ namespace
 
         C2D_TargetClear(bottomScreen,COLOR_CREMA);
         C2D_SceneBegin(bottomScreen);
+        C2D_SpriteSheet bottomManual=mainMenuEnglish?manualBottomEN:manualBottomES;
+        if(!bottomManual) bottomManual=manualBottomES?manualBottomES:manualBottomEN;
+        if(bottomManual)
+        {
+            const C2D_Image bottomImage=C2D_SpriteSheetGetImage(bottomManual,0);
+            C2D_DrawImageAt(bottomImage,0.0f,0.0f,0.90f,nullptr,0.5f,0.5f);
+            drawCloseButton(290.0f,13.5f,0.97f);
+            if(fadeAlpha>0) C2D_DrawRectSolid(0,0,0.99f,320,240,C2D_Color32(0,0,0,fadeAlpha));
+            return;
+        }
         C2D_DrawRectSolid(8,8,0.20f,304,224,COLOR_PAPEL);
         C2D_DrawRectSolid(8,8,0.21f,304,1,COLOR_BORDE);
         C2D_DrawRectSolid(8,231,0.21f,304,1,COLOR_BORDE);
@@ -4594,6 +4606,8 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
     closeIconSheet=C2D_SpriteSheetLoad("romfs:/close_red.t3x");
     manualDiagramES=C2D_SpriteSheetLoad("romfs:/diagram_es.t3x");
     manualDiagramEN=C2D_SpriteSheetLoad("romfs:/diagram_en.t3x");
+    manualBottomES=C2D_SpriteSheetLoad("romfs:/manual_es.t3x");
+    manualBottomEN=C2D_SpriteSheetLoad("romfs:/manual_en.t3x");
 
     textBuffer=C2D_TextBufNew(32768);
 
@@ -4609,8 +4623,10 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
         manualDiagramES=nullptr;
         if(manualDiagramEN) C2D_SpriteSheetFree(manualDiagramEN);
         manualDiagramEN=nullptr;
-        if(manualDiagramEN) C2D_SpriteSheetFree(manualDiagramEN);
-        manualDiagramEN=nullptr;
+        if(manualBottomES) C2D_SpriteSheetFree(manualBottomES);
+        manualBottomES=nullptr;
+        if(manualBottomEN) C2D_SpriteSheetFree(manualBottomEN);
+        manualBottomEN=nullptr;
 
         if(ptmuAvailable)
         {
@@ -4785,18 +4801,30 @@ void Editor_Run()
                 manualPanDpadKey=0;
                 nextManualPanRepeat=0;
             }
-            else if((pressed&KEY_A) && manualFadeMode==0 && manualPage==0)
-                manualPage=1;
-            else if((pressed&KEY_Y) && manualFadeMode==0 && manualPage==1)
-                manualPage=0;
+            else if((pressed&(KEY_LEFT|KEY_RIGHT)) && manualFadeMode==0)
+            {
+                mainMenuEnglish=(pressed&KEY_RIGHT)!=0;
+                FILE* languageFile=std::fopen(LANGUAGE_PATH,"wb");
+                if(languageFile) { const char* value=mainMenuEnglish?"EN":"ES"; std::fwrite(value,1,2,languageFile); std::fclose(languageFile); }
+            }
             else if((pressed&KEY_TOUCH) && manualFadeMode==0)
             {
                 touchPosition touch; hidTouchRead(&touch);
                 const float tx=static_cast<float>(touch.px),ty=static_cast<float>(touch.py);
                 if(tx>=287.0f && tx<=319.0f && ty>=13.0f && ty<=37.0f)
                 { manualFadeMode=4; manualFadeStart=now; }
-                else if(tx>=180.0f && tx<=310.0f && ty>=198.0f && ty<=235.0f)
-                    manualPage=1-manualPage;
+                else if(ty>=207.0f && ty<=238.0f && tx>=260.0f && tx<291.0f)
+                {
+                    mainMenuEnglish=false;
+                    FILE* languageFile=std::fopen(LANGUAGE_PATH,"wb");
+                    if(languageFile) { std::fwrite("ES",1,2,languageFile); std::fclose(languageFile); }
+                }
+                else if(ty>=207.0f && ty<=238.0f && tx>=291.0f && tx<=319.0f)
+                {
+                    mainMenuEnglish=true;
+                    FILE* languageFile=std::fopen(LANGUAGE_PATH,"wb");
+                    if(languageFile) { std::fwrite("EN",1,2,languageFile); std::fclose(languageFile); }
+                }
             }
             C2D_SpriteSheet activeDiagram=mainMenuEnglish?manualDiagramEN:manualDiagramES;
             if(!activeDiagram) activeDiagram=manualDiagramES?manualDiagramES:manualDiagramEN;
@@ -5292,6 +5320,12 @@ void Editor_Fini()
     }
     if(manualDiagramES) C2D_SpriteSheetFree(manualDiagramES);
     manualDiagramES=nullptr;
+    if(manualDiagramEN) C2D_SpriteSheetFree(manualDiagramEN);
+    manualDiagramEN=nullptr;
+    if(manualBottomES) C2D_SpriteSheetFree(manualBottomES);
+    manualBottomES=nullptr;
+    if(manualBottomEN) C2D_SpriteSheetFree(manualBottomEN);
+    manualBottomEN=nullptr;
 
     if(ptmuAvailable)
     {
