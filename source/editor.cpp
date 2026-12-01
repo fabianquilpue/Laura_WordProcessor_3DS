@@ -4105,6 +4105,9 @@ namespace
                 std::size_t pos=0;
                 while(pos<source.size())
                 {
+                    // Reserva la franja inferior para los botones: ningún renglón
+                    // del texto informativo puede invadir la navegación.
+                    if(y+lineHeight>bottom) return totalPages;
                     const std::size_t space=source.find(' ',pos);
                     const std::size_t finish=space==std::string::npos?source.size():space+1;
                     std::string token=source.substr(pos,finish-pos);
