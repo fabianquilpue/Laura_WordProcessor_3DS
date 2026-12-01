@@ -4977,7 +4977,7 @@ namespace
             mainMenuNotice=false;
             return;
         }
-        if(searchReplaceOpen && key>=320 && key<=325)
+        if(searchReplaceOpen && key>=320 && key<=326)
         {
             if(key==320) { searchFieldActive=true; editSearchField(true); }
             else if(key==321) { searchFieldActive=false; editSearchField(false); }
