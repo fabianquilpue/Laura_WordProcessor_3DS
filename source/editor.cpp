@@ -2443,6 +2443,8 @@ namespace
         C2D_DrawRectSolid(8,29,0.20f,304,202,COLOR_PAPEL);
         C2D_DrawRectSolid(8,29,0.21f,304,1,COLOR_BORDE);
         C2D_DrawRectSolid(8,230,0.21f,304,1,COLOR_BORDE);
+        C2D_DrawRectSolid(8,29,0.21f,1,202,COLOR_BORDE);
+        C2D_DrawRectSolid(311,29,0.21f,1,202,COLOR_BORDE);
         drawMenuBanner(uiText("FORMATO"));
         drawCloseButton(286.0f,30.0f);
 
@@ -2691,7 +2693,11 @@ namespace
     void setSelectedFontSize(float requestedSize)
     {
         const float size=std::max(MIN_FONT_SIZE,std::min(MAX_FONT_SIZE,requestedSize));
-        if(hasSelection)
+        // La selección puede seguir activa mientras se navega por el teclado
+        // numérico del sistema; no depender exclusivamente de hasSelection.
+        const bool applyToSelection=(hasSelection || selectionMode) &&
+                                   cursorPosition!=selectionAnchor;
+        if(applyToSelection)
         {
             const std::size_t a=selectionStart(),b=selectionEnd();
             if(a<b)
@@ -2699,6 +2705,8 @@ namespace
                 pushUndo();
                 for(std::size_t p=a;p<b;p=nextUTF8(document,p))
                 {
+                    // Modificar sólo el tamaño conserva negrita, cursiva,
+                    // subrayado y colores propios de cada carácter.
                     TextStyle st=getCharacterStyleAt(p);
                     st.size=size;
                     characterStyles[p]=st;
@@ -2716,9 +2724,10 @@ namespace
 
     void editFontSizeManually()
     {
-        const bool hadSelection=hasSelection;
         const std::size_t savedCursor=cursorPosition;
         const std::size_t savedAnchor=selectionAnchor;
+        const bool hadSelection=(hasSelection || selectionMode) &&
+                                savedCursor!=savedAnchor;
         char input[8]={0};
         SwkbdState keyboardState;
         swkbdInit(&keyboardState,SWKBD_TYPE_NUMPAD,1,5);
@@ -2731,9 +2740,11 @@ namespace
         if(end==input || *end!='\\0' || !std::isfinite(value) ||
            value<MIN_FONT_SIZE || value>MAX_FONT_SIZE)
             return;
-        cursorPosition=savedCursor;
-        selectionAnchor=savedAnchor;
-        hasSelection=hadSelection && savedCursor!=savedAnchor;
+        // Restaurar explícitamente ambos extremos de la selección después
+        // de cerrar el teclado del sistema.
+        cursorPosition=std::min(savedCursor,document.size());
+        selectionAnchor=std::min(savedAnchor,document.size());
+        hasSelection=hadSelection;
         selectionMode=false;
         setSelectedFontSize(value);
     }
@@ -3899,16 +3910,13 @@ namespace
         C2D_DrawRectSolid(0,236,0.97f,400,4,COLOR_MUSGO);
         C2D_DrawRectSolid(0,0,0.97f,4,240,COLOR_MUSGO);
         C2D_DrawRectSolid(396,0,0.97f,4,240,COLOR_MUSGO);
-        const char* title=mainMenuEnglish
-            ? (fileBrowserMode==0?"OPEN DOCUMENT":"SAVE AS")
-            : (fileBrowserMode==0?"ABRIR DOCUMENTO":"GUARDAR COMO");
-        drawCenteredText(title,200,74,0.68f,COLOR_MUSGO,0.99f);
         if(fileBrowserSelection>=0 && fileBrowserSelection<static_cast<int>(fileBrowserEntries.size()))
         {
             const std::string& selectedName=fileBrowserEntries[fileBrowserSelection];
             const float nameWidth=measureTextWidthAtScale(selectedName,0.66f);
             const float nameScale=std::min(0.66f,360.0f/std::max(1.0f,nameWidth));
-            drawCenteredText(selectedName.c_str(),200,113,nameScale,COLOR_CARBON,0.99f);
+            // La pantalla superior muestra sólo el nombre del archivo.
+            drawCenteredText(selectedName.c_str(),200,78,nameScale,COLOR_CARBON,0.99f);
             const std::string selectedPath=std::string(DOCUMENT_DIRECTORY)+"/"+selectedName;
             struct stat fileInfo;
             char dateText[64]={0};
@@ -3929,10 +3937,10 @@ namespace
                 std::snprintf(modifiedLabel,sizeof(modifiedLabel),mainMenuEnglish?"Last modified: unavailable":"Última modificación: no disponible");
             const float dateWidth=measureTextWidthAtScale(modifiedLabel,0.52f);
             const float dateScale=std::min(0.52f,370.0f/std::max(1.0f,dateWidth));
-            drawCenteredText(modifiedLabel,200,163,dateScale,COLOR_SECUNDARIO,0.99f);
+            drawCenteredText(modifiedLabel,200,143,dateScale,COLOR_SECUNDARIO,0.99f);
         }
         else
-            drawCenteredText(uiText(fileBrowserMessage.c_str()),200,120,0.40f,COLOR_SECUNDARIO,0.99f);
+            drawCenteredText(uiText(fileBrowserMessage.c_str()),200,105,0.40f,COLOR_SECUNDARIO,0.99f);
     }
 
     void drawFileBrowser()
