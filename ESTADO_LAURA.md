@@ -525,3 +525,15 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - Se añade un control táctil de cierre (X roja) al panel inferior de Buscar y reemplazar, manteniendo B como cierre físico.
 - Manual: A y el botón táctil «Siguiente» avanzan de la página 1 a la 2; Y y el botón táctil «Anterior» regresan. Cada cambio de página utiliza la transición de aparición existente. B y la X roja siguen cerrando el manual. El desplazamiento del diagrama superior mediante cruceta, Circle Pad y C-Stick permanece independiente.
 - CI: compilación correcta en GitHub Actions, build 163 (run `46582791046`), commit de código `3b4c68b84367dd52d45e3f2969e7e47f6ad82025`; se generaron `Laura.3dsx`, `Laura.smdh`, `Laura.elf` y `LAURA_BUILD_INFO.txt`. Pendiente únicamente la prueba de interacción en una Nintendo 3DS real.
+
+
+## Acerca de, licencia y protocolo de búsqueda (01-12-2026)
+
+- «Acerca de Laura» conserva dos páginas y presenta en la primera el origen del proyecto en la fascinación por las máquinas de escribir y la inspiración del nombre en la tradición de dedicar algunos modelos a hijas y descendientes.
+- La segunda página incorpora la autoría, el reconocimiento de la ayuda de ChatGPT y la licencia Creative Commons Atribución-NoComercial 4.0 Internacional (CC BY-NC 4.0). Se retiró el texto «Cada historia comienza con una primera palabra» y se unificó la familia tipográfica de los párrafos.
+- Se reemplazó la licencia CC0 1.0 del repositorio por CC BY-NC 4.0, ya que CC0 permitía expresamente usos comerciales y era incompatible con la restricción solicitada.
+- Buscar y reemplazar se presenta como panel modal exclusivamente en la pantalla inferior. La pantalla superior conserva el documento y el resaltado amarillo de coincidencias, ahora en un tono limón más visible.
+- Los campos de búsqueda y reemplazo abren el teclado virtual del sistema Nintendo 3DS al tocarlos. La X roja es un control táctil; B cierra mediante botón físico. L+X continúa siendo el atajo físico para abrir/cerrar y no se anuncia en pantalla.
+- El manual ya no desvanece la pantalla al avanzar o retroceder de página; el desvanecimiento se conserva al entrar y salir.
+- El porcentaje de batería aumenta de tamaño y se dibuja dos veces con un leve desplazamiento para dar mayor grosor, conservando el color negro dentro del icono.
+- Rama de trabajo: `work/diagnostico-inicial`. `main` no se modifica. La compilación de esta revisión queda pendiente de GitHub Actions y la interacción debe probarse posteriormente en una Nintendo 3DS real.
