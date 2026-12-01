@@ -190,7 +190,7 @@ namespace
         if(!mainMenuEnglish || spanish==nullptr) return spanish;
         struct Translation { const char* es; const char* en; };
         static const Translation translations[]={
-            {"FORMATO","FORMAT"},{"Varios tamaños","Mixed sizes"},{"LISTAS","LISTS"},
+            {"FORMATO","FORMAT"},{"Varios tamaños","Mixed"},{"LISTAS","LISTS"},
             {"• Puntos","• Bullets"},{"– Guiones","– Hyphens"},{"Ninguna","None"},
             {"Selecciona texto primero","Select text first"},{"Actúa sobre texto seleccionado","Applies to selected text"},
             {"COLOR DE TEXTO","TEXT COLOR"},{"FONDO DE TEXTO","TEXT BACKGROUND"},{"Sin título","Untitled"},
@@ -1827,6 +1827,16 @@ namespace
     void drawStyledLine(std::size_t start,std::size_t end,float x,float y,
                         float extraSpace=0.0f)
     {
+        float largestLineSize=MIN_FONT_SIZE;
+        for(std::size_t scan=start;scan<end;scan=nextUTF8(document,scan))
+        {
+            const auto styleIt=characterStyles.find(scan);
+            const float candidate=styleIt==characterStyles.end()
+                ? typingFontSize : styleIt->second.size;
+            largestLineSize=std::max(largestLineSize,
+                std::max(MIN_FONT_SIZE,std::min(MAX_FONT_SIZE,candidate)));
+        }
+
         std::size_t p=start;
 
         while(p<end)
@@ -1861,7 +1871,9 @@ namespace
             // Delante del papel (Z=0.50) y detrás del texto (Z=0.80).
             const bool selectedCharacter=hasSelection &&
                 p>=selectionStart() && p<selectionEnd();
-            const float glyphY=y;
+            const float lineBaseOffset=
+                LINE_HEIGHT*(largestLineSize-clampedSize)/12.0f;
+            const float glyphY=y+lineBaseOffset;
             const u32 visibleBackground=selectedCharacter
                 ? COLOR_SELECCION : st.background;
             if(visibleBackground!=COLOR_BLANCO)
