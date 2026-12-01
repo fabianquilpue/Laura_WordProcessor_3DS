@@ -75,8 +75,6 @@ namespace
     C2D_SpriteSheet closeIconSheet = nullptr;
     C2D_SpriteSheet manualDiagramES = nullptr;
     C2D_SpriteSheet manualDiagramEN = nullptr;
-    C2D_SpriteSheet manualBottomES = nullptr;
-    C2D_SpriteSheet manualBottomEN = nullptr;
 
     std::string document;
     std::size_t cursorPosition = 0, firstVisibleLine = 0;
@@ -3851,16 +3849,6 @@ namespace
 
         C2D_TargetClear(bottomScreen,COLOR_CREMA);
         C2D_SceneBegin(bottomScreen);
-        C2D_SpriteSheet bottomManual=mainMenuEnglish?manualBottomEN:manualBottomES;
-        if(!bottomManual) bottomManual=manualBottomES?manualBottomES:manualBottomEN;
-        if(bottomManual)
-        {
-            const C2D_Image bottomImage=C2D_SpriteSheetGetImage(bottomManual,0);
-            C2D_DrawImageAt(bottomImage,0.0f,0.0f,0.90f,nullptr,0.5f,0.5f);
-            drawCloseButton(290.0f,13.5f,0.97f);
-            if(fadeAlpha>0) C2D_DrawRectSolid(0,0,0.99f,320,240,C2D_Color32(0,0,0,fadeAlpha));
-            return;
-        }
         C2D_DrawRectSolid(8,8,0.20f,304,224,COLOR_PAPEL);
         C2D_DrawRectSolid(8,8,0.21f,304,1,COLOR_BORDE);
         C2D_DrawRectSolid(8,231,0.21f,304,1,COLOR_BORDE);
@@ -4606,8 +4594,6 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
     closeIconSheet=C2D_SpriteSheetLoad("romfs:/close_red.t3x");
     manualDiagramES=C2D_SpriteSheetLoad("romfs:/diagram_es.t3x");
     manualDiagramEN=C2D_SpriteSheetLoad("romfs:/diagram_en.t3x");
-    manualBottomES=C2D_SpriteSheetLoad("romfs:/manual_es.t3x");
-    manualBottomEN=C2D_SpriteSheetLoad("romfs:/manual_en.t3x");
 
     textBuffer=C2D_TextBufNew(32768);
 
@@ -4623,10 +4609,6 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
         manualDiagramES=nullptr;
         if(manualDiagramEN) C2D_SpriteSheetFree(manualDiagramEN);
         manualDiagramEN=nullptr;
-        if(manualBottomES) C2D_SpriteSheetFree(manualBottomES);
-        manualBottomES=nullptr;
-        if(manualBottomEN) C2D_SpriteSheetFree(manualBottomEN);
-        manualBottomEN=nullptr;
 
         if(ptmuAvailable)
         {
@@ -5311,10 +5293,6 @@ void Editor_Fini()
     manualDiagramES=nullptr;
     if(manualDiagramEN) C2D_SpriteSheetFree(manualDiagramEN);
     manualDiagramEN=nullptr;
-    if(manualBottomES) C2D_SpriteSheetFree(manualBottomES);
-    manualBottomES=nullptr;
-    if(manualBottomEN) C2D_SpriteSheetFree(manualBottomEN);
-    manualBottomEN=nullptr;
 
     if(ptmuAvailable)
     {
