@@ -426,3 +426,16 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - El nuevo build debe confirmar la conversión y compilación completas.
 
 - Se solicita una nueva compilación después del preprocesamiento del diagrama; el siguiente run debe corresponder al commit posterior a `480f96d0abc97d0ffe0fdca1d97971a30e66c566`.
+
+
+## Correcciones de interfaz y selector de idioma (30-11-2026)
+
+- Se ajustó la X de cierre del manual para que quede dentro y centrada verticalmente en el banner verde de la pantalla inferior; la zona táctil se movió a la nueva posición.
+- Se aumentó la tipografía del cuerpo del manual de escala 0,29 a 0,36, con mayor interlineado y subrayados reajustados.
+- La confirmación «¿ESTÁ CORRECTO?» de Guardar como utiliza ahora el mismo marco a pantalla completa, panel, botones Sí/No, selección y glosa inferior que la ventana «CONFIRMAR». Se alinearon sus zonas táctiles.
+- El explorador «ABRIR DOCUMENTO» dibuja un fondo completamente opaco que cubre la pantalla inferior, ocultando el menú de inicio.
+- «AJUSTES» se sustituyó por el selector alternante «LANGUAGE» / «IDIOMA». El estado inicial muestra el menú en inglés; al activarlo cambia al español y viceversa. Se traducen el título y las ocho opciones, sin alterar las funciones de las demás entradas.
+- Se exportan explícitamente APP_TITLE, APP_DESCRIPTION y APP_AUTHOR desde el Makefile para que el sub-make que genera el SMDH reciba los metadatos. El título de Homebrew Launcher queda fijado como «Procesador de textos para Nintendo 3DS»; «minimalista» permanece únicamente en la descripción.
+- Rama de trabajo: work/diagnostico-inicial. No se modifica main.
+- Archivos modificados: source/editor.cpp, Makefile y ESTADO_LAURA.md.
+- Compilación y prueba en Nintendo 3DS pendientes; el resultado visual no se considera validado hasta probarlo en consola.

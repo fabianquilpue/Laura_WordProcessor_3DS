@@ -31,6 +31,9 @@ APP_TITLE := Procesador de textos para Nintendo 3DS
 APP_DESCRIPTION := Procesador de texto minimalista para Nintendo 3DS
 APP_AUTHOR := Laura Dev / Fabian Contreras
 
+# Exportar los metadatos al sub-make que genera el SMDH de Homebrew Launcher.
+export APP_TITLE APP_DESCRIPTION APP_AUTHOR
+
 ICON := assets/icon.png
 
 # --------------------------------------------------

@@ -116,6 +116,7 @@ namespace
     bool formatMenuOpen = false;
     bool formatMenuNotice = false;
     bool mainMenuOpen = false;
+    bool mainMenuEnglish = true;
     int mainMenuSelection = 0;
     bool mainMenuNotice = false;
     int confirmationAction = 0; // 1: nuevo, 2: abrir, 3: salir
@@ -3246,10 +3247,22 @@ namespace
 
     void drawFileBrowser()
     {
-        C2D_DrawRectSolid(15,38,0.70f,290,190,COLOR_PAPEL);
-        C2D_DrawRectSolid(15,38,0.71f,290,2,COLOR_MUSGO);
-        drawText(fileBrowserMode==0?"ABRIR DOCUMENTO":"GUARDAR COMO",25,45,0.40f,COLOR_MUSGO,0.94f);
-        drawText(fileBrowserMessage.c_str(),25,66,0.27f,COLOR_SECUNDARIO,0.94f);
+        // Panel opaco de pantalla completa: oculta el menú que queda debajo.
+        C2D_DrawRectSolid(0,0,0.94f,320,240,COLOR_PAPEL);
+        C2D_DrawRectSolid(0,0,0.97f,320,3,COLOR_MUSGO);
+        C2D_DrawRectSolid(0,237,0.97f,320,3,COLOR_MUSGO);
+        C2D_DrawRectSolid(0,0,0.97f,3,240,COLOR_MUSGO);
+        C2D_DrawRectSolid(317,0,0.97f,3,240,COLOR_MUSGO);
+        C2D_DrawRectSolid(15,38,0.96f,290,190,COLOR_PAPEL);
+        C2D_DrawRectSolid(15,38,0.97f,290,2,COLOR_MUSGO);
+        // Fondo opaco de pantalla completa: el menú de inicio no debe transparentarse.
+        C2D_DrawRectSolid(0,0,0.94f,320,240,COLOR_PAPEL);
+        C2D_DrawRectSolid(0,0,0.97f,320,3,COLOR_MUSGO);
+        C2D_DrawRectSolid(0,237,0.97f,320,3,COLOR_MUSGO);
+        C2D_DrawRectSolid(0,0,0.97f,3,240,COLOR_MUSGO);
+        C2D_DrawRectSolid(317,0,0.97f,3,240,COLOR_MUSGO);
+        drawText(fileBrowserMode==0?"ABRIR DOCUMENTO":"GUARDAR COMO",25,45,0.40f,COLOR_MUSGO,0.99f);
+        drawText(fileBrowserMessage.c_str(),25,66,0.27f,COLOR_SECUNDARIO,0.99f);
         const int count=static_cast<int>(fileBrowserEntries.size());
         for(int i=0;i<5 && fileBrowserFirstVisible+i<count;++i)
         {
@@ -3257,9 +3270,9 @@ namespace
             const float y=88.0f+i*23.0f;
             if(index==fileBrowserSelection)
                 C2D_DrawRectSolid(22,y,0.74f,276,21,C2D_Color32(218,231,220,255));
-            drawText(fileBrowserEntries[index].c_str(),29,y+4,0.29f,COLOR_CARBON,0.95f);
+            drawText(fileBrowserEntries[index].c_str(),29,y+4,0.29f,COLOR_CARBON,0.99f);
         }
-        drawText("A: abrir/guardar   B: volver",25,207,0.25f,COLOR_MUSGO,0.94f);
+        drawText("A: abrir/guardar   B: volver",25,207,0.25f,COLOR_MUSGO,0.99f);
     }
 
 
@@ -3451,13 +3464,18 @@ namespace
         C2D_DrawRectSolid(8.0f,8.0f,0.20f,304.0f,224.0f,COLOR_PAPEL);
         C2D_DrawRectSolid(8.0f,8.0f,0.21f,304.0f,1.0f,COLOR_BORDE);
         C2D_DrawRectSolid(8.0f,231.0f,0.21f,304.0f,1.0f,COLOR_BORDE);
-        drawMenuBanner("MENÚ DE INICIO",14.5f,27.0f,0.45f);
+        drawMenuBanner(mainMenuEnglish?"START MENU":"MENÚ DE INICIO",14.5f,27.0f,0.45f);
         drawCloseButton(286.0f,16.5f);
 
         const char* items[]={
-            "NUEVO ARCHIVO", "ABRIR", "GUARDAR", "GUARDAR COMO",
-            "MANUAL DEL USUARIO", "AJUSTES", "ACERCA DE",
-            "SALIR DEL PROGRAMA"
+            mainMenuEnglish?"NEW FILE":"NUEVO ARCHIVO",
+            mainMenuEnglish?"OPEN":"ABRIR",
+            mainMenuEnglish?"SAVE":"GUARDAR",
+            mainMenuEnglish?"SAVE AS":"GUARDAR COMO",
+            mainMenuEnglish?"USER MANUAL":"MANUAL DEL USUARIO",
+            mainMenuEnglish?"LANGUAGE":"IDIOMA",
+            mainMenuEnglish?"ABOUT":"ACERCA DE",
+            mainMenuEnglish?"EXIT PROGRAM":"SALIR DEL PROGRAMA"
         };
 
         const float menuPulse=0.5f+0.5f*std::sin(
@@ -3532,13 +3550,13 @@ namespace
         if(run.underline)
         {
             const float width=measureTextWidthAtScale(token,scale);
-            C2D_DrawRectSolid(x,y+9.5f,0.90f,std::max(1.0f,width),1.0f,run.color);
+            C2D_DrawRectSolid(x,y+11.5f,0.90f,std::max(1.0f,width),1.2f,run.color);
         }
     }
 
     void drawManualParagraph(const ManualRun* runs,std::size_t count,float& y)
     {
-        constexpr float left=20.0f,right=300.0f,scale=0.29f,lineHeight=14.5f;
+        constexpr float left=20.0f,right=300.0f,scale=0.36f,lineHeight=18.5f;
         float x=left;
         for(std::size_t r=0;r<count;++r)
         {
@@ -3592,8 +3610,8 @@ namespace
         C2D_DrawRectSolid(8,8,0.20f,304,224,COLOR_PAPEL);
         C2D_DrawRectSolid(8,8,0.21f,304,1,COLOR_BORDE);
         C2D_DrawRectSolid(8,231,0.21f,304,1,COLOR_BORDE);
-        drawMenuBanner("MANUAL DEL USUARIO",12.0f,25.0f,0.40f);
-        float y=46.0f;
+        drawMenuBanner("MANUAL DEL USUARIO",12.0f,25.0f,0.44f);
+        float y=55.0f;
         const ManualRun p1[]={
             {"«",COLOR_CARBON,false,false,false},{"Laura",COLOR_MUSGO,true,false,false},
             {"» es un procesador de textos diseñado para Nintendo 3DS.",COLOR_CARBON,false,false,false}
@@ -3615,7 +3633,7 @@ namespace
         drawManualParagraph(p1,sizeof(p1)/sizeof(p1[0]),y);
         drawManualParagraph(p2,sizeof(p2)/sizeof(p2[0]),y);
         drawManualParagraph(p3,sizeof(p3)/sizeof(p3[0]),y);
-        drawCloseButton(290.0f,4.0f,0.97f);
+        drawCloseButton(290.0f,26.0f,0.97f);
         if(fadeAlpha>0) C2D_DrawRectSolid(0,0,0.99f,320,240,C2D_Color32(0,0,0,fadeAlpha));
     }
 
@@ -3632,19 +3650,27 @@ namespace
         C2D_TargetClear(bottomScreen,COLOR_CREMA); C2D_SceneBegin(bottomScreen);
         C2D_DrawRectSolid(8,8,0.20f,304,224,COLOR_PAPEL);
         C2D_DrawRectSolid(8,8,0.21f,304,3,COLOR_MUSGO);
-        drawCenteredText("¿Está correcto?",160,72,0.50f,COLOR_MUSGO);
-        const float yesX=48.0f,noX=192.0f,buttonY=126.0f;
+        // Reutiliza la composición de CONFIRMAR para que ambas ventanas sean idénticas.
+        C2D_DrawRectSolid(0,0,0.94f,320,240,C2D_Color32(18,24,20,238));
+        C2D_DrawRectSolid(8,8,0.96f,304,224,COLOR_PAPEL);
+        C2D_DrawRectSolid(8,8,0.97f,304,4,COLOR_MUSGO);
+        C2D_DrawRectSolid(8,228,0.97f,304,4,COLOR_MUSGO);
+        C2D_DrawRectSolid(8,8,0.97f,4,224,COLOR_MUSGO);
+        C2D_DrawRectSolid(308,8,0.97f,4,224,COLOR_MUSGO);
+        drawCenteredText("¿ESTÁ CORRECTO?",160,23,0.58f,COLOR_MUSGO,0.99f);
+        const float yesX=57.0f,noX=191.0f,buttonY=142.5f;
         const u32 yesColor=saveNameSelection==0?C2D_Color32(70+glow/5,150+glow/3,91+glow/4,255):C2D_Color32(78,145,94,255);
         const u32 noColor=saveNameSelection==1?C2D_Color32(190+glow/4,68+glow/6,68+glow/6,255):C2D_Color32(190,82,82,255);
-        C2D_DrawRectSolid(yesX,buttonY,0.90f,80,38,yesColor);
-        C2D_DrawRectSolid(noX,buttonY,0.90f,80,38,noColor);
-        drawCenteredTextInRect("Sí",yesX,buttonY,80,38,0.48f,COLOR_BLANCO);
-        drawCenteredTextInRect("No",noX,buttonY,80,38,0.48f,COLOR_BLANCO);
+        C2D_DrawRectSolid(yesX,buttonY,0.98f,72,35,yesColor);
+        C2D_DrawRectSolid(noX,buttonY,0.98f,72,35,noColor);
+        drawCenteredTextInRect("Sí",yesX,buttonY,72.0f,35.0f,0.50f,COLOR_BLANCO,0.99f);
+        drawCenteredTextInRect("No",noX,buttonY,72.0f,35.0f,0.50f,COLOR_BLANCO,0.99f);
         const float selectedX=saveNameSelection==0?yesX:noX;
-        C2D_DrawRectSolid(selectedX-2,buttonY-2,0.94f,84,2,COLOR_CARBON);
-        C2D_DrawRectSolid(selectedX-2,buttonY+38,0.94f,84,2,COLOR_CARBON);
-        C2D_DrawRectSolid(selectedX-2,buttonY-2,0.94f,2,42,COLOR_CARBON);
-        C2D_DrawRectSolid(selectedX+80,buttonY-2,0.94f,2,42,COLOR_CARBON);
+        C2D_DrawRectSolid(selectedX-3,buttonY-3,0.99f,78,2,COLOR_CARBON);
+        C2D_DrawRectSolid(selectedX-3,buttonY+36,0.99f,78,2,COLOR_CARBON);
+        C2D_DrawRectSolid(selectedX-3,buttonY-3,0.99f,2,41,COLOR_CARBON);
+        C2D_DrawRectSolid(selectedX+73,buttonY-3,0.99f,2,41,COLOR_CARBON);
+        drawCenteredText("A: confirmar     B: cancelar",160,204,0.42f,COLOR_MUSGO,0.99f);
     }
 
     void drawManualScreen(u64 now)
@@ -3897,6 +3923,11 @@ namespace
                     manualFadeMode=1; manualFadeStart=osGetTime();
                     mainMenuOpen=false; mainMenuNotice=false;
                     activeTouchKey=-1; nextRepeatTime=0;
+                }
+                else if(selected==5)
+                {
+                    mainMenuEnglish=!mainMenuEnglish;
+                    mainMenuNotice=false;
                 }
                 else mainMenuNotice=true;
             }
@@ -4193,6 +4224,7 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
     formatMenuNotice=false;
     mainMenuOpen=false;
     mainMenuSelection=0;
+    mainMenuEnglish=true;
     mainMenuNotice=false;
     confirmationAction=0;
     confirmationSelection=1;
@@ -4266,7 +4298,7 @@ void Editor_Run()
             {
                 touchPosition touch; hidTouchRead(&touch);
                 const float tx=static_cast<float>(touch.px),ty=static_cast<float>(touch.py);
-                if(tx>=287.0f && tx<=319.0f && ty>=0.0f && ty<=28.0f)
+                if(tx>=287.0f && tx<=319.0f && ty>=25.0f && ty<=51.0f)
                 { manualFadeMode=4; manualFadeStart=now; }
             }
             if(manualFadeMode==0 && manualDiagramES)
@@ -4462,15 +4494,20 @@ void Editor_Run()
                     }
                     else if(mainMenuSelection==4)
                     {
-                    manualOpen=true;
-                    manualPanX=manualPanY=0.0f;
-                    manualFadeMode=1;
-                    manualFadeStart=now;
-                    mainMenuOpen=false;
-                    mainMenuNotice=false;
-                    activeTouchKey=-1;
-                    nextRepeatTime=0;
-                }
+                        manualOpen=true;
+                        manualPanX=manualPanY=0.0f;
+                        manualFadeMode=1;
+                        manualFadeStart=now;
+                        mainMenuOpen=false;
+                        mainMenuNotice=false;
+                        activeTouchKey=-1;
+                        nextRepeatTime=0;
+                    }
+                    else if(mainMenuSelection==5)
+                    {
+                        mainMenuEnglish=!mainMenuEnglish;
+                        mainMenuNotice=false;
+                    }
                     else
                         mainMenuNotice=true;
                 }
@@ -4496,9 +4533,9 @@ void Editor_Run()
                 else if(pressed&KEY_TOUCH)
                 {
                     touchPosition touch; hidTouchRead(&touch);
-                    if(touch.py>=124 && touch.py<=174 && touch.px>=46 && touch.px<=132)
+                    if(touch.py>=139 && touch.py<=181 && touch.px>=54 && touch.px<=132)
                     { saveNameSelection=0; finishSaveName(true); }
-                    else if(touch.py>=124 && touch.py<=174 && touch.px>=190 && touch.px<=276)
+                    else if(touch.py>=139 && touch.py<=181 && touch.px>=188 && touch.px<=266)
                     { saveNameSelection=1; finishSaveName(false); }
                 }
             }
