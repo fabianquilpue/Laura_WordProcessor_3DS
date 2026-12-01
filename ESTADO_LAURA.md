@@ -639,3 +639,13 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - Idioma: si no existe `language.cfg`, Laura crea la preferencia `ES`. Si el archivo contiene `EN`, respeta la selección explícita de inglés; un valor ausente, incompleto o inválido se normaliza a castellano.
 - Archivos modificados: `source/editor.cpp` y `ESTADO_LAURA.md`. Rama: `work/diagnostico-inicial`. No se modifica `main`.
 - La compilación se ejecuta mediante GitHub Actions al actualizar la rama. La compilación no sustituye la prueba visual y funcional en una Nintendo 3DS real.
+
+
+## Paginación dinámica de «Acerca de» y Manual (2026-12-01)
+
+- Se reemplazó el límite fijo de cuatro páginas de «Acerca de» y dos páginas del Manual por un cálculo dinámico basado en el ancho real de los renglones, la altura de cada párrafo, el interlineado y la separación entre párrafos.
+- El paginador busca el menor número de páginas que permita mantener los párrafos completos dentro del área disponible. Entre las distribuciones posibles, elige la que minimiza las diferencias de carga vertical entre páginas.
+- La cantidad de páginas se actualiza automáticamente para castellano e inglés; los controles físicos y táctiles Anterior/Siguiente siguen utilizando el total calculado.
+- Se eliminó el retorno anticipado que podía dejar contenido sin dibujar al alcanzar el límite inferior. La distribución se calcula antes de renderizar, reservando el área de navegación.
+- Archivos modificados: `source/editor.cpp` y `ESTADO_LAURA.md`. Rama: `work/diagnostico-inicial`; `main` permanece intacta.
+- Pendiente de validación: compilación de GitHub Actions y revisión visual en consola real para confirmar el ajuste tipográfico y la distribución final.
