@@ -4617,14 +4617,9 @@ namespace
 
         C2D_TargetClear(bottomScreen,COLOR_CREMA);
         C2D_SceneBegin(bottomScreen);
-        C2D_DrawRectSolid(0,0,0.10f,320,240,C2D_Color32(18,24,20,255));
-        C2D_DrawRectSolid(8,8,0.20f,304,224,COLOR_PAPEL);
-        C2D_DrawRectSolid(8,8,0.21f,304,4,COLOR_MUSGO);
-        C2D_DrawRectSolid(8,228,0.21f,304,4,COLOR_MUSGO);
-        C2D_DrawRectSolid(8,8,0.21f,4,224,COLOR_MUSGO);
-        C2D_DrawRectSolid(308,8,0.21f,4,224,COLOR_MUSGO);
+        drawFullScreenPanel(0.20f);
         drawMenuBanner(mainMenuEnglish?"USER MANUAL":"MANUAL DEL USUARIO",12.0f,25.0f,0.44f);
-        drawCloseButton(286.0f,13.5f,0.99f);
+        drawBannerCloseButton(12.0f,25.0f,0.99f);
         // Mantener el segundo párrafo (bold, italic y underline) en la primera
         // página del User manual: usar solo la separación normal entre párrafos.
         drawFlowTextPage(paragraphs,manualPage,3,manualTotalPages,0.44f,17.0f,57.0f,188.0f,0.0f,true);
@@ -4659,11 +4654,7 @@ namespace
         C2D_DrawRectSolid(8,8,0.21f,304,3,COLOR_MUSGO);
         // Reutiliza la composición de CONFIRMAR para que ambas ventanas sean idénticas.
         C2D_DrawRectSolid(0,0,0.94f,320,240,C2D_Color32(18,24,20,238));
-        C2D_DrawRectSolid(8,8,0.96f,304,224,COLOR_PAPEL);
-        C2D_DrawRectSolid(8,8,0.97f,304,4,COLOR_MUSGO);
-        C2D_DrawRectSolid(8,228,0.97f,304,4,COLOR_MUSGO);
-        C2D_DrawRectSolid(8,8,0.97f,4,224,COLOR_MUSGO);
-        C2D_DrawRectSolid(308,8,0.97f,4,224,COLOR_MUSGO);
+        drawFullScreenPanel(0.96f);
         drawCenteredText(uiText("¿ESTÁ CORRECTO?"),160,23,0.58f,COLOR_MUSGO,0.99f);
         const float yesX=57.0f,noX=191.0f,buttonY=142.5f;
         const u32 yesColor=saveNameSelection==0?C2D_Color32(70+glow/5,150+glow/3,91+glow/4,255):C2D_Color32(78,145,94,255);
@@ -4761,14 +4752,9 @@ namespace
 
         C2D_TargetClear(bottomScreen,COLOR_CREMA);
         C2D_SceneBegin(bottomScreen);
-        C2D_DrawRectSolid(0,0,0.10f,320,240,C2D_Color32(18,24,20,255));
-        C2D_DrawRectSolid(8,8,0.20f,304,224,COLOR_PAPEL);
-        C2D_DrawRectSolid(8,8,0.21f,304,4,COLOR_MUSGO);
-        C2D_DrawRectSolid(8,228,0.21f,304,4,COLOR_MUSGO);
-        C2D_DrawRectSolid(8,8,0.21f,4,224,COLOR_MUSGO);
-        C2D_DrawRectSolid(308,8,0.21f,4,224,COLOR_MUSGO);
+        drawFullScreenPanel(0.20f);
         drawMenuBanner(mainMenuEnglish?"ABOUT LAURA":"ACERCA DE LAURA",12.0f,25.0f,0.44f);
-        drawCloseButton(286.0f,13.5f,0.99f);
+        drawBannerCloseButton(12.0f,25.0f,0.99f);
         drawFlowTextPage(paragraphs,aboutPage,0,aboutTotalPages,0.50f,20.5f,58.0f,187.0f);
         aboutPage=std::max(0,std::min(aboutPage,aboutTotalPages-1));
         drawPageNavigationButtons(aboutPage,aboutTotalPages,aboutPageActionSelection);
