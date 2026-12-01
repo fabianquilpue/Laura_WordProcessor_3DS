@@ -2120,8 +2120,11 @@ namespace
             const float cursorHeight=std::max(
                 10.0f,measureTextHeightAtScale("M",cursorScale)
             );
-            const float baselineY=y+getVisualLineGlyphHeight(
+            const float lineGlyphHeight=getVisualLineGlyphHeight(
                 visualLines[line].first,visualLines[line].second
+            );
+            const float baselineY=y+std::max(
+                lineGlyphHeight,LINE_HEIGHT-3.0f
             );
             const float cursorY=baselineY-cursorHeight;
             const u64 blinkNow=osGetTime();
