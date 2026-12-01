@@ -212,10 +212,10 @@ $(ROMFS)/diagram_es.t3x: $(ROMFS)/diagram_es_resized.png
 
 $(ROMFS)/diagram_en_resized.png: assets/manual/diagram_en.png
 	@mkdir -p $(ROMFS)
-	@if command -v magick >/dev/null 2>&1; then \\
-		magick $< -resize '1024x1024>' $@; \\
-	else \\
-		convert $< -resize '1024x1024>' $@; \\
+	@if command -v magick >/dev/null 2>&1; then \
+		magick $< -resize '1024x1024>' $@; \
+	else \
+		convert $< -resize '1024x1024>' $@; \
 	fi
 
 $(ROMFS)/diagram_en.t3x: $(ROMFS)/diagram_en_resized.png
@@ -231,7 +231,7 @@ clean:
 	@rm -fr $(BUILD) $(TARGET).3dsx \
 	        $(TARGET).smdh $(TARGET).elf \
 	        $(ROMFS)/splash.t3x $(ROMFS)/close_red.t3x \
-	        $(ROMFS)/diagram_es.t3x $(ROMFS)/diagram_es_resized.png \\
+	        $(ROMFS)/diagram_es.t3x $(ROMFS)/diagram_es_resized.png \
 	        $(ROMFS)/diagram_en.t3x $(ROMFS)/diagram_en_resized.png
 
 # --------------------------------------------------
