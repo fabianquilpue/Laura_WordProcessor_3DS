@@ -1125,8 +1125,10 @@ namespace
     std::size_t getListPrefixLength(std::size_t paragraphStart,int* number=nullptr);
     void renumberNumberedListFrom(std::size_t paragraphStart,int number);
 
-    void insertParagraphBreak()
+    void insertParagraphBreak(bool continueList=true)
     {
+        // Shift+Enter crea un párrafo normal y termina la lista.
+        if(!continueList) { insertCharacter("\n"); return; }
         if(hasSelection) { insertCharacter("\n"); return; }
         const std::size_t start=getParagraphStart(cursorPosition); int number=0;
         const std::size_t prefix=getListPrefixLength(start,&number);
@@ -4018,9 +4020,9 @@ namespace
             if(alt)
                 insertPageBreak();
             else if(shift)
-                insertParagraphBreak();
+                insertParagraphBreak(false);
             else
-                insertLineBreak();
+                insertParagraphBreak(true);
 
             return;
         }
