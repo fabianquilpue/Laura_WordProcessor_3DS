@@ -477,3 +477,20 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - Commit de corrección del workflow: `286c69a6df7eb70e655fb6e17ef02cabe45f19e3`. El push a la rama `work/diagnostico-inicial` debe iniciar una nueva ejecución automática.
 - No se modificó código C++ ni assets en esta corrección. Las advertencias de compilación sobre secuenciación de incrementos en `decodeRtfCodepoint`, tipos enumerados en una expresión condicional y una función no utilizada no provocaron el fallo; quedan registradas para una revisión posterior.
 - `main` permanece intacta. El nuevo build debe confirmar la validación SMDH y publicar los artefactos antes de considerarse exitoso.
+
+
+## Manual bilingüe, listas, guardado y ajustes visuales (01-12-2026)
+
+- El manual de usuario ahora tiene dos páginas en la pantalla inferior, con texto ampliado (escala 0,46), navegación «Siguiente»/«Anterior» y su traducción al inglés. El diagrama superior permanece temporalmente en español, incluso con el menú en inglés.
+- La X roja del manual se centró verticalmente con el banner. Los botones inferiores responden al tacto; A avanza y Y retrocede. B mantiene el cierre del manual.
+- El selector de idioma del menú muestra el idioma alternativo: «IDIOMA» cuando el menú está en inglés y «LANGUAGE» cuando está en español.
+- El selector de listas ahora rota por cuatro estados: viñetas, numeración, guiones y «Ninguna». La opción «Ninguna» retira los prefijos sin añadir un salto. También se corrigió el orden inicial de la numeración para que una selección de varios párrafos comience en 1 y avance progresivamente.
+- Enter crea el siguiente elemento de una lista automáticamente. Shift+Enter crea un párrafo sin prefijo y termina la lista. El salto de página también cierra el párrafo de lista para que el texto posterior no herede la viñeta.
+- El guardado sobre un documento existente reemplaza el archivo de forma protegida mediante un temporal y una copia de respaldo, con restauración si falla el reemplazo. Guardar en un documento sin ruta abre «Guardar como» en vez de generar un nombre automático.
+- Se extendió hacia abajo el fondo de color de los caracteres para cubrir mejor los descendentes sin modificar el tamaño ni la posición del texto.
+- El nombre del archivo en la pantalla superior de «Guardar como» usa una fuente considerablemente mayor, ajustada al ancho disponible.
+- El indicador textual de batería se sustituyó por un icono negro con porcentaje blanco consultado dinámicamente mediante PTMU.
+- Archivos modificados: `source/editor.cpp` y `ESTADO_LAURA.md`. Rama: `work/diagnostico-inicial`.
+- Commits de código: `3374b9c0e3e38ecf04e2bd67a8a42382a0426bc8` y `edf1cefcace1c1a60d8e1edd7e308c379445e5e5`.
+- Build 114 (run ID `46558929839`) finalizó correctamente para el commit anterior `286c69a6df7eb70e655fb6e17ef02cabe45f19e3`, antes de estos cambios de código. La compilación de esta nueva versión queda pendiente de su propio run.
+- `main` permanece intacta en `b6217f1af896a473fea7ac987c4551fa55366407`. La compilación futura no sustituye la validación funcional en una Nintendo 3DS real.
