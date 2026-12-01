@@ -148,8 +148,6 @@ namespace
     int aboutPageActionSelection = 1; // 0: anterior, 1: siguiente
     float manualPanX = 0.0f, manualPanY = 0.0f;
     bool manualNavigationHintVisible = true;
-    u32 manualPanDpadKey = 0;
-    u64 nextManualPanRepeat = 0;
     bool saveNameConfirmationOpen = false;
     bool saveNameJustOpened = false;
     std::string pendingSaveName;
@@ -5286,8 +5284,6 @@ void Editor_Run()
                 activeTouchKey=-1;
                 navigationKey=0;
                 nextNavigationRepeat=0;
-                manualPanDpadKey=0;
-                nextManualPanRepeat=0;
             }
             else if((pressed&KEY_LEFT) && manualFadeMode==0)
             {
@@ -5339,41 +5335,14 @@ void Editor_Run()
                 if(std::abs(static_cast<int>(cstick.dx))>16) manualPanX+=static_cast<float>(cstick.dx)*0.035f;
                 if(std::abs(static_cast<int>(cstick.dy))>16) manualPanY-=static_cast<float>(cstick.dy)*0.035f;
 
-                // La cruceta desplaza el diagrama por pasos y repite al mantener la dirección.
-                const u32 directions[]={KEY_UP,KEY_DOWN};
-                u32 dpadPressed=0,dpadHeld=0;
-                for(u32 key:directions) if(pressed&key) { dpadPressed=key; break; }
-                for(u32 key:directions) if(held&key) { dpadHeld=key; break; }
+                // Solo los controles analógicos desplazan el diagrama.
+                // La cruceta queda reservada a seleccionar Anterior/Siguiente.
                 const bool analogInput=std::abs(static_cast<int>(pad.dx))>16 ||
                                        std::abs(static_cast<int>(pad.dy))>16 ||
                                        std::abs(static_cast<int>(cstick.dx))>16 ||
                                        std::abs(static_cast<int>(cstick.dy))>16;
-                if(manualNavigationHintVisible && (analogInput || dpadPressed))
+                if(manualNavigationHintVisible && analogInput)
                     manualNavigationHintVisible=false;
-                auto panWithDpad=[&](u32 key)
-                {
-                    constexpr float step=24.0f;
-                    if(key==KEY_UP) manualPanY-=step;
-                    else if(key==KEY_DOWN) manualPanY+=step;
-                    else if(key==KEY_LEFT) manualPanX-=step;
-                    else if(key==KEY_RIGHT) manualPanX+=step;
-                };
-                if(dpadPressed)
-                {
-                    panWithDpad(dpadPressed);
-                    manualPanDpadKey=dpadPressed;
-                    nextManualPanRepeat=now+PHYSICAL_REPEAT_DELAY;
-                }
-                else if(dpadHeld && dpadHeld==manualPanDpadKey && now>=nextManualPanRepeat)
-                {
-                    panWithDpad(dpadHeld);
-                    nextManualPanRepeat=now+PHYSICAL_REPEAT_INTERVAL;
-                }
-                else if(!dpadHeld)
-                {
-                    manualPanDpadKey=0;
-                    nextManualPanRepeat=0;
-                }
                 manualPanX=std::max(0.0f,std::min(maxX,manualPanX));
                 manualPanY=std::max(0.0f,std::min(maxY,manualPanY));
                 }

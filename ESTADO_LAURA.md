@@ -791,3 +791,13 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - El espacio adicional se incluye también en el cálculo de altura del paginador para mantener ambos párrafos dentro de la misma página cuando caben.
 - No se modifican el Manual en castellano, las páginas siguientes, «Acerca de»/«About», ni ningún otro texto o comportamiento.
 - Rama: `work/diagnostico-inicial`; `main` permanece intacta. La compilación automatizada y la revisión visual en consola quedan pendientes.
+
+
+## Navegación del diagrama del Manual solo con controles analógicos (2026-12-01)
+
+- Se eliminó el desplazamiento del diagrama mediante la cruceta. Ahora únicamente Circle Pad y C-Stick modifican la posición de la imagen superior.
+- La cruceta queda reservada para la navegación entre «Anterior» y «Siguiente»: izquierda selecciona «Anterior» y derecha selecciona «Siguiente». Arriba y abajo ya no desplazan el diagrama.
+- La tarjeta de ayuda de navegación deja de ocultarse por una pulsación del D-pad; se oculta cuando se utiliza uno de los controles analógicos.
+- Se mantienen el botón A para ejecutar la opción seleccionada, B para cerrar y los controles táctiles existentes.
+- Se conserva el ajuste de separación entre el primer y segundo párrafo de la primera página de «User manual», ya incorporado en la revisión inmediatamente anterior.
+- Rama: `work/diagnostico-inicial`; `main` permanece intacta. La compilación automatizada y la prueba funcional en Nintendo 3DS quedan pendientes.
