@@ -539,3 +539,4 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - Rama de trabajo: `work/diagnostico-inicial`. `main` no se modifica. La compilación de esta revisión queda pendiente de GitHub Actions y la interacción debe probarse posteriormente en una Nintendo 3DS real.
 
 - Ajuste adicional: la pantalla superior de «Acerca de Laura» reutiliza el mismo recurso gráfico de bienvenida y replica el logotipo, «Laura v1.0» y las descripciones en castellano e inglés.
+- El marco del protocolo Buscar y reemplazar se igualó al de los diálogos de confirmación, con contorno verde musgo y panel interior claro.
