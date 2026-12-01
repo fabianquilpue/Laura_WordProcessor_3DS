@@ -375,3 +375,18 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - La rama de desarrollo quedó en el commit documental `80f8b565694705fdba0cebbc77b68bc5eed40ef8`; el código compilado corresponde al commit inmediatamente anterior indicado arriba.
 - Verificación de ramas: `main` permanece en `b6217f1af896a473fea7ac987c4551fa55366407`; no se modificó. El desarrollo sigue en `work/diagnostico-inicial`.
 - Pendiente de validación funcional: probar en Nintendo 3DS real la navegación completa, listas numeradas, herencia tipográfica, indicador y ventana de confirmación. La compilación exitosa confirma que el código construye, no que todos esos comportamientos estén ya validados en hardware.
+
+
+
+## Correcciones de cursor, navegación y menú (01-12-2026)
+
+- Se corrigió la asignación del cursor a una línea visual en los límites de párrafo y de ajuste de texto. Antes, una posición justo antes de un salto de línea podía quedar sin línea asociada y el cursor terminaba dibujándose en una posición incorrecta o fuera de la zona visible.
+- La navegación vertical conserva la columna de caracteres al subir o bajar entre líneas visuales adyacentes. La corrección de pertenencia a línea también se aplica a los movimientos horizontales y a los saltos al inicio/final de línea, sin cambiar las funciones acordadas para L y ZL.
+- Se reforzó el dibujo del cursor para que sólo dependa de una posición vertical válida dentro del área de página y se reinicia su ciclo de parpadeo después de cambiar el tamaño de fuente. Al cambiar tamaño mediante el menú o el 3D Slider se invalida la columna vertical memorizada, se reconstruyen las líneas y se actualiza el scroll sin alterar el índice lógico del cursor.
+- El estilo rotativo de listas ahora actúa sobre el párrafo que contiene el cursor cuando no existe selección. Si hay selección, sigue aplicándose a todos los párrafos comprendidos en ella. Se conserva el comportamiento previo de viñetas, guiones, numeración y continuidad.
+- Los textos «Sí» y «No» se dibujan centrados horizontal y verticalmente dentro de sus respectivos botones de confirmación, usando las dimensiones reales del texto.
+- Se agregó «AJUSTES» debajo de «MANUAL DEL USUARIO» en el menú de inicio. La nueva opción queda como entrada reservada para la futura configuración de idioma; por ahora muestra el aviso de opción no disponible, igual que «ACERCA DE». Se redistribuyeron las ocho filas, sus zonas táctiles y la navegación con cruceta. «SALIR DEL PROGRAMA» conserva su diálogo de confirmación.
+- El indicador del 3D Slider conserva su tamaño de 42 px y se baja de y=120 a y=138 para acercarlo al centro vertical del control.
+- Archivos modificados: `source/editor.cpp` y `ESTADO_LAURA.md`. Rama: `work/diagnostico-inicial`. No se modifica `main`.
+- Commit de código: `16d6664e807c934d3c336111b654e3188aee00f9`.
+- La compilación de este nuevo estado y la prueba física en Nintendo 3DS quedan pendientes de verificación. Una compilación exitosa no sustituye la prueba funcional en la consola.
