@@ -580,3 +580,5 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 
 
 - Refinamiento del explorador: mientras está abierto, la pantalla superior ya no dibuja la página, el texto ni la barra informativa del editor; el explorador sustituye por completo esa vista. Esto evita que elementos del documento puedan transparentarse por el orden de profundidad de Citro2D.
+
+- Se corrigió además la entrada física de Shift+Enter: ahora llama a `insertLineBreak()` e inserta `\\v` (salto manual de línea), en vez de insertar `\\n` (salto de párrafo). Así, las marcas `↵` y `¶` corresponden a separadores distintos también al escribir, no solo al importar RTF.
