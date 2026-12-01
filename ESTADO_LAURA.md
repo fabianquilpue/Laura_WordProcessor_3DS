@@ -627,3 +627,15 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - Archivos modificados: `source/editor.cpp` y `ESTADO_LAURA.md`.
 - Rama de trabajo: `work/diagnostico-inicial`. No se modifica `main`.
 - La compilación automática de GitHub Actions debe verificarse para este commit. La compilación no sustituye la prueba visual y funcional en una Nintendo 3DS real.
+
+
+## Correcciones de «Acerca de», selector de tamaño e idioma inicial (2026-12-01)
+
+- «Acerca de»: se redujo el interlineado de 22 a 16,5 px y se ajustó la escala tipográfica a 0,39. La separación entre párrafos pasa a 0,8 líneas; el algoritmo de reparto incorpora también el espacio entre párrafos al equilibrar las cuatro páginas.
+- Se retiró por completo la numeración de páginas de «Acerca de» y del Manual del usuario. El paginador mantiene sus cantidades de páginas y los controles Anterior/Siguiente.
+- El renderizador de las pantallas informativas reserva el margen inferior de navegación y evita dibujar texto en la zona de los botones.
+- La X roja del Manual y de «Acerca de» se desplazó para centrar su eje vertical con el banner; se actualizaron también las dos zonas táctiles correspondientes. El ajuste es común a las versiones castellana e inglesa.
+- El 3D Slider vuelve a procesarse mientras el menú de formato está abierto. El selector de tamaño muestra el tamaño de escritura actual cuando no hay selección y el tamaño del texto seleccionado cuando sí la hay; ya no queda anclado a un carácter anterior después de mover el slider.
+- Idioma: si no existe `language.cfg`, Laura crea la preferencia `ES`. Si el archivo contiene `EN`, respeta la selección explícita de inglés; un valor ausente, incompleto o inválido se normaliza a castellano.
+- Archivos modificados: `source/editor.cpp` y `ESTADO_LAURA.md`. Rama: `work/diagnostico-inicial`. No se modifica `main`.
+- La compilación se ejecuta mediante GitHub Actions al actualizar la rama. La compilación no sustituye la prueba visual y funcional en una Nintendo 3DS real.
