@@ -2515,7 +2515,7 @@ namespace
 
     void drawEnterKey(bool shift,bool alt)
     {
-        const char* label=alt?"PAG":(shift?"PAR":"ENT");
+        const char* label=alt?(mainMenuEnglish?"PG":"PAG"):(shift?"PAR":(mainMenuEnglish?"RET":"ENT"));
 
         const KeyRect r={
             KEY_SPECIAL_X,
