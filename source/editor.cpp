@@ -186,6 +186,7 @@ namespace
 
     // Traducciones de la interfaz; el idioma no modifica el texto del documento.
     constexpr const char* LANGUAGE_PATH = "sdmc:/3ds/Laura/language.cfg";
+    constexpr const char* LANGUAGE_INIT_PATH = "sdmc:/3ds/Laura/language_initialized.cfg";
     const char* uiText(const char* spanish)
     {
         if(!mainMenuEnglish || spanish==nullptr) return spanish;
@@ -4108,123 +4109,38 @@ namespace
             paragraphHeights[p]=static_cast<float>(lines)*lineHeight;
         }
 
-        // El coste incluye los espacios entre párrafos, no solo las líneas.
-        float totalHeight=0.0f;
-        for(int p=0;p<paragraphCount;++p)
-            totalHeight+=paragraphHeights[p]+(p+1<paragraphCount?paragraphGap:0.0f);
-
-        const float infinity=1.0e30f;
+        // Paginación secuencial: conserva el orden original y coloca cada
+        // párrafo completo en la página actual mientras quepa. No redistribuye
+        // párrafos para equilibrar páginas ni agrupa contenidos por tema.
         std::vector<std::pair<int,int>> pageRanges;
-        std::vector<std::vector<float>> bestCosts;
-        std::vector<std::vector<int>> bestStarts;
-        int chosenPages=paragraphCount;
-
-        // Busca el menor número de páginas que permita conservar párrafos
-        // completos. Entre esas soluciones, minimiza la diferencia de carga.
-        // No se pueden solicitar más páginas que párrafos: cada página debe
-        // recibir al menos un párrafo.
-        // desiredPages es el mínimo de páginas, no un límite rígido.
-        // Si el texto no cabe respetando párrafos completos y el área segura,
-        // se prueban páginas adicionales hasta encontrar una distribución válida.
-        const int firstPageCount=desiredPages>0
-            ?std::max(1,std::min(desiredPages,paragraphCount)):1;
-        const int lastPageCount=paragraphCount;
-        for(int pageCount=firstPageCount;pageCount<=lastPageCount;++pageCount)
+        int pageStart=0;
+        float pageHeight=0.0f;
+        for(int p=0;p<paragraphCount;++p)
         {
-            std::vector<std::vector<float>> cost(
-                pageCount+1,std::vector<float>(paragraphCount+1,infinity));
-            std::vector<std::vector<int>> previous(
-                pageCount+1,std::vector<int>(paragraphCount+1,-1));
-            cost[0][0]=0.0f;
-            const float target=totalHeight/static_cast<float>(pageCount);
-
-            for(int pages=1;pages<=pageCount;++pages)
+            const float itemHeight=paragraphHeights[p]+(p>pageStart?paragraphGap:0.0f);
+            if(p>pageStart && pageHeight+itemHeight>availableHeight+0.01f)
             {
-                for(int end=pages;end<=paragraphCount-(pageCount-pages);++end)
-                {
-                    float groupHeight=0.0f;
-                    for(int begin=end-1;begin>=pages-1;--begin)
-                    {
-                        groupHeight+=paragraphHeights[begin];
-                        if(begin<end-1) groupHeight+=paragraphGap;
-                        if(groupHeight>availableHeight+0.01f) break;
-                        if(cost[pages-1][begin]>=infinity) continue;
-                        const float difference=groupHeight-target;
-                        const float candidate=cost[pages-1][begin]+difference*difference;
-                        if(candidate<cost[pages][end])
-                        {
-                            cost[pages][end]=candidate;
-                            previous[pages][end]=begin;
-                        }
-                    }
-                }
+                pageRanges.push_back({pageStart,p});
+                pageStart=p;
+                pageHeight=paragraphHeights[p];
             }
-
-            if(cost[pageCount][paragraphCount]<infinity)
+            else
             {
-                chosenPages=pageCount;
-                bestStarts=std::move(previous);
-                break;
+                pageHeight+=itemHeight;
             }
         }
-
-        // La búsqueda puede no encontrar una partición factible si un solo
-        // párrafo supera el alto disponible. En ese caso bestStarts queda vacío;
-        // nunca se debe indexar esa matriz. Se construyen rangos contiguos
-        // deterministas para conservar todo el texto y evitar el acceso inválido.
-        bool validPartition=!bestStarts.empty();
-        int endParagraph=paragraphCount;
-        if(validPartition)
-        {
-            for(int pages=chosenPages;pages>0;--pages)
-            {
-                if(pages<0 || pages>=static_cast<int>(bestStarts.size()) ||
-                   endParagraph<0 ||
-                   endParagraph>=static_cast<int>(bestStarts[pages].size()))
-                {
-                    validPartition=false;
-                    break;
-                }
-                const int begin=bestStarts[pages][endParagraph];
-                if(begin<0 || begin>=endParagraph)
-                {
-                    validPartition=false;
-                    break;
-                }
-                pageRanges.push_back({begin,endParagraph});
-                endParagraph=begin;
-            }
-            if(endParagraph!=0) validPartition=false;
-        }
-
-        if(!validPartition)
-        {
-            pageRanges.clear();
-            chosenPages=desiredPages>0
-                ?std::max(1,std::min(desiredPages,paragraphCount)):paragraphCount;
-            int begin=0;
-            for(int page=0;page<chosenPages;++page)
-            {
-                const int finish=((page+1)*paragraphCount)/chosenPages;
-                if(finish>begin) pageRanges.push_back({begin,finish});
-                begin=finish;
-            }
-            if(begin<paragraphCount) pageRanges.push_back({begin,paragraphCount});
-        }
-        else
-        {
-            std::reverse(pageRanges.begin(),pageRanges.end());
-        }
-
-        if(pageRanges.empty()) pageRanges.push_back({0,paragraphCount});
+        if(pageStart<paragraphCount)
+            pageRanges.push_back({pageStart,paragraphCount});
+        if(pageRanges.empty())
+            pageRanges.push_back({0,paragraphCount});
 
         totalPages=static_cast<int>(pageRanges.size());
         targetPage=std::max(0,std::min(targetPage,totalPages-1));
-        const int pageStart=pageRanges[targetPage].first;
+        const int pageStartParagraph=pageRanges[targetPage].first;
         const int pageEnd=pageRanges[targetPage].second;
 
         float x=left,y=top;
-        for(int paragraphIndex=pageStart;paragraphIndex<pageEnd;++paragraphIndex)
+        for(int paragraphIndex=pageStartParagraph;paragraphIndex<pageEnd;++paragraphIndex)
         {
             const auto& paragraph=paragraphs[paragraphIndex];
             for(const auto& run:paragraph)
@@ -4364,7 +4280,8 @@ namespace
             paragraphs={
                 {{"«",COLOR_CARBON,false,false,false},{"Laura",COLOR_MUSGO,true,false,false},{"» es un procesador de textos diseñado para Nintendo 3DS.",COLOR_CARBON,false,false,false}},
                 {{"Posee herramientas esenciales para la edición básica de texto: ",COLOR_CARBON,false,false,false},{"negrita",COLOR_CARBON,true,false,false},{", ",COLOR_CARBON,false,false,false},{"cursiva",COLOR_CARBON,false,true,false},{", ",COLOR_CARBON,false,false,false},{"subrayado",COLOR_CARBON,false,false,true},{", alineación, interlineado, color y tamaño de fuente, entre otras. Sus archivos se exportan en formato RTF (Rich Text Format).",COLOR_CARBON,false,false,false}},
-                {{"Este software ha sido diseñado ergonómicamente en torno a la consola, contando con un teclado táctil de tres capas y funciones de acceso rápido mediante botones físicos. Los botones ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" y ",COLOR_CARBON,false,false,false},{"ZL",COLOR_NARANJA,true,false,false},{" sirven como ",COLOR_CARBON,false,false,false},{"modificadores",COLOR_NARANJA,true,false,false},{", tanto para el teclado como para los botones. El diagrama superior muestra las funciones disponibles.",COLOR_CARBON,false,false,false}}
+                {{"Este software ha sido diseñado ergonómicamente en torno a la consola, contando con un teclado táctil de tres capas y funciones de acceso rápido mediante botones físicos.",COLOR_CARBON,false,false,false}},
+                {{"Los botones ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" y ",COLOR_CARBON,false,false,false},{"ZL",COLOR_NARANJA,true,false,false},{" sirven como ",COLOR_CARBON,false,false,false},{"modificadores",COLOR_NARANJA,true,false,false},{", tanto para el teclado como para los botones. El diagrama superior muestra las funciones disponibles.",COLOR_CARBON,false,false,false}}
             };
         }
         else
@@ -4372,7 +4289,8 @@ namespace
             paragraphs={
                 {{"«",COLOR_CARBON,false,false,false},{"Laura",COLOR_MUSGO,true,false,false},{"» is a word processor designed for the Nintendo 3DS.",COLOR_CARBON,false,false,false}},
                 {{"It includes essential tools for basic text editing: ",COLOR_CARBON,false,false,false},{"bold",COLOR_CARBON,true,false,false},{", ",COLOR_CARBON,false,false,false},{"italic",COLOR_CARBON,false,true,false},{", ",COLOR_CARBON,false,false,false},{"underline",COLOR_CARBON,false,false,true},{", alignment, line spacing, font color and font size, among others. Documents are exported in RTF (Rich Text Format).",COLOR_CARBON,false,false,false}},
-                {{"This software has been ergonomically designed around the console. It features a three-layer touch keyboard and quick-access functions through physical buttons. The ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" and ",COLOR_CARBON,false,false,false},{"ZL",COLOR_NARANJA,true,false,false},{" buttons act as ",COLOR_CARBON,false,false,false},{"modifiers",COLOR_NARANJA,true,false,false},{" for both the keyboard and physical controls. The upper diagram shows the available functions.",COLOR_CARBON,false,false,false}}
+                {{"This software has been ergonomically designed around the console. It features a three-layer touch keyboard and quick-access functions through physical buttons.",COLOR_CARBON,false,false,false}},
+                {{"The ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" and ",COLOR_CARBON,false,false,false},{"ZL",COLOR_NARANJA,true,false,false},{" buttons act as ",COLOR_CARBON,false,false,false},{"modifiers",COLOR_NARANJA,true,false,false},{" for both the keyboard and physical controls. The upper diagram shows the available functions.",COLOR_CARBON,false,false,false}}
             };
         }
 
@@ -4383,7 +4301,7 @@ namespace
         C2D_DrawRectSolid(8,231,0.21f,304,1,COLOR_BORDE);
         drawMenuBanner(mainMenuEnglish?"USER MANUAL":"MANUAL DEL USUARIO",12.0f,25.0f,0.44f);
         drawCloseButton(286.0f,13.5f,0.97f); // centro vertical alineado con el banner
-        drawFlowTextPage(paragraphs,manualPage,2,manualTotalPages,0.46f,18.0f,57.0f,188.0f);
+        drawFlowTextPage(paragraphs,manualPage,2,manualTotalPages,0.44f,17.0f,57.0f,188.0f);
         manualPage=std::max(0,std::min(manualPage,manualTotalPages-1));
         drawPageNavigationButtons(manualPage,manualTotalPages,manualPageActionSelection);
 
@@ -4522,7 +4440,7 @@ namespace
         C2D_DrawRectSolid(8,231,0.21f,304,1,COLOR_BORDE);
         drawMenuBanner(mainMenuEnglish?"ABOUT LAURA":"ACERCA DE LAURA",12.0f,25.0f,0.44f);
         drawCloseButton(286.0f,13.5f,0.97f); // centro vertical alineado con el banner
-        drawFlowTextPage(paragraphs,aboutPage,0,aboutTotalPages,0.39f,16.5f,58.0f,187.0f);
+        drawFlowTextPage(paragraphs,aboutPage,0,aboutTotalPages,0.50f,20.5f,58.0f,187.0f);
         aboutPage=std::max(0,std::min(aboutPage,aboutTotalPages-1));
         drawPageNavigationButtons(aboutPage,aboutTotalPages,aboutPageActionSelection);
     }
@@ -5205,19 +5123,42 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
     aboutOpen=false;
     aboutPage=0;
     mainMenuSelection=0;
-    mainMenuEnglish=false; // primera instalación: castellano
+    mainMenuEnglish=false; // El idioma inicial de Laura es siempre castellano.
     {
+        ensureDocumentDirectory();
+        // Migración única: la versión anterior podía dejar EN en la SD aunque
+        // el usuario reinstalara el programa. Sin marcador, fijamos ES una vez.
+        FILE* initializedFile=std::fopen(LANGUAGE_INIT_PATH,"rb");
+        const bool languageWasInitialized=initializedFile!=nullptr;
+        if(initializedFile) std::fclose(initializedFile);
+
+        if(!languageWasInitialized)
+        {
+            FILE* languageFile=std::fopen(LANGUAGE_PATH,"wb");
+            if(languageFile)
+            {
+                std::fwrite("ES",1,2,languageFile);
+                std::fclose(languageFile);
+                FILE* markerFile=std::fopen(LANGUAGE_INIT_PATH,"wb");
+                if(markerFile)
+                {
+                    std::fwrite("1",1,1,markerFile);
+                    std::fclose(markerFile);
+                }
+            }
+        }
+
         FILE* languageFile=std::fopen(LANGUAGE_PATH,"rb");
         if(languageFile)
         {
             char languageValue[3]={0};
             const std::size_t languageBytes=std::fread(languageValue,1,2,languageFile);
             std::fclose(languageFile);
-            // Solo una preferencia EN explícita activa el inglés; ES o datos inválidos usan castellano.
             mainMenuEnglish=(languageBytes==2 && languageValue[0]=='E' && languageValue[1]=='N');
             if(languageBytes!=2 || !((languageValue[0]=='E' && languageValue[1]=='N') ||
                                      (languageValue[0]=='E' && languageValue[1]=='S')))
             {
+                mainMenuEnglish=false;
                 languageFile=std::fopen(LANGUAGE_PATH,"wb");
                 if(languageFile)
                 {
@@ -5228,7 +5169,7 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
         }
         else
         {
-            // Crear la preferencia inicial para que futuras ejecuciones sean deterministas.
+            mainMenuEnglish=false;
             languageFile=std::fopen(LANGUAGE_PATH,"wb");
             if(languageFile)
             {

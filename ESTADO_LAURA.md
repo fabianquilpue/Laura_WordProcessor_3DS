@@ -773,3 +773,13 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - Al entrar en la última página de cualquiera de las cuatro secciones, donde solo existe «Anterior», esa opción queda seleccionada por defecto. En las demás páginas se mantiene «Siguiente» por defecto; la selección manual permanece mientras no se cambie de página.
 - Se mantiene la validación defensiva de índices y recursos incorporada en revisiones anteriores. No se modifica la carga ni el escalado automático de las imágenes del diagrama/controles.
 - Rama: `work/diagnostico-inicial`; `main` permanece intacta. La compilación automatizada debe verificarse en GitHub Actions y la distribución tipográfica requiere validación visual en una Nintendo 3DS real.
+
+
+## Ajustes de paginación del manual, tipografía de Acerca de e idioma inicial (2026-12-01)
+
+- Manual castellano e inglés: se dividió el último bloque de instrucciones en párrafos consecutivos más cortos, manteniendo íntegro el texto y el orden. Se ajustó ligeramente la escala y el interlineado de ambos idiomas para evitar desbordes y conservar la misma cantidad de páginas cuando el contenido cabe en el área segura.
+- El paginador quedó implementado de forma secuencial y estricta: cada párrafo se conserva completo y se coloca en la página actual si cabe; si no, continúa en la siguiente. No se reequilibran páginas ni se reorganiza información por temas.
+- «Acerca de Laura» y «About Laura»: se aumentó nuevamente la tipografía (escala 0,50; interlineado 20,5 px). El número de páginas se calcula a partir del flujo real de párrafos, respetando la franja reservada para los controles inferiores.
+- Idioma inicial: se añadió una migración única mediante `language_initialized.cfg`. En la primera ejecución de esta versión se establece castellano, incluso si quedó una preferencia EN de una instalación anterior en la tarjeta SD. Después de esa inicialización, los cambios de idioma del menú vuelven a persistir normalmente.
+- Las imágenes del diagrama y de la tarjeta de controles no se modificaron.
+- Rama de trabajo: `work/diagnostico-inicial`; `main` permanece intacta. La compilación se verifica en GitHub Actions; la distribución visual debe comprobarse en consola.
