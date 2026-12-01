@@ -595,3 +595,18 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - En el teclado en pantalla se conserva la lógica de lista: L+Enter termina el elemento/lista actual en vez de continuar automáticamente la viñeta.
 - No se ha solicitado ni ejecutado una compilación manual ni se han realizado pruebas en hardware. Los commits pueden activar los flujos automáticos de GitHub Actions.
 - Rama: `work/diagnostico-inicial`; `main` no se modifica.
+
+
+## Continuidad de páginas, controles y legibilidad (2026-12-01)
+
+- El manual en castellano e inglés distribuye ahora el texto de forma continua, sin fijar páginas artificiales por sección. Un paginador calcula cuántas páginas hacen falta según el ancho, el tamaño de fuente y el espacio vertical disponible.
+- Se aumentó el tamaño de fuente del manual para mejorar su legibilidad en una Nintendo 3DS convencional. La navegación física y táctil utiliza el total real de páginas.
+- «Acerca de» aplica el mismo flujo continuo: todos sus párrafos se distribuyen automáticamente, tanto en castellano como en inglés, sin limitarse a tres páginas predeterminadas.
+- La X del manual y de «Acerca de» comparte la posición y dimensiones de la X del Menú de Inicio; también se ajustaron sus zonas táctiles.
+- La barra espaciadora muestra «SPACE» en inglés y «ESPACIO» en castellano.
+- El símbolo de salto manual de línea se dibuja con segmentos gráficos propios, evitando depender del glifo Unicode ↵ que no estaba disponible en la fuente de la consola.
+- En el editor, la cruceta, Select y las funciones rápidas físicas A, B, X e Y permanecen operativas mientras se muestra el menú de formato. B ejecuta deshacer en ese contexto; el Menú de Inicio mantiene su comportamiento modal.
+- Se reforzó la opacidad del cuadro de confirmación de «Abrir documento» y se limpia la pantalla inferior con un fondo sólido mientras el explorador está activo, independientemente del idioma.
+- Se eliminó una segunda reconstrucción innecesaria de las líneas visuales en cada cuadro de dibujo. Esto reduce el trabajo repetido al visualizar documentos RTF extensos, incluida LICENSE.RTF, sin alterar su contenido ni formato.
+- Rama: `work/diagnostico-inicial`. `main` permanece intacta.
+- Pendiente de esta intervención: comprobar el resultado de GitHub Actions y validar el comportamiento visual y de controles en una Nintendo 3DS real. La compilación por sí sola no acredita pruebas en hardware.
