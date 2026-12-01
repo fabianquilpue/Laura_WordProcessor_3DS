@@ -114,6 +114,10 @@ namespace
 
     std::map<std::size_t,TextStyle> characterStyles;
 
+    // Cache global: evita inicialización local estática (guard/pthread_once)
+    // en la primera medición de texto, que coincide con la apertura del Manual.
+    std::map<std::pair<std::string,int>,float> characterWidthCache;
+
     struct ClipboardData
     {
         std::string text;
@@ -1726,7 +1730,7 @@ namespace
 
     float measureTextWidthAtScale(const std::string& s,float scale)
     {
-        if(s.empty()) return 0.0f;
+        if(s.empty() || !textBuffer) return 0.0f;
 
         C2D_Text t;
 
@@ -1750,16 +1754,15 @@ namespace
             it==characterStyles.end()?typingFontSize:it->second.size));
         const float scale=TEXT_SCALE*(size/12.0f);
         const int sizeKey=static_cast<int>(std::round(size*10.0f));
-        static std::map<std::pair<std::string,int>,float> widthCache;
         const auto key=std::make_pair(ch,sizeKey);
-        auto cached=widthCache.find(key);
-        if(cached!=widthCache.end()) return cached->second;
+        auto cached=characterWidthCache.find(key);
+        if(cached!=characterWidthCache.end()) return cached->second;
 
         const float width=ch=="\t"
             ?measureTextWidthAtScale(" ",scale)*4.0f
             :measureTextWidthAtScale(ch,scale);
-        if(widthCache.size()>4096) widthCache.clear();
-        widthCache[key]=width;
+        if(characterWidthCache.size()>4096) characterWidthCache.clear();
+        characterWidthCache[key]=width;
         return width;
     }
 

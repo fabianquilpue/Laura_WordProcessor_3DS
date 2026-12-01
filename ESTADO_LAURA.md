@@ -712,3 +712,14 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - Se añadió una segunda estrategia de partición que conserva la cantidad de páginas solicitada, pero no exige que cada bloque quepa por completo en el área útil; además, se validan todos los índices y existe una última construcción de rangos contiguos válidos. La paginación no puede acceder a una matriz vacía ni a un índice fuera de rango.
 - Se corrigió la correspondencia de banderas según el idioma indicado por la etiqueta del menú: cuando aparece `LANGUAGE`, se muestra la bandera inglesa; cuando aparece `IDIOMA`, se muestra la española. Esto es independiente del idioma actual de la interfaz.
 - Rama: `work/diagnostico-inicial`; `main` permanece intacta. La compilación comprueba la corrección del código; la prueba en consola real sigue siendo necesaria para confirmar que el cierre inesperado quedó resuelto.
+
+
+## Corrección de inicialización durante la apertura del Manual (2026-12-01)
+
+- El usuario confirmó que el cierre de la Build 227 ocurre inmediatamente al abrir el Manual.
+- Se inspeccionó el ELF exacto de la Build 227 y se contrastó la dirección PC del crash dump con el desensamblado. La ruta implicada pasa por `getCharacterWidthAt()`, que mide caracteres durante la paginación del Manual.
+- Se eliminó la caché `std::map` de duración estática local dentro de `getCharacterWidthAt()` y se trasladó a almacenamiento de ámbito de espacio de nombres. Esto evita la inicialización protegida de una variable estática local en la primera medición, ruta que puede activar el mecanismo de guardas/pthread_once del runtime en ARM11.
+- Se añadió además una comprobación de `textBuffer` antes de invocar `C2D_TextParse` en `measureTextWidthAtScale()`; si el buffer no está disponible, la medición devuelve 0 en vez de desreferenciarlo.
+- La caché conserva su límite de 4096 entradas y su limpieza al superar ese tamaño.
+- Esta intervención es una corrección dirigida a la ruta observada, pero no se considera causa demostrada de forma absoluta: el crash dump no incluye un backtrace simbólico completo. La nueva compilación y, especialmente, la prueba de apertura inmediata del Manual en la consola permitirán confirmar el resultado.
+- Archivos modificados: `source/editor.cpp` y `ESTADO_LAURA.md`. Rama: `work/diagnostico-inicial`; `main` permanece intacta.
