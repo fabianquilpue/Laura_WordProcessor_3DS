@@ -1910,7 +1910,10 @@ namespace
             C2D_DrawLine(x+7.0f,y+12.0f,color,x+10.5f,y+15.5f,color,1.6f,0.88f);
         }
         else if(separator=='\f')
-            drawText("⇩",x,y,0.50f,COLOR_MUSGO,0.88f);
+        {
+            C2D_DrawRectSolid(x,y+1.0f,0.88f,27.0f,13.0f,COLOR_MUSGO);
+            drawCenteredText("PAGE",x+13.5f,y+1.0f,0.30f,COLOR_BLANCO,0.89f);
+        }
     }
 
     float getAlignedLineX(std::size_t a,float lineWidth)
@@ -2576,9 +2579,9 @@ namespace
 
             switch(i)
             {
-                case 0: label="B"; break;
-                case 1: label="I"; break;
-                case 2: label="U"; break;
+                case 0: label=mainMenuEnglish?"B":"N"; break;
+                case 1: label=mainMenuEnglish?"I":"K"; break;
+                case 2: label=mainMenuEnglish?"U":"S"; break;
                 case 3: label=""; break;
 
                 case 4:
@@ -2702,7 +2705,8 @@ namespace
         if(word.empty())
         {
             drawText(
-                "Current word",10,43,0.42f,COLOR_SECUNDARIO
+                mainMenuEnglish?"Current word":"Palabra actual",
+                10,43,mainMenuEnglish?0.42f:0.40f,COLOR_SECUNDARIO
             );
             return;
         }
@@ -3689,7 +3693,7 @@ namespace
         if(fileBrowserSelection>=0 && fileBrowserSelection<static_cast<int>(fileBrowserEntries.size()))
         {
             drawCenteredText(fileBrowserEntries[fileBrowserSelection].c_str(),200,105,0.56f,COLOR_CARBON,0.99f);
-            drawCenteredText(mainMenuEnglish?"Choose a file on the lower screen":"Elige un archivo en la pantalla inferior",200,145,0.38f,COLOR_SECUNDARIO,0.99f);
+            drawCenteredText(mainMenuEnglish?"Choose a file on the lower screen":"Elige un archivo de la pantalla inferior",200,145,0.50f,COLOR_SECUNDARIO,0.99f);
         }
         else
             drawCenteredText(uiText(fileBrowserMessage.c_str()),200,120,0.40f,COLOR_SECUNDARIO,0.99f);
@@ -3704,26 +3708,26 @@ namespace
 
     void drawFileBrowser()
     {
-        // El explorador es una vista opaca de pantalla completa.
-        C2D_DrawRectSolid(0,0,0.94f,320,240,COLOR_PAPEL);
-        C2D_DrawRectSolid(0,0,0.97f,320,3,COLOR_MUSGO);
-        C2D_DrawRectSolid(0,237,0.97f,320,3,COLOR_MUSGO);
-        C2D_DrawRectSolid(0,0,0.97f,3,240,COLOR_MUSGO);
-        C2D_DrawRectSolid(317,0,0.97f,3,240,COLOR_MUSGO);
-        C2D_DrawRectSolid(15,38,0.96f,290,190,COLOR_PAPEL);
-        C2D_DrawRectSolid(15,38,0.97f,290,2,COLOR_MUSGO);
-
+        // Mismo protocolo visual que CONFIRMAR: fondo oscuro, panel claro
+        // y un único banner, sin filetes decorativos adicionales.
+        C2D_DrawRectSolid(0,0,0.94f,320,240,C2D_Color32(18,24,20,238));
+        C2D_DrawRectSolid(8,8,0.96f,304,224,COLOR_PAPEL);
+        C2D_DrawRectSolid(8,8,0.97f,304,4,COLOR_MUSGO);
+        C2D_DrawRectSolid(8,228,0.97f,304,4,COLOR_MUSGO);
+        C2D_DrawRectSolid(8,8,0.97f,4,224,COLOR_MUSGO);
+        C2D_DrawRectSolid(308,8,0.97f,4,224,COLOR_MUSGO);
         drawMenuBanner(mainMenuEnglish?(fileBrowserMode==0?"OPEN DOCUMENT":"SAVE AS"):(fileBrowserMode==0?"ABRIR DOCUMENTO":"GUARDAR COMO"),12.0f,30.0f,0.48f);
-        drawText(uiText(fileBrowserMessage.c_str()),24,54,0.34f,COLOR_SECUNDARIO,0.99f);
+        drawText(uiText(fileBrowserMessage.c_str()),24,52,0.40f,COLOR_SECUNDARIO,0.99f);
         const int count=static_cast<int>(fileBrowserEntries.size());
         for(int i=0;i<5 && fileBrowserFirstVisible+i<count;++i)
         {
             const int index=fileBrowserFirstVisible+i;
-            const float y=79.0f+i*25.0f;
+            const float y=78.0f+i*25.0f;
             if(index==fileBrowserSelection) C2D_DrawRectSolid(22,y,0.98f,276,23,C2D_Color32(218,231,220,255));
-            drawText(fileBrowserEntries[index].c_str(),29,y+3,0.39f,COLOR_CARBON,0.99f);
+            drawText(fileBrowserEntries[index].c_str(),29,y+2,0.46f,COLOR_CARBON,0.99f);
         }
-        drawText(uiText("A: seleccionar   B: volver"),24,211,0.36f,COLOR_MUSGO,0.99f);
+        // La glosa de controles conserva deliberadamente su tamaño discreto.
+        drawText(uiText("A: seleccionar   B: volver"),24,211,0.30f,COLOR_MUSGO,0.99f);
         if(fileOpenConfirmationOpen) drawFileOpenConfirmation();
     }
 
@@ -3934,7 +3938,7 @@ namespace
             mainMenuEnglish?"SAVE":"GUARDAR",
             mainMenuEnglish?"SAVE AS":"GUARDAR COMO",
             mainMenuEnglish?"USER MANUAL":"MANUAL DEL USUARIO",
-            mainMenuEnglish?"LANGUAGE":"IDIOMA",
+            mainMenuEnglish?"IDIOMA":"LANGUAGE",
             mainMenuEnglish?"ABOUT":"ACERCA DE",
             mainMenuEnglish?"EXIT PROGRAM":"SALIR DEL PROGRAMA"
         };
@@ -4016,19 +4020,79 @@ namespace
     }
 
     int drawFlowTextPage(const std::vector<std::vector<ManualRun>>& paragraphs,
-                          int targetPage,float scale,float lineHeight,
+                          int targetPage,int totalPages,float scale,float lineHeight,
                           float top,float bottom)
     {
         constexpr float left=20.0f,right=300.0f;
-        int page=0;
-        float x=left,y=top;
-        auto nextLine=[&]()
+        const float availableWidth=right-left;
+        std::vector<int> paragraphWeights;
+        paragraphWeights.reserve(paragraphs.size());
+        int totalWeight=0;
+        for(const auto& paragraph:paragraphs)
         {
-            x=left;
-            y+=lineHeight;
-            if(y+lineHeight>bottom) { ++page; y=top; }
-        };
-        for(std::size_t paragraphIndex=0;paragraphIndex<paragraphs.size();++paragraphIndex)
+            int lines=1;
+            float used=0.0f;
+            for(const auto& run:paragraph)
+            {
+                const std::string source=run.text;
+                std::size_t pos=0;
+                while(pos<source.size())
+                {
+                    const std::size_t space=source.find(' ',pos);
+                    const std::size_t finish=space==std::string::npos?source.size():space+1;
+                    std::string token=source.substr(pos,finish-pos);
+                    if(used==0.0f && !token.empty() && token[0]==' ') token.erase(token.begin());
+                    const float width=measureTextWidthAtScale(token,scale);
+                    if(used>0.0f && used+width>availableWidth)
+                    {
+                        ++lines;
+                        used=0.0f;
+                        if(!token.empty() && token[0]==' ')
+                        {
+                            token.erase(token.begin());
+                        }
+                    }
+                    used+=measureTextWidthAtScale(token,scale);
+                    pos=finish;
+                }
+            }
+            paragraphWeights.push_back(lines);
+            totalWeight+=lines;
+        }
+
+        // Cortes entre párrafos: cada página recibe una carga visual semejante
+        // y se evita separar un párrafo salvo que su extensión lo haga inevitable.
+        int first=0;
+        int pageStart=0,pageEnd=static_cast<int>(paragraphs.size());
+        int remainingWeight=totalWeight;
+        for(int p=0;p<totalPages-1;++p)
+        {
+            const int pagesLeft=totalPages-p;
+            const int latestEnd=static_cast<int>(paragraphs.size())-(pagesLeft-1);
+            const float target=static_cast<float>(remainingWeight)/pagesLeft;
+            int bestEnd=first+1;
+            int accumulated=paragraphWeights[first];
+            float bestDistance=std::fabs(static_cast<float>(accumulated)-target);
+            for(int end=first+2;end<=latestEnd;++end)
+            {
+                accumulated+=paragraphWeights[end-1];
+                const float distance=std::fabs(static_cast<float>(accumulated)-target);
+                if(distance<bestDistance)
+                {
+                    bestDistance=distance;
+                    bestEnd=end;
+                }
+                if(static_cast<float>(accumulated)>target && distance>bestDistance) break;
+            }
+            pageEnd=bestEnd;
+            for(int i=first;i<pageEnd;++i) remainingWeight-=paragraphWeights[i];
+            if(targetPage==p) { pageStart=first; break; }
+            first=pageEnd;
+        }
+        if(targetPage>=totalPages-1) pageStart=first;
+
+        float x=left,y=top;
+        for(int paragraphIndex=pageStart;paragraphIndex<pageEnd;++paragraphIndex)
         {
             const auto& paragraph=paragraphs[paragraphIndex];
             for(const auto& run:paragraph)
@@ -4044,26 +4108,26 @@ namespace
                     float width=measureTextWidthAtScale(token,scale);
                     if(x>left && x+width>right)
                     {
-                        nextLine();
+                        x=left;
+                        y+=lineHeight;
                         if(!token.empty() && token[0]==' ')
                         {
                             token.erase(token.begin());
                             width=measureTextWidthAtScale(token,scale);
                         }
                     }
-                    if(page==targetPage && !token.empty()) drawManualToken(token,x,y,scale,run);
+                    if(!token.empty()) drawManualToken(token,x,y,scale,run);
                     x+=width;
                     pos=finish;
                 }
             }
-            if(paragraphIndex+1<paragraphs.size())
+            if(paragraphIndex+1<pageEnd)
             {
                 x=left;
-                y+=lineHeight*0.55f;
-                if(y+lineHeight>bottom) { ++page; y=top; }
+                y+=lineHeight*0.62f;
             }
         }
-        return page+1;
+        return totalPages;
     }
 
     void drawManualPage(u8 fadeAlpha)
@@ -4115,13 +4179,15 @@ namespace
         C2D_DrawRectSolid(8,231,0.21f,304,1,COLOR_BORDE);
         drawMenuBanner(mainMenuEnglish?"USER MANUAL":"MANUAL DEL USUARIO",12.0f,25.0f,0.44f);
         drawCloseButton(286.0f,16.5f,0.97f);
-        manualTotalPages=drawFlowTextPage(paragraphs,manualPage,0.52f,23.5f,57.0f,191.0f);
+        manualTotalPages=2;
         manualPage=std::max(0,std::min(manualPage,manualTotalPages-1));
-        const std::string pageLabel=std::to_string(manualPage+1)+" / "+std::to_string(manualTotalPages);
+        drawFlowTextPage(paragraphs,manualPage,manualTotalPages,0.46f,18.0f,57.0f,191.0f);
+        const std::string pageLabel=std::to_string(manualPage+1)+" / 2";
         drawText(pageLabel.c_str(),20.0f,211.0f,0.34f,COLOR_SECUNDARIO,0.98f);
-        drawKey({185.0f,202.0f,118.0f,25.0f},
-                manualPage+1<manualTotalPages?(mainMenuEnglish?"Next":"Siguiente"):(mainMenuEnglish?"Previous":"Anterior"),
-                false,0.37f);
+        if(manualPage>0)
+            drawKey({18.0f,202.0f,122.0f,25.0f},mainMenuEnglish?"Previous":"Anterior",false,0.37f);
+        if(manualPage+1<manualTotalPages)
+            drawKey({180.0f,202.0f,122.0f,25.0f},mainMenuEnglish?"Next":"Siguiente",false,0.37f);
         if(fadeAlpha>0) C2D_DrawRectSolid(0,0,0.99f,320,240,C2D_Color32(0,0,0,fadeAlpha));
     }
 
@@ -4256,13 +4322,15 @@ namespace
         C2D_DrawRectSolid(8,231,0.21f,304,1,COLOR_BORDE);
         drawMenuBanner(mainMenuEnglish?"ABOUT LAURA":"ACERCA DE LAURA",12.0f,25.0f,0.44f);
         drawCloseButton(286.0f,16.5f,0.97f);
-        aboutTotalPages=drawFlowTextPage(paragraphs,aboutPage,0.43f,21.0f,58.0f,191.0f);
+        aboutTotalPages=4;
         aboutPage=std::max(0,std::min(aboutPage,aboutTotalPages-1));
-        const std::string pageLabel=std::to_string(aboutPage+1)+" / "+std::to_string(aboutTotalPages);
+        drawFlowTextPage(paragraphs,aboutPage,aboutTotalPages,0.40f,22.0f,58.0f,191.0f);
+        const std::string pageLabel=std::to_string(aboutPage+1)+" / 4";
         drawText(pageLabel.c_str(),20.0f,211.0f,0.34f,COLOR_SECUNDARIO,0.98f);
-        drawKey({185.0f,202.0f,118.0f,25.0f},
-                aboutPage+1<aboutTotalPages?(mainMenuEnglish?"Next":"Siguiente"):(mainMenuEnglish?"Previous":"Anterior"),
-                false,0.37f);
+        if(aboutPage>0)
+            drawKey({18.0f,202.0f,122.0f,25.0f},mainMenuEnglish?"Previous":"Anterior",false,0.37f);
+        if(aboutPage+1<aboutTotalPages)
+            drawKey({180.0f,202.0f,122.0f,25.0f},mainMenuEnglish?"Next":"Siguiente",false,0.37f);
     }
 
     void drawAboutScreen(u64 now)
