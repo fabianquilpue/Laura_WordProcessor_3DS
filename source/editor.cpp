@@ -3610,7 +3610,27 @@ namespace
         typingTextColor=initialStyle.color;
         typingBackgroundColor=initialStyle.background;
         undoHistory.clear(); redoHistory.clear(); pendingDeadKey.clear();
-        currentFilePath=path; documentModified=false; lastModified=std::time(nullptr);
+        currentFilePath=path; documentModified=false; lastModified=0;
+        struct stat loadedFileInfo;
+        if(stat(path.c_str(),&loadedFileInfo)==0)
+        {
+            lastModified=loadedFileInfo.st_mtime;
+            if(lastModified<=0) lastModified=loadedFileInfo.st_ctime;
+        }
+        if(lastModified<=0)
+        {
+            FILE* metadataFile=std::fopen(path.c_str(),"rb");
+            if(metadataFile)
+            {
+                struct stat openedInfo;
+                if(fstat(fileno(metadataFile),&openedInfo)==0)
+                {
+                    lastModified=openedInfo.st_mtime;
+                    if(lastModified<=0) lastModified=openedInfo.st_ctime;
+                }
+                std::fclose(metadataFile);
+            }
+        }
         buildVisualLines(); updateScroll(); return true;
     }
 
@@ -3920,15 +3940,36 @@ namespace
             const std::string selectedPath=std::string(DOCUMENT_DIRECTORY)+"/"+selectedName;
             struct stat fileInfo;
             char dateText[64]={0};
+            std::time_t timestamp=0;
+            // Consultar primero los metadatos del archivo y, si stat no los
+            // entrega, volver a consultarlos desde un descriptor abierto.
             if(stat(selectedPath.c_str(),&fileInfo)==0)
             {
-                std::time_t timestamp=fileInfo.st_mtime;
+                timestamp=fileInfo.st_mtime;
                 if(timestamp<=0) timestamp=fileInfo.st_ctime;
-                if(timestamp>0)
+            }
+            if(timestamp<=0)
+            {
+                FILE* metadataFile=std::fopen(selectedPath.c_str(),"rb");
+                if(metadataFile)
                 {
-                    const std::tm* modified=std::localtime(&timestamp);
-                    if(modified) std::strftime(dateText,sizeof(dateText),"%d/%m/%Y - %H:%M",modified);
+                    struct stat openedInfo;
+                    if(fstat(fileno(metadataFile),&openedInfo)==0)
+                    {
+                        timestamp=openedInfo.st_mtime;
+                        if(timestamp<=0) timestamp=openedInfo.st_ctime;
+                    }
+                    std::fclose(metadataFile);
                 }
+            }
+            // Para el documento actualmente abierto, conservar la marca de
+            // tiempo real obtenida al guardarlo si el sistema no la expone.
+            if(timestamp<=0 && selectedPath==currentFilePath && lastModified>0)
+                timestamp=lastModified;
+            if(timestamp>0)
+            {
+                const std::tm* modified=std::localtime(&timestamp);
+                if(modified) std::strftime(dateText,sizeof(dateText),"%d/%m/%Y - %H:%M",modified);
             }
             char modifiedLabel[112];
             if(dateText[0])
