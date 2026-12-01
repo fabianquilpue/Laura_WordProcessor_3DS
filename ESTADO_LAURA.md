@@ -390,3 +390,14 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - Archivos modificados: `source/editor.cpp` y `ESTADO_LAURA.md`. Rama: `work/diagnostico-inicial`. No se modifica `main`.
 - Commit de código: `16d6664e807c934d3c336111b654e3188aee00f9`.
 - La compilación de este nuevo estado y la prueba física en Nintendo 3DS quedan pendientes de verificación. Una compilación exitosa no sustituye la prueba funcional en la consola.
+
+
+### Compilación de correcciones de cursor y menú (01-12-2026)
+
+- GitHub Actions run #100: `46548343393`, estado `completed`, conclusión `success`.
+- SHA exacto compilado: `3dec383050197eacffa567fa049931ed9ae395e9`. Este commit contiene la documentación añadida después del commit de código `16d6664e807c934d3c336111b654e3188aee00f9`; el código fuente compilado corresponde a ese cambio.
+- Finalizaron correctamente las etapas de identificación de versión, comprobación de entorno, estructura, diagnóstico de `hidKeysDown`, compilación, comprobación de archivos y publicación del artefacto.
+- Artefacto: `Laura-Nintendo-3DS-100-3dec383050197eacffa567fa049931ed9ae395e9`, ID `15438799480`, tamaño 2.723.613 bytes. SHA-256 del ZIP: `8da6636db812e63d97d3f0511d086b087d23315ec7dde0b5a2bff6307796796c`.
+- Descarga: https://api.github.com/repos/fabianquilpue/Laura_WordProcessor_3DS/actions/artifacts/15438799480/zip
+- Verificación posterior: `main` continúa en `b6217f1af896a473fea7ac987c4551fa55366407`; no se modificó. La rama de desarrollo contiene los cambios en `work/diagnostico-inicial`.
+- La compilación confirma que el proyecto construye y publica los archivos de Nintendo 3DS. La navegación, el cursor, la aplicación de listas y los cambios visuales todavía requieren la prueba del usuario en la consola real.
