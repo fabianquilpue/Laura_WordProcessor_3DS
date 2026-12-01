@@ -2255,17 +2255,30 @@ namespace
 
     void drawSearchReplace()
     {
-        C2D_DrawRectSolid(8,29,0.10f,304,202,COLOR_PAPEL);
-        C2D_DrawRectSolid(8,29,0.11f,304,1,COLOR_BORDE);
-        C2D_DrawRectSolid(8,230,0.11f,304,1,COLOR_BORDE);
-        drawMenuBanner(uiText("BUSCAR Y REEMPLAZAR"));
-        drawCloseButton(286.0f,30.0f);
-        drawText(uiText("BUSCAR"),20,66,0.34f,COLOR_CARBON);
-        drawText(searchText.empty()?uiText("Toca el teclado para escribir"):searchText.c_str(),22,88,0.38f,searchFieldActive?COLOR_MUSGO:COLOR_CARBON);
-        drawText(uiText("REEMPLAZAR POR"),20,121,0.34f,COLOR_CARBON);
-        drawText(replaceText.empty()?uiText("Texto de reemplazo"):replaceText.c_str(),22,143,0.38f,!searchFieldActive?COLOR_MUSGO:COLOR_CARBON);
-        drawText(uiText("A: cambiar campo   R: siguiente   ZR: reemplazar"),20,181,0.25f,COLOR_SECUNDARIO);
-        drawText(uiText("Y: reemplazar todo   B: cerrar"),20,199,0.25f,COLOR_SECUNDARIO);
+        C2D_DrawRectSolid(8,8,0.20f,304,224,COLOR_PAPEL);
+        C2D_DrawRectSolid(8,8,0.21f,304,1,COLOR_BORDE);
+        C2D_DrawRectSolid(8,231,0.21f,304,1,COLOR_BORDE);
+        drawMenuBanner(uiText("BUSCAR Y REEMPLAZAR"),12.0f,25.0f,0.44f);
+        drawCloseButton(290.0f,13.5f,0.97f);
+
+        drawText(uiText("BUSCAR"),20.0f,48.0f,0.31f,COLOR_CARBON);
+        C2D_DrawRectSolid(18.0f,61.0f,0.70f,284.0f,29.0f,COLOR_BLANCO);
+        C2D_DrawRectSolid(18.0f,61.0f,0.71f,284.0f,1.0f,COLOR_INFO_BORDE);
+        C2D_DrawRectSolid(18.0f,89.0f,0.71f,284.0f,1.0f,COLOR_INFO_BORDE);
+        drawText(searchText.empty()?uiText("Toca para escribir el texto que buscas"):searchText.c_str(),
+                 25.0f,68.0f,0.34f,searchFieldActive?COLOR_MUSGO:COLOR_CARBON);
+
+        drawText(uiText("REEMPLAZAR POR"),20.0f,98.0f,0.31f,COLOR_CARBON);
+        C2D_DrawRectSolid(18.0f,111.0f,0.70f,284.0f,29.0f,COLOR_BLANCO);
+        C2D_DrawRectSolid(18.0f,111.0f,0.71f,284.0f,1.0f,COLOR_INFO_BORDE);
+        C2D_DrawRectSolid(18.0f,139.0f,0.71f,284.0f,1.0f,COLOR_INFO_BORDE);
+        drawText(replaceText.empty()?uiText("Toca para escribir el reemplazo"):replaceText.c_str(),
+                 25.0f,118.0f,0.34f,!searchFieldActive?COLOR_MUSGO:COLOR_CARBON);
+
+        drawKey({18.0f,153.0f,86.0f,31.0f},uiText("Siguiente"),false,0.34f);
+        drawKey({111.0f,153.0f,92.0f,31.0f},uiText("Reemplazar"),false,0.31f);
+        drawKey({210.0f,153.0f,92.0f,31.0f},uiText("Reemplazar todos"),false,0.27f);
+        drawCenteredText(uiText("B: cerrar"),160.0f,205.0f,0.34f,COLOR_MUSGO,0.99f);
     }
 
     void drawFormatMenu()
@@ -4107,13 +4120,26 @@ namespace
         drawAboutPage(alpha);
     }
 
-    void drawSearchControls()
+    void editSearchField(bool searching)
     {
-        drawKey({4,29,74,43},uiText("Campo"),searchFieldActive,0.30f);
-        drawKey({82,29,72,43},uiText("Siguiente"),false,0.28f);
-        drawKey({158,29,72,43},uiText("Reemplazar"),false,0.25f);
-        drawKey({234,29,52,43},uiText("Todos"),false,0.27f);
-        drawCloseButton(290.0f,39.0f,0.92f);
+        std::string& target=searching?searchText:replaceText;
+        char input[256]={0};
+        const std::size_t copyLength=std::min(target.size(),sizeof(input)-1);
+        std::memcpy(input,target.data(),copyLength);
+
+        SwkbdState keyboardState;
+        swkbdInit(&keyboardState,SWKBD_TYPE_NORMAL,1,255);
+        swkbdSetHintText(&keyboardState,uiText(searching?"Texto que deseas buscar":"Texto de reemplazo"));
+        const SwkbdButton result=swkbdInputText(&keyboardState,input,sizeof(input));
+        if(result==SWKBD_BUTTON_CONFIRM)
+        {
+            target=input;
+            if(searching)
+            {
+                searchCursor=cursorPosition;
+                searchMatchStart=std::string::npos;
+            }
+        }
     }
 
     void drawBottomScreen(bool shift,bool alt)
@@ -4121,6 +4147,11 @@ namespace
         if(mainMenuOpen)
         {
             drawMainMenu();
+            return;
+        }
+        if(searchReplaceOpen)
+        {
+            drawSearchReplace();
             return;
         }
 
@@ -4175,7 +4206,6 @@ namespace
         updateScroll();
 
         drawDocument();
-        if(searchReplaceOpen) drawSearchReplace();
 
         if(hudVisible)
             drawInfoBars();
@@ -4232,13 +4262,14 @@ namespace
             return -1;
         }
 
-        if(searchReplaceOpen && y>=27.0f && y<=75.0f)
+        if(searchReplaceOpen)
         {
-            if(x>=4 && x<=78) return 320;
-            if(x>=82 && x<=154) return 321;
-            if(x>=158 && x<=230) return 322;
-            if(x>=234 && x<=286) return 323;
-            if(x>=288 && x<=314 && y>=35 && y<=67) return 324;
+            if(x>=287.0f && x<=319.0f && y>=8.0f && y<=38.0f) return 325;
+            if(x>=18.0f && x<=302.0f && y>=61.0f && y<=90.0f) return 320;
+            if(x>=18.0f && x<=302.0f && y>=111.0f && y<=140.0f) return 321;
+            if(x>=18.0f && x<=104.0f && y>=153.0f && y<=184.0f) return 322;
+            if(x>=111.0f && x<=203.0f && y>=153.0f && y<=184.0f) return 323;
+            if(x>=210.0f && x<=302.0f && y>=153.0f && y<=184.0f) return 324;
             return -1;
         }
 
@@ -4392,12 +4423,13 @@ namespace
             mainMenuNotice=false;
             return;
         }
-        if(searchReplaceOpen && key>=320 && key<=324)
+        if(searchReplaceOpen && key>=320 && key<=325)
         {
-            if(key==320) searchFieldActive=!searchFieldActive;
-            else if(key==321) findNextSearchMatch();
-            else if(key==322) replaceCurrentSearchMatch();
-            else if(key==323) replaceAllSearchMatches();
+            if(key==320) { searchFieldActive=true; editSearchField(true); }
+            else if(key==321) { searchFieldActive=false; editSearchField(false); }
+            else if(key==322) findNextSearchMatch();
+            else if(key==323) replaceCurrentSearchMatch();
+            else if(key==324) replaceAllSearchMatches();
             else { searchReplaceOpen=false; searchMatchStart=std::string::npos; clearSelection(); }
             return;
         }
