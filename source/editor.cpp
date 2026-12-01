@@ -5045,10 +5045,10 @@ void Editor_Run()
                     manualFadeMode=4;
                     manualFadeStart=now;
                 }
-                else if(tx>=180.0f && tx<=310.0f && ty>=198.0f && ty<=235.0f)
+                else if(ty>=198.0f && ty<=235.0f)
                 {
-                    if(manualPage+1<manualTotalPages) ++manualPage;
-                    else manualPage=0;
+                    if(tx>=20.0f && tx<=140.0f && manualPage>0) --manualPage;
+                    else if(tx>=182.0f && tx<=300.0f && manualPage+1<manualTotalPages) ++manualPage;
                 }
             }
             C2D_SpriteSheet activeDiagram=mainMenuEnglish?manualDiagramEN:manualDiagramES;
