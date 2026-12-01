@@ -1895,7 +1895,7 @@ namespace
                 maxGlyphHeight=std::max(maxGlyphHeight,getCharacterGlyphHeightAt(scan));
             scan=nextUTF8(document,scan);
         }
-        const float baselineY=y+maxGlyphHeight;
+        const float baselineY=y+maxGlyphHeight*0.80f;
 
         std::size_t p=start;
 
@@ -1936,7 +1936,8 @@ namespace
             // contorno visible del carácter. La caja de M mantiene la misma
             // línea base para letras estrechas, acentos y tamaños distintos.
             const float glyphHeight=measureTextHeightAtScale("M",scale);
-            const float glyphY=baselineY-glyphHeight;
+            const float glyphAscent=glyphHeight*0.80f;
+            const float glyphY=baselineY-glyphAscent;
             const u32 textRed=st.color&0xFFu;
             const u32 textGreen=(st.color>>8)&0xFFu;
             const u32 textBlue=(st.color>>16)&0xFFu;
@@ -1971,7 +1972,7 @@ namespace
             if(st.underline)
             {
                 C2D_DrawRectSolid(
-                    x,glyphY+std::max(0.0f,glyphHeight-2.0f*scale),0.85f,
+                    x,baselineY+glyphHeight*0.20f-1.5f*scale,0.85f,
                     std::max(1.0f,w),std::max(1.0f,1.1f*scale),st.color
                 );
             }
@@ -2150,8 +2151,8 @@ namespace
             const float cursorHeight=std::max(
                 10.0f,measureTextHeightAtScale("M",cursorScale)
             );
-            const float baselineY=y+std::max(getVisualLineGlyphHeight(line),cursorHeight);
-            const float cursorY=baselineY-cursorHeight;
+            const float baselineY=y+std::max(getVisualLineGlyphHeight(line),cursorHeight)*0.80f;
+            const float cursorY=baselineY-cursorHeight*0.80f;
             const u64 blinkNow=osGetTime();
             const bool recentlyMoved=blinkNow-cursorLastMoved<700;
             const bool cursorVisible=recentlyMoved ||
@@ -2402,11 +2403,14 @@ namespace
 
     void drawSearchReplace()
     {
-        C2D_DrawRectSolid(8,8,0.20f,304,224,COLOR_MUSGO);
-        C2D_DrawRectSolid(12,12,0.21f,296,216,COLOR_PAPEL);
+        C2D_DrawRectSolid(0,0,0.10f,320,240,C2D_Color32(18,24,20,255));
+        C2D_DrawRectSolid(8,8,0.20f,304,224,COLOR_PAPEL);
+        C2D_DrawRectSolid(8,8,0.21f,304,4,COLOR_MUSGO);
+        C2D_DrawRectSolid(8,228,0.21f,304,4,COLOR_MUSGO);
+        C2D_DrawRectSolid(8,8,0.21f,4,224,COLOR_MUSGO);
+        C2D_DrawRectSolid(308,8,0.21f,4,224,COLOR_MUSGO);
         drawMenuBanner(uiText("BUSCAR Y REEMPLAZAR"),12.0f,25.0f,0.44f);
-        // El banner ocupa y=25..49; la X mide 22 px y comparte su centro vertical.
-        drawCloseButton(286.0f,26.0f,0.97f);
+        drawCloseButton(286.0f,13.5f,0.99f);
 
         const float fieldBorder=1.8f;
         const float fieldTextScale=0.46f;
@@ -2439,16 +2443,16 @@ namespace
         drawKey({165.0f,153.0f,137.0f,29.0f},uiText("Siguiente"),false,0.38f);
         drawKey({18.0f,188.0f,137.0f,29.0f},uiText("Reemplazar"),false,0.37f);
         drawKey({165.0f,188.0f,137.0f,29.0f},uiText("Reemplazar todos"),false,0.32f);
-        drawCenteredText(uiText("B: cerrar"),160.0f,221.0f,0.34f,COLOR_MUSGO);
+        drawCenteredText(uiText("B: cerrar"),160.0f,224.0f,0.32f,COLOR_MUSGO);
     }
 
     void drawFormatMenu()
     {
         C2D_DrawRectSolid(8,29,0.20f,304,202,COLOR_PAPEL);
-        C2D_DrawRectSolid(8,29,0.21f,304,1,COLOR_BORDE);
-        C2D_DrawRectSolid(8,230,0.21f,304,1,COLOR_BORDE);
-        C2D_DrawRectSolid(8,29,0.21f,1,202,COLOR_BORDE);
-        C2D_DrawRectSolid(311,29,0.21f,1,202,COLOR_BORDE);
+        C2D_DrawRectSolid(8,29,0.21f,304,3,COLOR_MUSGO);
+        C2D_DrawRectSolid(8,228,0.21f,304,3,COLOR_MUSGO);
+        C2D_DrawRectSolid(8,29,0.21f,3,202,COLOR_MUSGO);
+        C2D_DrawRectSolid(309,29,0.21f,3,202,COLOR_MUSGO);
         drawMenuBanner(uiText("FORMATO"));
         drawCloseButton(286.0f,30.0f);
 
@@ -3557,6 +3561,36 @@ namespace
         return filename=="license.rtf";
     }
 
+    std::time_t readDocumentTimestamp(const std::string& path)
+    {
+        const std::string metadataPath=path+".laura-meta";
+        FILE* metadata=std::fopen(metadataPath.c_str(),"rb");
+        if(metadata)
+        {
+            long long stored=0;
+            const bool valid=std::fscanf(metadata,"%lld",&stored)==1 && stored>0;
+            std::fclose(metadata);
+            if(valid) return static_cast<std::time_t>(stored);
+        }
+        struct stat info;
+        if(stat(path.c_str(),&info)==0)
+        {
+            if(info.st_mtime>0) return info.st_mtime;
+            if(info.st_ctime>0) return info.st_ctime;
+        }
+        return 0;
+    }
+
+    void writeDocumentTimestamp(const std::string& path,std::time_t timestamp)
+    {
+        if(timestamp<=0) return;
+        const std::string metadataPath=path+".laura-meta";
+        FILE* metadata=std::fopen(metadataPath.c_str(),"wb");
+        if(!metadata) return;
+        std::fprintf(metadata,"%lld\n",static_cast<long long>(timestamp));
+        std::fclose(metadata);
+    }
+
     bool saveDocumentToPath(const std::string& path)
     {
         if(isProtectedLicensePath(path))
@@ -3595,6 +3629,7 @@ namespace
         }
         if(hadPreviousFile) std::remove(backupPath.c_str());
         currentFilePath=path; documentModified=false; lastModified=std::time(nullptr);
+        writeDocumentTimestamp(path,lastModified);
         struct utimbuf fileTimes;
         fileTimes.actime=lastModified;
         fileTimes.modtime=lastModified;
@@ -3638,27 +3673,8 @@ namespace
         typingTextColor=initialStyle.color;
         typingBackgroundColor=initialStyle.background;
         undoHistory.clear(); redoHistory.clear(); pendingDeadKey.clear();
-        currentFilePath=path; documentModified=false; lastModified=0;
-        struct stat loadedFileInfo;
-        if(stat(path.c_str(),&loadedFileInfo)==0)
-        {
-            lastModified=loadedFileInfo.st_mtime;
-            if(lastModified<=0) lastModified=loadedFileInfo.st_ctime;
-        }
-        if(lastModified<=0)
-        {
-            FILE* metadataFile=std::fopen(path.c_str(),"rb");
-            if(metadataFile)
-            {
-                struct stat openedInfo;
-                if(fstat(fileno(metadataFile),&openedInfo)==0)
-                {
-                    lastModified=openedInfo.st_mtime;
-                    if(lastModified<=0) lastModified=openedInfo.st_ctime;
-                }
-                std::fclose(metadataFile);
-            }
-        }
+        currentFilePath=path; documentModified=false;
+        lastModified=readDocumentTimestamp(path);
         buildVisualLines(); updateScroll(); return true;
     }
 
@@ -3966,32 +3982,8 @@ namespace
             // La pantalla superior muestra sólo el nombre del archivo.
             drawCenteredText(selectedName.c_str(),200,78,nameScale,COLOR_CARBON,0.99f);
             const std::string selectedPath=std::string(DOCUMENT_DIRECTORY)+"/"+selectedName;
-            struct stat fileInfo;
             char dateText[64]={0};
-            std::time_t timestamp=0;
-            // Consultar primero los metadatos del archivo y, si stat no los
-            // entrega, volver a consultarlos desde un descriptor abierto.
-            if(stat(selectedPath.c_str(),&fileInfo)==0)
-            {
-                timestamp=fileInfo.st_mtime;
-                if(timestamp<=0) timestamp=fileInfo.st_ctime;
-            }
-            if(timestamp<=0)
-            {
-                FILE* metadataFile=std::fopen(selectedPath.c_str(),"rb");
-                if(metadataFile)
-                {
-                    struct stat openedInfo;
-                    if(fstat(fileno(metadataFile),&openedInfo)==0)
-                    {
-                        timestamp=openedInfo.st_mtime;
-                        if(timestamp<=0) timestamp=openedInfo.st_ctime;
-                    }
-                    std::fclose(metadataFile);
-                }
-            }
-            // Para el documento actualmente abierto, conservar la marca de
-            // tiempo real obtenida al guardarlo si el sistema no la expone.
+            std::time_t timestamp=readDocumentTimestamp(selectedPath);
             if(timestamp<=0 && selectedPath==currentFilePath && lastModified>0)
                 timestamp=lastModified;
             if(timestamp>0)
@@ -4244,12 +4236,14 @@ namespace
 
     void drawMainMenu()
     {
+        C2D_DrawRectSolid(0.0f,0.0f,0.10f,320.0f,240.0f,C2D_Color32(18,24,20,255));
         C2D_DrawRectSolid(8.0f,8.0f,0.20f,304.0f,224.0f,COLOR_PAPEL);
-        C2D_DrawRectSolid(8.0f,8.0f,0.21f,304.0f,1.0f,COLOR_BORDE);
-        C2D_DrawRectSolid(8.0f,231.0f,0.21f,304.0f,1.0f,COLOR_BORDE);
+        C2D_DrawRectSolid(8.0f,8.0f,0.21f,304.0f,4.0f,COLOR_MUSGO);
+        C2D_DrawRectSolid(8.0f,228.0f,0.21f,304.0f,4.0f,COLOR_MUSGO);
+        C2D_DrawRectSolid(8.0f,8.0f,0.21f,4.0f,224.0f,COLOR_MUSGO);
+        C2D_DrawRectSolid(308.0f,8.0f,0.21f,4.0f,224.0f,COLOR_MUSGO);
         drawMenuBanner(mainMenuEnglish?"START MENU":"MENÚ DE INICIO",14.5f,27.0f,0.45f);
-        drawCloseButton(286.0f,16.5f);
-        drawText(uiText("B: cerrar"),226.0f,23.0f,0.23f,COLOR_PAPEL,0.92f);
+        drawCloseButton(286.0f,17.0f);
 
         const char* items[]={
             mainMenuEnglish?"NEW FILE":"NUEVO ARCHIVO",
@@ -4269,7 +4263,7 @@ namespace
 
         for(int i=0;i<8;++i)
         {
-            const float y=47.0f+i*23.0f;
+            const float y=47.0f+i*21.0f;
             const bool active=(i==mainMenuSelection);
             const u32 rowFill=active
                 ? C2D_Color32(
@@ -4280,11 +4274,11 @@ namespace
                   )
                 : COLOR_PAPEL;
 
-            C2D_DrawRectSolid(18.0f,y,0.30f,284.0f,22.0f,rowFill);
+            C2D_DrawRectSolid(18.0f,y,0.30f,284.0f,20.0f,rowFill);
             C2D_DrawRectSolid(18.0f,y,0.31f,284.0f,1.0f,COLOR_BORDE);
-            C2D_DrawRectSolid(18.0f,y+21.0f,0.31f,284.0f,1.0f,COLOR_BORDE);
-            C2D_DrawRectSolid(18.0f,y,0.31f,1.0f,22.0f,COLOR_BORDE);
-            C2D_DrawRectSolid(301.0f,y,0.31f,1.0f,22.0f,COLOR_BORDE);
+            C2D_DrawRectSolid(18.0f,y+19.0f,0.31f,284.0f,1.0f,COLOR_BORDE);
+            C2D_DrawRectSolid(18.0f,y,0.31f,1.0f,20.0f,COLOR_BORDE);
+            C2D_DrawRectSolid(301.0f,y,0.31f,1.0f,20.0f,COLOR_BORDE);
 
             if(active)
             {
@@ -4295,9 +4289,9 @@ namespace
                     255
                 );
                 C2D_DrawRectSolid(17.0f,y-1.0f,0.33f,286.0f,1.5f,borderColor);
-                C2D_DrawRectSolid(17.0f,y+21.5f,0.33f,286.0f,1.5f,borderColor);
-                C2D_DrawRectSolid(17.0f,y-1.0f,0.33f,1.5f,24.0f,borderColor);
-                C2D_DrawRectSolid(301.5f,y-1.0f,0.33f,1.5f,24.0f,borderColor);
+                C2D_DrawRectSolid(17.0f,y+19.5f,0.33f,286.0f,1.5f,borderColor);
+                C2D_DrawRectSolid(17.0f,y-1.0f,0.33f,1.5f,22.0f,borderColor);
+                C2D_DrawRectSolid(301.5f,y-1.0f,0.33f,1.5f,22.0f,borderColor);
             }
 
             C2D_Text menuLabel;
@@ -4330,11 +4324,12 @@ namespace
                 }
             }
             C2D_DrawText(&menuLabel,C2D_WithColor,groupX+flagWidth+flagGap,
-                         y+(22.0f-labelHeight)*0.5f,0.90f,0.42f,0.42f,COLOR_CARBON);
+                         y+(20.0f-labelHeight)*0.5f,0.90f,0.42f,0.42f,COLOR_CARBON);
         }
 
+        drawCenteredText(uiText("B: cerrar"),160.0f,224.0f,0.32f,COLOR_MUSGO);
         if(mainMenuNotice)
-            drawText(uiText(fileBrowserMessage.empty()?"Accion no disponible":fileBrowserMessage.c_str()),18.0f,226.0f,0.25f,COLOR_MUSGO);
+            drawText(uiText(fileBrowserMessage.empty()?"Accion no disponible":fileBrowserMessage.c_str()),18.0f,218.0f,0.25f,COLOR_MUSGO);
         if(fileBrowserOpen)
             drawFileBrowser();
         if(confirmationAction!=0)
@@ -4608,11 +4603,14 @@ namespace
 
         C2D_TargetClear(bottomScreen,COLOR_CREMA);
         C2D_SceneBegin(bottomScreen);
+        C2D_DrawRectSolid(0,0,0.10f,320,240,C2D_Color32(18,24,20,255));
         C2D_DrawRectSolid(8,8,0.20f,304,224,COLOR_PAPEL);
-        C2D_DrawRectSolid(8,8,0.21f,304,1,COLOR_BORDE);
-        C2D_DrawRectSolid(8,231,0.21f,304,1,COLOR_BORDE);
+        C2D_DrawRectSolid(8,8,0.21f,304,4,COLOR_MUSGO);
+        C2D_DrawRectSolid(8,228,0.21f,304,4,COLOR_MUSGO);
+        C2D_DrawRectSolid(8,8,0.21f,4,224,COLOR_MUSGO);
+        C2D_DrawRectSolid(308,8,0.21f,4,224,COLOR_MUSGO);
         drawMenuBanner(mainMenuEnglish?"USER MANUAL":"MANUAL DEL USUARIO",12.0f,25.0f,0.44f);
-        drawCloseButton(286.0f,13.5f,0.97f); // centro vertical alineado con el banner
+        drawCloseButton(286.0f,13.5f,0.99f);
         // Mantener el segundo párrafo (bold, italic y underline) en la primera
         // página del User manual: usar solo la separación normal entre párrafos.
         drawFlowTextPage(paragraphs,manualPage,3,manualTotalPages,0.44f,17.0f,57.0f,188.0f,0.0f,true);
@@ -4749,11 +4747,14 @@ namespace
 
         C2D_TargetClear(bottomScreen,COLOR_CREMA);
         C2D_SceneBegin(bottomScreen);
+        C2D_DrawRectSolid(0,0,0.10f,320,240,C2D_Color32(18,24,20,255));
         C2D_DrawRectSolid(8,8,0.20f,304,224,COLOR_PAPEL);
-        C2D_DrawRectSolid(8,8,0.21f,304,1,COLOR_BORDE);
-        C2D_DrawRectSolid(8,231,0.21f,304,1,COLOR_BORDE);
+        C2D_DrawRectSolid(8,8,0.21f,304,4,COLOR_MUSGO);
+        C2D_DrawRectSolid(8,228,0.21f,304,4,COLOR_MUSGO);
+        C2D_DrawRectSolid(8,8,0.21f,4,224,COLOR_MUSGO);
+        C2D_DrawRectSolid(308,8,0.21f,4,224,COLOR_MUSGO);
         drawMenuBanner(mainMenuEnglish?"ABOUT LAURA":"ACERCA DE LAURA",12.0f,25.0f,0.44f);
-        drawCloseButton(286.0f,13.5f,0.97f); // centro vertical alineado con el banner
+        drawCloseButton(286.0f,13.5f,0.99f);
         drawFlowTextPage(paragraphs,aboutPage,0,aboutTotalPages,0.50f,20.5f,58.0f,187.0f);
         aboutPage=std::max(0,std::min(aboutPage,aboutTotalPages-1));
         drawPageNavigationButtons(aboutPage,aboutTotalPages,aboutPageActionSelection);
@@ -4913,8 +4914,8 @@ namespace
             }
             if(confirmationAction!=0) return -1;
             if(x>=286.0f && x<=308.0f && y>=20.0f && y<=42.0f) return 310;
-            if(x>=18.0f && x<=302.0f && y>=47.0f && y<=231.0f)
-                return 300+std::min(7,static_cast<int>((y-47.0f)/23.0f));
+            if(x>=18.0f && x<=302.0f && y>=47.0f && y<=215.0f)
+                return 300+std::min(7,static_cast<int>((y-47.0f)/21.0f));
             return -1;
         }
 
