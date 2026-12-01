@@ -2466,6 +2466,11 @@ namespace
         drawText(uiText("COLOR DE TEXTO"),18,156,0.30f,COLOR_CARBON);
         drawText(uiText("FONDO DE TEXTO"),18,196,0.30f,COLOR_CARBON);
 
+        // El indicador representa el formato que se aplicará al próximo carácter.
+        // getCursorStyle() puede devolver el carácter anterior al cursor y ocultar
+        // un cambio recién elegido hasta que se escriba otro carácter.
+        const u32 activeTextColor=typingTextColor;
+        const u32 activeBackgroundColor=typingBackgroundColor;
         for(int i=0;i<6;++i)
         {
             const float x=18.0f+i*43.0f;
@@ -2476,15 +2481,14 @@ namespace
             C2D_DrawRectSolid(x,210,0.23f,29,1,COLOR_BORDE);
             C2D_DrawRectSolid(x,227,0.23f,29,1,COLOR_BORDE);
 
-            const TextStyle cursorStyle=getCursorStyle();
-            if(cursorStyle.color==FORMAT_COLORS[i])
+            if(activeTextColor==FORMAT_COLORS[i])
             {
                 C2D_DrawRectSolid(x-2.0f,168,0.86f,33.0f,2.0f,COLOR_CARBON);
                 C2D_DrawRectSolid(x-2.0f,188,0.86f,33.0f,2.0f,COLOR_CARBON);
                 C2D_DrawRectSolid(x-2.0f,168,0.86f,2.0f,22.0f,COLOR_CARBON);
                 C2D_DrawRectSolid(x+29.0f,168,0.86f,2.0f,22.0f,COLOR_CARBON);
             }
-            if(cursorStyle.background==FORMAT_COLORS[i])
+            if(activeBackgroundColor==FORMAT_COLORS[i])
             {
                 C2D_DrawRectSolid(x-2.0f,208,0.86f,33.0f,2.0f,COLOR_CARBON);
                 C2D_DrawRectSolid(x-2.0f,228,0.86f,33.0f,2.0f,COLOR_CARBON);
