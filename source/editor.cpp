@@ -2213,7 +2213,7 @@ namespace
 
     bool replaceCurrentSearchMatch()
     {
-        if(searchText.empty() || replaceText.empty()) return false;
+        if(searchText.empty()) return false;
         if(searchMatchStart==std::string::npos && !findNextSearchMatch()) return false;
         const std::string haystack=foldSearchText(document),needle=foldSearchText(searchText);
         if(haystack.compare(searchMatchStart,needle.size(),needle)!=0)
