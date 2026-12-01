@@ -4097,7 +4097,8 @@ namespace
         drawKey({4,29,74,43},uiText("Campo"),searchFieldActive,0.30f);
         drawKey({82,29,72,43},uiText("Siguiente"),false,0.28f);
         drawKey({158,29,72,43},uiText("Reemplazar"),false,0.25f);
-        drawKey({234,29,78,43},uiText("Todos"),false,0.30f);
+        drawKey({234,29,52,43},uiText("Todos"),false,0.27f);
+        drawCloseButton(290.0f,39.0f,0.92f);
     }
 
     void drawBottomScreen(bool shift,bool alt)
@@ -4221,7 +4222,8 @@ namespace
             if(x>=4 && x<=78) return 320;
             if(x>=82 && x<=154) return 321;
             if(x>=158 && x<=230) return 322;
-            if(x>=234 && x<=312) return 323;
+            if(x>=234 && x<=286) return 323;
+            if(x>=288 && x<=314 && y>=35 && y<=67) return 324;
             return -1;
         }
 
@@ -4375,20 +4377,40 @@ namespace
             mainMenuNotice=false;
             return;
         }
-        if(searchReplaceOpen && key>=320 && key<=323)
+        if(searchReplaceOpen && key>=320 && key<=324)
         {
             if(key==320) searchFieldActive=!searchFieldActive;
-            else if(key==321) { searchCursor=0; findNextSearchMatch(); }
+            else if(key==321) findNextSearchMatch();
             else if(key==322) replaceCurrentSearchMatch();
-            else replaceAllSearchMatches();
+            else if(key==323) replaceAllSearchMatches();
+            else { searchReplaceOpen=false; searchMatchStart=std::string::npos; clearSelection(); }
             return;
         }
         if(searchReplaceOpen)
         {
             std::string& target=searchFieldActive?searchText:replaceText;
-            if(key==103) { if(!target.empty()) { const std::size_t p=previousUTF8(target,target.size()); target.erase(p); } return; }
-            if(key==101) { target.push_back(' '); return; }
-            if(key>=0 && key<50) { const int rr=key/10,cc=key%10; const char* value=getKeyLabel(keyboard[rr][cc],shift,alt,capsLock); if(value && value[0]) target+=value; }
+            if(key==103)
+            {
+                if(!target.empty()) { const std::size_t p=previousUTF8(target,target.size()); target.erase(p); }
+                if(searchFieldActive) { searchCursor=cursorPosition; searchMatchStart=std::string::npos; }
+                return;
+            }
+            if(key==101)
+            {
+                target.push_back(' ');
+                if(searchFieldActive) { searchCursor=cursorPosition; searchMatchStart=std::string::npos; }
+                return;
+            }
+            if(key>=0 && key<50)
+            {
+                const int rr=key/10,cc=key%10;
+                const char* value=getKeyLabel(keyboard[rr][cc],shift,alt,capsLock);
+                if(value && value[0])
+                {
+                    target+=value;
+                    if(searchFieldActive) { searchCursor=cursorPosition; searchMatchStart=std::string::npos; }
+                }
+            }
             return;
         }
         if(key>=201 && key<=225)
@@ -4790,13 +4812,33 @@ void Editor_Run()
                 manualPanDpadKey=0;
                 nextManualPanRepeat=0;
             }
+            else if((pressed&KEY_A) && manualFadeMode==0 && manualPage==0)
+            {
+                manualPage=1;
+                manualFadeMode=1;
+                manualFadeStart=now;
+            }
+            else if((pressed&KEY_Y) && manualFadeMode==0 && manualPage==1)
+            {
+                manualPage=0;
+                manualFadeMode=1;
+                manualFadeStart=now;
+            }
             else if((pressed&KEY_TOUCH) && manualFadeMode==0)
             {
                 touchPosition touch; hidTouchRead(&touch);
                 const float tx=static_cast<float>(touch.px),ty=static_cast<float>(touch.py);
                 if(tx>=287.0f && tx<=319.0f && ty>=13.0f && ty<=37.0f)
-                { manualFadeMode=4; manualFadeStart=now; }
-
+                {
+                    manualFadeMode=4;
+                    manualFadeStart=now;
+                }
+                else if(tx>=180.0f && tx<=310.0f && ty>=198.0f && ty<=235.0f)
+                {
+                    manualPage=1-manualPage;
+                    manualFadeMode=1;
+                    manualFadeStart=now;
+                }
             }
             C2D_SpriteSheet activeDiagram=mainMenuEnglish?manualDiagramEN:manualDiagramES;
             if(!activeDiagram) activeDiagram=manualDiagramES?manualDiagramES:manualDiagramEN;
@@ -4856,6 +4898,7 @@ void Editor_Run()
         {
             searchReplaceOpen=!searchReplaceOpen;
             searchFieldActive=true;
+            searchCursor=cursorPosition;
             searchMatchStart=std::string::npos;
             activeTouchKey=-1; nextRepeatTime=0; lastLPress=0;
         }
@@ -4863,7 +4906,7 @@ void Editor_Run()
         {
             if(pressed&KEY_B) { searchReplaceOpen=false; searchMatchStart=std::string::npos; clearSelection(); }
             else if(pressed&KEY_A) searchFieldActive=!searchFieldActive;
-            else if(pressed&KEY_R) { searchCursor=0; findNextSearchMatch(); }
+            else if(pressed&KEY_R) { findNextSearchMatch(); }
             else if(pressed&KEY_ZR) replaceCurrentSearchMatch();
             else if(pressed&KEY_Y) replaceAllSearchMatches();
             if(!searchReplaceOpen) { drawEditor(false,false); continue; }
