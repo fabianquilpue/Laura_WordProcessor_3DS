@@ -1755,24 +1755,16 @@ namespace
         return w;
     }
 
-    float measureFontCapHeightAtSize(float size)
+    float measureTextHeightAtScale(const std::string& s,float scale)
     {
-        const float clampedSize=std::max(MIN_FONT_SIZE,
-                                        std::min(MAX_FONT_SIZE,size));
-        const int sizeKey=static_cast<int>(std::round(clampedSize*10.0f));
-        static std::map<int,float> capHeightCache;
-        const auto cached=capHeightCache.find(sizeKey);
-        if(cached!=capHeightCache.end())
-            return cached->second;
+        if(s.empty()) return 0.0f;
 
-        const float scale=TEXT_SCALE*(clampedSize/12.0f);
         C2D_Text sample;
-        C2D_TextParse(&sample,textBuffer,"H");
+        C2D_TextParse(&sample,textBuffer,s.c_str());
         C2D_TextOptimize(&sample);
-        float capHeight=0.0f;
-        C2D_TextGetDimensions(&sample,scale,scale,nullptr,&capHeight);
-        capHeightCache[sizeKey]=capHeight;
-        return capHeight;
+        float height=0.0f;
+        C2D_TextGetDimensions(&sample,scale,scale,nullptr,&height);
+        return height;
     }
 
     float getCharacterWidthAt(std::size_t position)
@@ -1861,14 +1853,21 @@ namespace
     void drawStyledLine(std::size_t start,std::size_t end,float x,float y,
                         float extraSpace=0.0f)
     {
-        float largestLineSize=MIN_FONT_SIZE;
+        float largestLineHeight=0.0f;
         for(std::size_t scan=start;scan<end;scan=nextUTF8(document,scan))
         {
+            const std::size_t next=nextUTF8(document,scan);
+            const std::string character=document.substr(scan,next-scan);
+            if(character=="\t") continue;
             const auto styleIt=characterStyles.find(scan);
             const float candidate=styleIt==characterStyles.end()
                 ? typingFontSize : styleIt->second.size;
-            largestLineSize=std::max(largestLineSize,
-                std::max(MIN_FONT_SIZE,std::min(MAX_FONT_SIZE,candidate)));
+            const float clamped=std::max(MIN_FONT_SIZE,
+                                         std::min(MAX_FONT_SIZE,candidate));
+            const float scale=TEXT_SCALE*(clamped/12.0f);
+            largestLineHeight=std::max(
+                largestLineHeight,measureTextHeightAtScale(character,scale)
+            );
         }
 
         std::size_t p=start;
@@ -1905,13 +1904,10 @@ namespace
             // Delante del papel (Z=0.50) y detrás del texto (Z=0.80).
             const bool selectedCharacter=hasSelection &&
                 p>=selectionStart() && p<selectionEnd();
-            // Alinear la línea base usando la altura real de la mayúscula,
-            // no una proporción estimada del tamaño en puntos.
-            const float lineBaseOffset=std::max(
-                0.0f,measureFontCapHeightAtSize(largestLineSize)-
-                     measureFontCapHeightAtSize(clampedSize)
-            );
-            const float glyphY=y+lineBaseOffset;
+            // Alinear el borde inferior medido de cada glifo con la misma
+            // línea base, usando sus dimensiones reales a la escala aplicada.
+            const float glyphHeight=measureTextHeightAtScale(ch,scale);
+            const float glyphY=y+std::max(0.0f,largestLineHeight-glyphHeight);
             const u32 textRed=st.color&0xFFu;
             const u32 textGreen=(st.color>>8)&0xFFu;
             const u32 textBlue=(st.color>>16)&0xFFu;
