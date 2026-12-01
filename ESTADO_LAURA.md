@@ -809,3 +809,13 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - Se conserva la separación normal entre párrafos, de modo que el segundo párrafo —el que contiene «bold», «italic» y «underline»— pueda permanecer junto al primero en la página inicial.
 - No se modificó el texto, el formato de los términos, la paginación del resto del manual, ni ninguna otra sección del programa.
 - Rama: `work/diagnostico-inicial`; `main` permanece intacta. Compilación pendiente.
+
+
+## Manual en tres páginas, autoría completa y selector de idioma (2026-12-01)
+
+- «Manual del usuario» y «User manual» quedan organizados en exactamente tres páginas cada uno.
+- La primera página de cada idioma reúne en un solo párrafo continuo los dos bloques iniciales, conservando íntegro el texto y los estilos de negrita, cursiva y subrayado.
+- Las páginas segunda y tercera contienen, respectivamente, el párrafo de diseño ergonómico y el párrafo de controles físicos. El paginador del Manual asigna expresamente un párrafo a cada página; la paginación de «Acerca de» no se altera.
+- La autoría se actualiza a «Fabián Contreras Abara» en las líneas de crédito castellana e inglesa.
+- El selector conserva su lógica actual y actualiza sus etiquetas: «SWITCH LANGUAGE» para la opción que antes decía «LANGUAGE» y «CAMBIAR IDIOMA» para la opción que antes decía «IDIOMA».
+- Rama: `work/diagnostico-inicial`; `main` permanece intacta. Compilación y artefacto pendientes de verificación en GitHub Actions.

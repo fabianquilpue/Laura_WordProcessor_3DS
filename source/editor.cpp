@@ -3953,7 +3953,7 @@ namespace
             mainMenuEnglish?"SAVE":"GUARDAR",
             mainMenuEnglish?"SAVE AS":"GUARDAR COMO",
             mainMenuEnglish?"USER MANUAL":"MANUAL DEL USUARIO",
-            mainMenuEnglish?"IDIOMA":"LANGUAGE",
+            mainMenuEnglish?"CAMBIAR IDIOMA":"SWITCH LANGUAGE",
             mainMenuEnglish?"ABOUT":"ACERCA DE",
             mainMenuEnglish?"EXIT PROGRAM":"SALIR DEL PROGRAMA"
         };
@@ -4058,7 +4058,8 @@ namespace
 
     int drawFlowTextPage(const std::vector<std::vector<ManualRun>>& paragraphs,
                           int targetPage,int desiredPages,int& totalPages,float scale,float lineHeight,
-                          float top,float bottom,float firstParagraphExtraGap=0.0f)
+                          float top,float bottom,float firstParagraphExtraGap=0.0f,
+                          bool oneParagraphPerPage=false)
     {
         (void)desiredPages; // La cantidad de páginas se determina por el flujo real de párrafos.
         constexpr float left=20.0f,right=300.0f;
@@ -4107,28 +4108,38 @@ namespace
             paragraphHeights[p]=static_cast<float>(lines)*lineHeight;
         }
 
-        // Paginación secuencial: conserva el orden original y coloca cada
-        // párrafo completo en la página actual mientras quepa. No redistribuye
-        // párrafos para equilibrar páginas ni agrupa contenidos por tema.
+        // El Manual aprobado usa exactamente tres pantallas: cada bloque
+        // de contenido ocupa su propia página. Las demás secciones conservan
+        // la paginación secuencial automática.
         std::vector<std::pair<int,int>> pageRanges;
-        int pageStart=0;
-        float pageHeight=0.0f;
-        for(int p=0;p<paragraphCount;++p)
+        if(oneParagraphPerPage)
         {
-            const float itemHeight=paragraphHeights[p]+(p>pageStart?paragraphGap:0.0f)+(p==0?firstParagraphExtraGap:0.0f);
-            if(p>pageStart && pageHeight+itemHeight>availableHeight+0.01f)
-            {
-                pageRanges.push_back({pageStart,p});
-                pageStart=p;
-                pageHeight=paragraphHeights[p];
-            }
-            else
-            {
-                pageHeight+=itemHeight;
-            }
+            for(int p=0;p<paragraphCount;++p)
+                pageRanges.push_back({p,p+1});
         }
-        if(pageStart<paragraphCount)
-            pageRanges.push_back({pageStart,paragraphCount});
+        else
+        {
+            // Paginación secuencial: conserva el orden original y coloca cada
+            // párrafo completo en la página actual mientras quepa.
+            int pageStart=0;
+            float pageHeight=0.0f;
+            for(int p=0;p<paragraphCount;++p)
+            {
+                const float itemHeight=paragraphHeights[p]+(p>pageStart?paragraphGap:0.0f)+(p==0?firstParagraphExtraGap:0.0f);
+                if(p>pageStart && pageHeight+itemHeight>availableHeight+0.01f)
+                {
+                    pageRanges.push_back({pageStart,p});
+                    pageStart=p;
+                    pageHeight=paragraphHeights[p];
+                }
+                else
+                {
+                    pageHeight+=itemHeight;
+                }
+            }
+            if(pageStart<paragraphCount)
+                pageRanges.push_back({pageStart,paragraphCount});
+        }
         if(pageRanges.empty())
             pageRanges.push_back({0,paragraphCount});
 
@@ -4277,8 +4288,7 @@ namespace
         if(!mainMenuEnglish)
         {
             paragraphs={
-                {{"«",COLOR_CARBON,false,false,false},{"Laura",COLOR_MUSGO,true,false,false},{"» es un procesador de textos diseñado para Nintendo 3DS.",COLOR_CARBON,false,false,false}},
-                {{"Posee herramientas esenciales para la edición básica de texto: ",COLOR_CARBON,false,false,false},{"negrita",COLOR_CARBON,true,false,false},{", ",COLOR_CARBON,false,false,false},{"cursiva",COLOR_CARBON,false,true,false},{", ",COLOR_CARBON,false,false,false},{"subrayado",COLOR_CARBON,false,false,true},{", alineación, interlineado, color y tamaño de fuente, entre otras. Sus archivos se exportan en formato RTF (Rich Text Format).",COLOR_CARBON,false,false,false}},
+                {{"«",COLOR_CARBON,false,false,false},{"Laura",COLOR_MUSGO,true,false,false},{"» es un procesador de textos diseñado para Nintendo 3DS. Posee herramientas esenciales para la edición básica de texto: ",COLOR_CARBON,false,false,false},{"negrita",COLOR_CARBON,true,false,false},{", ",COLOR_CARBON,false,false,false},{"cursiva",COLOR_CARBON,false,true,false},{", ",COLOR_CARBON,false,false,false},{"subrayado",COLOR_CARBON,false,false,true},{", alineación, interlineado, color y tamaño de fuente, entre otras. Sus archivos se exportan en formato RTF (Rich Text Format).",COLOR_CARBON,false,false,false}},
                 {{"Este software ha sido diseñado ergonómicamente en torno a la consola, contando con un teclado táctil de tres capas y funciones de acceso rápido mediante botones físicos.",COLOR_CARBON,false,false,false}},
                 {{"Los botones ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" y ",COLOR_CARBON,false,false,false},{"ZL",COLOR_NARANJA,true,false,false},{" sirven como ",COLOR_CARBON,false,false,false},{"modificadores",COLOR_NARANJA,true,false,false},{", tanto para el teclado como para los botones. El diagrama superior muestra las funciones disponibles.",COLOR_CARBON,false,false,false}}
             };
@@ -4286,8 +4296,7 @@ namespace
         else
         {
             paragraphs={
-                {{"«",COLOR_CARBON,false,false,false},{"Laura",COLOR_MUSGO,true,false,false},{"» is a word processor designed for the Nintendo 3DS.",COLOR_CARBON,false,false,false}},
-                {{"It includes essential tools for basic text editing: ",COLOR_CARBON,false,false,false},{"bold",COLOR_CARBON,true,false,false},{", ",COLOR_CARBON,false,false,false},{"italic",COLOR_CARBON,false,true,false},{", ",COLOR_CARBON,false,false,false},{"underline",COLOR_CARBON,false,false,true},{", alignment, line spacing, font color and font size, among others. Documents are exported in RTF (Rich Text Format).",COLOR_CARBON,false,false,false}},
+                {{"«",COLOR_CARBON,false,false,false},{"Laura",COLOR_MUSGO,true,false,false},{"» is a word processor designed for the Nintendo 3DS. It includes essential tools for basic text editing: ",COLOR_CARBON,false,false,false},{"bold",COLOR_CARBON,true,false,false},{", ",COLOR_CARBON,false,false,false},{"italic",COLOR_CARBON,false,true,false},{", ",COLOR_CARBON,false,false,false},{"underline",COLOR_CARBON,false,false,true},{", alignment, line spacing, font color and font size, among others. Documents are exported in RTF (Rich Text Format).",COLOR_CARBON,false,false,false}},
                 {{"This software has been ergonomically designed around the console. It features a three-layer touch keyboard and quick-access functions through physical buttons.",COLOR_CARBON,false,false,false}},
                 {{"The ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" and ",COLOR_CARBON,false,false,false},{"ZL",COLOR_NARANJA,true,false,false},{" buttons act as ",COLOR_CARBON,false,false,false},{"modifiers",COLOR_NARANJA,true,false,false},{" for both the keyboard and physical controls. The upper diagram shows the available functions.",COLOR_CARBON,false,false,false}}
             };
@@ -4302,7 +4311,7 @@ namespace
         drawCloseButton(286.0f,13.5f,0.97f); // centro vertical alineado con el banner
         // Mantener el segundo párrafo (bold, italic y underline) en la primera
         // página del User manual: usar solo la separación normal entre párrafos.
-        drawFlowTextPage(paragraphs,manualPage,2,manualTotalPages,0.44f,17.0f,57.0f,188.0f);
+        drawFlowTextPage(paragraphs,manualPage,3,manualTotalPages,0.44f,17.0f,57.0f,188.0f,0.0f,true);
         manualPage=std::max(0,std::min(manualPage,manualTotalPages-1));
         drawPageNavigationButtons(manualPage,manualTotalPages,manualPageActionSelection);
 
@@ -4410,7 +4419,7 @@ namespace
                 {{"Su nombre también evoca una tradición presente en la historia de estas máquinas: dedicar algunos modelos a hijas y descendientes, llevando sus nombres a objetos destinados a acompañar la escritura.",COLOR_CARBON,false,false,false}},
                 {{"Laura recoge ese gesto como homenaje familiar y lo reinterpreta en una pequeña máquina de escribir digital para Nintendo 3DS.",COLOR_CARBON,false,false,false}},
                 {{"Laura es un proyecto independiente y sin fines de lucro.",COLOR_CARBON,false,false,false}},
-                {{"Creado por Fabián Contreras, artista y docente, Chile.",COLOR_CARBON,false,false,false}},
+                {{"Creado por Fabián Contreras Abara, artista y docente, Chile.",COLOR_CARBON,false,false,false}},
                 {{"Desarrollado con la ayuda de ChatGPT.",COLOR_CARBON,false,false,false}},
                 {{"Se permite descargar, utilizar y redistribuir copias íntegras de Laura, sin modificaciones y conservando los avisos de autoría y la licencia.",COLOR_CARBON,false,false,false}},
                 {{"El código puede estudiarse y modificarse exclusivamente para uso personal y privado. Las versiones modificadas no pueden compartirse ni distribuirse.",COLOR_CARBON,false,false,false}},
@@ -4425,7 +4434,7 @@ namespace
                 {{"Its name also evokes a tradition in typewriter history: dedicating certain models to daughters and descendants, carrying their names into objects made to accompany writing.",COLOR_CARBON,false,false,false}},
                 {{"Laura carries that gesture forward as a family tribute, reimagined as a small digital typewriter for Nintendo 3DS.",COLOR_CARBON,false,false,false}},
                 {{"Laura is an independent, non-profit project.",COLOR_CARBON,false,false,false}},
-                {{"Created by Fabián Contreras, artist and educator, Chile.",COLOR_CARBON,false,false,false}},
+                {{"Created by Fabián Contreras Abara, artist and educator, Chile.",COLOR_CARBON,false,false,false}},
                 {{"Developed with the help of ChatGPT.",COLOR_CARBON,false,false,false}},
                 {{"You may download, use and redistribute complete, unmodified copies of Laura, provided that copyright and license notices are preserved.",COLOR_CARBON,false,false,false}},
                 {{"You may study and modify the source code exclusively for your own personal and private use. Modified versions may not be shared or distributed.",COLOR_CARBON,false,false,false}},
