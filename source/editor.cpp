@@ -3778,7 +3778,7 @@ namespace
             if(fileBrowserOpen)
             {
                 if(!fileOpenConfirmationOpen && x>=22.0f && x<=298.0f && y>=79.0f && y<=204.0f)
-                    return 400+fileBrowserFirstVisible+std::min(4,static_cast<int>((y-88.0f)/23.0f));
+                    return 400+fileBrowserFirstVisible+std::min(4,static_cast<int>((y-79.0f)/25.0f));
                 return -1;
             }
             if(confirmationAction!=0) return -1;
@@ -4378,7 +4378,10 @@ void Editor_Run()
             if(mainMenuOpen)
             {
                 if(fileBrowserOpen)
-                    closeFileBrowser();
+                {
+                    if(fileOpenConfirmationOpen) { fileOpenConfirmationOpen=false; fileOpenConfirmationTouchArmed=-1; }
+                    else closeFileBrowser();
+                }
                 else
                 {
                     mainMenuOpen=false;
@@ -4414,14 +4417,14 @@ void Editor_Run()
         {
             if(fileBrowserOpen)
             {
-                    if(pressed&(KEY_UP|KEY_DOWN))
+                    if(!fileOpenConfirmationOpen && (pressed&(KEY_UP|KEY_DOWN)))
                 {
                     fileBrowserSelection=std::max(0,std::min(
                         std::max(0,static_cast<int>(fileBrowserEntries.size())-1),
                         fileBrowserSelection+((pressed&KEY_UP)?-1:1)));
                     nextMenuNavigationRepeat=now+PHYSICAL_REPEAT_DELAY;
                 }
-                else if((held&(KEY_UP|KEY_DOWN)) && now>=nextMenuNavigationRepeat)
+                else if(!fileOpenConfirmationOpen && (held&(KEY_UP|KEY_DOWN)) && now>=nextMenuNavigationRepeat)
                 {
                     fileBrowserSelection=std::max(0,std::min(
                         std::max(0,static_cast<int>(fileBrowserEntries.size())-1),
