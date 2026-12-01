@@ -1786,19 +1786,19 @@ namespace
     float getCharacterGlyphHeightAt(std::size_t position)
     {
         if(position>=document.size() || isSeparator(document[position])) return 0.0f;
-        const std::size_t next=nextUTF8(document,position);
-        const std::string ch=document.substr(position,next-position);
         const auto it=characterStyles.find(position);
         const float size=std::max(MIN_FONT_SIZE,std::min(MAX_FONT_SIZE,
             it==characterStyles.end()?typingFontSize:it->second.size));
         const int sizeKey=static_cast<int>(std::round(size*10.0f));
-        static std::map<std::pair<std::string,int>,float> heightCache;
-        const auto key=std::make_pair(ch,sizeKey);
-        const auto cached=heightCache.find(key);
+        // Usar siempre la caja tipográfica de una M, no la altura visible
+        // particular de cada glifo. Así todos comparten una misma línea base.
+        static std::map<int,float> heightCache;
+        const auto cached=heightCache.find(sizeKey);
         if(cached!=heightCache.end()) return cached->second;
-        const float height=measureTextHeightAtScale(ch,TEXT_SCALE*(size/12.0f));
-        if(heightCache.size()>4096) heightCache.clear();
-        heightCache[key]=height;
+        const float height=measureTextHeightAtScale(
+            "M",TEXT_SCALE*(size/12.0f));
+        if(heightCache.size()>128) heightCache.clear();
+        heightCache[sizeKey]=height;
         return height;
     }
 
@@ -1932,7 +1932,10 @@ namespace
                 p>=selectionStart() && p<selectionEnd();
             // Mantener una línea base común, independiente del tamaño máximo
             // presente en la línea. Los caracteres grandes ascienden desde ella.
-            const float glyphHeight=measureTextHeightAtScale(ch,scale);
+            // C2D posiciona el texto desde la caja de línea, no desde el
+            // contorno visible del carácter. La caja de M mantiene la misma
+            // línea base para letras estrechas, acentos y tamaños distintos.
+            const float glyphHeight=measureTextHeightAtScale("M",scale);
             const float glyphY=baselineY-glyphHeight;
             const u32 textRed=st.color&0xFFu;
             const u32 textGreen=(st.color>>8)&0xFFu;
@@ -2436,6 +2439,7 @@ namespace
         drawKey({165.0f,153.0f,137.0f,29.0f},uiText("Siguiente"),false,0.38f);
         drawKey({18.0f,188.0f,137.0f,29.0f},uiText("Reemplazar"),false,0.37f);
         drawKey({165.0f,188.0f,137.0f,29.0f},uiText("Reemplazar todos"),false,0.32f);
+        drawCenteredText(uiText("B: cerrar"),160.0f,221.0f,0.34f,COLOR_MUSGO);
     }
 
     void drawFormatMenu()
@@ -2527,7 +2531,9 @@ namespace
 
     void changeSelectedSize(float delta)
     {
-        if(!hasSelection)
+        const std::size_t a=std::min(cursorPosition,selectionAnchor);
+        const std::size_t b=std::max(cursorPosition,selectionAnchor);
+        if(a>=b)
         {
             typingFontSize=std::max(MIN_FONT_SIZE,
                                    std::min(MAX_FONT_SIZE,typingFontSize+delta));
@@ -2538,15 +2544,22 @@ namespace
             cursorLastMoved=osGetTime();
             return;
         }
-        const std::size_t a=selectionStart(),b=selectionEnd();
+
         const float referenceSize=getCursorStyle().size;
-        pushUndo();
+        bool changed=false;
         for(std::size_t p=a;p<b;p=nextUTF8(document,p))
+            if(!isSeparator(document[p])) { changed=true; break; }
+        if(changed)
         {
-            if(isSeparator(document[p])) continue;
-            TextStyle st=getCharacterStyleAt(p);
-            st.size=std::max(MIN_FONT_SIZE,std::min(MAX_FONT_SIZE,st.size+delta));
-            characterStyles[p]=st;
+            pushUndo();
+            for(std::size_t p=a;p<b;p=nextUTF8(document,p))
+            {
+                if(isSeparator(document[p])) continue;
+                TextStyle st=getCharacterStyleAt(p);
+                st.size=std::max(MIN_FONT_SIZE,std::min(MAX_FONT_SIZE,st.size+delta));
+                characterStyles[p]=st;
+            }
+            markModified();
         }
         typingFontSize=std::max(MIN_FONT_SIZE,std::min(MAX_FONT_SIZE,referenceSize+delta));
         reset3DSliderAnchor();
@@ -2554,7 +2567,6 @@ namespace
         buildVisualLines();
         updateScroll();
         cursorLastMoved=osGetTime();
-        markModified();
     }
 
     void changeSelectedColor(u32 color,bool background)
@@ -2690,29 +2702,31 @@ namespace
         markModified();
     }
 
-    void setSelectedFontSize(float requestedSize)
+    void applyFontSizeToRange(std::size_t start,std::size_t end,float requestedSize)
     {
         const float size=std::max(MIN_FONT_SIZE,std::min(MAX_FONT_SIZE,requestedSize));
-        // La selección puede seguir activa mientras se navega por el teclado
-        // numérico del sistema; no depender exclusivamente de hasSelection.
-        const bool applyToSelection=(hasSelection || selectionMode) &&
-                                   cursorPosition!=selectionAnchor;
-        if(applyToSelection)
+        start=std::min(start,document.size());
+        end=std::min(end,document.size());
+        if(start>end) std::swap(start,end);
+
+        bool changed=false;
+        for(std::size_t p=start;p<end;p=nextUTF8(document,p))
         {
-            const std::size_t a=selectionStart(),b=selectionEnd();
-            if(a<b)
+            if(!isSeparator(document[p])) { changed=true; break; }
+        }
+        if(changed)
+        {
+            pushUndo();
+            for(std::size_t p=start;p<end;p=nextUTF8(document,p))
             {
-                pushUndo();
-                for(std::size_t p=a;p<b;p=nextUTF8(document,p))
-                {
-                    // Modificar sólo el tamaño conserva negrita, cursiva,
-                    // subrayado y colores propios de cada carácter.
-                    TextStyle st=getCharacterStyleAt(p);
-                    st.size=size;
-                    characterStyles[p]=st;
-                }
-                markModified();
+                if(isSeparator(document[p])) continue;
+                // Se modifica exclusivamente size: el resto de atributos
+                // individuales de cada carácter permanece intacto.
+                TextStyle st=getCharacterStyleAt(p);
+                st.size=size;
+                characterStyles[p]=st;
             }
+            markModified();
         }
         typingFontSize=size;
         reset3DSliderAnchor();
@@ -2722,12 +2736,23 @@ namespace
         cursorLastMoved=osGetTime();
     }
 
+    void setSelectedFontSize(float requestedSize)
+    {
+        // Los extremos son la fuente de verdad: el estado visual de selección
+        // puede cambiar al abrir el teclado del sistema.
+        const std::size_t a=std::min(cursorPosition,selectionAnchor);
+        const std::size_t b=std::max(cursorPosition,selectionAnchor);
+        if(a<b) applyFontSizeToRange(a,b,requestedSize);
+        else applyFontSizeToRange(cursorPosition,cursorPosition,requestedSize);
+    }
+
     void editFontSizeManually()
     {
         const std::size_t savedCursor=cursorPosition;
         const std::size_t savedAnchor=selectionAnchor;
-        const bool hadSelection=(hasSelection || selectionMode) &&
-                                savedCursor!=savedAnchor;
+        const std::size_t savedStart=std::min(savedCursor,savedAnchor);
+        const std::size_t savedEnd=std::max(savedCursor,savedAnchor);
+        const bool hadSelection=savedStart<savedEnd;
         char input[8]={0};
         SwkbdState keyboardState;
         swkbdInit(&keyboardState,SWKBD_TYPE_NUMPAD,1,5);
@@ -2740,13 +2765,16 @@ namespace
         if(end==input || *end!='\\0' || !std::isfinite(value) ||
            value<MIN_FONT_SIZE || value>MAX_FONT_SIZE)
             return;
-        // Restaurar explícitamente ambos extremos de la selección después
-        // de cerrar el teclado del sistema.
+
         cursorPosition=std::min(savedCursor,document.size());
         selectionAnchor=std::min(savedAnchor,document.size());
         hasSelection=hadSelection;
         selectionMode=false;
-        setSelectedFontSize(value);
+        // Aplicar usando los índices capturados antes del teclado numérico;
+        // no depender de los flags que el sistema pueda alterar al cerrarse.
+        applyFontSizeToRange(savedStart,savedEnd,value);
+        hasSelection=hadSelection;
+        selectionMode=false;
     }
 
     void activateFormatMenu(int action)
@@ -4001,9 +4029,10 @@ namespace
         const char* instruction=(fileBrowserMode==0 && !fileBrowserEntries.empty())
             ? (mainMenuEnglish?"Select a document from the list":"Selecciona un documento de la lista")
             : uiText(fileBrowserMessage.c_str());
-        drawCenteredText(instruction,160,55,
-            fileBrowserMode==0 && !fileBrowserEntries.empty()?0.52f:0.43f,
-            COLOR_CARBON,0.99f);
+        if(fileBrowserMode==0 && !fileBrowserEntries.empty())
+            drawText(instruction,22.0f,55.0f,0.52f,COLOR_CARBON,0.99f);
+        else
+            drawCenteredText(instruction,160,55,0.43f,COLOR_CARBON,0.99f);
         const int count=static_cast<int>(fileBrowserEntries.size());
         for(int i=0;i<5 && fileBrowserFirstVisible+i<count;++i)
         {
@@ -4220,6 +4249,7 @@ namespace
         C2D_DrawRectSolid(8.0f,231.0f,0.21f,304.0f,1.0f,COLOR_BORDE);
         drawMenuBanner(mainMenuEnglish?"START MENU":"MENÚ DE INICIO",14.5f,27.0f,0.45f);
         drawCloseButton(286.0f,16.5f);
+        drawCenteredText(uiText("B: cerrar"),160.0f,218.0f,0.34f,COLOR_MUSGO);
 
         const char* items[]={
             mainMenuEnglish?"NEW FILE":"NUEVO ARCHIVO",
@@ -5651,7 +5681,7 @@ void Editor_Run()
         }
         if(searchReplaceOpen)
         {
-            if(pressed&KEY_B) { searchReplaceOpen=false; searchMatchStart=std::string::npos; clearSelection(); }
+            if(pressed&KEY_B) { searchReplaceOpen=false; searchMatchStart=std::string::npos; clearSelection(); closedMenuWithB=true; }
             else if(pressed&KEY_A) searchFieldActive=!searchFieldActive;
             else if(pressed&KEY_R) { findNextSearchMatch(); }
             else if(pressed&KEY_ZR) replaceCurrentSearchMatch();
@@ -5662,34 +5692,46 @@ void Editor_Run()
             continue;
         }
 
-        if((pressed&KEY_START) && !mainMenuOpen)
+        if(pressed&KEY_START)
         {
-            formatMenuOpen=false;
-            formatMenuNotice=false;
-            mainMenuOpen=true;
-            mainMenuTouchArmed=-1;
-            mainMenuNotice=false;
+            if(mainMenuOpen && !fileBrowserOpen && confirmationAction==0)
+            {
+                mainMenuOpen=false;
+                mainMenuTouchArmed=-1;
+                mainMenuNotice=false;
+            }
+            else if(!mainMenuOpen && !formatMenuOpen && !searchReplaceOpen)
+            {
+                mainMenuOpen=true;
+                formatMenuOpen=false;
+                formatMenuNotice=false;
+                mainMenuTouchArmed=-1;
+                mainMenuNotice=false;
+            }
             activeTouchKey=-1;
             nextRepeatTime=0;
         }
 
+        // B sólo tiene efecto de cierre en superficies que muestran una
+        // glosa explícita de volver/cerrar/cancelar. Se consume aquí para
+        // impedir que el mismo pulso llegue también a Deshacer.
         if((pressed&KEY_B) && mainMenuOpen && confirmationAction==0)
         {
-            if(mainMenuOpen)
+            if(fileBrowserOpen)
             {
-                if(fileBrowserOpen)
+                if(fileOpenConfirmationOpen)
                 {
-                    if(fileOpenConfirmationOpen) { fileOpenConfirmationOpen=false; fileOpenConfirmationTouchArmed=-1; }
-                    else closeFileBrowser();
+                    fileOpenConfirmationOpen=false;
+                    fileOpenConfirmationTouchArmed=-1;
                 }
                 else
-                {
-                    mainMenuOpen=false;
-                    mainMenuTouchArmed=-1;
-                }
+                    closeFileBrowser(); // La pantalla muestra «B: volver».
             }
             else
-                formatMenuOpen=false;
+            {
+                mainMenuOpen=false; // El menú muestra «B: cerrar».
+                mainMenuTouchArmed=-1;
+            }
             mainMenuNotice=false;
             formatMenuNotice=false;
             closedMenuWithB=true;
@@ -5978,7 +6020,8 @@ void Editor_Run()
         if(!mainMenuOpen && (pressed&KEY_A))
             pasteClipboard(shift||alt);
 
-        if((pressed&KEY_B) && !closedMenuWithB && !mainMenuOpen)
+        if((pressed&KEY_B) && !closedMenuWithB && !mainMenuOpen &&
+           !formatMenuOpen && !searchReplaceOpen)
         {
             if(shift || alt)
                 redoAction();
