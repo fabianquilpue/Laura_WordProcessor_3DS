@@ -4085,7 +4085,7 @@ namespace
                 };
                 drawAboutParagraph(p1,1,y); drawAboutParagraph(p2,1,y); drawAboutParagraph(p3,1,y);
             }
-            else
+            else if(aboutPage==1)
             {
                 const ManualRun p1[]={
                     {"Laura es un proyecto independiente y sin fines de lucro.",COLOR_CARBON,false,false,false}
@@ -4094,10 +4094,23 @@ namespace
                     {"Creado por Fabián Contreras, artista y docente, Chile.",COLOR_CARBON,false,false,false}
                 };
                 const ManualRun p3[]={
-                    {"El proyecto se distribuye bajo la licencia Creative Commons Atribución-NoComercial 4.0 Internacional (CC BY-NC 4.0). No se permite su redistribución con fines comerciales.",COLOR_CARBON,false,false,false}
+                    {"Desarrollado con la ayuda de ChatGPT.",COLOR_CARBON,false,false,false}
+                };
+                drawAboutParagraph(p1,1,y); drawAboutParagraph(p2,1,y); drawAboutParagraph(p3,1,y);
+            }
+            else
+            {
+                const ManualRun p1[]={
+                    {"Se permite descargar, utilizar y redistribuir copias íntegras de Laura, sin modificaciones y conservando los avisos de autoría y la licencia.",COLOR_CARBON,false,false,false}
+                };
+                const ManualRun p2[]={
+                    {"El código puede estudiarse y modificarse exclusivamente para uso personal y privado. Las versiones modificadas no pueden compartirse ni distribuirse.",COLOR_CARBON,false,false,false}
+                };
+                const ManualRun p3[]={
+                    {"Se prohíbe todo uso comercial: vender el programa, cobrar por su acceso o distribución, integrarlo en productos o servicios comerciales o explotarlo con fines de lucro.",COLOR_CARBON,false,false,false}
                 };
                 const ManualRun p4[]={
-                    {"Desarrollado con la ayuda de ChatGPT.",COLOR_CARBON,false,false,false}
+                    {"Los componentes de terceros conservan sus propias licencias. Consulta el archivo LICENSE para conocer las condiciones completas.",COLOR_CARBON,false,false,false}
                 };
                 drawAboutParagraph(p1,1,y); drawAboutParagraph(p2,1,y); drawAboutParagraph(p3,1,y); drawAboutParagraph(p4,1,y);
             }
@@ -4117,7 +4130,7 @@ namespace
                 };
                 drawAboutParagraph(p1,1,y); drawAboutParagraph(p2,1,y); drawAboutParagraph(p3,1,y);
             }
-            else
+            else if(aboutPage==1)
             {
                 const ManualRun p1[]={
                     {"Laura is an independent, non-profit project.",COLOR_CARBON,false,false,false}
@@ -4126,18 +4139,36 @@ namespace
                     {"Created by Fabián Contreras, artist and educator, Chile.",COLOR_CARBON,false,false,false}
                 };
                 const ManualRun p3[]={
-                    {"The project is distributed under the Creative Commons Attribution-NonCommercial 4.0 International license (CC BY-NC 4.0). Commercial redistribution is not permitted.",COLOR_CARBON,false,false,false}
+                    {"Developed with the help of ChatGPT.",COLOR_CARBON,false,false,false}
+                };
+                drawAboutParagraph(p1,1,y); drawAboutParagraph(p2,1,y); drawAboutParagraph(p3,1,y);
+            }
+            else
+            {
+                const ManualRun p1[]={
+                    {"You may download, use and redistribute complete, unmodified copies of Laura, provided that copyright and license notices are preserved.",COLOR_CARBON,false,false,false}
+                };
+                const ManualRun p2[]={
+                    {"You may study and modify the source code exclusively for your own personal and private use. Modified versions may not be shared or distributed.",COLOR_CARBON,false,false,false}
+                };
+                const ManualRun p3[]={
+                    {"All commercial use is prohibited, including selling the program, charging for access or distribution, incorporating it into commercial products or services, or exploiting it for profit.",COLOR_CARBON,false,false,false}
                 };
                 const ManualRun p4[]={
-                    {"Developed with the help of ChatGPT.",COLOR_CARBON,false,false,false}
+                    {"Third-party components remain subject to their own licenses. See the LICENSE file for the complete terms.",COLOR_CARBON,false,false,false}
                 };
                 drawAboutParagraph(p1,1,y); drawAboutParagraph(p2,1,y); drawAboutParagraph(p3,1,y); drawAboutParagraph(p4,1,y);
             }
         }
-        drawText(aboutPage==0?"1 / 2":"2 / 2",20.0f,211.0f,0.34f,COLOR_SECUNDARIO,0.98f);
-        drawKey({185.0f,202.0f,118.0f,25.0f},
-                aboutPage==0?(mainMenuEnglish?"Next":"Siguiente"):(mainMenuEnglish?"Previous":"Anterior"),
-                false,0.37f);
+        char pageLabel[16];
+        std::snprintf(pageLabel,sizeof(pageLabel),"%d / 3",aboutPage+1);
+        drawText(pageLabel,20.0f,211.0f,0.34f,COLOR_SECUNDARIO,0.98f);
+        if(aboutPage>0)
+            drawKey({20.0f,202.0f,118.0f,25.0f},
+                    mainMenuEnglish?"Previous":"Anterior",false,0.37f);
+        if(aboutPage<2)
+            drawKey({182.0f,202.0f,118.0f,25.0f},
+                    mainMenuEnglish?"Next":"Siguiente",false,0.37f);
         if(fadeAlpha>0) C2D_DrawRectSolid(0,0,0.99f,320,240,C2D_Color32(0,0,0,fadeAlpha));
     }
 
@@ -4879,16 +4910,19 @@ void Editor_Run()
         {
             if((pressed&KEY_B) && manualFadeMode==0)
             { manualFadeMode=4; manualFadeStart=now; }
-            else if((pressed&KEY_A) && manualFadeMode==0 && aboutPage==0) aboutPage=1;
-            else if((pressed&KEY_Y) && manualFadeMode==0 && aboutPage==1) aboutPage=0;
+            else if((pressed&KEY_A) && manualFadeMode==0 && aboutPage<2) ++aboutPage;
+            else if((pressed&KEY_Y) && manualFadeMode==0 && aboutPage>0) --aboutPage;
             else if((pressed&KEY_TOUCH) && manualFadeMode==0)
             {
                 touchPosition touch; hidTouchRead(&touch);
                 const float tx=static_cast<float>(touch.px),ty=static_cast<float>(touch.py);
                 if(tx>=287.0f && tx<=319.0f && ty>=13.0f && ty<=37.0f)
                 { manualFadeMode=4; manualFadeStart=now; }
-                else if(tx>=180.0f && tx<=310.0f && ty>=198.0f && ty<=235.0f)
-                    aboutPage=1-aboutPage;
+                else if(ty>=198.0f && ty<=235.0f)
+                {
+                    if(tx>=20.0f && tx<=140.0f && aboutPage>0) --aboutPage;
+                    else if(tx>=182.0f && tx<=300.0f && aboutPage<2) ++aboutPage;
+                }
             }
             drawEditor(false,false);
             continue;
