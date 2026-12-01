@@ -2257,9 +2257,8 @@ namespace
 
     void drawSearchReplace()
     {
-        C2D_DrawRectSolid(8,8,0.20f,304,224,COLOR_PAPEL);
-        C2D_DrawRectSolid(8,8,0.21f,304,1,COLOR_BORDE);
-        C2D_DrawRectSolid(8,231,0.21f,304,1,COLOR_BORDE);
+        C2D_DrawRectSolid(8,8,0.20f,304,224,COLOR_MUSGO);
+        C2D_DrawRectSolid(12,12,0.21f,296,216,COLOR_PAPEL);
         drawMenuBanner(uiText("BUSCAR Y REEMPLAZAR"),12.0f,25.0f,0.44f);
         drawCloseButton(290.0f,26.5f,0.97f);
 
