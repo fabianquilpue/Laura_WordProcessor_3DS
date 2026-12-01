@@ -4061,6 +4061,7 @@ namespace
                           int targetPage,int desiredPages,int& totalPages,float scale,float lineHeight,
                           float top,float bottom)
     {
+        (void)desiredPages; // La cantidad de páginas se determina por el flujo real de párrafos.
         constexpr float left=20.0f,right=300.0f;
         const float availableWidth=right-left;
         const float availableHeight=bottom-top;

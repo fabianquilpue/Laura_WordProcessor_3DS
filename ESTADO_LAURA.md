@@ -763,3 +763,13 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - La búsqueda de distribución solo acepta bloques de párrafos cuya altura medida cabe en el espacio disponible; continúa priorizando una carga vertical equilibrada y el orden original del contenido. No se recorta, omite ni duplica texto.
 - Se conserva el margen entre texto y controles en castellano e inglés. Los botones no comparten el área de dibujo del texto.
 - Rama: `work/diagnostico-inicial`; `main` permanece intacta. La compilación automática se verificará en GitHub Actions. La comprobación visual definitiva requiere probar el artefacto en una Nintendo 3DS real.
+
+
+## Flujo secuencial de párrafos y tipografía de «Acerca de» (2026-12-01)
+
+- Se sustituyó la distribución equilibrada entre páginas por un recorrido estrictamente consecutivo: el paginador examina los párrafos en su orden original y coloca en cada página tantos párrafos completos como quepan en el área disponible. El siguiente párrafo pasa a la página siguiente únicamente cuando ya no cabe; no hay agrupación temática ni redistribución posterior.
+- El Manual en castellano e inglés conserva el orden íntegro del texto y ahora permite que el párrafo que comienza después de la frase sobre Nintendo 3DS continúe en la misma página si cabe, en lugar de forzar un corte de página.
+- «Acerca de Laura» y «About Laura» aumentan su escala tipográfica de 0,39 a 0,43 y el interlineado de 16,5 a 18 px. El mismo paginador secuencial agrega las páginas necesarias y mantiene libre la franja inferior de navegación.
+- Al entrar en la última página de cualquiera de las cuatro secciones, donde solo existe «Anterior», esa opción queda seleccionada por defecto. En las demás páginas se mantiene «Siguiente» por defecto; la selección manual permanece mientras no se cambie de página.
+- Se mantiene la validación defensiva de índices y recursos incorporada en revisiones anteriores. No se modifica la carga ni el escalado automático de las imágenes del diagrama/controles.
+- Rama: `work/diagnostico-inicial`; `main` permanece intacta. La compilación automatizada debe verificarse en GitHub Actions y la distribución tipográfica requiere validación visual en una Nintendo 3DS real.
