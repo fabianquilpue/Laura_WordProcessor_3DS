@@ -129,6 +129,8 @@ namespace
     bool aboutOpen = false;
     int aboutPage = 0;
     int manualPage = 0;
+    int aboutTotalPages = 1;
+    int manualTotalPages = 1;
     float manualPanX = 0.0f, manualPanY = 0.0f;
     u32 manualPanDpadKey = 0;
     u64 nextManualPanRepeat = 0;
@@ -1898,7 +1900,14 @@ namespace
         if(separator=='\n')
             drawText("¶",x,y,0.56f,COLOR_MUSGO,0.88f);
         else if(separator=='\v')
-            drawText("↵",x,y,0.50f,COLOR_MUSGO,0.88f);
+        {
+            // Flecha de retorno dibujada con geometría: no depende del glifo Unicode.
+            const u32 color=COLOR_MUSGO;
+            C2D_DrawLine(x+1.0f,y+4.5f,color,x+12.0f,y+4.5f,color,1.6f,0.88f);
+            C2D_DrawLine(x+12.0f,y+4.5f,color,x+12.0f,y+12.0f,color,1.6f,0.88f);
+            C2D_DrawLine(x+12.0f,y+12.0f,color,x+7.5f,y+8.0f,color,1.6f,0.88f);
+            C2D_DrawLine(x+12.0f,y+12.0f,color,x+16.0f,y+8.0f,color,1.6f,0.88f);
+        }
         else if(separator=='\f')
             drawText("⇩",x,y,0.50f,COLOR_MUSGO,0.88f);
     }
@@ -1981,9 +1990,8 @@ namespace
 
     void drawDocument()
     {
-        buildVisualLines();
-        updateScroll();
-
+        // drawEditor ya prepara las líneas una vez por cuadro. Evita repetir el análisis
+        // completo del documento, especialmente costoso en RTF extensos.
         for(std::size_t li=firstVisibleLine;li<visualLines.size();++li)
         {
             const std::size_t a=visualLines[li].first;
@@ -2655,7 +2663,7 @@ namespace
 
         const char* label=(shift&&alt)?"RESET":
                           (alt?"INDENT":
-                          (shift?"TAB":"ESPACIO"));
+                          (shift?"TAB":(mainMenuEnglish?"SPACE":"ESPACIO")));
 
         drawKey(
             {KEY_START_X,185.0f,SPACE_KEY_WIDTH,27.0f},
@@ -3647,7 +3655,7 @@ namespace
         if(fileBrowserSelection<0 || fileBrowserSelection>=static_cast<int>(fileBrowserEntries.size())) return;
         const float pulse=0.5f+0.5f*std::sin(static_cast<float>(osGetTime()%1200)*6.2831853f/1200.0f);
         const u8 glow=static_cast<u8>(35.0f+70.0f*pulse);
-        C2D_DrawRectSolid(0,0,0.94f,320,240,C2D_Color32(18,24,20,238)); C2D_DrawRectSolid(8,8,0.96f,304,224,COLOR_PAPEL);
+        C2D_DrawRectSolid(0,0,0.94f,320,240,C2D_Color32(18,24,20,255)); C2D_DrawRectSolid(8,8,0.96f,304,224,COLOR_PAPEL);
         C2D_DrawRectSolid(8,8,0.97f,304,4,COLOR_MUSGO); C2D_DrawRectSolid(8,228,0.97f,304,4,COLOR_MUSGO);
         C2D_DrawRectSolid(8,8,0.97f,4,224,COLOR_MUSGO); C2D_DrawRectSolid(308,8,0.97f,4,224,COLOR_MUSGO);
         drawCenteredText(uiText("ABRIR DOCUMENTO"),160,22,0.54f,COLOR_MUSGO,0.99f);
@@ -4006,38 +4014,47 @@ namespace
         }
     }
 
-    void drawManualParagraph(const ManualRun* runs,std::size_t count,float& y)
+    int drawFlowTextPage(const std::vector<std::vector<ManualRun>>& paragraphs,
+                          int targetPage,float scale,float lineHeight,
+                          float top,float bottom)
     {
-        constexpr float left=20.0f,right=300.0f,scale=0.46f,lineHeight=21.5f;
-        float x=left;
-        for(std::size_t r=0;r<count;++r)
+        constexpr float left=20.0f,right=300.0f;
+        int page=0;
+        float x=left,y=top;
+        auto nextLine=[&]()
         {
-            const std::string source=runs[r].text;
-            std::size_t start=0;
-            while(start<source.size())
+            x=left;
+            y+=lineHeight;
+            if(y+lineHeight>bottom) { ++page; y=top; }
+        };
+        for(const auto& paragraph:paragraphs)
+        {
+            for(const auto& run:paragraph)
             {
-                const std::size_t space=source.find(' ',start);
-                const std::size_t end=space==std::string::npos?source.size():space+1;
-                std::string token=source.substr(start,end-start);
-                const bool beginsWithSpace=!token.empty() && token[0]==' ';
-                if(beginsWithSpace && x==left) token.erase(token.begin());
-                float width=measureTextWidthAtScale(token,scale);
-                if(x+width>right && x>left)
+                const std::string source=run.text;
+                std::size_t pos=0;
+                while(pos<source.size())
                 {
-                    x=left; y+=lineHeight;
-                    if(beginsWithSpace && !token.empty() && token[0]==' ') token.erase(token.begin());
-                    width=measureTextWidthAtScale(token,scale);
+                    const std::size_t space=source.find(' ',pos);
+                    const std::size_t finish=space==std::string::npos?source.size():space+1;
+                    std::string token=source.substr(pos,finish-pos);
+                    if(x==left && !token.empty() && token[0]==' ') token.erase(token.begin());
+                    const float width=measureTextWidthAtScale(token,scale);
+                    if(x>left && x+width>right) nextLine();
+                    if(page==targetPage && !token.empty()) drawManualToken(token,x,y,scale,run);
+                    x+=width;
+                    pos=finish;
                 }
-                if(!token.empty()) { drawManualToken(token,x,y,scale,runs[r]); x+=width; }
-                start=end;
             }
+            x=left;
+            y+=lineHeight*0.55f;
+            if(y+lineHeight>bottom) { ++page; y=top; }
         }
-        y+=lineHeight+4.0f;
+        return page+1;
     }
 
     void drawManualPage(u8 fadeAlpha)
     {
-        // El diagrama acompaña el idioma seleccionado.
         C2D_SpriteSheet diagram=mainMenuEnglish?manualDiagramEN:manualDiagramES;
         if(!diagram) diagram=manualDiagramES?manualDiagramES:manualDiagramEN;
         C2D_TargetClear(topScreen,COLOR_CREMA);
@@ -4060,78 +4077,40 @@ namespace
         }
         if(fadeAlpha>0) C2D_DrawRectSolid(0,0,0.99f,400,240,C2D_Color32(0,0,0,fadeAlpha));
 
+        std::vector<std::vector<ManualRun>> paragraphs;
+        if(!mainMenuEnglish)
+        {
+            paragraphs={
+                {{"«",COLOR_CARBON,false,false,false},{"Laura",COLOR_MUSGO,true,false,false},{"» es un procesador de textos diseñado para Nintendo 3DS.",COLOR_CARBON,false,false,false}},
+                {{"Posee herramientas esenciales para la edición básica de texto: ",COLOR_CARBON,false,false,false},{"negrita",COLOR_CARBON,true,false,false},{", ",COLOR_CARBON,false,false,false},{"cursiva",COLOR_CARBON,false,true,false},{", ",COLOR_CARBON,false,false,false},{"subrayado",COLOR_CARBON,false,false,true},{", alineación, interlineado, color y tamaño de fuente, entre otras. Sus archivos se exportan en formato RTF (Rich Text Format).",COLOR_CARBON,false,false,false}},
+                {{"Este software ha sido diseñado ergonómicamente en torno a la consola, contando con un teclado táctil de tres capas y funciones de acceso rápido mediante botones físicos. Los botones ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" y ",COLOR_CARBON,false,false,false},{"ZL",COLOR_NARANJA,true,false,false},{" sirven como ",COLOR_CARBON,false,false,false},{"modificadores",COLOR_NARANJA,true,false,false},{", tanto para el teclado como para los botones. El diagrama superior muestra las funciones disponibles.",COLOR_CARBON,false,false,false}}
+            };
+        }
+        else
+        {
+            paragraphs={
+                {{"«",COLOR_CARBON,false,false,false},{"Laura",COLOR_MUSGO,true,false,false},{"» is a word processor designed for the Nintendo 3DS.",COLOR_CARBON,false,false,false}},
+                {{"It includes essential tools for basic text editing: ",COLOR_CARBON,false,false,false},{"bold",COLOR_CARBON,true,false,false},{", ",COLOR_CARBON,false,false,false},{"italic",COLOR_CARBON,false,true,false},{", ",COLOR_CARBON,false,false,false},{"underline",COLOR_CARBON,false,false,true},{", alignment, line spacing, font color and font size, among others. Documents are exported in RTF (Rich Text Format).",COLOR_CARBON,false,false,false}},
+                {{"This software has been ergonomically designed around the console. It features a three-layer touch keyboard and quick-access functions through physical buttons. The ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" and ",COLOR_CARBON,false,false,false},{"ZL",COLOR_NARANJA,true,false,false},{" buttons act as ",COLOR_CARBON,false,false,false},{"modifiers",COLOR_NARANJA,true,false,false},{" for both the keyboard and physical controls. The upper diagram shows the available functions.",COLOR_CARBON,false,false,false}}
+            };
+        }
+
         C2D_TargetClear(bottomScreen,COLOR_CREMA);
         C2D_SceneBegin(bottomScreen);
         C2D_DrawRectSolid(8,8,0.20f,304,224,COLOR_PAPEL);
         C2D_DrawRectSolid(8,8,0.21f,304,1,COLOR_BORDE);
         C2D_DrawRectSolid(8,231,0.21f,304,1,COLOR_BORDE);
         drawMenuBanner(mainMenuEnglish?"USER MANUAL":"MANUAL DEL USUARIO",12.0f,25.0f,0.44f);
-        // La X queda centrada verticalmente con respecto al banner.
-        drawCloseButton(290.0f,13.5f,0.97f);
-
-        float y=55.0f;
-        if(!mainMenuEnglish)
-        {
-            const ManualRun p1[]={
-                {"«",COLOR_CARBON,false,false,false},{"Laura",COLOR_MUSGO,true,false,false},
-                {"» es un procesador de textos diseñado para Nintendo 3DS.",COLOR_CARBON,false,false,false}
-            };
-            const ManualRun p2[]={
-                {"Posee herramientas esenciales para la edición básica de texto: ",COLOR_CARBON,false,false,false},
-                {"negrita",COLOR_CARBON,true,false,false},{", ",COLOR_CARBON,false,false,false},
-                {"cursiva",COLOR_CARBON,false,true,false},{", ",COLOR_CARBON,false,false,false},
-                {"subrayado",COLOR_CARBON,false,false,true},
-                {", alineación, interlineado, color y tamaño de fuente, entre otras. Sus archivos se exportan en formato RTF (Rich Text Format).",COLOR_CARBON,false,false,false}
-            };
-            const ManualRun p3[]={
-                {"Este software ha sido diseñado ergonómicamente en torno a la consola, contando con un teclado táctil de tres capas y funciones de acceso rápido mediante botones físicos. Los botones ",COLOR_CARBON,false,false,false},
-                {"L",COLOR_NARANJA,true,false,false},{" y ",COLOR_CARBON,false,false,false},
-                {"ZL",COLOR_NARANJA,true,false,false},{" sirven como ",COLOR_CARBON,false,false,false},
-                {"modificadores",COLOR_NARANJA,true,false,false},
-                {", tanto para el teclado como para los botones. El diagrama superior muestra las funciones disponibles.",COLOR_CARBON,false,false,false}
-            };
-            if(manualPage==0)
-            {
-                drawManualParagraph(p1,sizeof(p1)/sizeof(p1[0]),y);
-                drawManualParagraph(p2,sizeof(p2)/sizeof(p2[0]),y);
-            }
-            else drawManualParagraph(p3,sizeof(p3)/sizeof(p3[0]),y);
-        }
-        else
-        {
-            const ManualRun p1[]={
-                {"«",COLOR_CARBON,false,false,false},{"Laura",COLOR_MUSGO,true,false,false},
-                {"» is a word processor designed for the Nintendo 3DS.",COLOR_CARBON,false,false,false}
-            };
-            const ManualRun p2[]={
-                {"It includes essential tools for basic text editing: ",COLOR_CARBON,false,false,false},
-                {"bold",COLOR_CARBON,true,false,false},{", ",COLOR_CARBON,false,false,false},
-                {"italic",COLOR_CARBON,false,true,false},{", ",COLOR_CARBON,false,false,false},
-                {"underline",COLOR_CARBON,false,false,true},
-                {", alignment, line spacing, font color and font size, among others. Documents are exported in RTF (Rich Text Format).",COLOR_CARBON,false,false,false}
-            };
-            const ManualRun p3[]={
-                {"This software has been ergonomically designed around the console. It features a three-layer touch keyboard and quick-access functions through physical buttons. The ",COLOR_CARBON,false,false,false},
-                {"L",COLOR_NARANJA,true,false,false},{" and ",COLOR_CARBON,false,false,false},
-                {"ZL",COLOR_NARANJA,true,false,false},{" buttons act as ",COLOR_CARBON,false,false,false},
-                {"modifiers",COLOR_NARANJA,true,false,false},
-                {" for both the keyboard and physical controls. The upper diagram shows the available functions.",COLOR_CARBON,false,false,false}
-            };
-            if(manualPage==0)
-            {
-                drawManualParagraph(p1,sizeof(p1)/sizeof(p1[0]),y);
-                drawManualParagraph(p2,sizeof(p2)/sizeof(p2[0]),y);
-            }
-            else drawManualParagraph(p3,sizeof(p3)/sizeof(p3[0]),y);
-        }
-
-        drawText(manualPage==0?"1 / 2":"2 / 2",20.0f,211.0f,0.34f,COLOR_SECUNDARIO,0.98f);
+        drawCloseButton(286.0f,16.5f,0.97f);
+        manualTotalPages=drawFlowTextPage(paragraphs,manualPage,0.52f,23.5f,57.0f,191.0f);
+        manualPage=std::max(0,std::min(manualPage,manualTotalPages-1));
+        const std::string pageLabel=std::to_string(manualPage+1)+" / "+std::to_string(manualTotalPages);
+        drawText(pageLabel.c_str(),20.0f,211.0f,0.34f,COLOR_SECUNDARIO,0.98f);
         drawKey({185.0f,202.0f,118.0f,25.0f},
-                manualPage==0?(mainMenuEnglish?"Next":"Siguiente"):(mainMenuEnglish?"Previous":"Anterior"),
+                manualPage+1<manualTotalPages?(mainMenuEnglish?"Next":"Siguiente"):(mainMenuEnglish?"Previous":"Anterior"),
                 false,0.37f);
         if(fadeAlpha>0) C2D_DrawRectSolid(0,0,0.99f,320,240,C2D_Color32(0,0,0,fadeAlpha));
     }
-
 
     void drawSaveNameConfirmation()
     {
@@ -4202,35 +4181,6 @@ namespace
     }
 
 
-    void drawAboutParagraph(const ManualRun* runs,std::size_t count,float& y)
-    {
-        constexpr float left=20.0f,right=300.0f,scale=0.37f,lineHeight=16.5f;
-        float x=left;
-        for(std::size_t r=0;r<count;++r)
-        {
-            const std::string source=runs[r].text;
-            std::size_t start=0;
-            while(start<source.size())
-            {
-                const std::size_t space=source.find(' ',start);
-                const std::size_t end=space==std::string::npos?source.size():space+1;
-                std::string token=source.substr(start,end-start);
-                const bool beginsWithSpace=!token.empty() && token[0]==' ';
-                if(beginsWithSpace && x==left) token.erase(token.begin());
-                float width=measureTextWidthAtScale(token,scale);
-                if(x+width>right && x>left)
-                {
-                    x=left; y+=lineHeight;
-                    if(beginsWithSpace && !token.empty() && token[0]==' ') token.erase(token.begin());
-                    width=measureTextWidthAtScale(token,scale);
-                }
-                if(!token.empty()) { drawManualToken(token,x,y,scale,runs[r]); x+=width; }
-                start=end;
-            }
-        }
-        y+=lineHeight+1.0f;
-    }
-
     void drawAboutPage(u8 fadeAlpha)
     {
         C2D_TargetClear(topScreen,COLOR_CREMA);
@@ -4250,11 +4200,41 @@ namespace
             }
         }
         drawCenteredText("Laura v1.0",200.0f,126.0f,0.82f,COLOR_CARBON,0.90f);
-        drawCenteredText("Procesador de texto minimalista para Nintendo 3DS",
-                         200.0f,166.0f,0.43f,COLOR_CARBON,0.90f);
-        drawCenteredText("Minimalist word processor for the Nintendo 3DS",
-                         200.0f,190.0f,0.38f,COLOR_CARBON,0.90f);
+        drawCenteredText("Procesador de texto minimalista para Nintendo 3DS",200.0f,166.0f,0.43f,COLOR_CARBON,0.90f);
+        drawCenteredText("Minimalist word processor for the Nintendo 3DS",200.0f,190.0f,0.38f,COLOR_CARBON,0.90f);
         if(fadeAlpha>0) C2D_DrawRectSolid(0,0,0.99f,400,240,C2D_Color32(0,0,0,fadeAlpha));
+
+        std::vector<std::vector<ManualRun>> paragraphs;
+        if(!mainMenuEnglish)
+        {
+            paragraphs={
+                {{"Laura nace de la fascinación por las máquinas de escribir: instrumentos mecánicos que hicieron de la escritura una experiencia tangible, íntima y llena de carácter.",COLOR_CARBON,false,false,false}},
+                {{"Su nombre también evoca una tradición presente en la historia de estas máquinas: dedicar algunos modelos a hijas y descendientes, llevando sus nombres a objetos destinados a acompañar la escritura.",COLOR_CARBON,false,false,false}},
+                {{"Laura recoge ese gesto como homenaje familiar y lo reinterpreta en una pequeña máquina de escribir digital para Nintendo 3DS.",COLOR_CARBON,false,false,false}},
+                {{"Laura es un proyecto independiente y sin fines de lucro.",COLOR_CARBON,false,false,false}},
+                {{"Creado por Fabián Contreras, artista y docente, Chile.",COLOR_CARBON,false,false,false}},
+                {{"Desarrollado con la ayuda de ChatGPT.",COLOR_CARBON,false,false,false}},
+                {{"Se permite descargar, utilizar y redistribuir copias íntegras de Laura, sin modificaciones y conservando los avisos de autoría y la licencia.",COLOR_CARBON,false,false,false}},
+                {{"El código puede estudiarse y modificarse exclusivamente para uso personal y privado. Las versiones modificadas no pueden compartirse ni distribuirse.",COLOR_CARBON,false,false,false}},
+                {{"Se prohíbe todo uso comercial: vender el programa, cobrar por su acceso o distribución, integrarlo en productos o servicios comerciales o explotarlo con fines de lucro.",COLOR_CARBON,false,false,false}},
+                {{"Los componentes de terceros conservan sus propias licencias. Consulta el archivo LICENSE para conocer las condiciones completas.",COLOR_CARBON,false,false,false}}
+            };
+        }
+        else
+        {
+            paragraphs={
+                {{"Laura was born from a fascination with typewriters: mechanical instruments that made writing a tangible, intimate experience full of character.",COLOR_CARBON,false,false,false}},
+                {{"Its name also evokes a tradition in typewriter history: dedicating certain models to daughters and descendants, carrying their names into objects made to accompany writing.",COLOR_CARBON,false,false,false}},
+                {{"Laura carries that gesture forward as a family tribute, reimagined as a small digital typewriter for Nintendo 3DS.",COLOR_CARBON,false,false,false}},
+                {{"Laura is an independent, non-profit project.",COLOR_CARBON,false,false,false}},
+                {{"Created by Fabián Contreras, artist and educator, Chile.",COLOR_CARBON,false,false,false}},
+                {{"Developed with the help of ChatGPT.",COLOR_CARBON,false,false,false}},
+                {{"You may download, use and redistribute complete, unmodified copies of Laura, provided that copyright and license notices are preserved.",COLOR_CARBON,false,false,false}},
+                {{"You may study and modify the source code exclusively for your own personal and private use. Modified versions may not be shared or distributed.",COLOR_CARBON,false,false,false}},
+                {{"All commercial use is prohibited: selling the program, charging for access or distribution, including it in commercial products or services, or exploiting it for profit.",COLOR_CARBON,false,false,false}},
+                {{"Third-party components remain subject to their own licenses. See the LICENSE file for the complete terms.",COLOR_CARBON,false,false,false}}
+            };
+        }
 
         C2D_TargetClear(bottomScreen,COLOR_CREMA);
         C2D_SceneBegin(bottomScreen);
@@ -4262,108 +4242,14 @@ namespace
         C2D_DrawRectSolid(8,8,0.21f,304,1,COLOR_BORDE);
         C2D_DrawRectSolid(8,231,0.21f,304,1,COLOR_BORDE);
         drawMenuBanner(mainMenuEnglish?"ABOUT LAURA":"ACERCA DE LAURA",12.0f,25.0f,0.44f);
-        drawCloseButton(290.0f,13.5f,0.97f);
-        float y=58.0f;
-        if(!mainMenuEnglish)
-        {
-            if(aboutPage==0)
-            {
-                const ManualRun p1[]={
-                    {"Laura nace de la fascinación por las máquinas de escribir: instrumentos mecánicos que hicieron de la escritura una experiencia tangible, íntima y llena de carácter.",COLOR_CARBON,false,false,false}
-                };
-                const ManualRun p2[]={
-                    {"Su nombre también evoca una tradición presente en la historia de estas máquinas: dedicar algunos modelos a hijas y descendientes, llevando sus nombres a objetos destinados a acompañar la escritura.",COLOR_CARBON,false,false,false}
-                };
-                const ManualRun p3[]={
-                    {"Laura recoge ese gesto como homenaje familiar y lo reinterpreta en una pequeña máquina de escribir digital para Nintendo 3DS.",COLOR_CARBON,false,false,false}
-                };
-                drawAboutParagraph(p1,1,y); drawAboutParagraph(p2,1,y); drawAboutParagraph(p3,1,y);
-            }
-            else if(aboutPage==1)
-            {
-                const ManualRun p1[]={
-                    {"Laura es un proyecto independiente y sin fines de lucro.",COLOR_CARBON,false,false,false}
-                };
-                const ManualRun p2[]={
-                    {"Creado por Fabián Contreras, artista y docente, Chile.",COLOR_CARBON,false,false,false}
-                };
-                const ManualRun p3[]={
-                    {"Desarrollado con la ayuda de ChatGPT.",COLOR_CARBON,false,false,false}
-                };
-                drawAboutParagraph(p1,1,y); drawAboutParagraph(p2,1,y); drawAboutParagraph(p3,1,y);
-            }
-            else
-            {
-                const ManualRun p1[]={
-                    {"Se permite descargar, utilizar y redistribuir copias íntegras de Laura, sin modificaciones y conservando los avisos de autoría y la licencia.",COLOR_CARBON,false,false,false}
-                };
-                const ManualRun p2[]={
-                    {"El código puede estudiarse y modificarse exclusivamente para uso personal y privado. Las versiones modificadas no pueden compartirse ni distribuirse.",COLOR_CARBON,false,false,false}
-                };
-                const ManualRun p3[]={
-                    {"Se prohíbe todo uso comercial: vender el programa, cobrar por su acceso o distribución, integrarlo en productos o servicios comerciales o explotarlo con fines de lucro.",COLOR_CARBON,false,false,false}
-                };
-                const ManualRun p4[]={
-                    {"Los componentes de terceros conservan sus propias licencias. Consulta el archivo LICENSE para conocer las condiciones completas.",COLOR_CARBON,false,false,false}
-                };
-                drawAboutParagraph(p1,1,y); drawAboutParagraph(p2,1,y); drawAboutParagraph(p3,1,y); drawAboutParagraph(p4,1,y);
-            }
-        }
-        else
-        {
-            if(aboutPage==0)
-            {
-                const ManualRun p1[]={
-                    {"Laura was born from a fascination with typewriters: mechanical instruments that made writing a tangible, intimate experience full of character.",COLOR_CARBON,false,false,false}
-                };
-                const ManualRun p2[]={
-                    {"Its name also evokes a tradition in typewriter history: dedicating certain models to daughters and descendants, carrying their names into objects made to accompany writing.",COLOR_CARBON,false,false,false}
-                };
-                const ManualRun p3[]={
-                    {"Laura carries that gesture forward as a family tribute, reimagined as a small digital typewriter for Nintendo 3DS.",COLOR_CARBON,false,false,false}
-                };
-                drawAboutParagraph(p1,1,y); drawAboutParagraph(p2,1,y); drawAboutParagraph(p3,1,y);
-            }
-            else if(aboutPage==1)
-            {
-                const ManualRun p1[]={
-                    {"Laura is an independent, non-profit project.",COLOR_CARBON,false,false,false}
-                };
-                const ManualRun p2[]={
-                    {"Created by Fabián Contreras, artist and educator, Chile.",COLOR_CARBON,false,false,false}
-                };
-                const ManualRun p3[]={
-                    {"Developed with the help of ChatGPT.",COLOR_CARBON,false,false,false}
-                };
-                drawAboutParagraph(p1,1,y); drawAboutParagraph(p2,1,y); drawAboutParagraph(p3,1,y);
-            }
-            else
-            {
-                const ManualRun p1[]={
-                    {"You may download, use and redistribute complete, unmodified copies of Laura, provided that copyright and license notices are preserved.",COLOR_CARBON,false,false,false}
-                };
-                const ManualRun p2[]={
-                    {"You may study and modify the source code exclusively for your own personal and private use. Modified versions may not be shared or distributed.",COLOR_CARBON,false,false,false}
-                };
-                const ManualRun p3[]={
-                    {"All commercial use is prohibited, including selling the program, charging for access or distribution, incorporating it into commercial products or services, or exploiting it for profit.",COLOR_CARBON,false,false,false}
-                };
-                const ManualRun p4[]={
-                    {"Third-party components remain subject to their own licenses. See the LICENSE file for the complete terms.",COLOR_CARBON,false,false,false}
-                };
-                drawAboutParagraph(p1,1,y); drawAboutParagraph(p2,1,y); drawAboutParagraph(p3,1,y); drawAboutParagraph(p4,1,y);
-            }
-        }
-        char pageLabel[16];
-        std::snprintf(pageLabel,sizeof(pageLabel),"%d / 3",aboutPage+1);
-        drawText(pageLabel,20.0f,211.0f,0.34f,COLOR_SECUNDARIO,0.98f);
-        if(aboutPage>0)
-            drawKey({20.0f,202.0f,118.0f,25.0f},
-                    mainMenuEnglish?"Previous":"Anterior",false,0.37f);
-        if(aboutPage<2)
-            drawKey({182.0f,202.0f,118.0f,25.0f},
-                    mainMenuEnglish?"Next":"Siguiente",false,0.37f);
-        if(fadeAlpha>0) C2D_DrawRectSolid(0,0,0.99f,320,240,C2D_Color32(0,0,0,fadeAlpha));
+        drawCloseButton(286.0f,16.5f,0.97f);
+        aboutTotalPages=drawFlowTextPage(paragraphs,aboutPage,0.43f,21.0f,58.0f,191.0f);
+        aboutPage=std::max(0,std::min(aboutPage,aboutTotalPages-1));
+        const std::string pageLabel=std::to_string(aboutPage+1)+" / "+std::to_string(aboutTotalPages);
+        drawText(pageLabel.c_str(),20.0f,211.0f,0.34f,COLOR_SECUNDARIO,0.98f);
+        drawKey({185.0f,202.0f,118.0f,25.0f},
+                aboutPage+1<aboutTotalPages?(mainMenuEnglish?"Next":"Siguiente"):(mainMenuEnglish?"Previous":"Anterior"),
+                false,0.37f);
     }
 
     void drawAboutScreen(u64 now)
@@ -4495,7 +4381,7 @@ namespace
         if(menuFadeAlpha>0)
             C2D_DrawRectSolid(0,0,0.99f,400,240,C2D_Color32(0,0,0,menuFadeAlpha));
 
-        C2D_TargetClear(bottomScreen,COLOR_CREMA);
+        C2D_TargetClear(bottomScreen,fileBrowserOpen?COLOR_PAPEL:COLOR_CREMA);
         C2D_SceneBegin(bottomScreen);
 
         drawBottomScreen(shift,alt);
@@ -5112,18 +4998,18 @@ void Editor_Run()
         {
             if((pressed&KEY_B) && manualFadeMode==0)
             { manualFadeMode=4; manualFadeStart=now; }
-            else if((pressed&KEY_A) && manualFadeMode==0 && aboutPage<2) ++aboutPage;
+            else if((pressed&KEY_A) && manualFadeMode==0 && aboutPage+1<aboutTotalPages) ++aboutPage;
             else if((pressed&KEY_Y) && manualFadeMode==0 && aboutPage>0) --aboutPage;
             else if((pressed&KEY_TOUCH) && manualFadeMode==0)
             {
                 touchPosition touch; hidTouchRead(&touch);
                 const float tx=static_cast<float>(touch.px),ty=static_cast<float>(touch.py);
-                if(tx>=287.0f && tx<=319.0f && ty>=13.0f && ty<=37.0f)
+                if(tx>=286.0f && tx<=308.0f && ty>=16.0f && ty<=38.0f)
                 { manualFadeMode=4; manualFadeStart=now; }
                 else if(ty>=198.0f && ty<=235.0f)
                 {
                     if(tx>=20.0f && tx<=140.0f && aboutPage>0) --aboutPage;
-                    else if(tx>=182.0f && tx<=300.0f && aboutPage<2) ++aboutPage;
+                    else if(tx>=182.0f && tx<=300.0f && aboutPage+1<aboutTotalPages) ++aboutPage;
                 }
             }
             drawEditor(false,false);
@@ -5142,26 +5028,27 @@ void Editor_Run()
                 manualPanDpadKey=0;
                 nextManualPanRepeat=0;
             }
-            else if((pressed&KEY_A) && manualFadeMode==0 && manualPage==0)
+            else if((pressed&KEY_A) && manualFadeMode==0 && manualPage+1<manualTotalPages)
             {
-                manualPage=1;
+                ++manualPage;
             }
-            else if((pressed&KEY_Y) && manualFadeMode==0 && manualPage==1)
+            else if((pressed&KEY_Y) && manualFadeMode==0 && manualPage>0)
             {
-                manualPage=0;
+                --manualPage;
             }
             else if((pressed&KEY_TOUCH) && manualFadeMode==0)
             {
                 touchPosition touch; hidTouchRead(&touch);
                 const float tx=static_cast<float>(touch.px),ty=static_cast<float>(touch.py);
-                if(tx>=287.0f && tx<=319.0f && ty>=13.0f && ty<=37.0f)
+                if(tx>=286.0f && tx<=308.0f && ty>=16.0f && ty<=38.0f)
                 {
                     manualFadeMode=4;
                     manualFadeStart=now;
                 }
                 else if(tx>=180.0f && tx<=310.0f && ty>=198.0f && ty<=235.0f)
                 {
-                    manualPage=1-manualPage;
+                    if(manualPage+1<manualTotalPages) ++manualPage;
+                    else manualPage=0;
                 }
             }
             C2D_SpriteSheet activeDiagram=mainMenuEnglish?manualDiagramEN:manualDiagramES;
@@ -5250,7 +5137,7 @@ void Editor_Run()
             nextRepeatTime=0;
         }
 
-        if((pressed&KEY_B) && (mainMenuOpen || formatMenuOpen) && confirmationAction==0)
+        if((pressed&KEY_B) && mainMenuOpen && confirmationAction==0)
         {
             if(mainMenuOpen)
             {
@@ -5513,7 +5400,7 @@ void Editor_Run()
             continue;
         }
         const bool selecting=(held&KEY_SELECT)!=0;
-        if(!mainMenuOpen && !formatMenuOpen)
+        if(!mainMenuOpen)
         {
             if(selecting && !selectionMode)
             {
@@ -5530,7 +5417,7 @@ void Editor_Run()
             }
         }
 
-        if(!mainMenuOpen && !formatMenuOpen && (pressed&KEY_Y))
+        if(!mainMenuOpen && (pressed&KEY_Y))
         {
             if(hasSelection)
             {
@@ -5548,10 +5435,10 @@ void Editor_Run()
             }
         }
 
-        if(!mainMenuOpen && !formatMenuOpen && (pressed&KEY_A))
+        if(!mainMenuOpen && (pressed&KEY_A))
             pasteClipboard(shift||alt);
 
-        if((pressed&KEY_B) && !closedMenuWithB && !mainMenuOpen && !formatMenuOpen)
+        if((pressed&KEY_B) && !closedMenuWithB && !mainMenuOpen)
         {
             if(shift || alt)
                 redoAction();
@@ -5560,7 +5447,7 @@ void Editor_Run()
 
             nextUndoRepeat=now+PHYSICAL_REPEAT_DELAY;
         }
-        else if((held&KEY_B) && !closedMenuWithB && !mainMenuOpen && !formatMenuOpen && now>=nextUndoRepeat)
+        else if((held&KEY_B) && !closedMenuWithB && !mainMenuOpen && now>=nextUndoRepeat)
         {
             if(shift || alt)
                 redoAction();
@@ -5573,19 +5460,19 @@ void Editor_Run()
         if(!(held&KEY_B))
             nextUndoRepeat=0;
 
-        if(!mainMenuOpen && !formatMenuOpen)
+        if(!mainMenuOpen)
             processPhysicalNavigation(pressed,held,shift,alt,now);
 
         const bool pageCombo=(pressed&KEY_R)&&(held&KEY_ZL);
 
-        if(!mainMenuOpen && !formatMenuOpen && (pressed&KEY_R))
+        if(!mainMenuOpen && (pressed&KEY_R))
         {
             if(pageCombo) insertPageBreak();
             else if(shift) insertParagraphBreak(false);
             else insertLineBreak();
             nextEnterRepeat=now+PHYSICAL_REPEAT_DELAY;
         }
-        else if(!mainMenuOpen && !formatMenuOpen && (held&KEY_R) &&
+        else if(!mainMenuOpen && (held&KEY_R) &&
                 now>=nextEnterRepeat)
         {
             if(held&KEY_ZL) insertPageBreak();
@@ -5599,7 +5486,7 @@ void Editor_Run()
         const bool eraseHeld=(held&KEY_ZR)!=0;
         const bool pageComboHeld=(held&KEY_R)&&(held&KEY_ZL);
 
-        if(!mainMenuOpen && !formatMenuOpen && erasePressed && !pageCombo && !pageComboHeld)
+        if(!mainMenuOpen && erasePressed && !pageCombo && !pageComboHeld)
         {
             nextPhysicalRepeat=now+PHYSICAL_REPEAT_DELAY;
 
@@ -5610,7 +5497,7 @@ void Editor_Run()
             else
                 backspace();
         }
-        else if(!mainMenuOpen && !formatMenuOpen && eraseHeld && !pageCombo && !pageComboHeld && now>=nextPhysicalRepeat)
+        else if(!mainMenuOpen && eraseHeld && !pageCombo && !pageComboHeld && now>=nextPhysicalRepeat)
         {
             if(alt)
                 deleteLine();
