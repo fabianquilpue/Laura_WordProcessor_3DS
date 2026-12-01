@@ -649,3 +649,6 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - Se eliminó el retorno anticipado que podía dejar contenido sin dibujar al alcanzar el límite inferior. La distribución se calcula antes de renderizar, reservando el área de navegación.
 - Archivos modificados: `source/editor.cpp` y `ESTADO_LAURA.md`. Rama: `work/diagnostico-inicial`; `main` permanece intacta.
 - Pendiente de validación: compilación de GitHub Actions y revisión visual en consola real para confirmar el ajuste tipográfico y la distribución final.
+
+
+- Ajuste de alcance: el Manual conserva las dos páginas acordadas; la paginación automática con cantidad variable se aplica únicamente a «Acerca de», para no alterar el diseño aprobado del Manual.
