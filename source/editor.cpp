@@ -74,6 +74,7 @@ namespace
     bool ptmuAvailable = false;
     C2D_SpriteSheet closeIconSheet = nullptr;
     C2D_SpriteSheet manualDiagramES = nullptr;
+    C2D_SpriteSheet manualDiagramEN = nullptr;
 
     std::string document;
     std::size_t cursorPosition = 0, firstVisibleLine = 0;
@@ -123,6 +124,8 @@ namespace
     int confirmationSelection = 1; // No seleccionado por defecto
     int confirmationTouchArmed = -1;
     bool manualOpen = false;
+    bool aboutOpen = false;
+    int aboutPage = 0;
     int manualPage = 0;
     float manualPanX = 0.0f, manualPanY = 0.0f;
     u32 manualPanDpadKey = 0;
@@ -3821,12 +3824,14 @@ namespace
 
     void drawManualPage(u8 fadeAlpha)
     {
-        // El diagrama superior se conserva en español por ahora.
+        // El diagrama acompaña el idioma seleccionado.
+        C2D_SpriteSheet diagram=mainMenuEnglish?manualDiagramEN:manualDiagramES;
+        if(!diagram) diagram=manualDiagramES?manualDiagramES:manualDiagramEN;
         C2D_TargetClear(topScreen,COLOR_CREMA);
         C2D_SceneBegin(topScreen);
-        if(manualDiagramES)
+        if(diagram)
         {
-            const C2D_Image image=C2D_SpriteSheetGetImage(manualDiagramES,0);
+            const C2D_Image image=C2D_SpriteSheetGetImage(diagram,0);
             const float scale=0.75f;
             const float imageWidth=image.subtex?static_cast<float>(image.subtex->width)*scale:400.0f;
             const float imageHeight=image.subtex?static_cast<float>(image.subtex->height)*scale:240.0f;
@@ -3983,6 +3988,110 @@ namespace
         drawManualPage(alpha);
     }
 
+
+    void drawAboutPage(u8 fadeAlpha)
+    {
+        C2D_TargetClear(topScreen,COLOR_CREMA);
+        C2D_SceneBegin(topScreen);
+        C2D_DrawRectSolid(24,28,0.20f,352,184,COLOR_PAPEL);
+        C2D_DrawRectSolid(24,28,0.21f,352,3,COLOR_MUSGO);
+        drawCenteredText("Laura",200,76,1.05f,COLOR_MUSGO,0.90f);
+        drawCenteredText(mainMenuEnglish?"Minimalist word processor for 3DS":"Procesador de texto minimalista para 3DS",
+                         200,119,0.42f,COLOR_CARBON,0.90f);
+        if(fadeAlpha>0) C2D_DrawRectSolid(0,0,0.99f,400,240,C2D_Color32(0,0,0,fadeAlpha));
+
+        C2D_TargetClear(bottomScreen,COLOR_CREMA);
+        C2D_SceneBegin(bottomScreen);
+        C2D_DrawRectSolid(8,8,0.20f,304,224,COLOR_PAPEL);
+        C2D_DrawRectSolid(8,8,0.21f,304,1,COLOR_BORDE);
+        C2D_DrawRectSolid(8,231,0.21f,304,1,COLOR_BORDE);
+        drawMenuBanner(mainMenuEnglish?"ABOUT LAURA":"ACERCA DE LAURA",12.0f,25.0f,0.44f);
+        drawCloseButton(290.0f,13.5f,0.97f);
+        float y=58.0f;
+        if(!mainMenuEnglish)
+        {
+            if(aboutPage==0)
+            {
+                const ManualRun p1[]={
+                    {"Laura es un espacio sencillo para escribir, creado para Nintendo 3DS. Reúne las herramientas esenciales de un procesador de textos y busca que la escritura vuelva a ocupar el centro de la experiencia.",COLOR_CARBON,false,false,false}
+                };
+                const ManualRun p2[]={
+                    {"Un lugar para crear poemas, haikus, relatos y cartas; también para guardar pensamientos, ideas y apuntes. Sin distracciones innecesarias: abrir, escribir y dejar que las palabras encuentren su camino.",COLOR_CARBON,false,false,false}
+                };
+                drawManualParagraph(p1,1,y); drawManualParagraph(p2,1,y);
+                drawCenteredText("Cada historia comienza con una primera palabra.",160,187,0.36f,COLOR_MUSGO,0.98f);
+            }
+            else
+            {
+                const ManualRun p1[]={
+                    {"Laura es un proyecto independiente y sin fines de lucro. Su código puede consultarse y modificarse para uso privado; no se autoriza la redistribución de versiones modificadas o sin modificar.",COLOR_CARBON,false,false,false}
+                };
+                const ManualRun p2[]={
+                    {"Creado por Fabián Contreras, artista y docente, Chile.",COLOR_CARBON,true,false,false}
+                };
+                const ManualRun p3[]={
+                    {"Desarrollado con la asistencia de ChatGPT.",COLOR_MUSGO,true,false,false}
+                };
+                drawManualParagraph(p1,1,y); drawManualParagraph(p2,1,y); drawManualParagraph(p3,1,y);
+            }
+        }
+        else
+        {
+            if(aboutPage==0)
+            {
+                const ManualRun p1[]={
+                    {"Laura is a simple space for writing, created for Nintendo 3DS. It brings together the essential tools of a word processor and aims to put writing back at the center of the experience.",COLOR_CARBON,false,false,false}
+                };
+                const ManualRun p2[]={
+                    {"A place to create poems, haiku, stories and letters; and to keep thoughts, ideas and notes. Without unnecessary distractions: open, write, and let the words find their way.",COLOR_CARBON,false,false,false}
+                };
+                drawManualParagraph(p1,1,y); drawManualParagraph(p2,1,y);
+                drawCenteredText("Every story begins with a first word.",160,187,0.36f,COLOR_MUSGO,0.98f);
+            }
+            else
+            {
+                const ManualRun p1[]={
+                    {"Laura is an independent, non-profit project. Its source code may be inspected and modified for private use; redistribution of modified or unmodified versions is not permitted.",COLOR_CARBON,false,false,false}
+                };
+                const ManualRun p2[]={
+                    {"Created by Fabián Contreras, artist and educator, Chile.",COLOR_CARBON,true,false,false}
+                };
+                const ManualRun p3[]={
+                    {"Developed with the assistance of ChatGPT.",COLOR_MUSGO,true,false,false}
+                };
+                drawManualParagraph(p1,1,y); drawManualParagraph(p2,1,y); drawManualParagraph(p3,1,y);
+            }
+        }
+        drawText(aboutPage==0?"1 / 2":"2 / 2",20.0f,211.0f,0.34f,COLOR_SECUNDARIO,0.98f);
+        drawKey({185.0f,202.0f,118.0f,25.0f},
+                aboutPage==0?(mainMenuEnglish?"Next":"Siguiente"):(mainMenuEnglish?"Previous":"Anterior"),
+                false,0.37f);
+        if(fadeAlpha>0) C2D_DrawRectSolid(0,0,0.99f,320,240,C2D_Color32(0,0,0,fadeAlpha));
+    }
+
+    void drawAboutScreen(u64 now)
+    {
+        u8 alpha=0;
+        constexpr u64 HALF_FADE=450,ENTRY_FADE=900;
+        if(manualFadeMode==1)
+        {
+            const u64 elapsed=std::min<u64>(now-manualFadeStart,ENTRY_FADE);
+            alpha=static_cast<u8>(255-(elapsed*255)/ENTRY_FADE);
+            if(elapsed>=ENTRY_FADE) manualFadeMode=0;
+        }
+        else if(manualFadeMode==4)
+        {
+            const u64 elapsed=std::min<u64>(now-manualFadeStart,HALF_FADE);
+            alpha=static_cast<u8>((elapsed*255)/HALF_FADE);
+            if(elapsed>=HALF_FADE)
+            {
+                aboutOpen=false; manualFadeMode=0; mainMenuOpen=true;
+                mainMenuFadeActive=true; mainMenuFadeStart=now; mainMenuNotice=false;
+            }
+        }
+        drawAboutPage(alpha);
+    }
+
     void drawSearchControls()
     {
         drawKey({4,29,74,43},uiText("Campo"),searchFieldActive,0.30f);
@@ -4024,6 +4133,12 @@ namespace
         if(manualOpen)
         {
             drawManualScreen(osGetTime());
+            C3D_FrameEnd(0);
+            return;
+        }
+        if(aboutOpen)
+        {
+            drawAboutScreen(osGetTime());
             C3D_FrameEnd(0);
             return;
         }
@@ -4233,6 +4348,12 @@ namespace
                 {
                     mainMenuEnglish=!mainMenuEnglish;
                     mainMenuNotice=false;
+                }
+                else if(selected==6)
+                {
+                    aboutOpen=true; aboutPage=0; manualFadeMode=1; manualFadeStart=osGetTime();
+                    mainMenuOpen=false; mainMenuNotice=false;
+                    activeTouchKey=-1; nextRepeatTime=0;
                 }
                 else mainMenuNotice=true;
             }
@@ -4472,6 +4593,7 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
     ptmuAvailable=R_SUCCEEDED(ptmuInit());
     closeIconSheet=C2D_SpriteSheetLoad("romfs:/close_red.t3x");
     manualDiagramES=C2D_SpriteSheetLoad("romfs:/diagram_es.t3x");
+    manualDiagramEN=C2D_SpriteSheetLoad("romfs:/diagram_en.t3x");
 
     textBuffer=C2D_TextBufNew(32768);
 
@@ -4485,6 +4607,10 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
 
         if(manualDiagramES) C2D_SpriteSheetFree(manualDiagramES);
         manualDiagramES=nullptr;
+        if(manualDiagramEN) C2D_SpriteSheetFree(manualDiagramEN);
+        manualDiagramEN=nullptr;
+        if(manualDiagramEN) C2D_SpriteSheetFree(manualDiagramEN);
+        manualDiagramEN=nullptr;
 
         if(ptmuAvailable)
         {
@@ -4621,10 +4747,29 @@ void Editor_Run()
             lastAutoSaveTime=now;
         }
 
-        if(!manualOpen && !mainMenuOpen && !formatMenuOpen && confirmationAction==0)
+        if(!manualOpen && !aboutOpen && !mainMenuOpen && !formatMenuOpen && confirmationAction==0)
             process3DSlider(now);
         else
             reset3DSliderAnchor();
+
+        if(aboutOpen)
+        {
+            if((pressed&KEY_B) && manualFadeMode==0)
+            { manualFadeMode=4; manualFadeStart=now; }
+            else if((pressed&KEY_A) && manualFadeMode==0 && aboutPage==0) aboutPage=1;
+            else if((pressed&KEY_Y) && manualFadeMode==0 && aboutPage==1) aboutPage=0;
+            else if((pressed&KEY_TOUCH) && manualFadeMode==0)
+            {
+                touchPosition touch; hidTouchRead(&touch);
+                const float tx=static_cast<float>(touch.px),ty=static_cast<float>(touch.py);
+                if(tx>=287.0f && tx<=319.0f && ty>=13.0f && ty<=37.0f)
+                { manualFadeMode=4; manualFadeStart=now; }
+                else if(tx>=180.0f && tx<=310.0f && ty>=198.0f && ty<=235.0f)
+                    aboutPage=1-aboutPage;
+            }
+            drawEditor(false,false);
+            continue;
+        }
 
         if(manualOpen)
         {
@@ -4651,12 +4796,14 @@ void Editor_Run()
                 else if(tx>=180.0f && tx<=310.0f && ty>=198.0f && ty<=235.0f)
                     manualPage=1-manualPage;
             }
-            if(manualFadeMode==0 && manualDiagramES)
+            C2D_SpriteSheet activeDiagram=mainMenuEnglish?manualDiagramEN:manualDiagramES;
+            if(!activeDiagram) activeDiagram=manualDiagramES?manualDiagramES:manualDiagramEN;
+            if(manualFadeMode==0 && activeDiagram)
             {
                 circlePosition pad, cstick;
                 hidCircleRead(&pad);
                 hidCstickRead(&cstick);
-                const C2D_Image image=C2D_SpriteSheetGetImage(manualDiagramES,0);
+                const C2D_Image image=C2D_SpriteSheetGetImage(activeDiagram,0);
                 const float maxX=image.subtex?std::max(0.0f,static_cast<float>(image.subtex->width)*0.75f-400.0f):0.0f;
                 const float maxY=image.subtex?std::max(0.0f,static_cast<float>(image.subtex->height)*0.75f-240.0f):0.0f;
                 // Circle Pad y C-Stick desplazan el diagrama con control analógico.
@@ -4956,6 +5103,12 @@ void Editor_Run()
                         }
                         mainMenuNotice=false;
                     }
+                    else if(mainMenuSelection==6)
+                    {
+                        aboutOpen=true; aboutPage=0; manualFadeMode=1; manualFadeStart=now;
+                        mainMenuOpen=false; mainMenuNotice=false;
+                        activeTouchKey=-1; nextRepeatTime=0;
+                    }
                     else
                         mainMenuNotice=true;
                 }
@@ -4964,7 +5117,7 @@ void Editor_Run()
 
         // La apertura del manual ocurre en este mismo ciclo de entrada:
         // cortar aquí evita que A se interprete también como pegar.
-        if(manualOpen)
+        if(manualOpen || aboutOpen)
         {
             drawEditor(false,false);
             continue;
