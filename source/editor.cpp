@@ -2014,9 +2014,6 @@ namespace
             if(showParagraphMarks && b<document.size() && (document[b]=='\n' || document[b]=='\v'))
                 drawParagraphMark(document[b],x+lineWidth+2.0f,y);
 
-            if(showParagraphMarks && a==b && a==document.size() && !document.empty() &&
-               (document.back()=='\n' || document.back()=='\v'))
-                drawParagraphMark(document.back(),x,y);
         }
 
         const std::size_t line=findCursorLine();
@@ -3018,6 +3015,12 @@ namespace
         struct State { TextStyle style; int align=0; int indent=0; float spacing=1.0f; int uc=1; bool skip=false; };
         State st; std::vector<State> stack; out.clear(); styles.clear(); indents.clear(); alignments.clear(); spacings.clear();
         indents[0]=0; alignments[0]=0; spacings[0]=1.0f;
+        auto recordParagraphFormat=[&]()
+        {
+            indents[out.size()]=st.indent;
+            alignments[out.size()]=st.align;
+            spacings[out.size()]=st.spacing;
+        };
         int fallback=0;
         for(std::size_t i=0;i<input.size();)
         {
@@ -3053,7 +3056,7 @@ namespace
             if(negative) number=-number;
             if(i<input.size()&&input[i]==' ') ++i;
             if(word=="fonttbl"||word=="stylesheet"||word=="info"||word=="generator"||word=="colortbl"||word=="pict"||word=="object"||word=="header"||word=="footer") { st.skip=true; continue; }
-            if(word=="pard") { st.align=0; st.indent=0; st.spacing=1.0f; }
+            if(word=="pard") { st.align=0; st.indent=0; st.spacing=1.0f; recordParagraphFormat(); }
             else if(word=="plain") st.style=TextStyle{};
             else if(word=="b") st.style.bold=!hasNumber||number!=0;
             else if(word=="i") st.style.italic=!hasNumber||number!=0;
@@ -3062,12 +3065,12 @@ namespace
             else if(word=="fs"&&hasNumber) st.style.size=std::max(MIN_FONT_SIZE,std::min(MAX_FONT_SIZE,number/2.0f));
             else if(word=="cf"&&hasNumber) st.style.color=(number>0&&static_cast<std::size_t>(number)<=colors.size())?colors[number-1]:COLOR_CARBON;
             else if(word=="highlight"&&hasNumber) st.style.background=(number>0&&static_cast<std::size_t>(number)<=colors.size())?colors[number-1]:COLOR_BLANCO;
-            else if(word=="ql") st.align=0;
-            else if(word=="qc") st.align=1;
-            else if(word=="qr") st.align=2;
-            else if(word=="qj") st.align=3;
-            else if(word=="li"&&hasNumber) st.indent=std::max(0,std::min(MAX_INDENT_LEVEL,number/240));
-            else if(word=="sl"&&hasNumber) st.spacing=std::max(0.5f,std::min(3.0f,std::fabs(number/240.0f)));
+            else if(word=="ql") { st.align=0; recordParagraphFormat(); }
+            else if(word=="qc") { st.align=1; recordParagraphFormat(); }
+            else if(word=="qr") { st.align=2; recordParagraphFormat(); }
+            else if(word=="qj") { st.align=3; recordParagraphFormat(); }
+            else if(word=="li"&&hasNumber) { st.indent=std::max(0,std::min(MAX_INDENT_LEVEL,number/240)); recordParagraphFormat(); }
+            else if(word=="sl"&&hasNumber) { st.spacing=std::max(0.5f,std::min(3.0f,std::fabs(number/240.0f))); recordParagraphFormat(); }
             else if(word=="uc"&&hasNumber) st.uc=std::max(0,std::min(8,number));
             else if(word=="u"&&hasNumber)
             {
@@ -3121,7 +3124,6 @@ namespace
         if(!ensureDocumentDirectory()) return false;
 
         const char* licensePath="sdmc:/3ds/Laura/LICENSE.RTF";
-        if(access(licensePath,F_OK)==0) return true;
 
         static const char licenseRtf[]=R"LAURARTF({\rtf1\ansi\ansicpg1252\deff0\uc1{\fonttbl{\f0\fswiss Arial;}}\viewkind4\pard\f0\fs22
 \pard\sa120\b LICENCIA LAURA\b0\par
@@ -3294,6 +3296,14 @@ namespace
 
     bool saveDocumentToPath(const std::string& path)
     {
+        std::string filename=path.substr(path.find_last_of("/\\")+1);
+        std::transform(filename.begin(),filename.end(),filename.begin(),
+            [](unsigned char c){ return static_cast<char>(std::tolower(c)); });
+        if(filename=="license.rtf")
+        {
+            fileBrowserMessage="LICENSE.RTF es un documento protegido";
+            return false;
+        }
         if(!ensureDocumentDirectory()) { fileBrowserMessage="Error: tarjeta SD no disponible"; return false; }
         std::string rtf; buildRtfDocument(rtf);
         const std::string temporaryPath=path+".tmp";
@@ -3494,6 +3504,7 @@ namespace
             }
         }
         writeSessionState("CLOSED");
+        std::remove("sdmc:/3ds/Laura/LICENSE.RTF");
     }
 
     void openFileBrowser(int mode)
@@ -3643,6 +3654,34 @@ namespace
         C2D_DrawRectSolid(sx-3,buttonY-3,0.99f,78,2,COLOR_CARBON); C2D_DrawRectSolid(sx-3,buttonY+36,0.99f,78,2,COLOR_CARBON);
         C2D_DrawRectSolid(sx-3,buttonY-3,0.99f,2,41,COLOR_CARBON); C2D_DrawRectSolid(sx+73,buttonY-3,0.99f,2,41,COLOR_CARBON);
         drawCenteredText(uiText("A: confirmar     B: cancelar"),160,204,0.42f,COLOR_MUSGO,0.99f);
+    }
+
+    void drawFileBrowserTop()
+    {
+        C2D_DrawRectSolid(0,0,0.94f,400,240,COLOR_PAPEL);
+        C2D_DrawRectSolid(0,0,0.97f,400,4,COLOR_MUSGO);
+        C2D_DrawRectSolid(0,236,0.97f,400,4,COLOR_MUSGO);
+        C2D_DrawRectSolid(0,0,0.97f,4,240,COLOR_MUSGO);
+        C2D_DrawRectSolid(396,0,0.97f,4,240,COLOR_MUSGO);
+        C2D_DrawRectSolid(22,24,0.96f,356,3,COLOR_MUSGO);
+        const char* title=mainMenuEnglish
+            ? (fileBrowserMode==0?"OPEN DOCUMENT":"SAVE AS")
+            : (fileBrowserMode==0?"ABRIR DOCUMENTO":"GUARDAR COMO");
+        drawCenteredText(title,200,43,0.68f,COLOR_MUSGO,0.99f);
+        if(fileBrowserSelection>=0 && fileBrowserSelection<static_cast<int>(fileBrowserEntries.size()))
+        {
+            drawCenteredText(fileBrowserEntries[fileBrowserSelection].c_str(),200,105,0.56f,COLOR_CARBON,0.99f);
+            drawCenteredText(mainMenuEnglish?"Choose a file on the lower screen":"Elige un archivo en la pantalla inferior",200,145,0.38f,COLOR_SECUNDARIO,0.99f);
+        }
+        else
+            drawCenteredText(uiText(fileBrowserMessage.c_str()),200,120,0.40f,COLOR_SECUNDARIO,0.99f);
+        if(fileOpenConfirmationOpen)
+        {
+            const std::string question=mainMenuEnglish
+                ? "Open "+fileBrowserEntries[fileBrowserSelection]+"?"
+                : "¿Abrir "+fileBrowserEntries[fileBrowserSelection]+"?";
+            drawCenteredText(question.c_str(),200,190,0.38f,COLOR_MUSGO,0.99f);
+        }
     }
 
     void drawFileBrowser()
@@ -4431,6 +4470,8 @@ namespace
         if(hudVisible)
             drawInfoBars();
         drawSizeIndicator(osGetTime());
+        if(fileBrowserOpen)
+            drawFileBrowserTop();
 
         const u64 fadeNow=osGetTime();
         const u64 fadeElapsed=fadeNow-mainMenuFadeStart;
@@ -5593,6 +5634,7 @@ void Editor_Run()
 
 void Editor_Fini()
 {
+    std::remove("sdmc:/3ds/Laura/LICENSE.RTF");
     if(textBuffer)
     {
         C2D_TextBufDelete(textBuffer);
