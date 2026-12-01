@@ -4347,6 +4347,13 @@ namespace
                 else if(selected==5)
                 {
                     mainMenuEnglish=!mainMenuEnglish;
+                    FILE* languageFile=std::fopen(LANGUAGE_PATH,"wb");
+                    if(languageFile)
+                    {
+                        const char* languageValue=mainMenuEnglish?"EN":"ES";
+                        std::fwrite(languageValue,1,2,languageFile);
+                        std::fclose(languageFile);
+                    }
                     mainMenuNotice=false;
                 }
                 else if(selected==6)
@@ -4782,12 +4789,6 @@ void Editor_Run()
                 nextNavigationRepeat=0;
                 manualPanDpadKey=0;
                 nextManualPanRepeat=0;
-            }
-            else if((pressed&(KEY_LEFT|KEY_RIGHT)) && manualFadeMode==0)
-            {
-                mainMenuEnglish=(pressed&KEY_RIGHT)!=0;
-                FILE* languageFile=std::fopen(LANGUAGE_PATH,"wb");
-                if(languageFile) { const char* value=mainMenuEnglish?"EN":"ES"; std::fwrite(value,1,2,languageFile); std::fclose(languageFile); }
             }
             else if((pressed&KEY_TOUCH) && manualFadeMode==0)
             {
