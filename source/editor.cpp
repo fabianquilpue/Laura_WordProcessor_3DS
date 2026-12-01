@@ -3386,7 +3386,7 @@ namespace
         C2D_DrawRectSolid(0,0,0.94f,320,240,C2D_Color32(18,24,20,238)); C2D_DrawRectSolid(8,8,0.96f,304,224,COLOR_PAPEL);
         C2D_DrawRectSolid(8,8,0.97f,304,4,COLOR_MUSGO); C2D_DrawRectSolid(8,228,0.97f,304,4,COLOR_MUSGO);
         C2D_DrawRectSolid(8,8,0.97f,4,224,COLOR_MUSGO); C2D_DrawRectSolid(308,8,0.97f,4,224,COLOR_MUSGO);
-        drawCenteredText("ABRIR DOCUMENTO",160,22,0.54f,COLOR_MUSGO,0.99f);
+        drawCenteredText(uiText("ABRIR DOCUMENTO"),160,22,0.54f,COLOR_MUSGO,0.99f);
         const std::string question=mainMenuEnglish?"Open "+fileBrowserEntries[fileBrowserSelection]+"?":"¿Abrir "+fileBrowserEntries[fileBrowserSelection]+"?";
         const float scale=std::min(0.50f,278.0f/std::max(1.0f,measureTextWidthAtScale(question,0.50f)));
         drawCenteredText(question.c_str(),160,78,scale,COLOR_CARBON,0.99f);
@@ -3616,7 +3616,7 @@ namespace
         C2D_DrawRectSolid(selectedX-3,optionY-3,0.99f,2,41,COLOR_CARBON);
         C2D_DrawRectSolid(selectedX+73,optionY-3,0.99f,2,41,COLOR_CARBON);
 
-        drawCenteredText("A: confirmar     B: cancelar",160,204,0.42f,COLOR_MUSGO,0.99f);
+        drawCenteredText(uiText("A: confirmar     B: cancelar"),160,204,0.42f,COLOR_MUSGO,0.99f);
     }
 
     void drawMainMenu()
@@ -3865,14 +3865,14 @@ namespace
         const u32 noColor=saveNameSelection==1?C2D_Color32(190+glow/4,68+glow/6,68+glow/6,255):C2D_Color32(190,82,82,255);
         C2D_DrawRectSolid(yesX,buttonY,0.98f,72,35,yesColor);
         C2D_DrawRectSolid(noX,buttonY,0.98f,72,35,noColor);
-        drawCenteredTextInRect("Sí",yesX,buttonY,72.0f,35.0f,0.50f,COLOR_BLANCO,0.99f);
-        drawCenteredTextInRect("No",noX,buttonY,72.0f,35.0f,0.50f,COLOR_BLANCO,0.99f);
+        drawCenteredTextInRect(uiText("Sí"),yesX,buttonY,72.0f,35.0f,0.50f,COLOR_BLANCO,0.99f);
+        drawCenteredTextInRect(uiText("No"),noX,buttonY,72.0f,35.0f,0.50f,COLOR_BLANCO,0.99f);
         const float selectedX=saveNameSelection==0?yesX:noX;
         C2D_DrawRectSolid(selectedX-3,buttonY-3,0.99f,78,2,COLOR_CARBON);
         C2D_DrawRectSolid(selectedX-3,buttonY+36,0.99f,78,2,COLOR_CARBON);
         C2D_DrawRectSolid(selectedX-3,buttonY-3,0.99f,2,41,COLOR_CARBON);
         C2D_DrawRectSolid(selectedX+73,buttonY-3,0.99f,2,41,COLOR_CARBON);
-        drawCenteredText("A: confirmar     B: cancelar",160,204,0.42f,COLOR_MUSGO,0.99f);
+        drawCenteredText(uiText("A: confirmar     B: cancelar"),160,204,0.42f,COLOR_MUSGO,0.99f);
     }
 
     void drawManualScreen(u64 now)
