@@ -39,6 +39,7 @@ namespace
     C2D_Text englishText;
     C2D_Text instructionLine1;
     C2D_Text instructionLine2;
+    C2D_Text instructionEnglishText;
 
     u32 interpolateColor(
         u8 r1, u8 g1, u8 b1,
@@ -177,12 +178,17 @@ namespace
 
         drawCenteredText(
             &instructionLine1,
-            BOTTOM_WIDTH, 98.0f, 0.43f, breathingColor
+            BOTTOM_WIDTH, 75.0f, 0.43f, breathingColor
         );
 
         drawCenteredText(
             &instructionLine2,
-            BOTTOM_WIDTH, 124.0f, 0.43f, breathingColor
+            BOTTOM_WIDTH, 98.0f, 0.43f, breathingColor
+        );
+
+        drawCenteredText(
+            &instructionEnglishText,
+            BOTTOM_WIDTH, 145.0f, 0.43f, C2D_Color32(78,122,101,155)
         );
 
         drawFadeOverlay(BOTTOM_WIDTH, blackAlpha);
@@ -218,12 +224,17 @@ namespace
 
         drawCenteredText(
             &instructionLine1,
-            BOTTOM_WIDTH, 98.0f, 0.43f, COLOR_MUSGO
+            BOTTOM_WIDTH, 75.0f, 0.43f, COLOR_MUSGO
         );
 
         drawCenteredText(
             &instructionLine2,
-            BOTTOM_WIDTH, 124.0f, 0.43f, COLOR_MUSGO
+            BOTTOM_WIDTH, 98.0f, 0.43f, COLOR_MUSGO
+        );
+
+        drawCenteredText(
+            &instructionEnglishText,
+            BOTTOM_WIDTH, 145.0f, 0.43f, C2D_Color32(78,122,101,155)
         );
 
         drawFadeOverlay(BOTTOM_WIDTH, blackAlpha);
@@ -400,6 +411,11 @@ int main(int argc, char* argv[])
     prepareText(
         &instructionLine2,
         "cualquier boton para continuar."
+    );
+
+    prepareText(
+        &instructionEnglishText,
+        "Touch the screen or press any button to continue."
     );
 
     splashSheet = C2D_SpriteSheetLoad(
