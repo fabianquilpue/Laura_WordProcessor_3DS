@@ -520,42 +520,12 @@ namespace
 
     TextStyle getCursorStyle();
 
-    float getVisualLineGlyphHeight(std::size_t start,std::size_t end)
-    {
-        float largestGlyphHeight=0.0f;
-        if(start==end)
-        {
-            const TextStyle style=getCursorStyle();
-            const float size=std::max(MIN_FONT_SIZE,std::min(MAX_FONT_SIZE,style.size));
-            return measureTextHeightAtScale("M",TEXT_SCALE*(size/12.0f));
-        }
-        for(std::size_t p=start;p<end;p=nextUTF8(document,p))
-        {
-            const std::size_t next=nextUTF8(document,p);
-            const std::string character=document.substr(p,next-p);
-            if(character=="\t") continue;
-            const auto it=characterStyles.find(p);
-            const float requested=it==characterStyles.end()
-                ?typingFontSize:it->second.size;
-            const float size=std::max(MIN_FONT_SIZE,
-                                      std::min(MAX_FONT_SIZE,requested));
-            const float scale=TEXT_SCALE*(size/12.0f);
-            largestGlyphHeight=std::max(
-                largestGlyphHeight,measureTextHeightAtScale(character,scale)
-            );
-        }
-        return largestGlyphHeight;
-    }
-
     float getVisualLineHeight(std::size_t line)
     {
         if(line>=visualLines.size()) return LINE_HEIGHT;
-        const std::size_t a=visualLines[line].first;
-        const std::size_t b=visualLines[line].second;
-        // Reservar la altura real del glifo mayor y una separación mínima.
-        const float contentHeight=getVisualLineGlyphHeight(a,b);
-        return std::max(LINE_HEIGHT,contentHeight+3.0f)*
-               getParagraphSpacing(a);
+        // La altura de línea no depende de los tamaños de fuente presentes.
+        // Así, cambiar el tamaño de un carácter nunca desplaza las líneas vecinas.
+        return LINE_HEIGHT*getParagraphSpacing(visualLines[line].first);
     }
 
     float getLineY(std::size_t line)
@@ -1884,8 +1854,9 @@ namespace
     void drawStyledLine(std::size_t start,std::size_t end,float x,float y,
                         float extraSpace=0.0f)
     {
-        const float largestLineHeight=
-            getVisualLineGlyphHeight(start,end);
+        // Todas las líneas comparten una línea base fija. Los glifos grandes
+        // crecen hacia arriba y los pequeños quedan alineados por su base.
+        const float baselineY=y+LINE_HEIGHT-3.0f;
 
         std::size_t p=start;
 
@@ -1921,10 +1892,10 @@ namespace
             // Delante del papel (Z=0.50) y detrás del texto (Z=0.80).
             const bool selectedCharacter=hasSelection &&
                 p>=selectionStart() && p<selectionEnd();
-            // Alinear el borde inferior medido de cada glifo con la misma
-            // línea base, usando sus dimensiones reales a la escala aplicada.
+            // Mantener una línea base común, independiente del tamaño máximo
+            // presente en la línea. Los caracteres grandes ascienden desde ella.
             const float glyphHeight=measureTextHeightAtScale(ch,scale);
-            const float glyphY=y+std::max(0.0f,largestLineHeight-glyphHeight);
+            const float glyphY=baselineY-glyphHeight;
             const u32 textRed=st.color&0xFFu;
             const u32 textGreen=(st.color>>8)&0xFFu;
             const u32 textBlue=(st.color>>16)&0xFFu;
@@ -2138,12 +2109,8 @@ namespace
             const float cursorHeight=std::max(
                 10.0f,measureTextHeightAtScale("M",cursorScale)
             );
-            const float lineGlyphHeight=getVisualLineGlyphHeight(
-                visualLines[line].first,visualLines[line].second
-            );
-            const float baselineY=y+std::max(
-                lineGlyphHeight,LINE_HEIGHT-3.0f
-            );
+            // El cursor comparte la línea base fija usada por el texto.
+            const float baselineY=y+LINE_HEIGHT-3.0f;
             const float cursorY=baselineY-cursorHeight;
             const u64 blinkNow=osGetTime();
             const bool recentlyMoved=blinkNow-cursorLastMoved<700;
