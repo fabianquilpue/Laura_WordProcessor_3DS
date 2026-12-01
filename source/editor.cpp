@@ -4118,8 +4118,11 @@ namespace
 
         // Busca el menor número de páginas que permita conservar párrafos
         // completos. Entre esas soluciones, minimiza la diferencia de carga.
-        const int firstPageCount=desiredPages>0?desiredPages:1;
-        const int lastPageCount=desiredPages>0?desiredPages:paragraphCount;
+        // No se pueden solicitar más páginas que párrafos: cada página debe
+        // recibir al menos un párrafo.
+        const int firstPageCount=desiredPages>0
+            ?std::max(1,std::min(desiredPages,paragraphCount)):1;
+        const int lastPageCount=desiredPages>0?firstPageCount:paragraphCount;
         for(int pageCount=firstPageCount;pageCount<=lastPageCount;++pageCount)
         {
             std::vector<std::vector<float>> cost(
@@ -4159,15 +4162,54 @@ namespace
             }
         }
 
+        // La búsqueda puede no encontrar una partición factible si un solo
+        // párrafo supera el alto disponible. En ese caso bestStarts queda vacío;
+        // nunca se debe indexar esa matriz. Se construyen rangos contiguos
+        // deterministas para conservar todo el texto y evitar el acceso inválido.
+        bool validPartition=!bestStarts.empty();
         int endParagraph=paragraphCount;
-        for(int pages=chosenPages;pages>0;--pages)
+        if(validPartition)
         {
-            const int begin=bestStarts[pages][endParagraph];
-            if(begin<0) break;
-            pageRanges.push_back({begin,endParagraph});
-            endParagraph=begin;
+            for(int pages=chosenPages;pages>0;--pages)
+            {
+                if(pages<0 || pages>=static_cast<int>(bestStarts.size()) ||
+                   endParagraph<0 ||
+                   endParagraph>=static_cast<int>(bestStarts[pages].size()))
+                {
+                    validPartition=false;
+                    break;
+                }
+                const int begin=bestStarts[pages][endParagraph];
+                if(begin<0 || begin>=endParagraph)
+                {
+                    validPartition=false;
+                    break;
+                }
+                pageRanges.push_back({begin,endParagraph});
+                endParagraph=begin;
+            }
+            if(endParagraph!=0) validPartition=false;
         }
-        std::reverse(pageRanges.begin(),pageRanges.end());
+
+        if(!validPartition)
+        {
+            pageRanges.clear();
+            chosenPages=desiredPages>0
+                ?std::max(1,std::min(desiredPages,paragraphCount)):paragraphCount;
+            int begin=0;
+            for(int page=0;page<chosenPages;++page)
+            {
+                const int finish=((page+1)*paragraphCount)/chosenPages;
+                if(finish>begin) pageRanges.push_back({begin,finish});
+                begin=finish;
+            }
+            if(begin<paragraphCount) pageRanges.push_back({begin,paragraphCount});
+        }
+        else
+        {
+            std::reverse(pageRanges.begin(),pageRanges.end());
+        }
+
         if(pageRanges.empty()) pageRanges.push_back({0,paragraphCount});
 
         totalPages=static_cast<int>(pageRanges.size());

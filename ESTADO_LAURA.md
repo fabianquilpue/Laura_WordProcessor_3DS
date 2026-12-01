@@ -733,3 +733,14 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - También se revirtió la modificación especulativa de la caché global y la protección de `textBuffer` introducidas en la Build 228, restaurando el comportamiento de medición de texto de la Build 226. Así la prueba no mezcla dos hipótesis.
 - Archivos modificados: `source/editor.cpp` y `ESTADO_LAURA.md`. Rama: `work/diagnostico-inicial`; `main` permanece intacta.
 - Objetivo de la prueba: comprobar en Nintendo 3DS si el Manual vuelve a abrir al retirar exclusivamente los cambios de paginación de la Build 227, manteniendo la corrección de banderas.
+
+
+## Protección de reconstrucción de páginas del Manual (2026-12-01)
+
+- El usuario confirmó que la Build 229 también se cierra inmediatamente al abrir el Manual.
+- La comparación de GitHub entre el commit de la Build 226 y el HEAD de la Build 229 muestra que, en `source/editor.cpp`, la única diferencia funcional neta restante era la selección de la bandera del idioma de destino en el Menú de Inicio. El código de carga de ambas banderas ya existía antes; la selección de una u otra no participa en la función de apertura del Manual. Por tanto, no hay evidencia de que la inversión de banderas sea por sí sola la causa.
+- Se revisó `drawFlowTextPage`: si no existe una partición válida que mantenga los párrafos completos dentro del alto disponible, `bestStarts` puede permanecer vacío. La implementación restaurada en Build 229 reconstruía los rangos indexando esa matriz sin comprobarla. Esto coincide con la instrucción de acceso a `bestStarts` señalada en el análisis del crash de Build 229.
+- Se corrigió la ruta: el número de páginas solicitado se limita al número de párrafos; antes de reconstruir se validan la matriz, las filas, las columnas y cada índice; si la optimización no produce una partición completa, se crean rangos contiguos deterministas que conservan todos los párrafos y evitan el acceso fuera de rango.
+- Esta corrección evita la desreferencia inválida identificada. No demuestra por sí sola por qué la misma condición no se manifestó en la Build 226; esa diferencia debe seguirse contrastando con el nuevo volcado si el fallo persiste.
+- No se cambió la carga, selección ni presentación de las banderas; tampoco se alteró la tarjeta de ayuda ni la navegación del diagrama.
+- Rama: `work/diagnostico-inicial`; `main` permanece intacta. La compilación verifica integración; la confirmación final requiere abrir el Manual en hardware Nintendo 3DS.
