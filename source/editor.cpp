@@ -2561,7 +2561,7 @@ namespace
         if(word.empty())
         {
             drawText(
-                "Palabra actual",10,43,0.42f,COLOR_SECUNDARIO
+                "Current word",10,43,0.42f,COLOR_SECUNDARIO
             );
             return;
         }
