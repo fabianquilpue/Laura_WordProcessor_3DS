@@ -458,3 +458,12 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - Pendiente: compilación del nuevo commit y validación visual en la consola.
 
 - Ajuste de la validación: el lector del workflow considera la cabecera SMDH de 8 bytes antes del primer bloque de títulos, para comprobar el campo correcto y evitar falsos fallos.
+
+
+## Corrección final de metadatos Homebrew Launcher y verificador (01-12-2026)
+
+- La compilación del programa del build 112 terminó correctamente; falló solo la comprobación posterior de metadatos.
+- El registro de smdhtool mostró que el título era «Procesador de textos para Nintendo 3DS», pero la descripción aún contenía «minimalista». Se reemplazó también la descripción por «Procesador de textos para Nintendo 3DS».
+- El verificador ahora elimina los terminadores UTF-16 nulos y valida tanto título como descripción en el SMDH generado.
+- El C-Stick se mantiene en el código de navegación del manual.
+- Rama de trabajo: work/diagnostico-inicial. main permanece intacta.

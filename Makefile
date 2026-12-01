@@ -28,7 +28,7 @@ ROMFS := romfs
 # --------------------------------------------------
 
 APP_TITLE := Procesador de textos para Nintendo 3DS
-APP_DESCRIPTION := Procesador de texto minimalista para Nintendo 3DS
+APP_DESCRIPTION := Procesador de textos para Nintendo 3DS
 APP_AUTHOR := Laura Dev / Fabian Contreras
 
 # Exportar los metadatos al sub-make que genera el SMDH de Homebrew Launcher.
