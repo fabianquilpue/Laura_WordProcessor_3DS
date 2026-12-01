@@ -686,3 +686,11 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - La protección de carga del diagrama se mantiene: si no existe una hoja válida, se muestra un aviso de error en vez de intentar dibujarla.
 - Pendiente: verificar apertura y navegación en hardware Nintendo 3DS real; una compilación exitosa no sustituye esa prueba.
 - Rama de trabajo: `work/diagnostico-inicial`; `main` permanece intacta.
+
+
+### Corrección de dimensiones de las imágenes de controles (2026-12-01)
+
+- La Build 221 falló en `tex3ds` al convertir `manual_controls_es.png`: el archivo original mide 2762 × 1504 px y supera el ancho máximo admitido por el conversor.
+- Se ajusta el Makefile para redimensionar automáticamente ambas imágenes de controles a un máximo de 1024 × 1024 px, conservando proporción, antes de convertirlas a T3X.
+- Se incluyen los PNG intermedios redimensionados en la limpieza de compilación.
+- Las imágenes originales del repositorio no se modifican.

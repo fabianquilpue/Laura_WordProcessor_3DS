@@ -227,14 +227,28 @@ $(ROMFS)/diagram_en.t3x: $(ROMFS)/diagram_en_resized.png
 	@tex3ds -o $@ $<
 
 
-$(ROMFS)/manual_controls_es.t3x: assets/manual/manual_controls_es.png
-	@echo "Convirtiendo indicación de controles del manual en español..."
+$(ROMFS)/manual_controls_es_resized.png: assets/manual/manual_controls_es.png
 	@mkdir -p $(ROMFS)
+	@if command -v magick >/dev/null 2>&1; then \
+		magick $< -resize '1024x1024>' $@; \
+	else \
+		convert $< -resize '1024x1024>' $@; \
+	fi
+
+$(ROMFS)/manual_controls_es.t3x: $(ROMFS)/manual_controls_es_resized.png
+	@echo "Convirtiendo indicación de controles del manual en español (máximo 1024 px)..."
 	@tex3ds -o $@ $<
 
-$(ROMFS)/manual_controls_en.t3x: assets/manual/manual_controls_en.png
-	@echo "Convirtiendo indicación de controles del manual en inglés..."
+$(ROMFS)/manual_controls_en_resized.png: assets/manual/manual_controls_en.png
 	@mkdir -p $(ROMFS)
+	@if command -v magick >/dev/null 2>&1; then \
+		magick $< -resize '1024x1024>' $@; \
+	else \
+		convert $< -resize '1024x1024>' $@; \
+	fi
+
+$(ROMFS)/manual_controls_en.t3x: $(ROMFS)/manual_controls_en_resized.png
+	@echo "Convirtiendo indicación de controles del manual en inglés (máximo 1024 px)..."
 	@tex3ds -o $@ $<
 
 $(ROMFS)/flag_es.t3x: assets/flags/flag_es.png
@@ -260,6 +274,7 @@ clean:
 	        $(ROMFS)/diagram_es.t3x $(ROMFS)/diagram_es_resized.png \
 	        $(ROMFS)/diagram_en.t3x $(ROMFS)/diagram_en_resized.png \
 	        $(ROMFS)/manual_controls_es.t3x $(ROMFS)/manual_controls_en.t3x \
+	        $(ROMFS)/manual_controls_es_resized.png $(ROMFS)/manual_controls_en_resized.png \
 	        $(ROMFS)/flag_es.t3x $(ROMFS)/flag_en.t3x
 
 # --------------------------------------------------
