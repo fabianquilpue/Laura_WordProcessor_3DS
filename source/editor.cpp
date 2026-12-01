@@ -2638,6 +2638,7 @@ namespace
         C2D_DrawRectSolid(399,228,0.93f,1,12,COLOR_INFO_BORDE);
 
         // Batería compacta negra con nivel gris claro y cifra integrada.
+        // Compilación de verificación solicitada para esta revisión.
         const float bx=5.0f,by=3.0f,bw=17.0f,bh=9.0f;
         C2D_DrawRectSolid(bx,by,0.97f,bw,bh,COLOR_CARBON);
         C2D_DrawRectSolid(bx+bw,by+2.5f,0.97f,2.0f,4.0f,COLOR_CARBON);
