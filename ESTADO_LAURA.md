@@ -537,3 +537,5 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - El manual ya no desvanece la pantalla al avanzar o retroceder de página; el desvanecimiento se conserva al entrar y salir.
 - El porcentaje de batería aumenta de tamaño y se dibuja dos veces con un leve desplazamiento para dar mayor grosor, conservando el color negro dentro del icono.
 - Rama de trabajo: `work/diagnostico-inicial`. `main` no se modifica. La compilación de esta revisión queda pendiente de GitHub Actions y la interacción debe probarse posteriormente en una Nintendo 3DS real.
+
+- Ajuste adicional: la pantalla superior de «Acerca de Laura» reutiliza el mismo recurso gráfico de bienvenida y replica el logotipo, «Laura v1.0» y las descripciones en castellano e inglés.
