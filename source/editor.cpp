@@ -334,7 +334,7 @@ namespace
 
         if(!p) return 0;
 
-        const std::size_t n=document.find_last_of("\\n\\f",p-1);
+        const std::size_t n=document.find_last_of("\n\f",p-1);
 
         return n==std::string::npos ? 0 : n+1;
     }
@@ -343,7 +343,7 @@ namespace
     {
         p=std::min(p,document.size());
 
-        const std::size_t n=document.find_first_of("\\n\\f",p);
+        const std::size_t n=document.find_first_of("\n\f",p);
 
         return n==std::string::npos ? document.size() : n;
     }
