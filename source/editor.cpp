@@ -144,6 +144,8 @@ namespace
     int manualPage = 0;
     int aboutTotalPages = 1;
     int manualTotalPages = 1;
+    int manualPageActionSelection = 1; // 0: anterior, 1: siguiente
+    int aboutPageActionSelection = 1; // 0: anterior, 1: siguiente
     float manualPanX = 0.0f, manualPanY = 0.0f;
     bool manualNavigationHintVisible = true;
     u32 manualPanDpadKey = 0;
@@ -4255,6 +4257,41 @@ namespace
         }
         return totalPages;
     }
+    void drawPageNavigationButtons(int page,int totalPages,int selection)
+    {
+        const float leftX=18.0f,rightX=180.0f,y=202.0f,w=122.0f,h=25.0f;
+        const bool hasPrevious=page>0;
+        const bool hasNext=page+1<totalPages;
+        const float pulse=0.5f+0.5f*std::sin(
+            static_cast<float>(osGetTime()%900)*6.2831853f/900.0f
+        );
+        const u8 glow=static_cast<u8>(90.0f+165.0f*pulse);
+        if(hasPrevious)
+        {
+            drawKey({leftX,y,w,h},mainMenuEnglish?"Previous":"Anterior",false,0.37f);
+            if(selection==0)
+            {
+                const u32 border=C2D_Color32(20,20,20,glow);
+                C2D_DrawRectSolid(leftX-2,y-2,0.99f,w+4,2,border);
+                C2D_DrawRectSolid(leftX-2,y+h,0.99f,w+4,2,border);
+                C2D_DrawRectSolid(leftX-2,y-2,0.99f,2,h+4,border);
+                C2D_DrawRectSolid(leftX+w,y-2,0.99f,2,h+4,border);
+            }
+        }
+        if(hasNext)
+        {
+            drawKey({rightX,y,w,h},mainMenuEnglish?"Next":"Siguiente",false,0.37f);
+            if(selection==1)
+            {
+                const u32 border=C2D_Color32(20,20,20,glow);
+                C2D_DrawRectSolid(rightX-2,y-2,0.99f,w+4,2,border);
+                C2D_DrawRectSolid(rightX-2,y+h,0.99f,w+4,2,border);
+                C2D_DrawRectSolid(rightX-2,y-2,0.99f,2,h+4,border);
+                C2D_DrawRectSolid(rightX+w,y-2,0.99f,2,h+4,border);
+            }
+        }
+    }
+
     void drawManualPage(u8 fadeAlpha)
     {
         C2D_SpriteSheet diagram=mainMenuEnglish?manualDiagramEN:manualDiagramES;
@@ -4311,31 +4348,12 @@ namespace
         drawCloseButton(286.0f,13.5f,0.97f); // centro vertical alineado con el banner
         drawFlowTextPage(paragraphs,manualPage,2,manualTotalPages,0.46f,18.0f,57.0f,188.0f);
         manualPage=std::max(0,std::min(manualPage,manualTotalPages-1));
-        if(manualPage>0)
-            drawKey({18.0f,202.0f,122.0f,25.0f},mainMenuEnglish?"Previous":"Anterior",false,0.37f);
-        if(manualPage+1<manualTotalPages)
-            drawKey({180.0f,202.0f,122.0f,25.0f},mainMenuEnglish?"Next":"Siguiente",false,0.37f);
+        drawPageNavigationButtons(manualPage,manualTotalPages,manualPageActionSelection);
 
         if(manualNavigationHintVisible && fadeAlpha==0)
         {
-            const float pulse=0.5f+0.5f*std::sin(static_cast<float>(osGetTime()%1500)*6.2831853f/1500.0f);
-            const u8 edge=static_cast<u8>(145.0f+70.0f*pulse);
-            const float px=12.0f,py=67.0f,pw=296.0f,ph=112.0f;
-            C2D_DrawRectSolid(px,py,0.94f,pw,ph,COLOR_BLANCO);
-            C2D_DrawRectSolid(px,py,0.95f,pw,3.0f,C2D_Color32(78,122,101,edge));
-            C2D_DrawRectSolid(px,py+ph-3.0f,0.95f,pw,3.0f,C2D_Color32(78,122,101,edge));
-            C2D_DrawRectSolid(px,py,0.95f,3.0f,ph,C2D_Color32(78,122,101,edge));
-            C2D_DrawRectSolid(px+pw-3.0f,py,0.95f,3.0f,ph,C2D_Color32(78,122,101,edge));
-            if(mainMenuEnglish)
-            {
-                drawCenteredText(uiText("Press the D-pad or move the Circle Pad"),160.0f,79.0f,0.36f,COLOR_CARBON,0.97f);
-                drawCenteredText(uiText("or C-Stick to navigate the diagram"),160.0f,96.0f,0.36f,COLOR_CARBON,0.97f);
-            }
-            else
-            {
-                drawCenteredText(uiText("Presiona la cruceta o mueve el Circle Pad"),160.0f,79.0f,0.36f,COLOR_CARBON,0.97f);
-                drawCenteredText(uiText("o C-Stick para navegar por el diagrama"),160.0f,96.0f,0.36f,COLOR_CARBON,0.97f);
-            }
+            // La tarjeta inicial ocupa la pantalla superior: la imagen ya contiene
+            // las instrucciones, por lo que no se superpone texto adicional.
             C2D_SpriteSheet controls=mainMenuEnglish?manualControlsEN:manualControlsES;
             C2D_Image controlsImage{};
             bool controlsReady=getValidFirstSpriteImage(controls,controlsImage);
@@ -4346,11 +4364,22 @@ namespace
             }
             if(controlsReady)
             {
-                const float scale=std::min(260.0f/static_cast<float>(controlsImage.subtex->width),
-                                           55.0f/static_cast<float>(controlsImage.subtex->height));
+                const float phase=static_cast<float>(osGetTime()%1800)*6.2831853f/1800.0f;
+                const float breath=1.0f+0.012f*std::sin(phase);
+                const u8 edge=static_cast<u8>(65.0f+190.0f*(0.5f+0.5f*std::sin(phase*1.35f)));
+                const float maxW=352.0f,maxH=192.0f;
+                float scale=std::min(maxW/static_cast<float>(controlsImage.subtex->width),
+                                     maxH/static_cast<float>(controlsImage.subtex->height))*breath;
                 const float w=static_cast<float>(controlsImage.subtex->width)*scale;
                 const float h=static_cast<float>(controlsImage.subtex->height)*scale;
-                C2D_DrawImageAt(controlsImage,(320.0f-w)*0.5f,111.0f+(55.0f-h)*0.5f,0.97f,nullptr,scale,scale);
+                const float x=(400.0f-w)*0.5f,y=(240.0f-h)*0.5f;
+                const float bx=10.0f,by=10.0f,bw=380.0f,bh=220.0f;
+                C2D_DrawRectSolid(bx,by,0.94f,bw,bh,COLOR_BLANCO);
+                C2D_DrawRectSolid(bx,by,0.95f,bw,3.0f,C2D_Color32(78,122,101,edge));
+                C2D_DrawRectSolid(bx,by+bh-3.0f,0.95f,bw,3.0f,C2D_Color32(78,122,101,edge));
+                C2D_DrawRectSolid(bx,by,0.95f,3.0f,bh,C2D_Color32(78,122,101,edge));
+                C2D_DrawRectSolid(bx+bw-3.0f,by,0.95f,3.0f,bh,C2D_Color32(78,122,101,edge));
+                C2D_DrawImageAt(controlsImage,x,y,0.97f,nullptr,scale,scale);
             }
         }
         if(fadeAlpha>0) C2D_DrawRectSolid(0,0,0.99f,320,240,C2D_Color32(0,0,0,fadeAlpha));
@@ -4489,10 +4518,7 @@ namespace
         drawCloseButton(286.0f,13.5f,0.97f); // centro vertical alineado con el banner
         drawFlowTextPage(paragraphs,aboutPage,0,aboutTotalPages,0.39f,16.5f,58.0f,187.0f);
         aboutPage=std::max(0,std::min(aboutPage,aboutTotalPages-1));
-        if(aboutPage>0)
-            drawKey({18.0f,202.0f,122.0f,25.0f},mainMenuEnglish?"Previous":"Anterior",false,0.37f);
-        if(aboutPage+1<aboutTotalPages)
-            drawKey({180.0f,202.0f,122.0f,25.0f},mainMenuEnglish?"Next":"Siguiente",false,0.37f);
+        drawPageNavigationButtons(aboutPage,aboutTotalPages,aboutPageActionSelection);
     }
 
     void drawAboutScreen(u64 now)
@@ -4790,7 +4816,9 @@ namespace
                 else if(selected==3) beginSaveAs();
                 else if(selected==4)
                 {
-                    manualOpen=true; manualPage=0; manualPanX=manualPanY=0.0f;
+                    manualOpen=true;
+                        manualPage=0;
+                        manualPageActionSelection=1; manualPanX=manualPanY=0.0f;
                     manualNavigationHintVisible=true;
                     manualFadeMode=1; manualFadeStart=osGetTime();
                     mainMenuOpen=false; mainMenuNotice=false;
@@ -4810,7 +4838,9 @@ namespace
                 }
                 else if(selected==6)
                 {
-                    aboutOpen=true; aboutPage=0; manualFadeMode=1; manualFadeStart=osGetTime();
+                    aboutOpen=true;
+                        aboutPage=0;
+                        aboutPageActionSelection=1; manualFadeMode=1; manualFadeStart=osGetTime();
                     mainMenuOpen=false; mainMenuNotice=false;
                     activeTouchKey=-1; nextRepeatTime=0;
                 }
@@ -5275,8 +5305,13 @@ void Editor_Run()
         {
             if((pressed&KEY_B) && manualFadeMode==0)
             { manualFadeMode=4; manualFadeStart=now; }
-            else if((pressed&KEY_A) && manualFadeMode==0 && aboutPage+1<aboutTotalPages) ++aboutPage;
-            else if((pressed&KEY_Y) && manualFadeMode==0 && aboutPage>0) --aboutPage;
+            else if((pressed&KEY_LEFT) && manualFadeMode==0) aboutPageActionSelection=0;
+            else if((pressed&KEY_RIGHT) && manualFadeMode==0) aboutPageActionSelection=1;
+            else if((pressed&KEY_A) && manualFadeMode==0)
+            {
+                if(aboutPageActionSelection==0 && aboutPage>0) --aboutPage;
+                else if(aboutPageActionSelection==1 && aboutPage+1<aboutTotalPages) ++aboutPage;
+            }
             else if((pressed&KEY_TOUCH) && manualFadeMode==0)
             {
                 touchPosition touch; hidTouchRead(&touch);
@@ -5305,13 +5340,18 @@ void Editor_Run()
                 manualPanDpadKey=0;
                 nextManualPanRepeat=0;
             }
-            else if((pressed&KEY_A) && manualFadeMode==0 && manualPage+1<manualTotalPages)
+            else if((pressed&KEY_LEFT) && manualFadeMode==0)
             {
-                ++manualPage;
+                manualPageActionSelection=0;
             }
-            else if((pressed&KEY_Y) && manualFadeMode==0 && manualPage>0)
+            else if((pressed&KEY_RIGHT) && manualFadeMode==0)
             {
-                --manualPage;
+                manualPageActionSelection=1;
+            }
+            else if((pressed&KEY_A) && manualFadeMode==0)
+            {
+                if(manualPageActionSelection==0 && manualPage>0) --manualPage;
+                else if(manualPageActionSelection==1 && manualPage+1<manualTotalPages) ++manualPage;
             }
             else if((pressed&KEY_TOUCH) && manualFadeMode==0)
             {
@@ -5351,7 +5391,7 @@ void Editor_Run()
                 if(std::abs(static_cast<int>(cstick.dy))>16) manualPanY-=static_cast<float>(cstick.dy)*0.035f;
 
                 // La cruceta desplaza el diagrama por pasos y repite al mantener la dirección.
-                const u32 directions[]={KEY_UP,KEY_DOWN,KEY_LEFT,KEY_RIGHT};
+                const u32 directions[]={KEY_UP,KEY_DOWN};
                 u32 dpadPressed=0,dpadHeld=0;
                 for(u32 key:directions) if(pressed&key) { dpadPressed=key; break; }
                 for(u32 key:directions) if(held&key) { dpadHeld=key; break; }
@@ -5629,6 +5669,7 @@ void Editor_Run()
                     {
                         manualOpen=true;
                         manualPage=0;
+                        manualPageActionSelection=1;
                         manualPanX=manualPanY=0.0f;
                         manualNavigationHintVisible=true;
                         manualFadeMode=1;
@@ -5652,7 +5693,9 @@ void Editor_Run()
                     }
                     else if(mainMenuSelection==6)
                     {
-                        aboutOpen=true; aboutPage=0; manualFadeMode=1; manualFadeStart=now;
+                        aboutOpen=true;
+                        aboutPage=0;
+                        aboutPageActionSelection=1; manualFadeMode=1; manualFadeStart=now;
                         mainMenuOpen=false; mainMenuNotice=false;
                         activeTouchKey=-1; nextRepeatTime=0;
                     }

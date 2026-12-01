@@ -744,3 +744,14 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - Esta corrección evita la desreferencia inválida identificada. No demuestra por sí sola por qué la misma condición no se manifestó en la Build 226; esa diferencia debe seguirse contrastando con el nuevo volcado si el fallo persiste.
 - No se cambió la carga, selección ni presentación de las banderas; tampoco se alteró la tarjeta de ayuda ni la navegación del diagrama.
 - Rama: `work/diagnostico-inicial`; `main` permanece intacta. La compilación verifica integración; la confirmación final requiere abrir el Manual en hardware Nintendo 3DS.
+
+
+## Tarjeta de ayuda y navegación paginada de secciones (2026-12-01)
+
+- La tarjeta inicial del Manual ahora se dibuja en la pantalla superior, centrada y a gran tamaño, usando exclusivamente la imagen correspondiente al idioma activo. No se superpone texto porque las instrucciones ya forman parte de la imagen.
+- Se conserva el borde verde musgo; la escala de la imagen pulsa suavemente y la opacidad del borde varía para producir el efecto de respiración/parpadeo. La tarjeta desaparece al comenzar la navegación del diagrama.
+- En «Acerca de» y «About», la paginación automática sigue determinando la cantidad de páginas según el alto real del texto y busca distribuir el contenido consecutivamente con carga visual equilibrada, sin separar por temas.
+- En «Manual del usuario» y «User manual» se conserva el diseño de dos páginas.
+- En las cuatro secciones, la cruceta izquierda/derecha selecciona «Anterior»/«Siguiente» y A ejecuta la opción seleccionada. B cierra la sección. La opción «Siguiente» se selecciona inicialmente; «Anterior» no se dibuja en la primera página y «Siguiente» no se dibuja en la última. Si se intenta ejecutar una opción inexistente, la acción no hace nada.
+- Los controles táctiles de cambio de página y cierre se conservan. En el Manual, la cruceta vertical continúa desplazando el diagrama; Circle Pad y C-Stick mantienen navegación analógica completa.
+- Rama de trabajo: `work/diagnostico-inicial`; `main` permanece intacta. La compilación automatizada debe verificarse en GitHub Actions; la presentación y navegación requieren prueba posterior en Nintendo 3DS real.
