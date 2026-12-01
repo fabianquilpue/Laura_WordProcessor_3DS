@@ -4028,8 +4028,9 @@ namespace
             y+=lineHeight;
             if(y+lineHeight>bottom) { ++page; y=top; }
         };
-        for(const auto& paragraph:paragraphs)
+        for(std::size_t paragraphIndex=0;paragraphIndex<paragraphs.size();++paragraphIndex)
         {
+            const auto& paragraph=paragraphs[paragraphIndex];
             for(const auto& run:paragraph)
             {
                 const std::string source=run.text;
@@ -4040,16 +4041,27 @@ namespace
                     const std::size_t finish=space==std::string::npos?source.size():space+1;
                     std::string token=source.substr(pos,finish-pos);
                     if(x==left && !token.empty() && token[0]==' ') token.erase(token.begin());
-                    const float width=measureTextWidthAtScale(token,scale);
-                    if(x>left && x+width>right) nextLine();
+                    float width=measureTextWidthAtScale(token,scale);
+                    if(x>left && x+width>right)
+                    {
+                        nextLine();
+                        if(!token.empty() && token[0]==' ')
+                        {
+                            token.erase(token.begin());
+                            width=measureTextWidthAtScale(token,scale);
+                        }
+                    }
                     if(page==targetPage && !token.empty()) drawManualToken(token,x,y,scale,run);
                     x+=width;
                     pos=finish;
                 }
             }
-            x=left;
-            y+=lineHeight*0.55f;
-            if(y+lineHeight>bottom) { ++page; y=top; }
+            if(paragraphIndex+1<paragraphs.size())
+            {
+                x=left;
+                y+=lineHeight*0.55f;
+                if(y+lineHeight>bottom) { ++page; y=top; }
+            }
         }
         return page+1;
     }
