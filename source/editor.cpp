@@ -197,7 +197,8 @@ namespace
             {"BUSCAR Y REEMPLAZAR","SEARCH AND REPLACE"},{"BUSCAR","SEARCH"},{"REEMPLAZAR POR","REPLACE WITH"},
             {"Toca para escribir el texto que buscas","Tap to enter the text to find"},{"Toca para escribir el reemplazo","Tap to enter replacement text"},
             {"Siguiente","Next"},{"Reemplazar","Replace"},{"Reemplazar todos","Replace all"},{"B: cerrar","B: close"},
-            {"Texto que deseas buscar","Text to find"},{"Texto de reemplazo","Replacement text"}
+            {"Texto que deseas buscar","Text to find"},{"Texto de reemplazo","Replacement text"},
+            {"LICENSE.RTF es un documento protegido","LICENSE.RTF is a protected document"}
         };
         for(const Translation& item:translations)
             if(std::string(spanish)==item.es) return item.en;
@@ -3294,12 +3295,17 @@ namespace
         return path;
     }
 
-    bool saveDocumentToPath(const std::string& path)
+    bool isProtectedLicensePath(const std::string& path)
     {
         std::string filename=path.substr(path.find_last_of("/\\")+1);
         std::transform(filename.begin(),filename.end(),filename.begin(),
             [](unsigned char c){ return static_cast<char>(std::tolower(c)); });
-        if(filename=="license.rtf")
+        return filename=="license.rtf";
+    }
+
+    bool saveDocumentToPath(const std::string& path)
+    {
+        if(isProtectedLicensePath(path))
         {
             fileBrowserMessage="LICENSE.RTF es un documento protegido";
             return false;
@@ -3485,7 +3491,7 @@ namespace
 
     void performAutomaticSave()
     {
-        if(!documentModified) return;
+        if(!documentModified || isProtectedLicensePath(currentFilePath)) return;
         if(!saveRecoverySnapshot()) return;
         if(!currentFilePath.empty())
             saveDocumentToPath(currentFilePath);
@@ -3493,7 +3499,7 @@ namespace
 
     void finishNormalSession()
     {
-        if(documentModified)
+        if(documentModified && !isProtectedLicensePath(currentFilePath))
         {
             if(currentFilePath.empty())
                 saveRecoverySnapshot();
