@@ -4089,7 +4089,11 @@ namespace
             if(targetPage==p) { pageStart=first; break; }
             first=pageEnd;
         }
-        if(targetPage>=totalPages-1) pageStart=first;
+        if(targetPage>=totalPages-1)
+        {
+            pageStart=first;
+            pageEnd=static_cast<int>(paragraphs.size());
+        }
 
         float x=left,y=top;
         for(int paragraphIndex=pageStart;paragraphIndex<pageEnd;++paragraphIndex)
