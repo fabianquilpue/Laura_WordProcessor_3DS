@@ -334,7 +334,7 @@ namespace
 
         if(!p) return 0;
 
-        const std::size_t n=document.rfind('\n',p-1);
+        const std::size_t n=document.find_last_of("\\n\\f",p-1);
 
         return n==std::string::npos ? 0 : n+1;
     }
@@ -343,7 +343,7 @@ namespace
     {
         p=std::min(p,document.size());
 
-        const std::size_t n=document.find('\n',p);
+        const std::size_t n=document.find_first_of("\\n\\f",p);
 
         return n==std::string::npos ? document.size() : n;
     }
@@ -1215,9 +1215,9 @@ namespace
 
     void insertPageBreak()
     {
-        // El salto de página termina el párrafo de lista; el texto nuevo
-        // comienza sin viñeta ni numeración heredada.
-        insertCharacter("\n\f");
+        // El salto de página es un separador propio: termina el párrafo actual
+        // y comienza uno nuevo en la página siguiente.
+        insertCharacter("\f");
     }
 
     void prepareCursorMovement(bool selecting)
@@ -1899,6 +1899,8 @@ namespace
             drawText("¶",x,y,0.56f,COLOR_MUSGO,0.88f);
         else if(separator=='\v')
             drawText("↵",x,y,0.50f,COLOR_MUSGO,0.88f);
+        else if(separator=='\f')
+            drawText("⇩",x,y,0.50f,COLOR_MUSGO,0.88f);
     }
 
     float getAlignedLineX(std::size_t a,float lineWidth)
@@ -2012,7 +2014,8 @@ namespace
 
             drawStyledLine(a,b,x,y,extraSpace);
 
-            if(showParagraphMarks && b<document.size() && (document[b]=='\n' || document[b]=='\v'))
+            if(showParagraphMarks && b<document.size() &&
+               (document[b]=='\n' || document[b]=='\v' || document[b]=='\f'))
                 drawParagraphMark(document[b],x+lineWidth+2.0f,y);
 
         }
@@ -4762,7 +4765,7 @@ namespace
             else if(shift)
                 insertParagraphBreak(false);
             else
-                insertParagraphBreak(true);
+                insertLineBreak();
 
             return;
         }
@@ -5573,28 +5576,28 @@ void Editor_Run()
         if(!mainMenuOpen && !formatMenuOpen)
             processPhysicalNavigation(pressed,held,shift,alt,now);
 
-        const bool pageCombo=(pressed&KEY_R)&&(held&KEY_ZR);
+        const bool pageCombo=(pressed&KEY_R)&&(held&KEY_ZL);
 
         if(!mainMenuOpen && !formatMenuOpen && (pressed&KEY_R))
         {
             if(pageCombo) insertPageBreak();
-            else if(shift) insertLineBreak();
-            else insertParagraphBreak();
+            else if(shift) insertParagraphBreak(false);
+            else insertLineBreak();
             nextEnterRepeat=now+PHYSICAL_REPEAT_DELAY;
         }
         else if(!mainMenuOpen && !formatMenuOpen && (held&KEY_R) &&
                 now>=nextEnterRepeat)
         {
-            if(held&KEY_ZR) insertPageBreak();
-            else if(shift) insertLineBreak();
-            else insertParagraphBreak();
+            if(held&KEY_ZL) insertPageBreak();
+            else if(shift) insertParagraphBreak(false);
+            else insertLineBreak();
             nextEnterRepeat=now+PHYSICAL_REPEAT_INTERVAL;
         }
         if(!(held&KEY_R)) nextEnterRepeat=0;
 
         const bool erasePressed=(pressed&KEY_ZR)!=0;
         const bool eraseHeld=(held&KEY_ZR)!=0;
-        const bool pageComboHeld=(held&KEY_R)&&(held&KEY_ZR);
+        const bool pageComboHeld=(held&KEY_R)&&(held&KEY_ZL);
 
         if(!mainMenuOpen && !formatMenuOpen && erasePressed && !pageCombo && !pageComboHeld)
         {
