@@ -37,8 +37,7 @@ namespace
     C2D_Text titleText;
     C2D_Text spanishText;
     C2D_Text englishText;
-    C2D_Text instructionLine1;
-    C2D_Text instructionLine2;
+    C2D_Text instructionSpanishText;
     C2D_Text instructionEnglishText;
 
     u32 interpolateColor(
@@ -177,20 +176,13 @@ namespace
         C2D_SceneBegin(bottomScreen);
 
         drawCenteredText(
-            &instructionLine1,
-            BOTTOM_WIDTH, 75.0f, 0.43f, breathingColor
+            &instructionSpanishText,
+            BOTTOM_WIDTH, 91.0f, 0.43f, breathingColor
         );
 
-        drawCenteredText(
-            &instructionLine2,
-            BOTTOM_WIDTH, 98.0f, 0.43f, breathingColor
-        );
-
-        const u8 englishOpacity=static_cast<u8>(95.0f+wave*75.0f);
         drawCenteredText(
             &instructionEnglishText,
-            BOTTOM_WIDTH, 124.0f, 0.43f,
-            C2D_Color32(78,122,101,englishOpacity)
+            BOTTOM_WIDTH, 116.0f, 0.43f, breathingColor
         );
 
         drawFadeOverlay(BOTTOM_WIDTH, blackAlpha);
@@ -224,24 +216,20 @@ namespace
         C2D_TargetClear(bottomScreen, COLOR_CREMA);
         C2D_SceneBegin(bottomScreen);
 
-        drawCenteredText(
-            &instructionLine1,
-            BOTTOM_WIDTH, 75.0f, 0.43f, COLOR_MUSGO
-        );
-
-        drawCenteredText(
-            &instructionLine2,
-            BOTTOM_WIDTH, 98.0f, 0.43f, COLOR_MUSGO
-        );
-
         const float transitionWave=(std::sin(
             static_cast<float>((osGetTime()%BREATH_DURATION))*6.28318530718f/
             static_cast<float>(BREATH_DURATION))+1.0f)*0.5f;
-        const u8 englishOpacity=static_cast<u8>(70.0f+transitionWave*85.0f);
+        const u32 transitionBreathingColor=interpolateColor(
+            247,245,238,78,122,101,0.025f+transitionWave*0.975f
+        );
+        drawCenteredText(
+            &instructionSpanishText,
+            BOTTOM_WIDTH, 91.0f, 0.43f, transitionBreathingColor
+        );
+
         drawCenteredText(
             &instructionEnglishText,
-            BOTTOM_WIDTH, 145.0f, 0.43f,
-            C2D_Color32(78,122,101,englishOpacity)
+            BOTTOM_WIDTH, 116.0f, 0.43f, transitionBreathingColor
         );
 
         drawFadeOverlay(BOTTOM_WIDTH, blackAlpha);
@@ -411,18 +399,13 @@ int main(int argc, char* argv[])
     );
 
     prepareText(
-        &instructionLine1,
-        "Toca la pantalla o presiona"
-    );
-
-    prepareText(
-        &instructionLine2,
-        "cualquier boton para continuar."
+        &instructionSpanishText,
+        "toca para continuar"
     );
 
     prepareText(
         &instructionEnglishText,
-        "Touch the screen or press any button to continue."
+        "touch to continue"
     );
 
     splashSheet = C2D_SpriteSheetLoad(
