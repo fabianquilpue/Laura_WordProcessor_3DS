@@ -123,6 +123,7 @@ namespace
     int confirmationSelection = 1; // No seleccionado por defecto
     int confirmationTouchArmed = -1;
     bool manualOpen = false;
+    int manualPage = 0;
     float manualPanX = 0.0f, manualPanY = 0.0f;
     u32 manualPanDpadKey = 0;
     u64 nextManualPanRepeat = 0;
@@ -1161,7 +1162,9 @@ namespace
 
     void insertPageBreak()
     {
-        insertCharacter("\f");
+        // El salto de página termina el párrafo de lista; el texto nuevo
+        // comienza sin viñeta ni numeración heredada.
+        insertCharacter("\n\f");
     }
 
     void prepareCursorMovement(bool selecting)
@@ -1792,7 +1795,7 @@ namespace
             // Delante del papel (Z=0.50) y detrás del texto (Z=0.80).
             if(st.background!=COLOR_BLANCO)
                 C2D_DrawRectSolid(x,y,0.72f,std::max(1.0f,w),
-                                  12.0f*glyphRatio,st.background);
+                                  15.5f*glyphRatio,st.background);
 
             if(st.italic)
                 drawItalicText(ch.c_str(),x,y,scale,st.color);
@@ -2170,7 +2173,8 @@ namespace
 
         drawText("LISTAS",18,92,0.34f,COLOR_CARBON);
         const char* listLabel=listStyleIndex==0?"• Viñetas":
-                              listStyleIndex==1?"1. Numerada":"– Guiones";
+                              listStyleIndex==1?"1. Numerada":
+                              listStyleIndex==2?"– Guiones":"Ninguna";
         drawKey({18,109,264,25},listLabel,false,0.40f);
         drawText(formatMenuNotice?"Selecciona texto primero":"Actúa sobre texto seleccionado",18,138,0.27f,formatMenuNotice?COLOR_MUSGO:COLOR_SECUNDARIO);
 
@@ -2433,7 +2437,7 @@ namespace
         for(std::size_t index=starts.size();index>0;--index)
         {
             const std::size_t p=starts[index-1];
-            const std::string prefix=listStyleIndex==0?"• ":listStyleIndex==1?(std::to_string(index)+". "):"– ";
+            const std::string prefix=listStyleIndex==0?"• ":listStyleIndex==1?(std::to_string(starts.size()-index+1)+". "):listStyleIndex==2?"– ":"";
             const std::size_t oldLength=getListPrefixLength(p,nullptr);
 
             if(oldLength)
@@ -2479,7 +2483,7 @@ namespace
         else if(action==202) changeSelectedSize(1.0f);
         else if(action==203)
         {
-            listStyleIndex=(listStyleIndex+1)%3;
+            listStyleIndex=(listStyleIndex+1)%4;
             applySelectedListStyle();
             formatMenuNotice=false;
         }
@@ -2687,26 +2691,13 @@ namespace
         const Result batteryResult=PTMU_GetBatteryLevel(&batteryLevel);
         const bool batteryAvailable=R_SUCCEEDED(batteryResult);
 
-        char batteryText[24];
-
+        char batteryText[12];
         if(batteryAvailable)
         {
-            const int batteryPercent=std::min(
-                100,static_cast<int>(batteryLevel)*20
-            );
-
-            std::snprintf(
-                batteryText,sizeof(batteryText),
-                "Batería: %d%%",batteryPercent
-            );
+            const int batteryPercent=std::min(100,static_cast<int>(batteryLevel)*20);
+            std::snprintf(batteryText,sizeof(batteryText),"%d%%",batteryPercent);
         }
-        else
-        {
-            std::snprintf(
-                batteryText,sizeof(batteryText),
-                "Batería: --"
-            );
-        }
+        else std::snprintf(batteryText,sizeof(batteryText),"--%%");
 
         // La barra superior gana altura para alojar tipografía legible.
         // La barra inferior conserva exactamente su tamaño y posición.
@@ -2721,9 +2712,10 @@ namespace
         C2D_DrawRectSolid(0,228,0.93f,1,12,COLOR_INFO_BORDE);
         C2D_DrawRectSolid(399,228,0.93f,1,12,COLOR_INFO_BORDE);
 
-        drawText(
-            batteryText,5,1,0.34f,COLOR_CARBON,0.98f
-        );
+        // Cuerpo negro y porcentaje blanco, con nivel consultado a PTMU.
+        C2D_DrawRectSolid(5.0f,2.0f,0.97f,38.0f,12.0f,COLOR_CARBON);
+        C2D_DrawRectSolid(43.0f,5.0f,0.97f,2.5f,6.0f,COLOR_CARBON);
+        drawCenteredTextInRect(batteryText,5.0f,2.0f,38.0f,12.0f,0.31f,COLOR_BLANCO,0.99f);
 
         std::string documentName="Sin título";
         if(!currentFilePath.empty())
@@ -3101,13 +3093,29 @@ namespace
         if(!file) { fileBrowserMessage="No se pudo crear el archivo"; return false; }
         const std::size_t written=std::fwrite(rtf.data(),1,rtf.size(),file);
         const int closeResult=std::fclose(file);
-        if(written!=rtf.size() || closeResult!=0 ||
-           std::rename(temporaryPath.c_str(),path.c_str())!=0)
+        if(written!=rtf.size() || closeResult!=0)
         {
             std::remove(temporaryPath.c_str());
             fileBrowserMessage="Error al escribir el documento";
             return false;
         }
+        const std::string backupPath=path+".bak";
+        std::remove(backupPath.c_str());
+        const bool hadPreviousFile=(access(path.c_str(),F_OK)==0);
+        if(hadPreviousFile && std::rename(path.c_str(),backupPath.c_str())!=0)
+        {
+            std::remove(temporaryPath.c_str());
+            fileBrowserMessage="No se pudo preparar el reemplazo del archivo";
+            return false;
+        }
+        if(std::rename(temporaryPath.c_str(),path.c_str())!=0)
+        {
+            if(hadPreviousFile) std::rename(backupPath.c_str(),path.c_str());
+            std::remove(temporaryPath.c_str());
+            fileBrowserMessage="Error al reemplazar el documento";
+            return false;
+        }
+        if(hadPreviousFile) std::remove(backupPath.c_str());
         currentFilePath=path; documentModified=false; lastModified=std::time(nullptr); fileBrowserMessage="Documento guardado";
         return true;
     }
@@ -3470,7 +3478,7 @@ namespace
             mainMenuEnglish?"SAVE":"GUARDAR",
             mainMenuEnglish?"SAVE AS":"GUARDAR COMO",
             mainMenuEnglish?"USER MANUAL":"MANUAL DEL USUARIO",
-            mainMenuEnglish?"LANGUAGE":"IDIOMA",
+            mainMenuEnglish?"IDIOMA":"LANGUAGE",
             mainMenuEnglish?"ABOUT":"ACERCA DE",
             mainMenuEnglish?"EXIT PROGRAM":"SALIR DEL PROGRAMA"
         };
@@ -3553,7 +3561,7 @@ namespace
 
     void drawManualParagraph(const ManualRun* runs,std::size_t count,float& y)
     {
-        constexpr float left=20.0f,right=300.0f,scale=0.36f,lineHeight=18.5f;
+        constexpr float left=20.0f,right=300.0f,scale=0.46f,lineHeight=21.5f;
         float x=left;
         for(std::size_t r=0;r<count;++r)
         {
@@ -3582,6 +3590,7 @@ namespace
 
     void drawManualPage(u8 fadeAlpha)
     {
+        // El diagrama superior se conserva en español por ahora.
         C2D_TargetClear(topScreen,COLOR_CREMA);
         C2D_SceneBegin(topScreen);
         if(manualDiagramES)
@@ -3607,30 +3616,70 @@ namespace
         C2D_DrawRectSolid(8,8,0.20f,304,224,COLOR_PAPEL);
         C2D_DrawRectSolid(8,8,0.21f,304,1,COLOR_BORDE);
         C2D_DrawRectSolid(8,231,0.21f,304,1,COLOR_BORDE);
-        drawMenuBanner("MANUAL DEL USUARIO",12.0f,25.0f,0.44f);
+        drawMenuBanner(mainMenuEnglish?"USER MANUAL":"MANUAL DEL USUARIO",12.0f,25.0f,0.44f);
+        // La X queda centrada verticalmente con respecto al banner.
+        drawCloseButton(290.0f,13.5f,0.97f);
+
         float y=55.0f;
-        const ManualRun p1[]={
-            {"«",COLOR_CARBON,false,false,false},{"Laura",COLOR_MUSGO,true,false,false},
-            {"» es un procesador de textos diseñado para Nintendo 3DS.",COLOR_CARBON,false,false,false}
-        };
-        const ManualRun p2[]={
-            {"Posee herramientas esenciales para la edición básica de texto: ",COLOR_CARBON,false,false,false},
-            {"negrita",COLOR_CARBON,true,false,false},{", ",COLOR_CARBON,false,false,false},
-            {"cursiva",COLOR_CARBON,false,true,false},{", ",COLOR_CARBON,false,false,false},
-            {"subrayado",COLOR_CARBON,false,false,true},
-            {", alineación, interlineado, color y tamaño de fuente, entre otras. Sus archivos se exportan en formato RTF (Rich Text Format).",COLOR_CARBON,false,false,false}
-        };
-        const ManualRun p3[]={
-            {"Este software ha sido diseñado ergonómicamente en torno a la consola, contando con un teclado táctil de tres capas, más funciones de acceso rápido mediante botones físicos. Los botones ",COLOR_CARBON,false,false,false},
-            {"L",COLOR_NARANJA,true,false,false},{" y ",COLOR_CARBON,false,false,false},
-            {"ZL",COLOR_NARANJA,true,false,false},{" sirven como ",COLOR_CARBON,false,false,false},
-            {"modificadores",COLOR_NARANJA,true,false,false},
-            {", tanto para el teclado como para los botones. Para consultar todas las funciones del programa, muévete en cualquier dirección para navegar el diagrama superior.",COLOR_CARBON,false,false,false}
-        };
-        drawManualParagraph(p1,sizeof(p1)/sizeof(p1[0]),y);
-        drawManualParagraph(p2,sizeof(p2)/sizeof(p2[0]),y);
-        drawManualParagraph(p3,sizeof(p3)/sizeof(p3[0]),y);
-        drawCloseButton(290.0f,26.0f,0.97f);
+        if(!mainMenuEnglish)
+        {
+            const ManualRun p1[]={
+                {"«",COLOR_CARBON,false,false,false},{"Laura",COLOR_MUSGO,true,false,false},
+                {"» es un procesador de textos diseñado para Nintendo 3DS.",COLOR_CARBON,false,false,false}
+            };
+            const ManualRun p2[]={
+                {"Posee herramientas esenciales para la edición básica de texto: ",COLOR_CARBON,false,false,false},
+                {"negrita",COLOR_CARBON,true,false,false},{", ",COLOR_CARBON,false,false,false},
+                {"cursiva",COLOR_CARBON,false,true,false},{", ",COLOR_CARBON,false,false,false},
+                {"subrayado",COLOR_CARBON,false,false,true},
+                {", alineación, interlineado, color y tamaño de fuente, entre otras. Sus archivos se exportan en formato RTF (Rich Text Format).",COLOR_CARBON,false,false,false}
+            };
+            const ManualRun p3[]={
+                {"Este software ha sido diseñado ergonómicamente en torno a la consola, contando con un teclado táctil de tres capas y funciones de acceso rápido mediante botones físicos. Los botones ",COLOR_CARBON,false,false,false},
+                {"L",COLOR_NARANJA,true,false,false},{" y ",COLOR_CARBON,false,false,false},
+                {"ZL",COLOR_NARANJA,true,false,false},{" sirven como ",COLOR_CARBON,false,false,false},
+                {"modificadores",COLOR_NARANJA,true,false,false},
+                {", tanto para el teclado como para los botones. El diagrama superior muestra las funciones disponibles.",COLOR_CARBON,false,false,false}
+            };
+            if(manualPage==0)
+            {
+                drawManualParagraph(p1,sizeof(p1)/sizeof(p1[0]),y);
+                drawManualParagraph(p2,sizeof(p2)/sizeof(p2[0]),y);
+            }
+            else drawManualParagraph(p3,sizeof(p3)/sizeof(p3[0]),y);
+        }
+        else
+        {
+            const ManualRun p1[]={
+                {"«",COLOR_CARBON,false,false,false},{"Laura",COLOR_MUSGO,true,false,false},
+                {"» is a word processor designed for the Nintendo 3DS.",COLOR_CARBON,false,false,false}
+            };
+            const ManualRun p2[]={
+                {"It includes essential tools for basic text editing: ",COLOR_CARBON,false,false,false},
+                {"bold",COLOR_CARBON,true,false,false},{", ",COLOR_CARBON,false,false,false},
+                {"italic",COLOR_CARBON,false,true,false},{", ",COLOR_CARBON,false,false,false},
+                {"underline",COLOR_CARBON,false,false,true},
+                {", alignment, line spacing, font color and font size, among others. Documents are exported in RTF (Rich Text Format).",COLOR_CARBON,false,false,false}
+            };
+            const ManualRun p3[]={
+                {"This software has been ergonomically designed around the console. It features a three-layer touch keyboard and quick-access functions through physical buttons. The ",COLOR_CARBON,false,false,false},
+                {"L",COLOR_NARANJA,true,false,false},{" and ",COLOR_CARBON,false,false,false},
+                {"ZL",COLOR_NARANJA,true,false,false},{" buttons act as ",COLOR_CARBON,false,false,false},
+                {"modifiers",COLOR_NARANJA,true,false,false},
+                {" for both the keyboard and physical controls. The upper diagram shows the available functions.",COLOR_CARBON,false,false,false}
+            };
+            if(manualPage==0)
+            {
+                drawManualParagraph(p1,sizeof(p1)/sizeof(p1[0]),y);
+                drawManualParagraph(p2,sizeof(p2)/sizeof(p2[0]),y);
+            }
+            else drawManualParagraph(p3,sizeof(p3)/sizeof(p3[0]),y);
+        }
+
+        drawText(manualPage==0?"1 / 2":"2 / 2",20.0f,211.0f,0.34f,COLOR_SECUNDARIO,0.98f);
+        drawKey({185.0f,202.0f,118.0f,25.0f},
+                manualPage==0?(mainMenuEnglish?"Next":"Siguiente"):(mainMenuEnglish?"Previous":"Anterior"),
+                false,0.37f);
         if(fadeAlpha>0) C2D_DrawRectSolid(0,0,0.99f,320,240,C2D_Color32(0,0,0,fadeAlpha));
     }
 
@@ -3643,7 +3692,8 @@ namespace
         C2D_DrawRectSolid(28,48,0.20f,344,144,COLOR_PAPEL);
         C2D_DrawRectSolid(28,48,0.21f,344,3,COLOR_MUSGO);
         drawCenteredText("Nombre del archivo",200,78,0.46f,COLOR_MUSGO);
-        drawCenteredText(pendingSaveName.c_str(),200,119,0.38f,COLOR_CARBON);
+        const float nameScale=std::min(0.56f,330.0f/std::max(1.0f,measureTextWidthAtScale(pendingSaveName,0.56f)));
+        drawCenteredText(pendingSaveName.c_str(),200,119,nameScale,COLOR_CARBON);
         C2D_TargetClear(bottomScreen,COLOR_CREMA); C2D_SceneBegin(bottomScreen);
         C2D_DrawRectSolid(8,8,0.20f,304,224,COLOR_PAPEL);
         C2D_DrawRectSolid(8,8,0.21f,304,3,COLOR_MUSGO);
@@ -3909,14 +3959,14 @@ namespace
                 }
                 else if(selected==2)
                 {
-                    if(currentFilePath.empty()) saveAsNewDocument();
+                    if(currentFilePath.empty()) beginSaveAs();
                     else if(saveDocumentToPath(currentFilePath)) mainMenuNotice=false;
                     else mainMenuNotice=true;
                 }
                 else if(selected==3) beginSaveAs();
                 else if(selected==4)
                 {
-                    manualOpen=true; manualPanX=manualPanY=0.0f;
+                    manualOpen=true; manualPage=0; manualPanX=manualPanY=0.0f;
                     manualFadeMode=1; manualFadeStart=osGetTime();
                     mainMenuOpen=false; mainMenuNotice=false;
                     activeTouchKey=-1; nextRepeatTime=0;
@@ -4239,6 +4289,7 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
     currentFilePath.clear();
     documentModified=false;
     manualOpen=false;
+    manualPage=0;
     manualPanX=manualPanY=0.0f;
     saveNameConfirmationOpen=false;
     saveNameJustOpened=false;
@@ -4293,12 +4344,18 @@ void Editor_Run()
                 manualPanDpadKey=0;
                 nextManualPanRepeat=0;
             }
+            else if((pressed&KEY_A) && manualFadeMode==0 && manualPage==0)
+                manualPage=1;
+            else if((pressed&KEY_Y) && manualFadeMode==0 && manualPage==1)
+                manualPage=0;
             else if((pressed&KEY_TOUCH) && manualFadeMode==0)
             {
                 touchPosition touch; hidTouchRead(&touch);
                 const float tx=static_cast<float>(touch.px),ty=static_cast<float>(touch.py);
-                if(tx>=287.0f && tx<=319.0f && ty>=25.0f && ty<=51.0f)
+                if(tx>=287.0f && tx<=319.0f && ty>=13.0f && ty<=37.0f)
                 { manualFadeMode=4; manualFadeStart=now; }
+                else if(tx>=180.0f && tx<=310.0f && ty>=198.0f && ty<=235.0f)
+                    manualPage=1-manualPage;
             }
             if(manualFadeMode==0 && manualDiagramES)
             {
@@ -4518,7 +4575,7 @@ void Editor_Run()
                     }
                     else if(mainMenuSelection==2)
                     {
-                        if(currentFilePath.empty()) saveAsNewDocument();
+                        if(currentFilePath.empty()) beginSaveAs();
                         else if(saveDocumentToPath(currentFilePath)) mainMenuNotice=false;
                         else mainMenuNotice=true;
                     }
@@ -4529,6 +4586,7 @@ void Editor_Run()
                     else if(mainMenuSelection==4)
                     {
                         manualOpen=true;
+                        manualPage=0;
                         manualPanX=manualPanY=0.0f;
                         manualFadeMode=1;
                         manualFadeStart=now;
