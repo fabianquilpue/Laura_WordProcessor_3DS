@@ -186,9 +186,11 @@ namespace
             BOTTOM_WIDTH, 98.0f, 0.43f, breathingColor
         );
 
+        const u8 englishOpacity=static_cast<u8>(70.0f+wave*85.0f);
         drawCenteredText(
             &instructionEnglishText,
-            BOTTOM_WIDTH, 145.0f, 0.43f, C2D_Color32(78,122,101,155)
+            BOTTOM_WIDTH, 145.0f, 0.43f,
+            C2D_Color32(78,122,101,englishOpacity)
         );
 
         drawFadeOverlay(BOTTOM_WIDTH, blackAlpha);
@@ -232,9 +234,14 @@ namespace
             BOTTOM_WIDTH, 98.0f, 0.43f, COLOR_MUSGO
         );
 
+        const float transitionWave=(std::sin(
+            static_cast<float>((osGetTime()%BREATH_DURATION))*6.28318530718f/
+            static_cast<float>(BREATH_DURATION))+1.0f)*0.5f;
+        const u8 englishOpacity=static_cast<u8>(70.0f+transitionWave*85.0f);
         drawCenteredText(
             &instructionEnglishText,
-            BOTTOM_WIDTH, 145.0f, 0.43f, C2D_Color32(78,122,101,155)
+            BOTTOM_WIDTH, 145.0f, 0.43f,
+            C2D_Color32(78,122,101,englishOpacity)
         );
 
         drawFadeOverlay(BOTTOM_WIDTH, blackAlpha);
