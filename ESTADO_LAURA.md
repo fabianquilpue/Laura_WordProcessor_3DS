@@ -723,3 +723,13 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - La caché conserva su límite de 4096 entradas y su limpieza al superar ese tamaño.
 - Esta intervención es una corrección dirigida a la ruta observada, pero no se considera causa demostrada de forma absoluta: el crash dump no incluye un backtrace simbólico completo. La nueva compilación y, especialmente, la prueba de apertura inmediata del Manual en la consola permitirán confirmar el resultado.
 - Archivos modificados: `source/editor.cpp` y `ESTADO_LAURA.md`. Rama: `work/diagnostico-inicial`; `main` permanece intacta.
+
+
+## Prueba controlada de regresión del Manual (2026-12-01)
+
+- Se confirmó que el Manual funcionaba antes de la Build 227 y que el cierre de la Build 227 ocurre inmediatamente al abrirlo.
+- Se compararon los cambios entre la Build 226 (commit `0a459dc93a01e4ce269e294855f8b7399a5f247c`) y la Build 227 (commit `26e2b98c7253fa49881c4f77777360033113c428`). En `source/editor.cpp`, los cambios funcionales relevantes fueron el nuevo fallback/validación de `drawFlowTextPage` y la inversión de las banderas del selector.
+- Para aislar la regresión, se restauró íntegramente `drawFlowTextPage` desde la Build 226. Se conservó la corrección de banderas de la Build 227.
+- También se revirtió la modificación especulativa de la caché global y la protección de `textBuffer` introducidas en la Build 228, restaurando el comportamiento de medición de texto de la Build 226. Así la prueba no mezcla dos hipótesis.
+- Archivos modificados: `source/editor.cpp` y `ESTADO_LAURA.md`. Rama: `work/diagnostico-inicial`; `main` permanece intacta.
+- Objetivo de la prueba: comprobar en Nintendo 3DS si el Manual vuelve a abrir al retirar exclusivamente los cambios de paginación de la Build 227, manteniendo la corrección de banderas.

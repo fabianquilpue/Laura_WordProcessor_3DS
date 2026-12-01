@@ -114,10 +114,6 @@ namespace
 
     std::map<std::size_t,TextStyle> characterStyles;
 
-    // Cache global: evita inicialización local estática (guard/pthread_once)
-    // en la primera medición de texto, que coincide con la apertura del Manual.
-    std::map<std::pair<std::string,int>,float> characterWidthCache;
-
     struct ClipboardData
     {
         std::string text;
@@ -1730,7 +1726,7 @@ namespace
 
     float measureTextWidthAtScale(const std::string& s,float scale)
     {
-        if(s.empty() || !textBuffer) return 0.0f;
+        if(s.empty()) return 0.0f;
 
         C2D_Text t;
 
@@ -1754,15 +1750,16 @@ namespace
             it==characterStyles.end()?typingFontSize:it->second.size));
         const float scale=TEXT_SCALE*(size/12.0f);
         const int sizeKey=static_cast<int>(std::round(size*10.0f));
+        static std::map<std::pair<std::string,int>,float> widthCache;
         const auto key=std::make_pair(ch,sizeKey);
-        auto cached=characterWidthCache.find(key);
-        if(cached!=characterWidthCache.end()) return cached->second;
+        auto cached=widthCache.find(key);
+        if(cached!=widthCache.end()) return cached->second;
 
         const float width=ch=="\t"
             ?measureTextWidthAtScale(" ",scale)*4.0f
             :measureTextWidthAtScale(ch,scale);
-        if(characterWidthCache.size()>4096) characterWidthCache.clear();
-        characterWidthCache[key]=width;
+        if(widthCache.size()>4096) widthCache.clear();
+        widthCache[key]=width;
         return width;
     }
 
@@ -4115,13 +4112,14 @@ namespace
 
         const float infinity=1.0e30f;
         std::vector<std::pair<int,int>> pageRanges;
+        std::vector<std::vector<float>> bestCosts;
         std::vector<std::vector<int>> bestStarts;
         int chosenPages=paragraphCount;
 
-        // Busca una partición que respete el alto disponible y distribuya
-        // los párrafos completos de la forma más equilibrada posible.
-        const int firstPageCount=desiredPages>0?std::min(desiredPages,paragraphCount):1;
-        const int lastPageCount=desiredPages>0?firstPageCount:paragraphCount;
+        // Busca el menor número de páginas que permita conservar párrafos
+        // completos. Entre esas soluciones, minimiza la diferencia de carga.
+        const int firstPageCount=desiredPages>0?desiredPages:1;
+        const int lastPageCount=desiredPages>0?desiredPages:paragraphCount;
         for(int pageCount=firstPageCount;pageCount<=lastPageCount;++pageCount)
         {
             std::vector<std::vector<float>> cost(
@@ -4161,73 +4159,16 @@ namespace
             }
         }
 
-        // Si un párrafo individual supera el área disponible, la búsqueda
-        // anterior no encuentra partición. Antes esto dejaba bestStarts vacío
-        // y el acceso bestStarts[pages][endParagraph] podía cerrar el programa.
-        // En ese caso se conserva el número de páginas solicitado y se calcula
-        // una partición equilibrada sin la restricción de altura; el renderizado
-        // queda acotado por la pantalla y nunca accede a un vector inexistente.
-        if(bestStarts.empty())
-        {
-            chosenPages=desiredPages>0?std::min(desiredPages,paragraphCount):paragraphCount;
-            chosenPages=std::max(1,chosenPages);
-            std::vector<std::vector<float>> cost(
-                chosenPages+1,std::vector<float>(paragraphCount+1,infinity));
-            std::vector<std::vector<int>> previous(
-                chosenPages+1,std::vector<int>(paragraphCount+1,-1));
-            cost[0][0]=0.0f;
-            const float target=totalHeight/static_cast<float>(chosenPages);
-            for(int pages=1;pages<=chosenPages;++pages)
-            {
-                for(int finish=pages;finish<=paragraphCount-(chosenPages-pages);++finish)
-                {
-                    float groupHeight=0.0f;
-                    for(int begin=finish-1;begin>=pages-1;--begin)
-                    {
-                        groupHeight+=paragraphHeights[begin];
-                        if(begin<finish-1) groupHeight+=paragraphGap;
-                        if(cost[pages-1][begin]>=infinity) continue;
-                        const float difference=groupHeight-target;
-                        const float candidate=cost[pages-1][begin]+difference*difference;
-                        if(candidate<cost[pages][finish])
-                        {
-                            cost[pages][finish]=candidate;
-                            previous[pages][finish]=begin;
-                        }
-                    }
-                }
-            }
-            bestStarts=std::move(previous);
-        }
-
         int endParagraph=paragraphCount;
         for(int pages=chosenPages;pages>0;--pages)
         {
-            if(pages>=static_cast<int>(bestStarts.size()) ||
-               endParagraph<0 || endParagraph>=static_cast<int>(bestStarts[pages].size()))
-                break;
             const int begin=bestStarts[pages][endParagraph];
-            if(begin<0 || begin>=endParagraph) break;
+            if(begin<0) break;
             pageRanges.push_back({begin,endParagraph});
             endParagraph=begin;
         }
         std::reverse(pageRanges.begin(),pageRanges.end());
-        if(pageRanges.empty() || endParagraph!=0)
-        {
-            // Última barrera defensiva: rangos contiguos y válidos, sin
-            // depender de los resultados parciales de la optimización.
-            pageRanges.clear();
-            chosenPages=std::max(1,std::min(chosenPages,paragraphCount));
-            int begin=0;
-            for(int page=0;page<chosenPages;++page)
-            {
-                const int finish=((page+1)*paragraphCount)/chosenPages;
-                if(finish>begin) pageRanges.push_back({begin,finish});
-                begin=finish;
-            }
-            if(begin<paragraphCount) pageRanges.push_back({begin,paragraphCount});
-            if(pageRanges.empty()) pageRanges.push_back({0,paragraphCount});
-        }
+        if(pageRanges.empty()) pageRanges.push_back({0,paragraphCount});
 
         totalPages=static_cast<int>(pageRanges.size());
         targetPage=std::max(0,std::min(targetPage,totalPages-1));
