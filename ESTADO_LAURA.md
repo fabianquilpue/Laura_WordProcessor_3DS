@@ -563,3 +563,17 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - La generación local escribe el RTF completo en una sola operación y elimina un archivo incompleto si ocurre un error de escritura.
 - Archivos modificados: `LICENSE`, `LICENSE.RTF`, `source/editor.cpp` y este registro. Todo el trabajo se mantiene en `work/diagnostico-inicial`; `main` no se modifica.
 - Pendiente: compilar mediante GitHub Actions y comprobar en una Nintendo 3DS que el archivo se cree al iniciar y pueda abrirse desde el explorador.
+
+
+## Correcciones de RTF, explorador y protección de LICENSE.RTF (2026-12-01)
+
+- Importación RTF: el analizador registra la alineación, sangría y espaciado de párrafo en la posición lógica donde aparecen los controles `\\pard`, `\\ql`, `\\qc`, `\\qr`, `\\qj`, `\\li` y `\\sl`. Esto conserva también el formato del primer párrafo y evita depender exclusivamente del estado que se registra después de `\\par`.
+- Marcas de formato: se eliminó el segundo dibujo que repetía el calderón/flecha al comienzo de la línea visual vacía posterior a un salto final. El salto de párrafo `\\n` sigue mostrando `¶`; el salto de línea manual `\\v` muestra `↵`.
+- Explorador: ahora se cubren ambas pantallas con vistas opacas mientras «Abrir documento» o «Guardar como» está activo. La pantalla superior muestra el nombre seleccionado y la indicación de que la lista se maneja desde la pantalla inferior; ya no queda visible el documento/editor por detrás.
+- `LICENSE.RTF` local se regenera al iniciar Laura, incluso si ya existía, para restaurar siempre el texto bilingüe original. El archivo raíz `LICENSE` del repositorio no se elimina ni se modifica al cerrar Laura.
+- La aplicación impide guardar sobre cualquier archivo cuyo nombre sea `LICENSE.RTF` (sin distinguir mayúsculas/minúsculas). Si se abre y edita la licencia, esos cambios no se guardan automáticamente ni se incluyen en la recuperación de sesión; se puede usar «Guardar como» para crear otro documento.
+- Al cerrar normalmente, Laura elimina `sdmc:/3ds/Laura/LICENSE.RTF`; también se intenta eliminar durante la finalización del editor. En el siguiente inicio se vuelve a generar. Esto protege el archivo frente a modificaciones desde la interfaz de Laura, pero no constituye protección criptográfica frente a la edición directa de la tarjeta SD.
+- El idioma inicial continúa siendo castellano cuando no existe una preferencia guardada; si la persona usuaria seleccionó explícitamente inglés, Laura conserva esa elección.
+- Archivos modificados en esta intervención: `source/editor.cpp` y `ESTADO_LAURA.md`. La licencia raíz y su versión RTF del repositorio ya contienen castellano seguido de inglés.
+- Rama: `work/diagnostico-inicial`. No se modifica `main`.
+- No se ejecutó compilación de GitHub Actions ni pruebas en consola. La compilación queda pendiente de autorización expresa y los cambios requieren validación en una Nintendo 3DS real.
