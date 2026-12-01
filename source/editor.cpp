@@ -213,7 +213,7 @@ namespace
             {"No se pudo cargar el diagrama del manual.","Could not load the manual diagram."},{"MAY","CAPS"},
             {"BUSCAR Y REEMPLAZAR","SEARCH AND REPLACE"},{"BUSCAR","SEARCH"},{"REEMPLAZAR POR","REPLACE WITH"},
             {"Toca para escribir el texto que buscas","Tap to enter the text to find"},{"Toca para escribir el reemplazo","Tap to enter replacement text"},
-            {"Siguiente","Next"},{"Reemplazar","Replace"},{"Reemplazar todos","Replace all"},{"B: cerrar","B: close"},
+            {"Anterior","Previous"},{"Siguiente","Next"},{"Reemplazar","Replace"},{"Reemplazar todos","Replace all"},{"B: cerrar","B: close"},
             {"Texto que deseas buscar","Text to find"},{"Texto de reemplazo","Replacement text"},
             {"LICENSE.RTF es un documento protegido","LICENSE.RTF is a protected document"}
         };
@@ -518,9 +518,17 @@ namespace
     // Declaración anticipada: la medición se define más abajo, junto al renderizado.
     float measureTextHeightAtScale(const std::string& s,float scale);
 
+    TextStyle getCursorStyle();
+
     float getVisualLineGlyphHeight(std::size_t start,std::size_t end)
     {
         float largestGlyphHeight=0.0f;
+        if(start==end)
+        {
+            const TextStyle style=getCursorStyle();
+            const float size=std::max(MIN_FONT_SIZE,std::min(MAX_FONT_SIZE,style.size));
+            return measureTextHeightAtScale("M",TEXT_SCALE*(size/12.0f));
+        }
         for(std::size_t p=start;p<end;p=nextUTF8(document,p))
         {
             const std::size_t next=nextUTF8(document,p);
@@ -1731,6 +1739,13 @@ namespace
                      scale,scale,color);
     }
 
+    void drawBoldText(const char* s,float x,float y,float scale,u32 color,
+                      float depth=0.80f)
+    {
+        drawText(s,x,y,scale,color,depth);
+        drawText(s,x+0.55f,y,scale,color,depth+0.001f);
+    }
+
     void drawItalicText(const char* s,float x,float y,float scale,u32 color,
                         float depth=0.80f)
     {
@@ -2317,6 +2332,32 @@ namespace
         return true;
     }
 
+    bool findPreviousSearchMatch()
+    {
+        const std::size_t previousMatch=searchMatchStart;
+        searchMatchStart=std::string::npos;
+        if(searchText.empty() || document.empty()) return false;
+        const std::string haystack=foldSearchText(document);
+        const std::string needle=foldSearchText(searchText);
+        const std::size_t from=previousMatch!=std::string::npos
+            ? (previousMatch>0?previousMatch-1:haystack.size()-1)
+            : (searchCursor>0?searchCursor-1:haystack.size()-1);
+        std::size_t found=haystack.rfind(needle,from);
+        if(found==std::string::npos) found=haystack.rfind(needle);
+        if(found==std::string::npos) return false;
+        searchMatchStart=found;
+        searchCursor=found;
+        cursorPosition=found;
+        selectionAnchor=found+searchText.size();
+        hasSelection=true;
+        selectionMode=false;
+        preferredVerticalColumn=-1;
+        buildVisualLines();
+        updateScroll();
+        cursorLastMoved=osGetTime();
+        return true;
+    }
+
     bool replaceCurrentSearchMatch()
     {
         if(searchText.empty()) return false;
@@ -2358,12 +2399,12 @@ namespace
         C2D_DrawRectSolid(12,12,0.21f,296,216,COLOR_PAPEL);
         drawMenuBanner(uiText("BUSCAR Y REEMPLAZAR"),12.0f,25.0f,0.44f);
         // El banner ocupa y=25..49; la X mide 22 px y comparte su centro vertical.
-        drawCloseButton(290.0f,26.0f,0.97f);
+        drawCloseButton(286.0f,26.0f,0.97f);
 
         const float fieldBorder=1.8f;
         const float fieldTextScale=0.46f;
 
-        drawText(uiText("BUSCAR"),20.0f,46.0f,0.42f,COLOR_CARBON);
+        drawBoldText(uiText("BUSCAR"),20.0f,46.0f,0.42f,COLOR_CARBON);
         C2D_DrawRectSolid(18.0f,61.0f,0.70f,284.0f,30.0f,COLOR_BLANCO);
         C2D_DrawRectSolid(18.0f,61.0f,0.71f,284.0f,fieldBorder,COLOR_INFO_BORDE);
         C2D_DrawRectSolid(18.0f,91.0f-fieldBorder,0.71f,284.0f,fieldBorder,COLOR_INFO_BORDE);
@@ -2372,10 +2413,10 @@ namespace
         drawLeftCenteredTextInRect(
             searchText.empty()?uiText("Toca para escribir el texto que buscas"):searchText.c_str(),
             18.0f,61.0f,284.0f,30.0f,fieldTextScale,
-            searchFieldActive?COLOR_MUSGO:COLOR_CARBON,7.0f
+            searchText.empty() || searchFieldActive?COLOR_MUSGO:COLOR_CARBON,7.0f
         );
 
-        drawText(uiText("REEMPLAZAR POR"),20.0f,95.0f,0.42f,COLOR_CARBON);
+        drawBoldText(uiText("REEMPLAZAR POR"),20.0f,95.0f,0.42f,COLOR_CARBON);
         C2D_DrawRectSolid(18.0f,110.0f,0.70f,284.0f,30.0f,COLOR_BLANCO);
         C2D_DrawRectSolid(18.0f,110.0f,0.71f,284.0f,fieldBorder,COLOR_INFO_BORDE);
         C2D_DrawRectSolid(18.0f,140.0f-fieldBorder,0.71f,284.0f,fieldBorder,COLOR_INFO_BORDE);
@@ -2384,13 +2425,13 @@ namespace
         drawLeftCenteredTextInRect(
             replaceText.empty()?uiText("Toca para escribir el reemplazo"):replaceText.c_str(),
             18.0f,110.0f,284.0f,30.0f,fieldTextScale,
-            !searchFieldActive?COLOR_MUSGO:COLOR_CARBON,7.0f
+            replaceText.empty() || !searchFieldActive?COLOR_MUSGO:COLOR_CARBON,7.0f
         );
 
-        drawKey({18.0f,153.0f,86.0f,31.0f},uiText("Siguiente"),false,0.38f);
-        drawKey({111.0f,153.0f,92.0f,31.0f},uiText("Reemplazar"),false,0.35f);
-        drawKey({210.0f,153.0f,92.0f,31.0f},uiText("Reemplazar todos"),false,0.31f);
-        drawCenteredText(uiText("B: cerrar"),160.0f,205.0f,0.38f,COLOR_MUSGO,0.99f);
+        drawKey({18.0f,153.0f,137.0f,29.0f},uiText("Anterior"),false,0.38f);
+        drawKey({165.0f,153.0f,137.0f,29.0f},uiText("Siguiente"),false,0.38f);
+        drawKey({18.0f,188.0f,137.0f,29.0f},uiText("Reemplazar"),false,0.37f);
+        drawKey({165.0f,188.0f,137.0f,29.0f},uiText("Reemplazar todos"),false,0.32f);
     }
 
     void drawFormatMenu()
@@ -2488,18 +2529,16 @@ namespace
             return;
         }
         const std::size_t a=selectionStart(),b=selectionEnd();
-        // En una selección de tamaños mixtos, +/- uniforma todo el rango.
-        const TextStyle referenceStyle=getCursorStyle();
-        const float targetSize=std::max(MIN_FONT_SIZE,
-            std::min(MAX_FONT_SIZE,referenceStyle.size+delta));
+        const float referenceSize=getCursorStyle().size;
         pushUndo();
         for(std::size_t p=a;p<b;p=nextUTF8(document,p))
         {
+            if(isSeparator(document[p])) continue;
             TextStyle st=getCharacterStyleAt(p);
-            st.size=targetSize;
+            st.size=std::max(MIN_FONT_SIZE,std::min(MAX_FONT_SIZE,st.size+delta));
             characterStyles[p]=st;
         }
-        typingFontSize=targetSize;
+        typingFontSize=std::max(MIN_FONT_SIZE,std::min(MAX_FONT_SIZE,referenceSize+delta));
         reset3DSliderAnchor();
         preferredVerticalColumn=-1;
         buildVisualLines();
@@ -2669,6 +2708,9 @@ namespace
 
     void editFontSizeManually()
     {
+        const bool hadSelection=hasSelection;
+        const std::size_t savedCursor=cursorPosition;
+        const std::size_t savedAnchor=selectionAnchor;
         char input[8]={0};
         SwkbdState keyboardState;
         swkbdInit(&keyboardState,SWKBD_TYPE_NUMPAD,1,5);
@@ -2681,6 +2723,10 @@ namespace
         if(end==input || *end!='\\0' || !std::isfinite(value) ||
            value<MIN_FONT_SIZE || value>MAX_FONT_SIZE)
             return;
+        cursorPosition=savedCursor;
+        selectionAnchor=savedAnchor;
+        hasSelection=hadSelection && savedCursor!=savedAnchor;
+        selectionMode=false;
         setSelectedFontSize(value);
     }
 
@@ -3808,7 +3854,7 @@ namespace
         C2D_DrawRectSolid(0,0,0.94f,320,240,C2D_Color32(18,24,20,255)); C2D_DrawRectSolid(8,8,0.96f,304,224,COLOR_PAPEL);
         C2D_DrawRectSolid(8,8,0.97f,304,4,COLOR_MUSGO); C2D_DrawRectSolid(8,228,0.97f,304,4,COLOR_MUSGO);
         C2D_DrawRectSolid(8,8,0.97f,4,224,COLOR_MUSGO); C2D_DrawRectSolid(308,8,0.97f,4,224,COLOR_MUSGO);
-        drawCenteredText(uiText("ABRIR DOCUMENTO"),160,22,0.54f,COLOR_MUSGO,0.99f);
+        drawCenteredText(uiText("CONFIRMAR"),160,23,0.58f,COLOR_MUSGO,0.99f);
         const std::string question=mainMenuEnglish?"Open "+fileBrowserEntries[fileBrowserSelection]+"?":"¿Abrir "+fileBrowserEntries[fileBrowserSelection]+"?";
         const float scale=std::min(0.50f,278.0f/std::max(1.0f,measureTextWidthAtScale(question,0.50f)));
         drawCenteredText(question.c_str(),160,78,scale,COLOR_CARBON,0.99f);
@@ -3830,32 +3876,37 @@ namespace
         C2D_DrawRectSolid(0,236,0.97f,400,4,COLOR_MUSGO);
         C2D_DrawRectSolid(0,0,0.97f,4,240,COLOR_MUSGO);
         C2D_DrawRectSolid(396,0,0.97f,4,240,COLOR_MUSGO);
-        C2D_DrawRectSolid(22,24,0.96f,356,3,COLOR_MUSGO);
         const char* title=mainMenuEnglish
             ? (fileBrowserMode==0?"OPEN DOCUMENT":"SAVE AS")
             : (fileBrowserMode==0?"ABRIR DOCUMENTO":"GUARDAR COMO");
-        drawCenteredText(title,200,43,0.68f,COLOR_MUSGO,0.99f);
+        drawCenteredText(title,200,67,0.68f,COLOR_MUSGO,0.99f);
         if(fileBrowserSelection>=0 && fileBrowserSelection<static_cast<int>(fileBrowserEntries.size()))
         {
-            drawCenteredText(fileBrowserEntries[fileBrowserSelection].c_str(),200,105,0.56f,COLOR_CARBON,0.99f);
-            drawCenteredText(mainMenuEnglish?"Choose a file on the lower screen":"Elige un archivo de la pantalla inferior",200,145,0.50f,COLOR_SECUNDARIO,0.99f);
+            const std::string& selectedName=fileBrowserEntries[fileBrowserSelection];
+            drawCenteredText(selectedName.c_str(),200,112,0.56f,COLOR_CARBON,0.99f);
+            const std::string selectedPath=std::string(DOCUMENT_DIRECTORY)+"/"+selectedName;
+            struct stat fileInfo;
+            char dateText[64]={0};
+            if(stat(selectedPath.c_str(),&fileInfo)==0)
+            {
+                const std::tm* modified=std::localtime(&fileInfo.st_mtime);
+                if(modified) std::strftime(dateText,sizeof(dateText),"%d/%m/%Y - %H:%M",modified);
+            }
+            char modifiedLabel[112];
+            if(dateText[0])
+                std::snprintf(modifiedLabel,sizeof(modifiedLabel),mainMenuEnglish?"Last modified: %s":"Última modificación: %s",dateText);
+            else
+                std::snprintf(modifiedLabel,sizeof(modifiedLabel),mainMenuEnglish?"Last modified: unavailable":"Última modificación: no disponible");
+            drawCenteredText(modifiedLabel,200,151,0.39f,COLOR_SECUNDARIO,0.99f);
         }
         else
             drawCenteredText(uiText(fileBrowserMessage.c_str()),200,120,0.40f,COLOR_SECUNDARIO,0.99f);
-        if(fileOpenConfirmationOpen)
-        {
-            const std::string question=mainMenuEnglish
-                ? "Open "+fileBrowserEntries[fileBrowserSelection]+"?"
-                : "¿Abrir "+fileBrowserEntries[fileBrowserSelection]+"?";
-            drawCenteredText(question.c_str(),200,190,0.38f,COLOR_MUSGO,0.99f);
-        }
     }
 
     void drawFileBrowser()
     {
-        // Mismo protocolo visual que CONFIRMAR: fondo oscuro, panel claro
-        // y un único banner, sin filetes decorativos adicionales.
-        C2D_DrawRectSolid(0,0,0.94f,320,240,C2D_Color32(18,24,20,238));
+        // El diálogo modal se dibuja sobre un fondo completamente opaco.
+        C2D_DrawRectSolid(0,0,0.94f,320,240,C2D_Color32(18,24,20,255));
         C2D_DrawRectSolid(8,8,0.96f,304,224,COLOR_PAPEL);
         C2D_DrawRectSolid(8,8,0.97f,304,4,COLOR_MUSGO);
         C2D_DrawRectSolid(8,228,0.97f,304,4,COLOR_MUSGO);
@@ -3871,9 +3922,13 @@ namespace
             if(index==fileBrowserSelection) C2D_DrawRectSolid(22,y,0.98f,276,23,C2D_Color32(218,231,220,255));
             drawText(fileBrowserEntries[index].c_str(),29,y+2,0.46f,COLOR_CARBON,0.99f);
         }
+        if(fileOpenConfirmationOpen)
+        {
+            drawFileOpenConfirmation();
+            return;
+        }
         // La glosa de controles conserva deliberadamente su tamaño discreto.
         drawText(uiText("A: seleccionar   B: volver"),24,211,0.30f,COLOR_MUSGO,0.99f);
-        if(fileOpenConfirmationOpen) drawFileOpenConfirmation();
     }
 
 
@@ -4757,12 +4812,13 @@ namespace
 
         if(searchReplaceOpen)
         {
-            if(x>=287.0f && x<=319.0f && y>=23.0f && y<=53.0f) return 325;
+            if(x>=286.0f && x<=308.0f && y>=26.0f && y<=48.0f) return 325;
             if(x>=18.0f && x<=302.0f && y>=61.0f && y<=90.0f) return 320;
             if(x>=18.0f && x<=302.0f && y>=111.0f && y<=140.0f) return 321;
-            if(x>=18.0f && x<=104.0f && y>=153.0f && y<=184.0f) return 322;
-            if(x>=111.0f && x<=203.0f && y>=153.0f && y<=184.0f) return 323;
-            if(x>=210.0f && x<=302.0f && y>=153.0f && y<=184.0f) return 324;
+            if(x>=18.0f && x<=155.0f && y>=153.0f && y<=182.0f) return 322;
+            if(x>=165.0f && x<=302.0f && y>=153.0f && y<=182.0f) return 323;
+            if(x>=18.0f && x<=155.0f && y>=188.0f && y<=217.0f) return 324;
+            if(x>=165.0f && x<=302.0f && y>=188.0f && y<=217.0f) return 326;
             return -1;
         }
 
@@ -4925,9 +4981,10 @@ namespace
         {
             if(key==320) { searchFieldActive=true; editSearchField(true); }
             else if(key==321) { searchFieldActive=false; editSearchField(false); }
-            else if(key==322) findNextSearchMatch();
-            else if(key==323) replaceCurrentSearchMatch();
-            else if(key==324) replaceAllSearchMatches();
+            else if(key==322) findPreviousSearchMatch();
+            else if(key==323) findNextSearchMatch();
+            else if(key==324) replaceCurrentSearchMatch();
+            else if(key==326) replaceAllSearchMatches();
             else { searchReplaceOpen=false; searchMatchStart=std::string::npos; clearSelection(); }
             return;
         }
