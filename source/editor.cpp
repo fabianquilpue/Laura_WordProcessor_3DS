@@ -5578,7 +5578,7 @@ void Editor_Run()
         if(!mainMenuOpen && !formatMenuOpen && (pressed&KEY_R))
         {
             if(pageCombo) insertPageBreak();
-            else if(shift) insertCharacter("\n");
+            else if(shift) insertLineBreak();
             else insertParagraphBreak();
             nextEnterRepeat=now+PHYSICAL_REPEAT_DELAY;
         }
@@ -5586,7 +5586,7 @@ void Editor_Run()
                 now>=nextEnterRepeat)
         {
             if(held&KEY_ZR) insertPageBreak();
-            else if(shift) insertCharacter("\n");
+            else if(shift) insertLineBreak();
             else insertParagraphBreak();
             nextEnterRepeat=now+PHYSICAL_REPEAT_INTERVAL;
         }
