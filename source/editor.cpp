@@ -1859,31 +1859,36 @@ namespace
             }
 
             // Delante del papel (Z=0.50) y detrás del texto (Z=0.80).
-            if(st.background!=COLOR_BLANCO)
-                C2D_DrawRectSolid(x,y,0.72f,std::max(1.0f,w),
-                                  15.5f*glyphRatio,st.background);
+            const bool selectedCharacter=hasSelection &&
+                p>=selectionStart() && p<selectionEnd();
+            const float glyphY=y;
+            const u32 visibleBackground=selectedCharacter
+                ? COLOR_SELECCION : st.background;
+            if(visibleBackground!=COLOR_BLANCO)
+                C2D_DrawRectSolid(x,glyphY,0.72f,std::max(1.0f,w),
+                                  15.5f*glyphRatio,visibleBackground);
 
             if(st.italic)
-                drawItalicText(ch.c_str(),x,y,scale,st.color);
+                drawItalicText(ch.c_str(),x,glyphY,scale,st.color);
             else
-                drawText(ch.c_str(),x,y,scale,st.color);
+                drawText(ch.c_str(),x,glyphY,scale,st.color);
 
             if(st.bold)
             {
                 if(st.italic)
                     drawItalicText(
-                        ch.c_str(),x+0.45f,y,scale,st.color
+                        ch.c_str(),x+0.45f,glyphY,scale,st.color
                     );
                 else
                     drawText(
-                        ch.c_str(),x+0.45f,y,scale,st.color
+                        ch.c_str(),x+0.45f,glyphY,scale,st.color
                     );
             }
 
             if(st.underline)
             {
                 C2D_DrawRectSolid(
-                    x,y+13.0f*glyphRatio,0.85f,std::max(1.0f,w),
+                    x,glyphY+13.0f*glyphRatio,0.85f,std::max(1.0f,w),
                     std::max(1.0f,1.35f*glyphRatio),st.color
                 );
             }
@@ -2290,19 +2295,23 @@ namespace
         drawMenuBanner(uiText("BUSCAR Y REEMPLAZAR"),12.0f,25.0f,0.44f);
         drawCloseButton(290.0f,26.5f,0.97f);
 
-        drawText(uiText("BUSCAR"),20.0f,48.0f,0.31f,COLOR_CARBON);
-        C2D_DrawRectSolid(18.0f,61.0f,0.70f,284.0f,29.0f,COLOR_BLANCO);
-        C2D_DrawRectSolid(18.0f,61.0f,0.71f,284.0f,1.0f,COLOR_INFO_BORDE);
-        C2D_DrawRectSolid(18.0f,89.0f,0.71f,284.0f,1.0f,COLOR_INFO_BORDE);
+        drawText(uiText("BUSCAR"),20.0f,47.0f,0.36f,COLOR_CARBON);
+        C2D_DrawRectSolid(18.0f,61.0f,0.70f,284.0f,30.0f,COLOR_BLANCO);
+        C2D_DrawRectSolid(18.0f,61.0f,0.71f,284.0f,1.2f,COLOR_INFO_BORDE);
+        C2D_DrawRectSolid(18.0f,89.8f,0.71f,284.0f,1.2f,COLOR_INFO_BORDE);
+        C2D_DrawRectSolid(18.0f,61.0f,0.71f,1.2f,30.0f,COLOR_INFO_BORDE);
+        C2D_DrawRectSolid(300.8f,61.0f,0.71f,1.2f,30.0f,COLOR_INFO_BORDE);
         drawText(searchText.empty()?uiText("Toca para escribir el texto que buscas"):searchText.c_str(),
-                 25.0f,68.0f,0.34f,searchFieldActive?COLOR_MUSGO:COLOR_CARBON);
+                 25.0f,67.0f,0.38f,searchFieldActive?COLOR_MUSGO:COLOR_CARBON);
 
-        drawText(uiText("REEMPLAZAR POR"),20.0f,98.0f,0.31f,COLOR_CARBON);
-        C2D_DrawRectSolid(18.0f,111.0f,0.70f,284.0f,29.0f,COLOR_BLANCO);
-        C2D_DrawRectSolid(18.0f,111.0f,0.71f,284.0f,1.0f,COLOR_INFO_BORDE);
-        C2D_DrawRectSolid(18.0f,139.0f,0.71f,284.0f,1.0f,COLOR_INFO_BORDE);
+        drawText(uiText("REEMPLAZAR POR"),20.0f,96.0f,0.36f,COLOR_CARBON);
+        C2D_DrawRectSolid(18.0f,110.0f,0.70f,284.0f,30.0f,COLOR_BLANCO);
+        C2D_DrawRectSolid(18.0f,110.0f,0.71f,284.0f,1.2f,COLOR_INFO_BORDE);
+        C2D_DrawRectSolid(18.0f,138.8f,0.71f,284.0f,1.2f,COLOR_INFO_BORDE);
+        C2D_DrawRectSolid(18.0f,110.0f,0.71f,1.2f,30.0f,COLOR_INFO_BORDE);
+        C2D_DrawRectSolid(300.8f,110.0f,0.71f,1.2f,30.0f,COLOR_INFO_BORDE);
         drawText(replaceText.empty()?uiText("Toca para escribir el reemplazo"):replaceText.c_str(),
-                 25.0f,118.0f,0.34f,!searchFieldActive?COLOR_MUSGO:COLOR_CARBON);
+                 25.0f,116.0f,0.38f,!searchFieldActive?COLOR_MUSGO:COLOR_CARBON);
 
         drawKey({18.0f,153.0f,86.0f,31.0f},uiText("Siguiente"),false,0.34f);
         drawKey({111.0f,153.0f,92.0f,31.0f},uiText("Reemplazar"),false,0.31f);
@@ -2372,6 +2381,7 @@ namespace
         if(y>=60 && y<=83)
         {
             if(x>=18 && x<=60) return 201;
+            if(x>=65 && x<=235) return 205;
             if(x>=240 && x<=282) return 202;
         }
         if(y>=109 && y<=134 && x>=18 && x<=282) return 203;
@@ -2555,6 +2565,49 @@ namespace
         markModified();
     }
 
+    void setSelectedFontSize(float requestedSize)
+    {
+        const float size=std::max(MIN_FONT_SIZE,std::min(MAX_FONT_SIZE,requestedSize));
+        if(hasSelection)
+        {
+            const std::size_t a=selectionStart(),b=selectionEnd();
+            if(a<b)
+            {
+                pushUndo();
+                for(std::size_t p=a;p<b;p=nextUTF8(document,p))
+                {
+                    TextStyle st=getCharacterStyleAt(p);
+                    st.size=size;
+                    characterStyles[p]=st;
+                }
+                markModified();
+            }
+        }
+        typingFontSize=size;
+        reset3DSliderAnchor();
+        preferredVerticalColumn=-1;
+        buildVisualLines();
+        updateScroll();
+        cursorLastMoved=osGetTime();
+    }
+
+    void editFontSizeManually()
+    {
+        char input[8]={0};
+        SwkbdState keyboardState;
+        swkbdInit(&keyboardState,SWKBD_TYPE_NUMPAD,1,5);
+        swkbdSetHintText(&keyboardState,uiText("Tamaño en puntos (8–48)"));
+        const SwkbdButton result=swkbdInputText(&keyboardState,input,sizeof(input));
+        if(result!=SWKBD_BUTTON_CONFIRM || input[0]=='\\0')
+            return;
+        char* end=nullptr;
+        const float value=std::strtof(input,&end);
+        if(end==input || *end!='\\0' || !std::isfinite(value) ||
+           value<MIN_FONT_SIZE || value>MAX_FONT_SIZE)
+            return;
+        setSelectedFontSize(value);
+    }
+
     void activateFormatMenu(int action)
     {
         if(action==204)
@@ -2565,6 +2618,7 @@ namespace
         }
         if(action==201) changeSelectedSize(-1.0f);
         else if(action==202) changeSelectedSize(1.0f);
+        else if(action==205) editFontSizeManually();
         else if(action==203)
         {
             listStyleIndex=(listStyleIndex+1)%3;
