@@ -75,6 +75,18 @@ jobs:
           test -f assets/manual/manual_controls_en.png
           test -f assets/flags/flag_es.png
           test -f assets/flags/flag_en.png
+          python3 - <<'PY'
+          import struct
+          from pathlib import Path
+          for filename in ("assets/flags/flag_es.png", "assets/flags/flag_en.png"):
+              data = Path(filename).read_bytes()
+              if data[:8] != b"\\x89PNG\\r\\n\\x1a\\n" or data[12:16] != b"IHDR":
+                  raise SystemExit(f"PNG inválido: {filename}")
+              width, height = struct.unpack(">II", data[16:24])
+              print(f"{filename}: {width} x {height}")
+              if (width, height) != (96, 64):
+                  raise SystemExit(f"Resolución esperada 96x64: {filename}")
+          PY
           test -d romfs
 
       - name: Diagnosticar hidKeysDown

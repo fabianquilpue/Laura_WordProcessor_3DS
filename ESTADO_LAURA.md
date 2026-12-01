@@ -694,3 +694,13 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - Se ajusta el Makefile para redimensionar automáticamente ambas imágenes de controles a un máximo de 1024 × 1024 px, conservando proporción, antes de convertirlas a T3X.
 - Se incluyen los PNG intermedios redimensionados en la limpieza de compilación.
 - Las imágenes originales del repositorio no se modifican.
+
+
+## Robustez del Manual y optimización de banderas (2026-12-01)
+
+- Se integran las nuevas banderas españolas e inglesas de 96 × 64 px. El workflow verifica la cabecera PNG y exige esa resolución para evitar incorporar por error texturas innecesariamente grandes o archivos inválidos.
+- El renderizado de banderas ahora comprueba que la hoja contenga una imagen y que su subtextura tenga dimensiones válidas antes de dibujarla. Si la bandera del idioma activo no está disponible, intenta utilizar la del otro idioma; si ambas faltan o son inválidas, omite el dibujo sin interrumpir el menú.
+- Se centraliza una comprobación defensiva para obtener la primera imagen válida de una hoja T3X. El Manual la utiliza tanto al mostrar el diagrama como al procesar la navegación, y aplica fallback al diagrama del otro idioma si el recurso activo está vacío o dañado.
+- La ilustración de controles del aviso inicial también pasa por la misma validación y fallback bilingüe. Si no hay una imagen válida, el aviso textual continúa funcionando sin intentar dibujar una textura inválida.
+- Estas comprobaciones permiten abrir el Manual en español o inglés incluso si alguno de sus recursos gráficos no puede cargarse; cuando falta un recurso, se presenta el contenido alternativo disponible en vez de acceder a una subtextura inválida.
+- Rama: `work/diagnostico-inicial`; `main` permanece intacta. La compilación verifica integración, pero la validación definitiva de estabilidad requiere probar el Manual en hardware Nintendo 3DS real.

@@ -82,6 +82,15 @@ namespace
     C2D_SpriteSheet languageFlagES = nullptr;
     C2D_SpriteSheet languageFlagEN = nullptr;
 
+    // Nunca solicitar ni dibujar una imagen si la hoja está vacía o su subtextura
+    // no existe. Los recursos del Manual pueden faltar sin impedir abrirlo.
+    bool getValidFirstSpriteImage(C2D_SpriteSheet sheet, C2D_Image& image)
+    {
+        if(!sheet || C2D_SpriteSheetCount(sheet)<=0) return false;
+        image=C2D_SpriteSheetGetImage(sheet,0);
+        return image.subtex && image.subtex->width>0 && image.subtex->height>0;
+    }
+
     std::string document;
     std::size_t cursorPosition = 0, firstVisibleLine = 0;
     std::vector<std::pair<std::size_t,std::size_t>> visualLines;
@@ -3997,12 +4006,21 @@ namespace
             const float flagGap=languageRow?7.0f:0.0f;
             const float groupWidth=labelWidth+flagGap+flagWidth;
             const float groupX=(320.0f-groupWidth)*0.5f;
-            if(languageRow && flagSheet)
+            if(languageRow)
             {
-                const C2D_Image flag=C2D_SpriteSheetGetImage(flagSheet,0);
-                const float sourceWidth=flag.subtex?static_cast<float>(flag.subtex->width):20.0f;
-                const float sourceHeight=flag.subtex?static_cast<float>(flag.subtex->height):14.0f;
-                C2D_DrawImageAt(flag,groupX,y+4.0f,0.90f,nullptr,flagWidth/sourceWidth,14.0f/sourceHeight);
+                C2D_Image flag{};
+                C2D_SpriteSheet selectedFlag=flagSheet;
+                if(!getValidFirstSpriteImage(selectedFlag,flag))
+                {
+                    selectedFlag=mainMenuEnglish?languageFlagES:languageFlagEN;
+                    getValidFirstSpriteImage(selectedFlag,flag);
+                }
+                if(flag.subtex && flag.subtex->width>0 && flag.subtex->height>0)
+                {
+                    const float sourceWidth=static_cast<float>(flag.subtex->width);
+                    const float sourceHeight=static_cast<float>(flag.subtex->height);
+                    C2D_DrawImageAt(flag,groupX,y+4.0f,0.90f,nullptr,flagWidth/sourceWidth,14.0f/sourceHeight);
+                }
             }
             C2D_DrawText(&menuLabel,C2D_WithColor,groupX+flagWidth+flagGap,
                          y+(22.0f-labelHeight)*0.5f,0.90f,0.42f,0.42f,COLOR_CARBON);
@@ -4196,23 +4214,23 @@ namespace
     void drawManualPage(u8 fadeAlpha)
     {
         C2D_SpriteSheet diagram=mainMenuEnglish?manualDiagramEN:manualDiagramES;
-        if(!diagram) diagram=manualDiagramES?manualDiagramES:manualDiagramEN;
+        C2D_Image image{};
+        bool diagramImageReady=getValidFirstSpriteImage(diagram,image);
+        if(!diagramImageReady)
+        {
+            diagram=mainMenuEnglish?manualDiagramES:manualDiagramEN;
+            diagramImageReady=getValidFirstSpriteImage(diagram,image);
+        }
         C2D_TargetClear(topScreen,COLOR_CREMA);
         C2D_SceneBegin(topScreen);
-        bool diagramImageReady=false;
-        if(diagram && C2D_SpriteSheetCount(diagram)>0)
+        if(diagramImageReady)
         {
-            const C2D_Image image=C2D_SpriteSheetGetImage(diagram,0);
-            if(image.subtex && image.subtex->width>0 && image.subtex->height>0)
-            {
-                const float scale=0.75f;
-                const float imageWidth=static_cast<float>(image.subtex->width)*scale;
-                const float imageHeight=static_cast<float>(image.subtex->height)*scale;
-                const float x=imageWidth>400.0f?-manualPanX:(400.0f-imageWidth)*0.5f;
-                const float y=imageHeight>240.0f?-manualPanY:(240.0f-imageHeight)*0.5f;
-                C2D_DrawImageAt(image,x,y,0.90f,nullptr,scale,scale);
-                diagramImageReady=true;
-            }
+            const float scale=0.75f;
+            const float imageWidth=static_cast<float>(image.subtex->width)*scale;
+            const float imageHeight=static_cast<float>(image.subtex->height)*scale;
+            const float x=imageWidth>400.0f?-manualPanX:(400.0f-imageWidth)*0.5f;
+            const float y=imageHeight>240.0f?-manualPanY:(240.0f-imageHeight)*0.5f;
+            C2D_DrawImageAt(image,x,y,0.90f,nullptr,scale,scale);
         }
         if(!diagramImageReady)
         {
@@ -4275,18 +4293,20 @@ namespace
                 drawCenteredText(uiText("o C-Stick para navegar por el diagrama"),160.0f,96.0f,0.36f,COLOR_CARBON,0.97f);
             }
             C2D_SpriteSheet controls=mainMenuEnglish?manualControlsEN:manualControlsES;
-            if(!controls) controls=manualControlsES?manualControlsES:manualControlsEN;
-            if(controls && C2D_SpriteSheetCount(controls)>0)
+            C2D_Image controlsImage{};
+            bool controlsReady=getValidFirstSpriteImage(controls,controlsImage);
+            if(!controlsReady)
             {
-                const C2D_Image controlsImage=C2D_SpriteSheetGetImage(controls,0);
-                if(controlsImage.subtex && controlsImage.subtex->width>0 && controlsImage.subtex->height>0)
-                {
-                    const float scale=std::min(260.0f/static_cast<float>(controlsImage.subtex->width),
-                                               55.0f/static_cast<float>(controlsImage.subtex->height));
-                    const float w=static_cast<float>(controlsImage.subtex->width)*scale;
-                    const float h=static_cast<float>(controlsImage.subtex->height)*scale;
-                    C2D_DrawImageAt(controlsImage,(320.0f-w)*0.5f,111.0f+(55.0f-h)*0.5f,0.97f,nullptr,scale,scale);
-                }
+                controls=mainMenuEnglish?manualControlsES:manualControlsEN;
+                controlsReady=getValidFirstSpriteImage(controls,controlsImage);
+            }
+            if(controlsReady)
+            {
+                const float scale=std::min(260.0f/static_cast<float>(controlsImage.subtex->width),
+                                           55.0f/static_cast<float>(controlsImage.subtex->height));
+                const float w=static_cast<float>(controlsImage.subtex->width)*scale;
+                const float h=static_cast<float>(controlsImage.subtex->height)*scale;
+                C2D_DrawImageAt(controlsImage,(320.0f-w)*0.5f,111.0f+(55.0f-h)*0.5f,0.97f,nullptr,scale,scale);
             }
         }
         if(fadeAlpha>0) C2D_DrawRectSolid(0,0,0.99f,320,240,C2D_Color32(0,0,0,fadeAlpha));
@@ -5265,18 +5285,18 @@ void Editor_Run()
                 }
             }
             C2D_SpriteSheet activeDiagram=mainMenuEnglish?manualDiagramEN:manualDiagramES;
-            if(!activeDiagram) activeDiagram=manualDiagramES?manualDiagramES:manualDiagramEN;
-            if(manualFadeMode==0 && activeDiagram && C2D_SpriteSheetCount(activeDiagram)>0)
+            C2D_Image image{};
+            bool activeDiagramReady=getValidFirstSpriteImage(activeDiagram,image);
+            if(!activeDiagramReady)
+            {
+                activeDiagram=mainMenuEnglish?manualDiagramES:manualDiagramEN;
+                activeDiagramReady=getValidFirstSpriteImage(activeDiagram,image);
+            }
+            if(manualFadeMode==0 && activeDiagramReady)
             {
                 circlePosition pad{}, cstick{};
                 hidCircleRead(&pad);
                 hidCstickRead(&cstick);
-                const C2D_Image image=C2D_SpriteSheetGetImage(activeDiagram,0);
-                if(!image.subtex || image.subtex->width==0 || image.subtex->height==0)
-                {
-                    manualPanX=manualPanY=0.0f;
-                }
-                else
                 {
                 const float maxX=std::max(0.0f,static_cast<float>(image.subtex->width)*0.75f-400.0f);
                 const float maxY=std::max(0.0f,static_cast<float>(image.subtex->height)*0.75f-240.0f);
