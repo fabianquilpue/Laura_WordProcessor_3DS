@@ -252,6 +252,7 @@ namespace
     bool sliderCalibrated = false;
     bool sliderMovementActive = false;
     bool sliderUndoPushed = false;
+    u64 sliderLastMovementTime = 0;
     bool sizeIndicatorVisible = false;
     u64 sizeIndicatorUntil = 0;
     u64 nextPhysicalRepeat = 0, nextUndoRepeat = 0;
@@ -4085,7 +4086,12 @@ namespace
         {
             const std::size_t a=selectionStart(),b=selectionEnd();
             for(std::size_t p=a;p<b;p=nextUTF8(document,p))
-                characterStyles[p].size=size;
+            {
+                if(isSeparator(document[p])) continue;
+                TextStyle style=getCharacterStyleAt(p);
+                style.size=size;
+                characterStyles[p]=style;
+            }
             markModified();
         }
         sliderLastAppliedSize=size;
@@ -4115,8 +4121,12 @@ namespace
 
         if(movement>0.0005f)
         {
+            // Una pausa breve separa dos gestos del slider. Durante un mismo
+            // gesto se conserva un único punto de Deshacer.
+            if(!sliderMovementActive || now-sliderLastMovementTime>250)
+                sliderUndoPushed=false;
             sliderMovementActive=true;
-            sliderUndoPushed=false;
+            sliderLastMovementTime=now;
             sizeIndicatorVisible=true;
             sizeIndicatorUntil=now+2000;
         }
