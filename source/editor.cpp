@@ -4465,7 +4465,7 @@ void Editor_Run()
                         else fileOpenConfirmationTouchArmed=-1;
                     }
                 }
-                else if(pressed&KEY_B) closeFileBrowser();
+                else if((pressed&KEY_B) && !closedMenuWithB) closeFileBrowser();
                 else if(pressed&KEY_A)
                 {
                     if(fileBrowserMode==0) activateFileBrowserRow(fileBrowserSelection);
