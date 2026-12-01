@@ -2679,7 +2679,7 @@ namespace
         C2D_DrawRectSolid(bx+1.0f,by+1.0f,0.98f,bw-2.0f,bh-2.0f,C2D_Color32(155,157,152,255));
         const float levelWidth=batteryAvailable?((bw-2.0f)*std::min(100,static_cast<int>(batteryLevel)*20)/100.0f):0.0f;
         if(levelWidth>0.0f) C2D_DrawRectSolid(bx+1.0f,by+1.0f,0.99f,levelWidth,bh-2.0f,C2D_Color32(210,212,206,255));
-        drawCenteredText(batteryText,bx+bw/2.0f,by+1.2f,0.21f,COLOR_BLANCO,0.995f);
+        drawCenteredText(batteryText,bx+bw/2.0f,by+1.2f,0.21f,COLOR_CARBON,0.995f);
 
         std::string documentName=uiText("Sin título");
         if(!currentFilePath.empty())
@@ -3845,8 +3845,17 @@ namespace
         const u8 glow=static_cast<u8>(35.0f+70.0f*pulse);
         C2D_TargetClear(topScreen,COLOR_CREMA); C2D_SceneBegin(topScreen);
         C2D_DrawRectSolid(28,48,0.20f,344,144,COLOR_PAPEL);
-        C2D_DrawRectSolid(28,48,0.21f,344,3,COLOR_MUSGO);
-        drawCenteredText(uiText("Nombre del archivo"),200,78,0.46f,COLOR_MUSGO);
+        // Banner superior redondeado, coherente con los encabezados del resto de Laura.
+        const float bannerX=28.0f,bannerY=58.0f,bannerW=344.0f,bannerH=28.0f;
+        const float bannerR=bannerH*0.5f;
+        for(int row=0;row<static_cast<int>(bannerH);++row)
+        {
+            const float dy=std::fabs((static_cast<float>(row)+0.5f)-bannerH*0.5f);
+            const float inset=bannerR-std::sqrt(std::max(0.0f,bannerR*bannerR-dy*dy));
+            C2D_DrawRectSolid(bannerX+inset,bannerY+static_cast<float>(row),0.24f,
+                              bannerW-2.0f*inset,1.0f,COLOR_MUSGO);
+        }
+        drawCenteredText(uiText("NOMBRE DEL ARCHIVO"),200,66,0.44f,COLOR_PAPEL,0.90f);
         const float nameScale=std::min(0.56f,330.0f/std::max(1.0f,measureTextWidthAtScale(pendingSaveName,0.56f)));
         drawCenteredText(pendingSaveName.c_str(),200,119,nameScale,COLOR_CARBON);
         C2D_TargetClear(bottomScreen,COLOR_CREMA); C2D_SceneBegin(bottomScreen);
