@@ -540,3 +540,14 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 
 - Ajuste adicional: la pantalla superior de «Acerca de Laura» reutiliza el mismo recurso gráfico de bienvenida y replica el logotipo, «Laura v1.0» y las descripciones en castellano e inglés.
 - El marco del protocolo Buscar y reemplazar se igualó al de los diálogos de confirmación, con contorno verde musgo y panel interior claro.
+
+
+## Licencia personalizada y sección «Acerca de» ampliada (01-12-2026)
+
+- Se reemplazó el contenido anterior CC BY-NC 4.0 del archivo raíz `LICENSE` por la licencia personalizada de Laura: permite redistribuir copias íntegras y sin modificaciones, y permite estudiar/modificar el código únicamente para uso personal y privado. Prohíbe distribuir versiones modificadas y cualquier uso comercial.
+- Se añadió `LICENSE.RTF` en la raíz del repositorio como copia formateada y abrible de la misma licencia. El archivo `LICENSE` permanece en texto plano para que GitHub y las herramientas del repositorio puedan mostrarlo directamente.
+- «Acerca de Laura» se amplió de dos a tres páginas, con contenido equivalente en castellano e inglés: (1) inspiración y origen del nombre; (2) carácter independiente/no lucrativo, autoría y crédito de ChatGPT; (3) resumen de permisos, restricciones y referencia al archivo LICENSE.
+- La navegación de «Acerca de» ahora muestra «Siguiente» en la primera página, «Anterior» y «Siguiente» en la página intermedia, y «Anterior» en la última. Los controles táctiles están separados y A/Y permiten avanzar/retroceder respectivamente.
+- Archivos modificados: `source/editor.cpp`, `LICENSE`, `LICENSE.RTF` y este registro.
+- Rama: `work/diagnostico-inicial`. No se modifica `main`.
+- No se ha ejecutado una compilación de GitHub Actions para este cambio. La navegación y el ajuste visual requieren además validación en una Nintendo 3DS real.
