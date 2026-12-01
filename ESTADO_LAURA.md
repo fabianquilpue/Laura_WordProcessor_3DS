@@ -414,3 +414,11 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - Se elevó el título del menú de inicio, se amplió el paso vertical entre filas y se aumentó ligeramente la fuente. Se ajustaron las zonas táctiles correspondientes.
 - Archivos modificados: `source/editor.cpp`, `Makefile` y `ESTADO_LAURA.md`. Rama: `work/diagnostico-inicial`; `main` no se modifica.
 - La compilación y la validación en consola quedan pendientes de verificación.
+
+
+## Compatibilidad del diagrama de alta resolución (01-12-2026)
+
+- La primera compilación de prueba del recurso nuevo alcanzó la conversión T3X y falló porque la imagen supera el límite de anchura admitido por tex3ds (1024 px). No fue un error de C++.
+- Se añadió una etapa de preprocesamiento que reduce proporcionalmente el diagrama a un máximo de 1024×1024 sin recortarlo, antes de convertirlo a T3X. La imagen se presenta a escala 0,75 y sigue siendo desplazable con Circle Pad.
+- Se agregó la comprobación/instalación de ImageMagick en el entorno de compilación y una validación de existencia del recurso en el workflow.
+- El nuevo build debe confirmar la conversión y compilación completas.

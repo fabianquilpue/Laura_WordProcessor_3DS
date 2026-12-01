@@ -3572,7 +3572,7 @@ namespace
         if(manualDiagramES)
         {
             const C2D_Image image=C2D_SpriteSheetGetImage(manualDiagramES,0);
-            const float scale=0.5f;
+            const float scale=0.75f;
             const float imageWidth=image.subtex?static_cast<float>(image.subtex->width)*scale:400.0f;
             const float imageHeight=image.subtex?static_cast<float>(image.subtex->height)*scale:240.0f;
             const float x=imageWidth>400.0f?-manualPanX:(400.0f-imageWidth)*0.5f;
@@ -4273,8 +4273,8 @@ void Editor_Run()
             {
                 circlePosition pad; hidCircleRead(&pad);
                 const C2D_Image image=C2D_SpriteSheetGetImage(manualDiagramES,0);
-                const float maxX=image.subtex?std::max(0.0f,static_cast<float>(image.subtex->width)*0.5f-400.0f):0.0f;
-                const float maxY=image.subtex?std::max(0.0f,static_cast<float>(image.subtex->height)*0.5f-240.0f):0.0f;
+                const float maxX=image.subtex?std::max(0.0f,static_cast<float>(image.subtex->width)*0.75f-400.0f):0.0f;
+                const float maxY=image.subtex?std::max(0.0f,static_cast<float>(image.subtex->height)*0.75f-240.0f):0.0f;
                 if(std::abs(static_cast<int>(pad.dx))>16) manualPanX+=static_cast<float>(pad.dx)*0.035f;
                 if(std::abs(static_cast<int>(pad.dy))>16) manualPanY-=static_cast<float>(pad.dy)*0.035f;
                 manualPanX=std::max(0.0f,std::min(maxX,manualPanX));

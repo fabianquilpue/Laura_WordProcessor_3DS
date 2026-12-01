@@ -194,9 +194,16 @@ $(ROMFS)/close_red.t3x: assets/ui/close_red.png
 	@mkdir -p $(ROMFS)
 	@tex3ds -o $@ $<
 
-$(ROMFS)/diagram_es.t3x: assets/manual/diagram_es.png
-	@echo "Convirtiendo diagrama del manual en español..."
+$(ROMFS)/diagram_es_resized.png: assets/manual/diagram_es.png
 	@mkdir -p $(ROMFS)
+	@if command -v magick >/dev/null 2>&1; then \
+		magick $< -resize '1024x1024>' $@; \
+	else \
+		convert $< -resize '1024x1024>' $@; \
+	fi
+
+$(ROMFS)/diagram_es.t3x: $(ROMFS)/diagram_es_resized.png
+	@echo "Convirtiendo diagrama del manual en español (máximo 1024 px)..."
 	@tex3ds -o $@ $<
 
 # --------------------------------------------------
@@ -208,7 +215,7 @@ clean:
 	@rm -fr $(BUILD) $(TARGET).3dsx \
 	        $(TARGET).smdh $(TARGET).elf \
 	        $(ROMFS)/splash.t3x $(ROMFS)/close_red.t3x \
-	        $(ROMFS)/diagram_es.t3x
+	        $(ROMFS)/diagram_es.t3x $(ROMFS)/diagram_es_resized.png
 
 # --------------------------------------------------
 # Conversion de graficos adicionales
