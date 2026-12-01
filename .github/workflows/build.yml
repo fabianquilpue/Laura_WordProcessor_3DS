@@ -116,7 +116,7 @@ jobs:
               raise SystemExit("El archivo no contiene una cabecera SMDH válida")
           title = data[8:8 + 0x80].decode("utf-16le").rstrip(chr(0))
           description = data[8 + 0x80:8 + 2 * 0x80].decode("utf-16le").rstrip(chr(0))
-          expected_title = "Procesador de textos para Nintendo 3DS"
+          expected_title = "Laura"
           expected_description = "Procesador de textos para Nintendo 3DS"
           print(f"Título SMDH: {title}")
           print(f"Descripción SMDH: {description}")
