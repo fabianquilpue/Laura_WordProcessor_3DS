@@ -3879,11 +3879,11 @@ namespace
         const char* title=mainMenuEnglish
             ? (fileBrowserMode==0?"OPEN DOCUMENT":"SAVE AS")
             : (fileBrowserMode==0?"ABRIR DOCUMENTO":"GUARDAR COMO");
-        drawCenteredText(title,200,67,0.68f,COLOR_MUSGO,0.99f);
+        drawCenteredText(title,200,74,0.68f,COLOR_MUSGO,0.99f);
         if(fileBrowserSelection>=0 && fileBrowserSelection<static_cast<int>(fileBrowserEntries.size()))
         {
             const std::string& selectedName=fileBrowserEntries[fileBrowserSelection];
-            drawCenteredText(selectedName.c_str(),200,112,0.56f,COLOR_CARBON,0.99f);
+            drawCenteredText(selectedName.c_str(),200,119,0.56f,COLOR_CARBON,0.99f);
             const std::string selectedPath=std::string(DOCUMENT_DIRECTORY)+"/"+selectedName;
             struct stat fileInfo;
             char dateText[64]={0};
@@ -3897,7 +3897,7 @@ namespace
                 std::snprintf(modifiedLabel,sizeof(modifiedLabel),mainMenuEnglish?"Last modified: %s":"Última modificación: %s",dateText);
             else
                 std::snprintf(modifiedLabel,sizeof(modifiedLabel),mainMenuEnglish?"Last modified: unavailable":"Última modificación: no disponible");
-            drawCenteredText(modifiedLabel,200,151,0.39f,COLOR_SECUNDARIO,0.99f);
+            drawCenteredText(modifiedLabel,200,158,0.39f,COLOR_SECUNDARIO,0.99f);
         }
         else
             drawCenteredText(uiText(fileBrowserMessage.c_str()),200,120,0.40f,COLOR_SECUNDARIO,0.99f);
