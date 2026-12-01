@@ -342,3 +342,15 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - Archivo modificado: `source/editor.cpp`. Este registro se actualiza en el commit siguiente.
 - Compilación: autorizada por el usuario. Pendiente de resultado de GitHub Actions; no declarar la compilación exitosa hasta verificar el run y sus artefactos.
 - Prueba en consola/emulador: pendiente; la compilación por sí sola no valida el comportamiento visual ni la navegación en hardware.
+
+
+## Navegación L/ZL, listas y ajustes de interfaz (30-11-2026)
+
+- Se implementó el mapa de navegación solicitado: cruceta sola mueve por carácter o línea visual; L + izquierda/derecha mueve por palabra; L + arriba/abajo recorre inicios/finales de párrafo; ZL + arriba/abajo navega por comienzos de páginas visuales; ZL + izquierda/derecha salta una sola vez al inicio/final de la línea visual. Las acciones repetibles comparten un retardo inicial de 350 ms y repetición de 65 ms. ZL + izquierda/derecha no se repite.
+- Se corrigió la navegación por párrafos para que, una vez alcanzado un límite, las repeticiones continúen al párrafo anterior/siguiente.
+- La lista numerada ahora asigna números consecutivos al aplicar el estilo a varios párrafos seleccionados. Enter continúa la numeración; Enter sobre un elemento vacío elimina el marcador y sale de la lista. Se corrigió la detección de prefijos UTF-8 para viñetas y guiones y la detección de números de más de un dígito. Los marcadores siguen almacenados como texto del documento, por lo que se conservan en el flujo RTF actual.
+- El formato de escritura se sincroniza al mover el cursor: usa el estilo del carácter bajo el cursor o, en un límite sin estilo propio, el del carácter anterior.
+- El 3D Slider cuantiza sus trece tamaños en posiciones físicas equidistantes. El indicador pasó de 28 a 42 px (150 %) y se reposicionó a x=358, y=132.
+- En la ventana CONFIRMAR, los botones Sí/No pasaron a 72×35 px (75 % del tamaño anterior), con textos centrados y zonas táctiles reajustadas. Se amplió la advertencia y se reforzó visualmente el título mediante doble trazado.
+- Archivo modificado: `source/editor.cpp`. Commit de implementación: `b8b5a72ae8b43f041a0e882e0b3e1023b42290c7`.
+- Estado de validación: el código quedó registrado en `work/diagnostico-inicial`; no se ha validado aún el comportamiento en una Nintendo 3DS real. La compilación debe verificarse en GitHub Actions y no sustituye la prueba física.
