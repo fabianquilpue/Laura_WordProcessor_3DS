@@ -4196,15 +4196,26 @@ namespace
         if(!diagram) diagram=manualDiagramES?manualDiagramES:manualDiagramEN;
         C2D_TargetClear(topScreen,COLOR_CREMA);
         C2D_SceneBegin(topScreen);
-        if(diagram)
+        bool diagramImageReady=false;
+        if(diagram && C2D_SpriteSheetCount(diagram)>0)
         {
             const C2D_Image image=C2D_SpriteSheetGetImage(diagram,0);
-            const float scale=0.75f;
-            const float imageWidth=image.subtex?static_cast<float>(image.subtex->width)*scale:400.0f;
-            const float imageHeight=image.subtex?static_cast<float>(image.subtex->height)*scale:240.0f;
-            const float x=imageWidth>400.0f?-manualPanX:(400.0f-imageWidth)*0.5f;
-            const float y=imageHeight>240.0f?-manualPanY:(240.0f-imageHeight)*0.5f;
-            C2D_DrawImageAt(image,x,y,0.90f,nullptr,scale,scale);
+            if(image.subtex && image.subtex->width>0 && image.subtex->height>0)
+            {
+                const float scale=0.75f;
+                const float imageWidth=static_cast<float>(image.subtex->width)*scale;
+                const float imageHeight=static_cast<float>(image.subtex->height)*scale;
+                const float x=imageWidth>400.0f?-manualPanX:(400.0f-imageWidth)*0.5f;
+                const float y=imageHeight>240.0f?-manualPanY:(240.0f-imageHeight)*0.5f;
+                C2D_DrawImageAt(image,x,y,0.90f,nullptr,scale,scale);
+                diagramImageReady=true;
+            }
+        }
+        if(!diagramImageReady)
+        {
+            C2D_DrawRectSolid(12,12,0.20f,376,216,COLOR_PAPEL);
+            C2D_DrawRectSolid(12,12,0.21f,376,2,COLOR_MUSGO);
+            drawText(uiText("No se pudo cargar el diagrama del manual."),24,110,0.36f,COLOR_SECUNDARIO,0.90f);
         }
         else
         {
@@ -5215,14 +5226,20 @@ void Editor_Run()
             }
             C2D_SpriteSheet activeDiagram=mainMenuEnglish?manualDiagramEN:manualDiagramES;
             if(!activeDiagram) activeDiagram=manualDiagramES?manualDiagramES:manualDiagramEN;
-            if(manualFadeMode==0 && activeDiagram)
+            if(manualFadeMode==0 && activeDiagram && C2D_SpriteSheetCount(activeDiagram)>0)
             {
-                circlePosition pad, cstick;
+                circlePosition pad{}, cstick{};
                 hidCircleRead(&pad);
                 hidCstickRead(&cstick);
                 const C2D_Image image=C2D_SpriteSheetGetImage(activeDiagram,0);
-                const float maxX=image.subtex?std::max(0.0f,static_cast<float>(image.subtex->width)*0.75f-400.0f):0.0f;
-                const float maxY=image.subtex?std::max(0.0f,static_cast<float>(image.subtex->height)*0.75f-240.0f):0.0f;
+                if(!image.subtex || image.subtex->width==0 || image.subtex->height==0)
+                {
+                    manualPanX=manualPanY=0.0f;
+                }
+                else
+                {
+                const float maxX=std::max(0.0f,static_cast<float>(image.subtex->width)*0.75f-400.0f);
+                const float maxY=std::max(0.0f,static_cast<float>(image.subtex->height)*0.75f-240.0f);
                 // Circle Pad y C-Stick desplazan el diagrama con control analógico.
                 if(std::abs(static_cast<int>(pad.dx))>16) manualPanX+=static_cast<float>(pad.dx)*0.035f;
                 if(std::abs(static_cast<int>(pad.dy))>16) manualPanY-=static_cast<float>(pad.dy)*0.035f;
@@ -5260,6 +5277,7 @@ void Editor_Run()
                 }
                 manualPanX=std::max(0.0f,std::min(maxX,manualPanX));
                 manualPanY=std::max(0.0f,std::min(maxY,manualPanY));
+                }
             }
             drawEditor(false,false);
             continue;

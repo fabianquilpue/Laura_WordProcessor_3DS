@@ -664,3 +664,12 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - La presentación visual debe validarse posteriormente en una Nintendo 3DS real.
 
 - Compilación solicitada para la integración de las banderas; se verificará el artefacto de GitHub Actions asociado al commit de esta revisión.
+
+
+## Protección de carga del diagrama del Manual (2026-12-01)
+
+- Se añadió validación del número de imágenes de cada hoja de sprites antes de obtener la imagen del diagrama.
+- El renderizador comprueba que la subtextura exista y tenga dimensiones válidas antes de dibujarla. Si no es válida, muestra el panel de error en lugar de intentar renderizar un recurso incompleto.
+- La navegación analógica y con cruceta aplica las mismas comprobaciones; inicializa de forma segura las lecturas de Circle Pad/C-Stick y evita consultar dimensiones de una imagen inválida.
+- Se mantienen el diseño actual del Manual y sus controles. Esta es una corrección defensiva ante una posible hoja de sprites vacía o inválida; sin un crash dump no es posible atribuir con certeza la causa exacta del cierre inesperado.
+- Rama: `work/diagnostico-inicial`; `main` permanece intacta. La compilación se verifica en GitHub Actions y no sustituye la prueba en consola.
