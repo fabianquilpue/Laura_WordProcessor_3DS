@@ -4010,7 +4010,7 @@ namespace
 
     void drawAboutParagraph(const ManualRun* runs,std::size_t count,float& y)
     {
-        constexpr float left=20.0f,right=300.0f,scale=0.40f,lineHeight=18.0f;
+        constexpr float left=20.0f,right=300.0f,scale=0.37f,lineHeight=16.5f;
         float x=left;
         for(std::size_t r=0;r<count;++r)
         {
@@ -4034,7 +4034,7 @@ namespace
                 start=end;
             }
         }
-        y+=lineHeight+3.0f;
+        y+=lineHeight+1.0f;
     }
 
     void drawAboutPage(u8 fadeAlpha)
