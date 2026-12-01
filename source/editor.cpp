@@ -2294,28 +2294,44 @@ namespace
         C2D_DrawLine(x+17.0f,y+5.0f,C2D_Color32(170,55,55,255),x+5.0f,y+17.0f,C2D_Color32(170,55,55,255),1.5f,1.5f);
     }
 
-    void drawMenuBanner(const char* title,float y=29.0f,float h=24.0f,float scale=0.40f,float depth=0.24f)
+    void drawFullScreenPanel(float depth=0.20f)
     {
-        const u32 moss=C2D_Color32(78,122,101,255);
-        const float x=8.0f,w=304.0f;
-        const float r=h*0.5f;
+        C2D_DrawRectSolid(0.0f,0.0f,depth,320.0f,240.0f,COLOR_MUSGO);
+        C2D_DrawRectSolid(3.0f,3.0f,depth+0.01f,314.0f,234.0f,COLOR_PAPEL);
+        C2D_DrawRectSolid(3.0f,3.0f,depth+0.02f,314.0f,2.0f,C2D_Color32(118,151,128,255));
+    }
+    void drawBannerCloseButton(float y,float h,float depth=0.90f)
+    { drawCloseButton(286.0f,y+(h-22.0f)*0.5f,depth); }
+    void drawRoundedBanner(const char* title,float x,float y,float w,float h,float scale,float depth)
+    {
+        const float radius=h*0.5f;
         for(int row=0;row<static_cast<int>(h);++row)
         {
-            const float dy=std::fabs((static_cast<float>(row)+0.5f)-h*0.5f);
-            const float inset=r-std::sqrt(std::max(0.0f,r*r-dy*dy));
-            C2D_DrawRectSolid(
-                x+inset,y+static_cast<float>(row),depth,
-                w-2.0f*inset,1.0f,moss
-            );
+            const float dy=std::fabs((static_cast<float>(row)+0.5f)-radius);
+            const float inset=radius-std::sqrt(std::max(0.0f,radius*radius-dy*dy));
+            C2D_DrawRectSolid(x+inset,y+static_cast<float>(row),depth,w-2.0f*inset,1.0f,COLOR_MUSGO);
         }
-        // Centrar el título según su altura tipográfica real dentro del banner.
-        C2D_Text titleText;
-        C2D_TextParse(&titleText,textBuffer,title);
-        C2D_TextOptimize(&titleText);
+        C2D_Text titleText; C2D_TextParse(&titleText,textBuffer,title); C2D_TextOptimize(&titleText);
         float titleWidth=0.0f,titleHeight=0.0f;
         C2D_TextGetDimensions(&titleText,scale,scale,&titleWidth,&titleHeight);
-        const float titleY=y+(h-titleHeight)*0.5f;
-        drawText(title,18.0f,titleY,scale,COLOR_PAPEL,depth+0.01f);
+        drawText(title,x+(w-titleWidth)*0.5f,y+(h-titleHeight)*0.5f,scale,COLOR_PAPEL,depth+0.01f);
+    }
+    void drawMenuBanner(const char* title,float y=29.0f,float h=24.0f,float scale=0.40f,float depth=0.24f)
+    {
+        const float x=8.0f,w=304.0f;
+        const u32 topLight=C2D_Color32(139,169,145,255),sideLight=C2D_Color32(111,148,122,255);
+        const u32 sideDark=C2D_Color32(39,73,53,255),bottomDark=C2D_Color32(31,62,44,255);
+        C2D_DrawRectSolid(x+2.0f,y+3.0f,depth,w,h-1.0f,bottomDark);
+        C2D_DrawRectSolid(x,y+1.0f,depth+0.01f,w,h-2.0f,COLOR_MUSGO);
+        C2D_DrawRectSolid(x+2.0f,y+2.0f,depth+0.02f,w-4.0f,h-5.0f,COLOR_MUSGO);
+        C2D_DrawRectSolid(x+2.0f,y+2.0f,depth+0.03f,w-4.0f,2.0f,topLight);
+        C2D_DrawRectSolid(x,y+2.0f,depth+0.03f,2.0f,h-4.0f,sideLight);
+        C2D_DrawRectSolid(x+w-3.0f,y+2.0f,depth+0.03f,2.0f,h-4.0f,sideDark);
+        C2D_DrawRectSolid(x+2.0f,y+h-3.0f,depth+0.03f,w-4.0f,2.0f,bottomDark);
+        C2D_Text titleText; C2D_TextParse(&titleText,textBuffer,title); C2D_TextOptimize(&titleText);
+        float titleWidth=0.0f,titleHeight=0.0f;
+        C2D_TextGetDimensions(&titleText,scale,scale,&titleWidth,&titleHeight);
+        drawText(title,18.0f,y+(h-titleHeight)*0.5f,scale,COLOR_PAPEL,depth+0.05f);
     }
 
     std::string foldSearchText(const std::string& value)
@@ -2404,14 +2420,9 @@ namespace
 
     void drawSearchReplace()
     {
-        C2D_DrawRectSolid(0,0,0.10f,320,240,C2D_Color32(18,24,20,255));
-        C2D_DrawRectSolid(8,8,0.20f,304,224,COLOR_PAPEL);
-        C2D_DrawRectSolid(8,8,0.21f,304,4,COLOR_MUSGO);
-        C2D_DrawRectSolid(8,228,0.21f,304,4,COLOR_MUSGO);
-        C2D_DrawRectSolid(8,8,0.21f,4,224,COLOR_MUSGO);
-        C2D_DrawRectSolid(308,8,0.21f,4,224,COLOR_MUSGO);
+        drawFullScreenPanel(0.20f);
         drawMenuBanner(uiText("BUSCAR Y REEMPLAZAR"),12.0f,25.0f,0.44f);
-        drawCloseButton(286.0f,13.5f,0.99f);
+        drawBannerCloseButton(12.0f,25.0f,0.99f);
 
         const float fieldBorder=1.8f;
         const float fieldTextScale=0.46f;
@@ -2455,7 +2466,7 @@ namespace
         C2D_DrawRectSolid(8,29,0.21f,3,202,COLOR_MUSGO);
         C2D_DrawRectSolid(309,29,0.21f,3,202,COLOR_MUSGO);
         drawMenuBanner(uiText("FORMATO"));
-        drawCloseButton(286.0f,30.0f);
+        drawBannerCloseButton(29.0f,24.0f);
 
         drawKey({18,60,42,23},"-",false,0.48f);
         char sizeLabel[32];
@@ -2775,9 +2786,14 @@ namespace
         selectionAnchor=std::min(savedAnchor,document.size());
         hasSelection=hadSelection;
         selectionMode=false;
-        // Aplicar usando los índices capturados antes del teclado numérico;
-        // no depender de los flags que el sistema pueda alterar al cerrarse.
-        applyFontSizeToRange(savedStart,savedEnd,value);
+        // Aplicar a los índices capturados antes de abrir el teclado; no depender
+        // del estado de selección que el teclado del sistema deje al cerrarse.
+        if(hadSelection)
+            applyFontSizeToRange(savedStart,savedEnd,value);
+        else
+            applyFontSizeToRange(cursorPosition,cursorPosition,value);
+        cursorPosition=std::min(savedCursor,document.size());
+        selectionAnchor=std::min(savedAnchor,document.size());
         hasSelection=hadSelection;
         selectionMode=false;
     }
@@ -3944,11 +3960,7 @@ namespace
         // El contenido del explorador usa profundidad 0.99: el modal debe
         // dibujarse por delante de él, no dejar que sus textos se filtren.
         C2D_DrawRectSolid(0,0,0.995f,320,240,C2D_Color32(18,24,20,255));
-        C2D_DrawRectSolid(8,8,0.996f,304,224,COLOR_PAPEL);
-        C2D_DrawRectSolid(8,8,0.997f,304,4,COLOR_MUSGO);
-        C2D_DrawRectSolid(8,228,0.997f,304,4,COLOR_MUSGO);
-        C2D_DrawRectSolid(8,8,0.997f,4,224,COLOR_MUSGO);
-        C2D_DrawRectSolid(308,8,0.997f,4,224,COLOR_MUSGO);
+        drawFullScreenPanel(0.996f);
         drawCenteredText(uiText("CONFIRMAR"),160,23,0.58f,COLOR_MUSGO,0.999f);
         const std::string question=mainMenuEnglish?"Open "+fileBrowserEntries[fileBrowserSelection]+"?":"¿Abrir "+fileBrowserEntries[fileBrowserSelection]+"?";
         const float scale=std::min(0.50f,278.0f/std::max(1.0f,measureTextWidthAtScale(question,0.50f)));
@@ -3980,8 +3992,13 @@ namespace
             const std::string& selectedName=fileBrowserEntries[fileBrowserSelection];
             const float nameWidth=measureTextWidthAtScale(selectedName,0.66f);
             const float nameScale=std::min(0.66f,360.0f/std::max(1.0f,nameWidth));
-            // La pantalla superior muestra sólo el nombre del archivo.
-            drawCenteredText(selectedName.c_str(),200,78,nameScale,COLOR_CARBON,0.99f);
+            if(fileBrowserMode==0 && fileOpenConfirmationOpen)
+            {
+                drawRoundedBanner(uiText("ABRIR DOCUMENTO"),28.0f,38.0f,344.0f,28.0f,0.48f,0.985f);
+                drawCenteredText(selectedName.c_str(),200,91,nameScale,COLOR_CARBON,0.99f);
+            }
+            else
+                drawCenteredText(selectedName.c_str(),200,78,nameScale,COLOR_CARBON,0.99f);
             const std::string selectedPath=std::string(DOCUMENT_DIRECTORY)+"/"+selectedName;
             char dateText[64]={0};
             std::time_t timestamp=readDocumentTimestamp(selectedPath);
@@ -3999,7 +4016,7 @@ namespace
                 std::snprintf(modifiedLabel,sizeof(modifiedLabel),mainMenuEnglish?"Last modified: unavailable":"Última modificación: no disponible");
             const float dateWidth=measureTextWidthAtScale(modifiedLabel,0.52f);
             const float dateScale=std::min(0.52f,370.0f/std::max(1.0f,dateWidth));
-            drawCenteredText(modifiedLabel,200,143,dateScale,COLOR_SECUNDARIO,0.99f);
+            drawCenteredText(modifiedLabel,200,fileOpenConfirmationOpen && fileBrowserMode==0?158.0f:143.0f,dateScale,COLOR_SECUNDARIO,0.99f);
         }
         else
             drawCenteredText(uiText(fileBrowserMessage.c_str()),200,105,0.40f,COLOR_SECUNDARIO,0.99f);
@@ -4009,16 +4026,12 @@ namespace
     {
         // El diálogo modal se dibuja sobre un fondo completamente opaco.
         C2D_DrawRectSolid(0,0,0.94f,320,240,C2D_Color32(18,24,20,255));
-        C2D_DrawRectSolid(8,8,0.96f,304,224,COLOR_PAPEL);
-        C2D_DrawRectSolid(8,8,0.97f,304,4,COLOR_MUSGO);
-        C2D_DrawRectSolid(8,228,0.97f,304,4,COLOR_MUSGO);
-        C2D_DrawRectSolid(8,8,0.97f,4,224,COLOR_MUSGO);
-        C2D_DrawRectSolid(308,8,0.97f,4,224,COLOR_MUSGO);
+        drawFullScreenPanel(0.96f);
         const char* browserTitle=mainMenuEnglish
             ? (fileBrowserMode==0?"OPEN DOCUMENT":"SAVE AS")
             : (fileBrowserMode==0?"ABRIR DOCUMENTO":"GUARDAR COMO");
         drawMenuBanner(browserTitle,12.0f,30.0f,0.48f,0.98f);
-        drawCloseButton(286.0f,16.0f,0.99f);
+        drawBannerCloseButton(12.0f,30.0f,0.99f);
         const char* instruction=(fileBrowserMode==0 && !fileBrowserEntries.empty())
             ? (mainMenuEnglish?"Select a document from the list":"Selecciona un documento de la lista")
             : uiText(fileBrowserMessage.c_str());
@@ -4200,11 +4213,7 @@ namespace
 
         // Modal de pantalla completa: tapa por completo el menú subyacente.
         C2D_DrawRectSolid(0,0,0.94f,320,240,C2D_Color32(18,24,20,238));
-        C2D_DrawRectSolid(8,8,0.96f,304,224,COLOR_PAPEL);
-        C2D_DrawRectSolid(8,8,0.97f,304,4,COLOR_MUSGO);
-        C2D_DrawRectSolid(8,228,0.97f,304,4,COLOR_MUSGO);
-        C2D_DrawRectSolid(8,8,0.97f,4,224,COLOR_MUSGO);
-        C2D_DrawRectSolid(308,8,0.97f,4,224,COLOR_MUSGO);
+        drawFullScreenPanel(0.96f);
 
         if(confirmationAction==4)
         {
@@ -4246,18 +4255,13 @@ namespace
 
     void drawMainMenu()
     {
-        C2D_DrawRectSolid(0.0f,0.0f,0.10f,320.0f,240.0f,C2D_Color32(18,24,20,255));
-        C2D_DrawRectSolid(8.0f,8.0f,0.20f,304.0f,224.0f,COLOR_PAPEL);
-        C2D_DrawRectSolid(8.0f,8.0f,0.21f,304.0f,4.0f,COLOR_MUSGO);
-        C2D_DrawRectSolid(8.0f,228.0f,0.21f,304.0f,4.0f,COLOR_MUSGO);
-        C2D_DrawRectSolid(8.0f,8.0f,0.21f,4.0f,224.0f,COLOR_MUSGO);
-        C2D_DrawRectSolid(308.0f,8.0f,0.21f,4.0f,224.0f,COLOR_MUSGO);
+        drawFullScreenPanel(0.20f);
         drawMenuBanner(mainMenuEnglish?"START MENU":"MENÚ DE INICIO",14.5f,27.0f,0.45f);
-        drawCloseButton(286.0f,17.0f);
+        drawBannerCloseButton(14.5f,27.0f);
 
         const char* items[]={
             mainMenuEnglish?"NEW FILE":"NUEVO ARCHIVO",
-            mainMenuEnglish?"OPEN":"ABRIR",
+            mainMenuEnglish?"OPEN DOCUMENT":"ABRIR DOCUMENTO",
             mainMenuEnglish?"SAVE":"GUARDAR",
             mainMenuEnglish?"SAVE AS":"GUARDAR COMO",
             mainMenuEnglish?"USER MANUAL":"MANUAL DEL USUARIO",
@@ -5712,10 +5716,10 @@ void Editor_Run()
                 mainMenuTouchArmed=-1;
                 mainMenuNotice=false;
             }
-            else if(!mainMenuOpen && !formatMenuOpen && !searchReplaceOpen)
+            else if(!mainMenuOpen && !searchReplaceOpen)
             {
+                // El menú de formato permanece abierto detrás del menú de inicio.
                 mainMenuOpen=true;
-                formatMenuOpen=false;
                 formatMenuNotice=false;
                 mainMenuTouchArmed=-1;
                 mainMenuNotice=false;
