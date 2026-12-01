@@ -159,6 +159,11 @@ namespace
     std::string fileBrowserMessage;
     int saveNameTouchArmed = -1;
 
+    constexpr const char* RECOVERY_PATH = "sdmc:/3ds/Laura/recovery.rtf";
+    constexpr const char* RECOVERY_META_PATH = "sdmc:/3ds/Laura/recovery.meta";
+    constexpr const char* SESSION_STATE_PATH = "sdmc:/3ds/Laura/session.state";
+    u64 lastAutoSaveTime = 0;
+
     struct EditorSnapshot
     {
         std::string document;
@@ -3083,6 +3088,135 @@ namespace
         buildVisualLines(); updateScroll(); return true;
     }
 
+    bool writeAtomicTextFile(const std::string& path,const std::string& value)
+    {
+        const std::string temporary=path+".tmp";
+        FILE* file=std::fopen(temporary.c_str(),"wb");
+        if(!file) return false;
+        const std::size_t written=value.empty()?0:std::fwrite(value.data(),1,value.size(),file);
+        const int closeResult=std::fclose(file);
+        if(written!=value.size() || closeResult!=0)
+        {
+            std::remove(temporary.c_str());
+            return false;
+        }
+        std::remove(path.c_str());
+        if(std::rename(temporary.c_str(),path.c_str())!=0)
+        {
+            std::remove(temporary.c_str());
+            return false;
+        }
+        return true;
+    }
+
+    void removeRecoveryFiles()
+    {
+        std::remove(RECOVERY_PATH);
+        std::remove(RECOVERY_META_PATH);
+        std::remove((std::string(RECOVERY_PATH)+".tmp").c_str());
+        std::remove((std::string(RECOVERY_PATH)+".bak").c_str());
+        std::remove((std::string(RECOVERY_META_PATH)+".tmp").c_str());
+    }
+
+    bool saveRecoverySnapshot()
+    {
+        if(!ensureDocumentDirectory()) return false;
+        const std::string originalPath=currentFilePath;
+        const bool originalModified=documentModified;
+        const std::time_t originalModifiedTime=lastModified;
+
+        const bool saved=saveDocumentToPath(RECOVERY_PATH);
+        currentFilePath=originalPath;
+        documentModified=originalModified;
+        lastModified=originalModifiedTime;
+        if(!saved) return false;
+
+        return writeAtomicTextFile(RECOVERY_META_PATH,originalPath);
+    }
+
+    bool loadRecoverySnapshot()
+    {
+        if(access(RECOVERY_PATH,F_OK)!=0) return false;
+        if(!loadDocumentFromPath(RECOVERY_PATH)) return false;
+
+        FILE* meta=std::fopen(RECOVERY_META_PATH,"rb");
+        std::string originalPath;
+        if(meta)
+        {
+            char buffer[512]={0};
+            const std::size_t count=std::fread(buffer,1,sizeof(buffer)-1,meta);
+            std::fclose(meta);
+            originalPath.assign(buffer,count);
+        }
+
+        currentFilePath=originalPath;
+        documentModified=true;
+        lastModified=std::time(nullptr);
+        fileBrowserMessage="Documento recuperado";
+        buildVisualLines();
+        updateScroll();
+        return true;
+    }
+
+    void writeSessionState(const char* state)
+    {
+        writeAtomicTextFile(SESSION_STATE_PATH,state);
+    }
+
+    void initializeRecoverySession()
+    {
+        ensureDocumentDirectory();
+        bool previousSessionWasOpen=false;
+        FILE* state=std::fopen(SESSION_STATE_PATH,"rb");
+        if(state)
+        {
+            char buffer[16]={0};
+            const std::size_t count=std::fread(buffer,1,sizeof(buffer)-1,state);
+            std::fclose(state);
+            previousSessionWasOpen=(std::string(buffer,count)=="OPEN");
+        }
+
+        const bool hasRecovery=(access(RECOVERY_PATH,F_OK)==0);
+        if(previousSessionWasOpen && hasRecovery)
+        {
+            mainMenuOpen=true;
+            mainMenuSelection=0;
+            confirmationAction=4;
+            confirmationSelection=1;
+            confirmationTouchArmed=-1;
+        }
+        else if(!previousSessionWasOpen)
+        {
+            removeRecoveryFiles();
+        }
+
+        writeSessionState("OPEN");
+        lastAutoSaveTime=osGetTime();
+    }
+
+    void performAutomaticSave()
+    {
+        if(!documentModified) return;
+        if(!saveRecoverySnapshot()) return;
+        if(!currentFilePath.empty())
+            saveDocumentToPath(currentFilePath);
+    }
+
+    void finishNormalSession()
+    {
+        if(documentModified)
+        {
+            if(currentFilePath.empty())
+                saveRecoverySnapshot();
+            else
+            {
+                saveRecoverySnapshot();
+                saveDocumentToPath(currentFilePath);
+            }
+        }
+        writeSessionState("CLOSED");
+    }
+
     void openFileBrowser(int mode)
     {
         fileBrowserMode=mode; fileBrowserOpen=true; refreshFileBrowser();
@@ -3175,9 +3309,38 @@ namespace
 
     void performConfirmedAction(int action)
     {
-        if(action==1) { resetDocumentForNewFile(); currentFilePath.clear(); documentModified=false; }
+        if(action==1)
+        {
+            resetDocumentForNewFile();
+            currentFilePath.clear();
+            documentModified=false;
+            removeRecoveryFiles();
+        }
         else if(action==2) openFileBrowser(0);
         else if(action==3) editorExitRequested=true;
+        else if(action==4)
+        {
+            if(confirmationSelection==0)
+            {
+                if(loadRecoverySnapshot())
+                {
+                    mainMenuOpen=false;
+                    mainMenuNotice=false;
+                }
+                else
+                {
+                    mainMenuOpen=true;
+                    mainMenuNotice=true;
+                    fileBrowserMessage="No se pudo recuperar el documento";
+                }
+            }
+            else
+            {
+                removeRecoveryFiles();
+                mainMenuOpen=true;
+                mainMenuNotice=false;
+            }
+        }
     }
 
     void drawFileOpenConfirmation()
@@ -3383,10 +3546,19 @@ namespace
         C2D_DrawRectSolid(8,8,0.97f,4,224,COLOR_MUSGO);
         C2D_DrawRectSolid(308,8,0.97f,4,224,COLOR_MUSGO);
 
-        drawCenteredText("CONFIRMAR",160,23,0.58f,COLOR_MUSGO,0.99f);
-        drawCenteredText("CONFIRMAR",160.5f,23,0.58f,COLOR_MUSGO,0.99f);
-        drawCenteredText("Se perderán todos los cambios no guardados.",160,63,0.48f,COLOR_CARBON,0.99f);
-        drawCenteredText("¿Quieres proceder?",160,96,0.46f,COLOR_CARBON,0.99f);
+        if(confirmationAction==4)
+        {
+            drawCenteredText("RECUPERAR DOCUMENTO",160,23,0.53f,COLOR_MUSGO,0.99f);
+            drawCenteredText("Laura detectó un cierre inesperado.",160,62,0.44f,COLOR_CARBON,0.99f);
+            drawCenteredText("¿Quieres recuperar el último guardado automático?",160,94,0.39f,COLOR_CARBON,0.99f);
+        }
+        else
+        {
+            drawCenteredText("CONFIRMAR",160,23,0.58f,COLOR_MUSGO,0.99f);
+            drawCenteredText("CONFIRMAR",160.5f,23,0.58f,COLOR_MUSGO,0.99f);
+            drawCenteredText("Se perderán todos los cambios no guardados.",160,63,0.48f,COLOR_CARBON,0.99f);
+            drawCenteredText("¿Quieres proceder?",160,96,0.46f,COLOR_CARBON,0.99f);
+        }
 
         const float yesX=57.0f, noX=191.0f, optionY=142.5f;
         const u32 yesFill=confirmationSelection==0
@@ -4260,6 +4432,7 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
     sliderLastPosition=-1.0f;
 
     buildVisualLines();
+    initializeRecoverySession();
 
     return true;
 }
@@ -4277,6 +4450,12 @@ void Editor_Run()
         const bool alt=(held&KEY_ZL)!=0;
 
         const u64 now=osGetTime();
+
+        if(now-lastAutoSaveTime>=30000)
+        {
+            performAutomaticSave();
+            lastAutoSaveTime=now;
+        }
 
         if(!manualOpen && !mainMenuOpen && !formatMenuOpen && confirmationAction==0)
             process3DSlider(now);
@@ -4499,7 +4678,7 @@ void Editor_Run()
                     const int choice=confirmationSelection;
                     confirmationAction=0;
                     confirmationTouchArmed=-1;
-                    if(choice==0)
+                    if(choice==0 || action==4)
                     {
                         performConfirmedAction(action);
                     }
@@ -4518,7 +4697,7 @@ void Editor_Run()
                             const int action=confirmationAction;
                             confirmationAction=0;
                             confirmationTouchArmed=-1;
-                            if(target==0)
+                            if(target==0 || action==4)
                             {
                                 performConfirmedAction(action);
                             }
@@ -4747,6 +4926,9 @@ void Editor_Run()
 
         drawEditor(shift,alt);
     }
+
+    if(editorExitRequested)
+        finishNormalSession();
 }
 
 void Editor_Fini()
