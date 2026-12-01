@@ -15,6 +15,7 @@
 #include <dirent.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <utime.h>
 #include <sstream>
 #include <ctime>
 #include <map>
@@ -515,17 +516,31 @@ namespace
             ? visualLines.size()-1 : 0;
     }
 
-    // Declaración anticipada: la medición se define más abajo, junto al renderizado.
     float measureTextHeightAtScale(const std::string& s,float scale);
+    float getCharacterGlyphHeightAt(std::size_t position);
 
     TextStyle getCursorStyle();
+
+    float getVisualLineGlyphHeight(std::size_t line)
+    {
+        if(line>=visualLines.size()) return 0.0f;
+        const auto range=visualLines[line];
+        float maxHeight=0.0f;
+        for(std::size_t p=range.first;p<range.second;)
+        {
+            if(!isSeparator(document[p]))
+                maxHeight=std::max(maxHeight,getCharacterGlyphHeightAt(p));
+            p=nextUTF8(document,p);
+        }
+        return maxHeight;
+    }
 
     float getVisualLineHeight(std::size_t line)
     {
         if(line>=visualLines.size()) return LINE_HEIGHT;
-        // La altura de línea no depende de los tamaños de fuente presentes.
-        // Así, cambiar el tamaño de un carácter nunca desplaza las líneas vecinas.
-        return LINE_HEIGHT*getParagraphSpacing(visualLines[line].first);
+        const float glyphHeight=getVisualLineGlyphHeight(line);
+        return std::max(LINE_HEIGHT,glyphHeight+3.0f)*
+               getParagraphSpacing(visualLines[line].first);
     }
 
     float getLineY(std::size_t line)
@@ -1768,6 +1783,17 @@ namespace
         return height;
     }
 
+    float getCharacterGlyphHeightAt(std::size_t position)
+    {
+        if(position>=document.size() || isSeparator(document[position])) return 0.0f;
+        const std::size_t next=nextUTF8(document,position);
+        const std::string ch=document.substr(position,next-position);
+        const auto it=characterStyles.find(position);
+        const float size=std::max(MIN_FONT_SIZE,std::min(MAX_FONT_SIZE,
+            it==characterStyles.end()?typingFontSize:it->second.size));
+        return measureTextHeightAtScale(ch,TEXT_SCALE*(size/12.0f));
+    }
+
     float getCharacterWidthAt(std::size_t position)
     {
         if(position>=document.size()) return 0.0f;
@@ -1854,9 +1880,14 @@ namespace
     void drawStyledLine(std::size_t start,std::size_t end,float x,float y,
                         float extraSpace=0.0f)
     {
-        // Todas las líneas comparten una línea base fija. Los glifos grandes
-        // crecen hacia arriba y los pequeños quedan alineados por su base.
-        const float baselineY=y+LINE_HEIGHT-3.0f;
+        float maxGlyphHeight=0.0f;
+        for(std::size_t scan=start;scan<end;)
+        {
+            if(!isSeparator(document[scan]))
+                maxGlyphHeight=std::max(maxGlyphHeight,getCharacterGlyphHeightAt(scan));
+            scan=nextUTF8(document,scan);
+        }
+        const float baselineY=y+maxGlyphHeight;
 
         std::size_t p=start;
 
@@ -1874,7 +1905,6 @@ namespace
             const float clampedSize=std::max(MIN_FONT_SIZE,
                                       std::min(MAX_FONT_SIZE,st.size));
             const float scale=TEXT_SCALE*(clampedSize/12.0f);
-            const float glyphRatio=clampedSize/12.0f;
             const float w=ch=="\t"
                 ?measureTextWidthAtScale(" ",scale)*4.0f
                 :measureTextWidthAtScale(ch,scale);
@@ -1908,7 +1938,7 @@ namespace
                 ? selectionBackground : st.background;
             if(visibleBackground!=COLOR_BLANCO)
                 C2D_DrawRectSolid(x,glyphY,0.72f,std::max(1.0f,w),
-                                  15.5f*glyphRatio,visibleBackground);
+                                  std::max(1.0f,glyphHeight+1.0f),visibleBackground);
 
             if(st.italic)
                 drawItalicText(ch.c_str(),x,glyphY,scale,st.color);
@@ -1930,8 +1960,8 @@ namespace
             if(st.underline)
             {
                 C2D_DrawRectSolid(
-                    x,glyphY+13.0f*glyphRatio,0.85f,std::max(1.0f,w),
-                    std::max(1.0f,1.35f*glyphRatio),st.color
+                    x,glyphY+std::max(0.0f,glyphHeight-2.0f*scale),0.85f,
+                    std::max(1.0f,w),std::max(1.0f,1.1f*scale),st.color
                 );
             }
 
@@ -2109,8 +2139,7 @@ namespace
             const float cursorHeight=std::max(
                 10.0f,measureTextHeightAtScale("M",cursorScale)
             );
-            // El cursor comparte la línea base fija usada por el texto.
-            const float baselineY=y+LINE_HEIGHT-3.0f;
+            const float baselineY=y+std::max(getVisualLineGlyphHeight(line),cursorHeight);
             const float cursorY=baselineY-cursorHeight;
             const u64 blinkNow=osGetTime();
             const bool recentlyMoved=blinkNow-cursorLastMoved<700;
@@ -3514,7 +3543,12 @@ namespace
             return false;
         }
         if(hadPreviousFile) std::remove(backupPath.c_str());
-        currentFilePath=path; documentModified=false; lastModified=std::time(nullptr); fileBrowserMessage="Documento guardado";
+        currentFilePath=path; documentModified=false; lastModified=std::time(nullptr);
+        struct utimbuf fileTimes;
+        fileTimes.actime=lastModified;
+        fileTimes.modtime=lastModified;
+        utime(path.c_str(),&fileTimes);
+        fileBrowserMessage="Documento guardado";
         return true;
     }
 
@@ -3818,7 +3852,8 @@ namespace
         if(fileBrowserSelection<0 || fileBrowserSelection>=static_cast<int>(fileBrowserEntries.size())) return;
         const float pulse=0.5f+0.5f*std::sin(static_cast<float>(osGetTime()%1200)*6.2831853f/1200.0f);
         const u8 glow=static_cast<u8>(35.0f+70.0f*pulse);
-        C2D_DrawRectSolid(0,0,0.94f,320,240,C2D_Color32(18,24,20,255)); C2D_DrawRectSolid(8,8,0.96f,304,224,COLOR_PAPEL);
+        C2D_DrawRectSolid(0,0,0.94f,320,240,C2D_Color32(18,24,20,255));
+        C2D_DrawRectSolid(8,8,0.96f,304,224,COLOR_PAPEL);
         C2D_DrawRectSolid(8,8,0.97f,304,4,COLOR_MUSGO); C2D_DrawRectSolid(8,228,0.97f,304,4,COLOR_MUSGO);
         C2D_DrawRectSolid(8,8,0.97f,4,224,COLOR_MUSGO); C2D_DrawRectSolid(308,8,0.97f,4,224,COLOR_MUSGO);
         drawCenteredText(uiText("CONFIRMAR"),160,23,0.58f,COLOR_MUSGO,0.99f);
@@ -3850,21 +3885,30 @@ namespace
         if(fileBrowserSelection>=0 && fileBrowserSelection<static_cast<int>(fileBrowserEntries.size()))
         {
             const std::string& selectedName=fileBrowserEntries[fileBrowserSelection];
-            drawCenteredText(selectedName.c_str(),200,119,0.56f,COLOR_CARBON,0.99f);
+            const float nameWidth=measureTextWidthAtScale(selectedName,0.66f);
+            const float nameScale=std::min(0.66f,360.0f/std::max(1.0f,nameWidth));
+            drawCenteredText(selectedName.c_str(),200,113,nameScale,COLOR_CARBON,0.99f);
             const std::string selectedPath=std::string(DOCUMENT_DIRECTORY)+"/"+selectedName;
             struct stat fileInfo;
             char dateText[64]={0};
             if(stat(selectedPath.c_str(),&fileInfo)==0)
             {
-                const std::tm* modified=std::localtime(&fileInfo.st_mtime);
-                if(modified) std::strftime(dateText,sizeof(dateText),"%d/%m/%Y - %H:%M",modified);
+                std::time_t timestamp=fileInfo.st_mtime;
+                if(timestamp<=0) timestamp=fileInfo.st_ctime;
+                if(timestamp>0)
+                {
+                    const std::tm* modified=std::localtime(&timestamp);
+                    if(modified) std::strftime(dateText,sizeof(dateText),"%d/%m/%Y - %H:%M",modified);
+                }
             }
             char modifiedLabel[112];
             if(dateText[0])
                 std::snprintf(modifiedLabel,sizeof(modifiedLabel),mainMenuEnglish?"Last modified: %s":"Última modificación: %s",dateText);
             else
                 std::snprintf(modifiedLabel,sizeof(modifiedLabel),mainMenuEnglish?"Last modified: unavailable":"Última modificación: no disponible");
-            drawCenteredText(modifiedLabel,200,158,0.39f,COLOR_SECUNDARIO,0.99f);
+            const float dateWidth=measureTextWidthAtScale(modifiedLabel,0.52f);
+            const float dateScale=std::min(0.52f,370.0f/std::max(1.0f,dateWidth));
+            drawCenteredText(modifiedLabel,200,163,dateScale,COLOR_SECUNDARIO,0.99f);
         }
         else
             drawCenteredText(uiText(fileBrowserMessage.c_str()),200,120,0.40f,COLOR_SECUNDARIO,0.99f);
@@ -3879,23 +3923,31 @@ namespace
         C2D_DrawRectSolid(8,228,0.97f,304,4,COLOR_MUSGO);
         C2D_DrawRectSolid(8,8,0.97f,4,224,COLOR_MUSGO);
         C2D_DrawRectSolid(308,8,0.97f,4,224,COLOR_MUSGO);
-        drawMenuBanner(mainMenuEnglish?(fileBrowserMode==0?"OPEN DOCUMENT":"SAVE AS"):(fileBrowserMode==0?"ABRIR DOCUMENTO":"GUARDAR COMO"),12.0f,30.0f,0.48f);
-        drawText(uiText(fileBrowserMessage.c_str()),24,52,0.40f,COLOR_SECUNDARIO,0.99f);
+        const char* browserTitle=mainMenuEnglish
+            ? (fileBrowserMode==0?"OPEN DOCUMENT":"SAVE AS")
+            : (fileBrowserMode==0?"ABRIR DOCUMENTO":"GUARDAR COMO");
+        drawMenuBanner(browserTitle,12.0f,30.0f,0.48f);
+        drawCloseButton(286.0f,16.0f,0.99f);
+        const char* instruction=(fileBrowserMode==0 && !fileBrowserEntries.empty())
+            ? (mainMenuEnglish?"Select a document from the list":"Selecciona un documento de la lista")
+            : uiText(fileBrowserMessage.c_str());
+        drawCenteredText(instruction,160,55,
+            fileBrowserMode==0 && !fileBrowserEntries.empty()?0.52f:0.43f,
+            COLOR_CARBON,0.99f);
         const int count=static_cast<int>(fileBrowserEntries.size());
         for(int i=0;i<5 && fileBrowserFirstVisible+i<count;++i)
         {
             const int index=fileBrowserFirstVisible+i;
-            const float y=78.0f+i*25.0f;
-            if(index==fileBrowserSelection) C2D_DrawRectSolid(22,y,0.98f,276,23,C2D_Color32(218,231,220,255));
-            drawText(fileBrowserEntries[index].c_str(),29,y+2,0.46f,COLOR_CARBON,0.99f);
+            const float y=87.0f+i*23.0f;
+            if(index==fileBrowserSelection) C2D_DrawRectSolid(22,y,0.98f,276,21,C2D_Color32(218,231,220,255));
+            drawText(fileBrowserEntries[index].c_str(),29,y+1,0.46f,COLOR_CARBON,0.99f);
         }
         if(fileOpenConfirmationOpen)
         {
             drawFileOpenConfirmation();
             return;
         }
-        // La glosa de controles conserva deliberadamente su tamaño discreto.
-        drawText(uiText("A: seleccionar   B: volver"),24,211,0.30f,COLOR_MUSGO,0.99f);
+        drawCenteredText(uiText("A: seleccionar   B: volver"),160,215,0.38f,COLOR_MUSGO,0.99f);
     }
 
 
@@ -4752,8 +4804,10 @@ namespace
         {
             if(fileBrowserOpen)
             {
-                if(!fileOpenConfirmationOpen && x>=22.0f && x<=298.0f && y>=79.0f && y<=204.0f)
-                    return 400+fileBrowserFirstVisible+std::min(4,static_cast<int>((y-79.0f)/25.0f));
+                if(!fileOpenConfirmationOpen && x>=284.0f && x<=310.0f && y>=13.0f && y<=39.0f)
+                    return 310;
+                if(!fileOpenConfirmationOpen && x>=22.0f && x<=298.0f && y>=86.0f && y<=204.0f)
+                    return 400+fileBrowserFirstVisible+std::min(4,static_cast<int>((y-87.0f)/23.0f));
                 return -1;
             }
             if(confirmationAction!=0) return -1;
