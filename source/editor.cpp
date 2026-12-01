@@ -1513,6 +1513,16 @@ namespace
     TextStyle getCursorStyle()
     {
         auto it=characterStyles.find(cursorPosition);
+        if(cursorPosition<document.size())
+        {
+            const std::size_t next=nextUTF8(document,cursorPosition);
+            if(isWhitespace(document.substr(cursorPosition,next-cursorPosition)) && cursorPosition>0)
+            {
+                const std::size_t previous=previousUTF8(document,cursorPosition);
+                it=characterStyles.find(previous);
+                if(it!=characterStyles.end()) return it->second;
+            }
+        }
         if(it!=characterStyles.end()) return it->second;
         if(cursorPosition>0)
         {
