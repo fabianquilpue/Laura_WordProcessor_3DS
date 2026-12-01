@@ -551,3 +551,5 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - Archivos modificados: `source/editor.cpp`, `LICENSE`, `LICENSE.RTF` y este registro.
 - Rama: `work/diagnostico-inicial`. No se modifica `main`.
 - No se ha ejecutado una compilación de GitHub Actions para este cambio. La navegación y el ajuste visual requieren además validación en una Nintendo 3DS real.
+
+- Aclaración legal posterior: se precisó en ambos formatos que cualquier autorización adicional no puede levantar la prohibición absoluta de uso comercial.
