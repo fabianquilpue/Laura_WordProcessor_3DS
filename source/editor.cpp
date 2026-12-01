@@ -3852,23 +3852,32 @@ namespace
         if(fileBrowserSelection<0 || fileBrowserSelection>=static_cast<int>(fileBrowserEntries.size())) return;
         const float pulse=0.5f+0.5f*std::sin(static_cast<float>(osGetTime()%1200)*6.2831853f/1200.0f);
         const u8 glow=static_cast<u8>(35.0f+70.0f*pulse);
-        C2D_DrawRectSolid(0,0,0.94f,320,240,C2D_Color32(18,24,20,255));
-        C2D_DrawRectSolid(8,8,0.96f,304,224,COLOR_PAPEL);
-        C2D_DrawRectSolid(8,8,0.97f,304,4,COLOR_MUSGO); C2D_DrawRectSolid(8,228,0.97f,304,4,COLOR_MUSGO);
-        C2D_DrawRectSolid(8,8,0.97f,4,224,COLOR_MUSGO); C2D_DrawRectSolid(308,8,0.97f,4,224,COLOR_MUSGO);
-        drawCenteredText(uiText("CONFIRMAR"),160,23,0.58f,COLOR_MUSGO,0.99f);
+
+        // El contenido del explorador usa profundidad 0.99: el modal debe
+        // dibujarse por delante de él, no dejar que sus textos se filtren.
+        C2D_DrawRectSolid(0,0,0.995f,320,240,C2D_Color32(18,24,20,255));
+        C2D_DrawRectSolid(8,8,0.996f,304,224,COLOR_PAPEL);
+        C2D_DrawRectSolid(8,8,0.997f,304,4,COLOR_MUSGO);
+        C2D_DrawRectSolid(8,228,0.997f,304,4,COLOR_MUSGO);
+        C2D_DrawRectSolid(8,8,0.997f,4,224,COLOR_MUSGO);
+        C2D_DrawRectSolid(308,8,0.997f,4,224,COLOR_MUSGO);
+        drawCenteredText(uiText("CONFIRMAR"),160,23,0.58f,COLOR_MUSGO,0.999f);
         const std::string question=mainMenuEnglish?"Open "+fileBrowserEntries[fileBrowserSelection]+"?":"¿Abrir "+fileBrowserEntries[fileBrowserSelection]+"?";
         const float scale=std::min(0.50f,278.0f/std::max(1.0f,measureTextWidthAtScale(question,0.50f)));
-        drawCenteredText(question.c_str(),160,78,scale,COLOR_CARBON,0.99f);
+        drawCenteredText(question.c_str(),160,78,scale,COLOR_CARBON,0.999f);
         const float yesX=57.0f,noX=191.0f,buttonY=142.5f;
         const u32 yesColor=fileOpenConfirmationSelection==0?C2D_Color32(70+glow/5,150+glow/3,91+glow/4,255):C2D_Color32(78,145,94,255);
         const u32 noColor=fileOpenConfirmationSelection==1?C2D_Color32(190+glow/4,68+glow/6,68+glow/6,255):C2D_Color32(190,82,82,255);
-        C2D_DrawRectSolid(yesX,buttonY,0.98f,72,35,yesColor); C2D_DrawRectSolid(noX,buttonY,0.98f,72,35,noColor);
-        drawCenteredTextInRect(uiText("Sí"),yesX,buttonY,72.0f,35.0f,0.50f,COLOR_BLANCO,0.99f); drawCenteredTextInRect(uiText("No"),noX,buttonY,72.0f,35.0f,0.50f,COLOR_BLANCO,0.99f);
+        C2D_DrawRectSolid(yesX,buttonY,0.997f,72,35,yesColor);
+        C2D_DrawRectSolid(noX,buttonY,0.997f,72,35,noColor);
+        drawCenteredTextInRect(uiText("Sí"),yesX,buttonY,72.0f,35.0f,0.50f,COLOR_BLANCO,0.999f);
+        drawCenteredTextInRect(uiText("No"),noX,buttonY,72.0f,35.0f,0.50f,COLOR_BLANCO,0.999f);
         const float sx=fileOpenConfirmationSelection==0?yesX:noX;
-        C2D_DrawRectSolid(sx-3,buttonY-3,0.99f,78,2,COLOR_CARBON); C2D_DrawRectSolid(sx-3,buttonY+36,0.99f,78,2,COLOR_CARBON);
-        C2D_DrawRectSolid(sx-3,buttonY-3,0.99f,2,41,COLOR_CARBON); C2D_DrawRectSolid(sx+73,buttonY-3,0.99f,2,41,COLOR_CARBON);
-        drawCenteredText(uiText("A: confirmar     B: cancelar"),160,204,0.42f,COLOR_MUSGO,0.99f);
+        C2D_DrawRectSolid(sx-3,buttonY-3,0.999f,78,2,COLOR_CARBON);
+        C2D_DrawRectSolid(sx-3,buttonY+36,0.999f,78,2,COLOR_CARBON);
+        C2D_DrawRectSolid(sx-3,buttonY-3,0.999f,2,41,COLOR_CARBON);
+        C2D_DrawRectSolid(sx+73,buttonY-3,0.999f,2,41,COLOR_CARBON);
+        drawCenteredText(uiText("A: confirmar     B: cancelar"),160,204,0.42f,COLOR_MUSGO,0.999f);
     }
 
     void drawFileBrowserTop()
