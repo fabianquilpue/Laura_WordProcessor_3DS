@@ -515,6 +515,9 @@ namespace
             ? visualLines.size()-1 : 0;
     }
 
+    // Declaración anticipada: la medición se define más abajo, junto al renderizado.
+    float measureTextHeightAtScale(const std::string& s,float scale);
+
     float getVisualLineGlyphHeight(std::size_t start,std::size_t end)
     {
         float largestGlyphHeight=0.0f;
