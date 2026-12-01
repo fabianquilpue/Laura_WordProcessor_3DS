@@ -2620,9 +2620,9 @@ namespace
         if(batteryAvailable)
         {
             const int batteryPercent=std::min(100,static_cast<int>(batteryLevel)*20);
-            std::snprintf(batteryText,sizeof(batteryText),"%d%%",batteryPercent);
+            std::snprintf(batteryText,sizeof(batteryText),"%d",batteryPercent);
         }
-        else std::snprintf(batteryText,sizeof(batteryText),"--%%");
+        else std::snprintf(batteryText,sizeof(batteryText),"--");
 
         // La barra superior gana altura para alojar tipografía legible.
         // La barra inferior conserva exactamente su tamaño y posición.
@@ -2637,14 +2637,14 @@ namespace
         C2D_DrawRectSolid(0,228,0.93f,1,12,COLOR_INFO_BORDE);
         C2D_DrawRectSolid(399,228,0.93f,1,12,COLOR_INFO_BORDE);
 
-        // Batería compacta negra; el porcentaje se muestra en blanco.
+        // Batería compacta negra con nivel gris claro y cifra integrada.
         const float bx=5.0f,by=3.0f,bw=17.0f,bh=9.0f;
         C2D_DrawRectSolid(bx,by,0.97f,bw,bh,COLOR_CARBON);
         C2D_DrawRectSolid(bx+bw,by+2.5f,0.97f,2.0f,4.0f,COLOR_CARBON);
-        C2D_DrawRectSolid(bx+1.0f,by+1.0f,0.98f,bw-2.0f,bh-2.0f,C2D_Color32(75,77,74,255));
+        C2D_DrawRectSolid(bx+1.0f,by+1.0f,0.98f,bw-2.0f,bh-2.0f,C2D_Color32(155,157,152,255));
         const float levelWidth=batteryAvailable?((bw-2.0f)*std::min(100,static_cast<int>(batteryLevel)*20)/100.0f):0.0f;
-        if(levelWidth>0.0f) C2D_DrawRectSolid(bx+1.0f,by+1.0f,0.99f,levelWidth,bh-2.0f,C2D_Color32(190,192,186,255));
-        drawText(batteryText,27.0f,3.0f,0.25f,COLOR_BLANCO,0.99f);
+        if(levelWidth>0.0f) C2D_DrawRectSolid(bx+1.0f,by+1.0f,0.99f,levelWidth,bh-2.0f,C2D_Color32(210,212,206,255));
+        drawCenteredText(batteryText,bx+bw/2.0f,by+1.2f,0.21f,COLOR_CARBON,0.995f);
 
         std::string documentName="Sin título";
         if(!currentFilePath.empty())
