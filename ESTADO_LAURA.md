@@ -577,3 +577,6 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - Archivos modificados en esta intervención: `source/editor.cpp` y `ESTADO_LAURA.md`. La licencia raíz y su versión RTF del repositorio ya contienen castellano seguido de inglés.
 - Rama: `work/diagnostico-inicial`. No se modifica `main`.
 - No se ejecutó compilación de GitHub Actions ni pruebas en consola. La compilación queda pendiente de autorización expresa y los cambios requieren validación en una Nintendo 3DS real.
+
+
+- Refinamiento del explorador: mientras está abierto, la pantalla superior ya no dibuja la página, el texto ni la barra informativa del editor; el explorador sustituye por completo esa vista. Esto evita que elementos del documento puedan transparentarse por el orden de profundidad de Citro2D.
