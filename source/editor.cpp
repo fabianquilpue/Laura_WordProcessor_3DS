@@ -1905,8 +1905,9 @@ namespace
             const u32 color=COLOR_MUSGO;
             C2D_DrawLine(x+1.0f,y+4.5f,color,x+12.0f,y+4.5f,color,1.6f,0.88f);
             C2D_DrawLine(x+12.0f,y+4.5f,color,x+12.0f,y+12.0f,color,1.6f,0.88f);
-            C2D_DrawLine(x+12.0f,y+12.0f,color,x+7.5f,y+8.0f,color,1.6f,0.88f);
-            C2D_DrawLine(x+12.0f,y+12.0f,color,x+16.0f,y+8.0f,color,1.6f,0.88f);
+            C2D_DrawLine(x+12.0f,y+12.0f,color,x+7.0f,y+12.0f,color,1.6f,0.88f);
+            C2D_DrawLine(x+7.0f,y+12.0f,color,x+10.5f,y+8.5f,color,1.6f,0.88f);
+            C2D_DrawLine(x+7.0f,y+12.0f,color,x+10.5f,y+15.5f,color,1.6f,0.88f);
         }
         else if(separator=='\f')
             drawText("⇩",x,y,0.50f,COLOR_MUSGO,0.88f);
