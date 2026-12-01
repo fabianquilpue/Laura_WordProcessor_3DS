@@ -186,10 +186,10 @@ namespace
             BOTTOM_WIDTH, 98.0f, 0.43f, breathingColor
         );
 
-        const u8 englishOpacity=static_cast<u8>(70.0f+wave*85.0f);
+        const u8 englishOpacity=static_cast<u8>(95.0f+wave*75.0f);
         drawCenteredText(
             &instructionEnglishText,
-            BOTTOM_WIDTH, 145.0f, 0.43f,
+            BOTTOM_WIDTH, 124.0f, 0.43f,
             C2D_Color32(78,122,101,englishOpacity)
         );
 

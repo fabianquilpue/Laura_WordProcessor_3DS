@@ -1701,6 +1701,20 @@ namespace
                      depth,scale,scale,color);
     }
 
+    void drawLeftCenteredTextInRect(const char* s,float x,float y,float width,
+                                    float height,float scale,u32 color,
+                                    float leftInset=7.0f,float depth=0.80f)
+    {
+        C2D_Text t;
+        C2D_TextParse(&t,textBuffer,s);
+        C2D_TextOptimize(&t);
+        float textHeight=0.0f;
+        C2D_TextGetDimensions(&t,scale,scale,nullptr,&textHeight);
+        C2D_DrawText(&t,C2D_WithColor,x+leftInset,
+                     y+(height-textHeight)*0.5f,depth,
+                     scale,scale,color);
+    }
+
     void drawItalicText(const char* s,float x,float y,float scale,u32 color,
                         float depth=0.80f)
     {
@@ -1739,6 +1753,26 @@ namespace
         C2D_TextGetDimensions(&t,scale,scale,&w,nullptr);
 
         return w;
+    }
+
+    float measureFontCapHeightAtSize(float size)
+    {
+        const float clampedSize=std::max(MIN_FONT_SIZE,
+                                        std::min(MAX_FONT_SIZE,size));
+        const int sizeKey=static_cast<int>(std::round(clampedSize*10.0f));
+        static std::map<int,float> capHeightCache;
+        const auto cached=capHeightCache.find(sizeKey);
+        if(cached!=capHeightCache.end())
+            return cached->second;
+
+        const float scale=TEXT_SCALE*(clampedSize/12.0f);
+        C2D_Text sample;
+        C2D_TextParse(&sample,textBuffer,"H");
+        C2D_TextOptimize(&sample);
+        float capHeight=0.0f;
+        C2D_TextGetDimensions(&sample,scale,scale,nullptr,&capHeight);
+        capHeightCache[sizeKey]=capHeight;
+        return capHeight;
     }
 
     float getCharacterWidthAt(std::size_t position)
@@ -1871,11 +1905,23 @@ namespace
             // Delante del papel (Z=0.50) y detrás del texto (Z=0.80).
             const bool selectedCharacter=hasSelection &&
                 p>=selectionStart() && p<selectionEnd();
-            const float lineBaseOffset=
-                LINE_HEIGHT*(largestLineSize-clampedSize)/12.0f;
+            // Alinear la línea base usando la altura real de la mayúscula,
+            // no una proporción estimada del tamaño en puntos.
+            const float lineBaseOffset=std::max(
+                0.0f,measureFontCapHeightAtSize(largestLineSize)-
+                     measureFontCapHeightAtSize(clampedSize)
+            );
             const float glyphY=y+lineBaseOffset;
+            const u32 textRed=st.color&0xFFu;
+            const u32 textGreen=(st.color>>8)&0xFFu;
+            const u32 textBlue=(st.color>>16)&0xFFu;
+            const unsigned textLuminance=
+                (299u*textRed+587u*textGreen+114u*textBlue)/1000u;
+            const u32 selectionBackground=textLuminance>150u
+                ? C2D_Color32(22,82,112,255)
+                : COLOR_SELECCION;
             const u32 visibleBackground=selectedCharacter
-                ? COLOR_SELECCION : st.background;
+                ? selectionBackground : st.background;
             if(visibleBackground!=COLOR_BLANCO)
                 C2D_DrawRectSolid(x,glyphY,0.72f,std::max(1.0f,w),
                                   15.5f*glyphRatio,visibleBackground);
@@ -2305,30 +2351,40 @@ namespace
         C2D_DrawRectSolid(8,8,0.20f,304,224,COLOR_MUSGO);
         C2D_DrawRectSolid(12,12,0.21f,296,216,COLOR_PAPEL);
         drawMenuBanner(uiText("BUSCAR Y REEMPLAZAR"),12.0f,25.0f,0.44f);
+        // El banner ocupa y=25..49; la X mide 22 px y comparte su centro vertical.
         drawCloseButton(290.0f,26.0f,0.97f);
 
-        drawText(uiText("BUSCAR"),20.0f,47.0f,0.36f,COLOR_CARBON);
+        const float fieldBorder=1.8f;
+        const float fieldTextScale=0.46f;
+
+        drawText(uiText("BUSCAR"),20.0f,46.0f,0.42f,COLOR_CARBON);
         C2D_DrawRectSolid(18.0f,61.0f,0.70f,284.0f,30.0f,COLOR_BLANCO);
-        C2D_DrawRectSolid(18.0f,61.0f,0.71f,284.0f,1.2f,COLOR_INFO_BORDE);
-        C2D_DrawRectSolid(18.0f,89.8f,0.71f,284.0f,1.2f,COLOR_INFO_BORDE);
-        C2D_DrawRectSolid(18.0f,61.0f,0.71f,1.2f,30.0f,COLOR_INFO_BORDE);
-        C2D_DrawRectSolid(300.8f,61.0f,0.71f,1.2f,30.0f,COLOR_INFO_BORDE);
-        drawText(searchText.empty()?uiText("Toca para escribir el texto que buscas"):searchText.c_str(),
-                 25.0f,67.0f,0.38f,searchFieldActive?COLOR_MUSGO:COLOR_CARBON);
+        C2D_DrawRectSolid(18.0f,61.0f,0.71f,284.0f,fieldBorder,COLOR_INFO_BORDE);
+        C2D_DrawRectSolid(18.0f,91.0f-fieldBorder,0.71f,284.0f,fieldBorder,COLOR_INFO_BORDE);
+        C2D_DrawRectSolid(18.0f,61.0f,0.71f,fieldBorder,30.0f,COLOR_INFO_BORDE);
+        C2D_DrawRectSolid(302.0f-fieldBorder,61.0f,0.71f,fieldBorder,30.0f,COLOR_INFO_BORDE);
+        drawLeftCenteredTextInRect(
+            searchText.empty()?uiText("Toca para escribir el texto que buscas"):searchText.c_str(),
+            18.0f,61.0f,284.0f,30.0f,fieldTextScale,
+            searchFieldActive?COLOR_MUSGO:COLOR_CARBON,7.0f
+        );
 
-        drawText(uiText("REEMPLAZAR POR"),20.0f,96.0f,0.36f,COLOR_CARBON);
+        drawText(uiText("REEMPLAZAR POR"),20.0f,95.0f,0.42f,COLOR_CARBON);
         C2D_DrawRectSolid(18.0f,110.0f,0.70f,284.0f,30.0f,COLOR_BLANCO);
-        C2D_DrawRectSolid(18.0f,110.0f,0.71f,284.0f,1.2f,COLOR_INFO_BORDE);
-        C2D_DrawRectSolid(18.0f,138.8f,0.71f,284.0f,1.2f,COLOR_INFO_BORDE);
-        C2D_DrawRectSolid(18.0f,110.0f,0.71f,1.2f,30.0f,COLOR_INFO_BORDE);
-        C2D_DrawRectSolid(300.8f,110.0f,0.71f,1.2f,30.0f,COLOR_INFO_BORDE);
-        drawText(replaceText.empty()?uiText("Toca para escribir el reemplazo"):replaceText.c_str(),
-                 25.0f,116.0f,0.38f,!searchFieldActive?COLOR_MUSGO:COLOR_CARBON);
+        C2D_DrawRectSolid(18.0f,110.0f,0.71f,284.0f,fieldBorder,COLOR_INFO_BORDE);
+        C2D_DrawRectSolid(18.0f,140.0f-fieldBorder,0.71f,284.0f,fieldBorder,COLOR_INFO_BORDE);
+        C2D_DrawRectSolid(18.0f,110.0f,0.71f,fieldBorder,30.0f,COLOR_INFO_BORDE);
+        C2D_DrawRectSolid(302.0f-fieldBorder,110.0f,0.71f,fieldBorder,30.0f,COLOR_INFO_BORDE);
+        drawLeftCenteredTextInRect(
+            replaceText.empty()?uiText("Toca para escribir el reemplazo"):replaceText.c_str(),
+            18.0f,110.0f,284.0f,30.0f,fieldTextScale,
+            !searchFieldActive?COLOR_MUSGO:COLOR_CARBON,7.0f
+        );
 
-        drawKey({18.0f,153.0f,86.0f,31.0f},uiText("Siguiente"),false,0.34f);
-        drawKey({111.0f,153.0f,92.0f,31.0f},uiText("Reemplazar"),false,0.31f);
-        drawKey({210.0f,153.0f,92.0f,31.0f},uiText("Reemplazar todos"),false,0.27f);
-        drawCenteredText(uiText("B: cerrar"),160.0f,205.0f,0.34f,COLOR_MUSGO,0.99f);
+        drawKey({18.0f,153.0f,86.0f,31.0f},uiText("Siguiente"),false,0.38f);
+        drawKey({111.0f,153.0f,92.0f,31.0f},uiText("Reemplazar"),false,0.35f);
+        drawKey({210.0f,153.0f,92.0f,31.0f},uiText("Reemplazar todos"),false,0.31f);
+        drawCenteredText(uiText("B: cerrar"),160.0f,205.0f,0.38f,COLOR_MUSGO,0.99f);
     }
 
     void drawFormatMenu()

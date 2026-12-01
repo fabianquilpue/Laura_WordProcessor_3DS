@@ -819,3 +819,13 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - La autoría se actualiza a «Fabián Contreras Abara» en las líneas de crédito castellana e inglesa.
 - El selector conserva su lógica actual y actualiza sus etiquetas: «SWITCH LANGUAGE» para la opción que antes decía «LANGUAGE» y «CAMBIAR IDIOMA» para la opción que antes decía «IDIOMA».
 - Rama: `work/diagnostico-inicial`; `main` permanece intacta. Compilación y artefacto pendientes de verificación en GitHub Actions.
+
+
+## Ajustes de bienvenida, tipografía, selección y Buscar/Reemplazar (2026-12-01)
+
+- Pantalla de bienvenida: el mensaje en inglés queda inmediatamente debajo del mensaje castellano, con el mismo tamaño tipográfico (0,43). El inglés conserva un tono más apagado y su opacidad pulsa sincronizada con la animación de bienvenida.
+- Buscar y Reemplazar: se aumenta el tamaño de etiquetas, texto de los campos, acciones y ayuda inferior; el título mantiene su tamaño original. Los campos se dibujan con cuatro bordes continuos de 1,8 px y el texto queda centrado verticalmente dentro de cada caja. La X se mantiene centrada verticalmente respecto del banner (ambos centros en y=37).
+- Alineación tipográfica: el desplazamiento vertical de los caracteres de distintos tamaños deja de estimarse a partir de los puntos; se calcula mediante la altura real de la mayúscula «H» a cada escala, para compartir una línea base.
+- Selección: el fondo de selección continúa sustituyendo temporalmente el color de fondo del carácter seleccionado; ahora el tono de selección se elige según la luminosidad del color de texto para mejorar el contraste.
+- Selector de tamaño: se conserva la casilla central táctil ya conectada a la entrada numérica (8–48 pt). «Varios tamaños» se muestra ante una selección heterogénea y el ingreso manual aplica un tamaño uniforme a toda la selección; sin selección, modifica el tamaño de escritura futuro.
+- Rama de trabajo: `work/diagnostico-inicial`. `main` permanece intacta. La compilación automatizada y la prueba visual en Nintendo 3DS son necesarias para validar el resultado.
