@@ -191,7 +191,11 @@ namespace
             {"CONFIRMAR","CONFIRM"},{"Se perderán todos los cambios no guardados.","All unsaved changes will be lost."},
             {"¿Quieres proceder?","Do you want to continue?"},{"Sí","Yes"},{"No","No"},
             {"Accion no disponible","Action unavailable"},{"¿ESTÁ CORRECTO?","IS THIS CORRECT?"},
-            {"No se pudo cargar el diagrama del manual.","Could not load the manual diagram."},{"MAY","CAPS"}
+            {"No se pudo cargar el diagrama del manual.","Could not load the manual diagram."},{"MAY","CAPS"},
+            {"BUSCAR Y REEMPLAZAR","SEARCH AND REPLACE"},{"BUSCAR","SEARCH"},{"REEMPLAZAR POR","REPLACE WITH"},
+            {"Toca para escribir el texto que buscas","Tap to enter the text to find"},{"Toca para escribir el reemplazo","Tap to enter replacement text"},
+            {"Siguiente","Next"},{"Reemplazar","Replace"},{"Reemplazar todos","Replace all"},{"B: cerrar","B: close"},
+            {"Texto que deseas buscar","Text to find"},{"Texto de reemplazo","Replacement text"}
         };
         for(const Translation& item:translations)
             if(std::string(spanish)==item.es) return item.en;
@@ -1998,7 +2002,7 @@ namespace
                     C2D_DrawRectSolid(
                         x+measureStyledRangeWidth(a,sa),y,0.65f,
                         std::max(1.0f,measureStyledRangeWidth(sa,sb)),
-                        lineHeight,(searchReplaceOpen && searchMatchStart!=std::string::npos?C2D_Color32(247,220,92,255):COLOR_SELECCION)
+                        lineHeight,(searchReplaceOpen && searchMatchStart!=std::string::npos?C2D_Color32(255,232,65,255):COLOR_SELECCION)
                     );
                 }
             }
@@ -2758,7 +2762,8 @@ namespace
         C2D_DrawRectSolid(bx+1.0f,by+1.0f,0.98f,bw-2.0f,bh-2.0f,C2D_Color32(155,157,152,255));
         const float levelWidth=batteryAvailable?((bw-2.0f)*std::min(100,static_cast<int>(batteryLevel)*20)/100.0f):0.0f;
         if(levelWidth>0.0f) C2D_DrawRectSolid(bx+1.0f,by+1.0f,0.99f,levelWidth,bh-2.0f,C2D_Color32(210,212,206,255));
-        drawCenteredText(batteryText,bx+bw/2.0f,by+1.2f,0.21f,COLOR_CARBON,0.995f);
+        drawCenteredText(batteryText,bx+bw/2.0f,by+0.4f,0.29f,COLOR_CARBON,0.995f);
+        drawCenteredText(batteryText,bx+bw/2.28f,by+0.4f,0.29f,COLOR_CARBON,0.996f);
 
         std::string documentName=uiText("Sin título");
         if(!currentFilePath.empty())
@@ -4013,26 +4018,31 @@ namespace
             if(aboutPage==0)
             {
                 const ManualRun p1[]={
-                    {"Laura reúne las herramientas esenciales para escribir en Nintendo 3DS, con una experiencia sencilla y sin distracciones.",COLOR_CARBON,false,false,false}
+                    {"Laura nace de la fascinación por las máquinas de escribir: instrumentos mecánicos que hicieron de la escritura una experiencia tangible, íntima y llena de carácter.",COLOR_CARBON,false,false,false}
                 };
                 const ManualRun p2[]={
-                    {"Un lugar para poemas, haikus, relatos, cartas, pensamientos y apuntes. Cada historia comienza con una primera palabra.",COLOR_CARBON,false,false,false}
+                    {"Su nombre también evoca una tradición presente en la historia de estas máquinas: dedicar algunos modelos a hijas y descendientes, llevando sus nombres a objetos destinados a acompañar la escritura.",COLOR_CARBON,false,false,false}
                 };
-                drawManualParagraph(p1,1,y); drawManualParagraph(p2,1,y);
-                drawCenteredText("Cada historia comienza con una primera palabra.",160,187,0.36f,COLOR_MUSGO,0.98f);
+                const ManualRun p3[]={
+                    {"Laura recoge ese gesto como homenaje familiar y lo reinterpreta en una pequeña máquina de escribir digital para Nintendo 3DS.",COLOR_CARBON,false,false,false}
+                };
+                drawManualParagraph(p1,1,y); drawManualParagraph(p2,1,y); drawManualParagraph(p3,1,y);
             }
             else
             {
                 const ManualRun p1[]={
-                    {"Laura es un proyecto independiente y sin fines de lucro. Su código puede consultarse y modificarse para uso privado; no se autoriza la redistribución de versiones modificadas o sin modificar.",COLOR_CARBON,false,false,false}
+                    {"Laura es un proyecto independiente y sin fines de lucro.",COLOR_CARBON,false,false,false}
                 };
                 const ManualRun p2[]={
-                    {"Creado por Fabián Contreras, artista y docente, Chile.",COLOR_CARBON,true,false,false}
+                    {"Creado por Fabián Contreras, artista y docente, Chile.",COLOR_CARBON,false,false,false}
                 };
                 const ManualRun p3[]={
-                    {"Desarrollado con la asistencia de ChatGPT.",COLOR_MUSGO,true,false,false}
+                    {"El proyecto se distribuye bajo la licencia Creative Commons Atribución-NoComercial 4.0 Internacional (CC BY-NC 4.0). No se permite su redistribución con fines comerciales.",COLOR_CARBON,false,false,false}
                 };
-                drawManualParagraph(p1,1,y); drawManualParagraph(p2,1,y); drawManualParagraph(p3,1,y);
+                const ManualRun p4[]={
+                    {"Desarrollado con la ayuda de ChatGPT.",COLOR_CARBON,false,false,false}
+                };
+                drawManualParagraph(p1,1,y); drawManualParagraph(p2,1,y); drawManualParagraph(p3,1,y); drawManualParagraph(p4,1,y);
             }
         }
         else
@@ -4040,26 +4050,31 @@ namespace
             if(aboutPage==0)
             {
                 const ManualRun p1[]={
-                    {"Laura brings together the essential tools for writing on Nintendo 3DS in a simple, distraction-free experience.",COLOR_CARBON,false,false,false}
+                    {"Laura was born from a fascination with typewriters: mechanical instruments that made writing a tangible, intimate experience full of character.",COLOR_CARBON,false,false,false}
                 };
                 const ManualRun p2[]={
-                    {"A place for poems, haiku, stories, letters, thoughts and notes. Every story begins with a first word.",COLOR_CARBON,false,false,false}
+                    {"Its name also evokes a tradition in typewriter history: dedicating certain models to daughters and descendants, carrying their names into objects made to accompany writing.",COLOR_CARBON,false,false,false}
                 };
-                drawManualParagraph(p1,1,y); drawManualParagraph(p2,1,y);
-                drawCenteredText("Every story begins with a first word.",160,187,0.36f,COLOR_MUSGO,0.98f);
+                const ManualRun p3[]={
+                    {"Laura carries that gesture forward as a family tribute, reimagined as a small digital typewriter for Nintendo 3DS.",COLOR_CARBON,false,false,false}
+                };
+                drawManualParagraph(p1,1,y); drawManualParagraph(p2,1,y); drawManualParagraph(p3,1,y);
             }
             else
             {
                 const ManualRun p1[]={
-                    {"Laura is an independent, non-profit project. Its source code may be inspected and modified for private use; redistribution of modified or unmodified versions is not permitted.",COLOR_CARBON,false,false,false}
+                    {"Laura is an independent, non-profit project.",COLOR_CARBON,false,false,false}
                 };
                 const ManualRun p2[]={
-                    {"Created by Fabián Contreras, artist and educator, Chile.",COLOR_CARBON,true,false,false}
+                    {"Created by Fabián Contreras, artist and educator, Chile.",COLOR_CARBON,false,false,false}
                 };
                 const ManualRun p3[]={
-                    {"Developed with the assistance of ChatGPT.",COLOR_MUSGO,true,false,false}
+                    {"The project is distributed under the Creative Commons Attribution-NonCommercial 4.0 International license (CC BY-NC 4.0). Commercial redistribution is not permitted.",COLOR_CARBON,false,false,false}
                 };
-                drawManualParagraph(p1,1,y); drawManualParagraph(p2,1,y); drawManualParagraph(p3,1,y);
+                const ManualRun p4[]={
+                    {"Developed with the help of ChatGPT.",COLOR_CARBON,false,false,false}
+                };
+                drawManualParagraph(p1,1,y); drawManualParagraph(p2,1,y); drawManualParagraph(p3,1,y); drawManualParagraph(p4,1,y);
             }
         }
         drawText(aboutPage==0?"1 / 2":"2 / 2",20.0f,211.0f,0.34f,COLOR_SECUNDARIO,0.98f);
@@ -4815,14 +4830,10 @@ void Editor_Run()
             else if((pressed&KEY_A) && manualFadeMode==0 && manualPage==0)
             {
                 manualPage=1;
-                manualFadeMode=1;
-                manualFadeStart=now;
             }
             else if((pressed&KEY_Y) && manualFadeMode==0 && manualPage==1)
             {
                 manualPage=0;
-                manualFadeMode=1;
-                manualFadeStart=now;
             }
             else if((pressed&KEY_TOUCH) && manualFadeMode==0)
             {
@@ -4836,8 +4847,6 @@ void Editor_Run()
                 else if(tx>=180.0f && tx<=310.0f && ty>=198.0f && ty<=235.0f)
                 {
                     manualPage=1-manualPage;
-                    manualFadeMode=1;
-                    manualFadeStart=now;
                 }
             }
             C2D_SpriteSheet activeDiagram=mainMenuEnglish?manualDiagramEN:manualDiagramES;
