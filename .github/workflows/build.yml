@@ -56,7 +56,7 @@ jobs:
           make --version
 
           if ! command -v magick >/dev/null 2>&1 && ! command -v convert >/dev/null 2>&1; then
-            pacman -Sy --noconfirm imagemagick
+            apt-get update && apt-get install -y imagemagick
           fi
           command -v magick || command -v convert
 
