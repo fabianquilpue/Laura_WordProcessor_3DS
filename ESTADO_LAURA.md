@@ -494,3 +494,12 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - Commits de código: `3374b9c0e3e38ecf04e2bd67a8a42382a0426bc8` y `edf1cefcace1c1a60d8e1edd7e308c379445e5e5`.
 - Build 114 (run ID `46558929839`) finalizó correctamente para el commit anterior `286c69a6df7eb70e655fb6e17ef02cabe45f19e3`, antes de estos cambios de código. La compilación de esta nueva versión queda pendiente de su propio run.
 - `main` permanece intacta en `b6217f1af896a473fea7ac987c4551fa55366407`. La compilación futura no sustituye la validación funcional en una Nintendo 3DS real.
+
+
+## Corrección del título en Homebrew Launcher (01-12-2026)
+
+- Se identificó el origen exacto del error: en el bloque «Metadatos» del `Makefile`, `APP_TITLE` y `APP_DESCRIPTION` tenían el mismo texto descriptivo.
+- Se corrigió `APP_TITLE := Laura`. Se conserva `APP_DESCRIPTION := Procesador de textos para Nintendo 3DS` y `APP_AUTHOR` no se modifica.
+- El flujo `.github/workflows/build.yml` ahora verifica los dos campos de manera independiente: título esperado `Laura`, descripción esperada `Procesador de textos para Nintendo 3DS`. Así, una compilación no podrá aprobar si vuelve a confundirse el título visible con la descripción.
+- Commits: `a80aa4250b7d1a4171ca5d9c6f5202d2e85bc2c0` (Makefile) y `13045d4a4cba55420e0fa5a46263103dd3b5b80c` (verificador).
+- La compilación automática de esta corrección se ejecuta en `work/diagnostico-inicial`; no se modifica `main`.
