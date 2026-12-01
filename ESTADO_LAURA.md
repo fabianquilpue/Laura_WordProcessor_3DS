@@ -610,3 +610,5 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - Se eliminó una segunda reconstrucción innecesaria de las líneas visuales en cada cuadro de dibujo. Esto reduce el trabajo repetido al visualizar documentos RTF extensos, incluida LICENSE.RTF, sin alterar su contenido ni formato.
 - Rama: `work/diagnostico-inicial`. `main` permanece intacta.
 - Pendiente de esta intervención: comprobar el resultado de GitHub Actions y validar el comportamiento visual y de controles en una Nintendo 3DS real. La compilación por sí sola no acredita pruebas en hardware.
+
+- Refinamiento del paginador: el cálculo no agrega una página vacía después del último párrafo; al pasar de línea también elimina el espacio inicial de la nueva línea. La flecha de retorno tiene punta orientada hacia la izquierda, como el símbolo convencional de retorno.
