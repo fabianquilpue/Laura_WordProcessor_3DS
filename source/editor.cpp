@@ -3247,7 +3247,7 @@ namespace
 
     void drawFileBrowser()
     {
-        // Panel opaco de pantalla completa: oculta el menú que queda debajo.
+        // El explorador es una vista opaca de pantalla completa.
         C2D_DrawRectSolid(0,0,0.94f,320,240,COLOR_PAPEL);
         C2D_DrawRectSolid(0,0,0.97f,320,3,COLOR_MUSGO);
         C2D_DrawRectSolid(0,237,0.97f,320,3,COLOR_MUSGO);
@@ -3255,12 +3255,7 @@ namespace
         C2D_DrawRectSolid(317,0,0.97f,3,240,COLOR_MUSGO);
         C2D_DrawRectSolid(15,38,0.96f,290,190,COLOR_PAPEL);
         C2D_DrawRectSolid(15,38,0.97f,290,2,COLOR_MUSGO);
-        // Fondo opaco de pantalla completa: el menú de inicio no debe transparentarse.
-        C2D_DrawRectSolid(0,0,0.94f,320,240,COLOR_PAPEL);
-        C2D_DrawRectSolid(0,0,0.97f,320,3,COLOR_MUSGO);
-        C2D_DrawRectSolid(0,237,0.97f,320,3,COLOR_MUSGO);
-        C2D_DrawRectSolid(0,0,0.97f,3,240,COLOR_MUSGO);
-        C2D_DrawRectSolid(317,0,0.97f,3,240,COLOR_MUSGO);
+
         drawText(fileBrowserMode==0?"ABRIR DOCUMENTO":"GUARDAR COMO",25,45,0.40f,COLOR_MUSGO,0.99f);
         drawText(fileBrowserMessage.c_str(),25,66,0.27f,COLOR_SECUNDARIO,0.99f);
         const int count=static_cast<int>(fileBrowserEntries.size());
@@ -3269,7 +3264,7 @@ namespace
             const int index=fileBrowserFirstVisible+i;
             const float y=88.0f+i*23.0f;
             if(index==fileBrowserSelection)
-                C2D_DrawRectSolid(22,y,0.74f,276,21,C2D_Color32(218,231,220,255));
+                C2D_DrawRectSolid(22,y,0.98f,276,21,C2D_Color32(218,231,220,255));
             drawText(fileBrowserEntries[index].c_str(),29,y+4,0.29f,COLOR_CARBON,0.99f);
         }
         drawText("A: abrir/guardar   B: volver",25,207,0.25f,COLOR_MUSGO,0.99f);
