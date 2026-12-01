@@ -364,3 +364,14 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - Se amplió la renumeración automática: después de las modificaciones del documento, los grupos numerados contiguos vuelven a numerarse desde 1, y se ajustan los índices de estilos y metadatos de párrafo cuando cambia la longitud de un marcador.
 - Se afinó la herencia tipográfica en límites: cuando el cursor está justo antes de un espacio, toma el estilo del carácter anterior; al entrar en la palabra siguiente, toma el estilo de esa palabra.
 - Último commit de código: `4344c6d80ff5a986f1dfd3a6b0fd428edca80f06`. La compilación definitiva debe corresponder a este SHA o a uno posterior que sólo actualice documentación.
+
+
+### Compilación final de navegación y listas (01-12-2026)
+
+- GitHub Actions run #98: `46546024639`, estado `completed`, conclusión `success`.
+- SHA exacto compilado: `4344c6d80ff5a986f1dfd3a6b0fd428edca80f06`.
+- Todas las etapas finalizaron correctamente, incluidas «Compilar Laura», «Comprobar archivos compilados», «Generar identificación de compilación» y «Publicar archivos compilados».
+- Artefacto: `Laura-Nintendo-3DS-98-4344c6d80ff5a986f1dfd3a6b0fd428edca80f06`, ID `15439156188`, tamaño 2.718.445 bytes. Incluye `Laura.3dsx`, `Laura.smdh`, `Laura.elf` y `LAURA_BUILD_INFO.txt`.
+- La rama de desarrollo quedó en el commit documental `80f8b565694705fdba0cebbc77b68bc5eed40ef8`; el código compilado corresponde al commit inmediatamente anterior indicado arriba.
+- Verificación de ramas: `main` permanece en `b6217f1af896a473fea7ac987c4551fa55366407`; no se modificó. El desarrollo sigue en `work/diagnostico-inicial`.
+- Pendiente de validación funcional: probar en Nintendo 3DS real la navegación completa, listas numeradas, herencia tipográfica, indicador y ventana de confirmación. La compilación exitosa confirma que el código construye, no que todos esos comportamientos estén ya validados en hardware.
