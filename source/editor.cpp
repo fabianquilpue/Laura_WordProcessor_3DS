@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <cctype>
 #include <cstdlib>
 #include <dirent.h>
@@ -2259,7 +2260,7 @@ namespace
         C2D_DrawRectSolid(8,8,0.21f,304,1,COLOR_BORDE);
         C2D_DrawRectSolid(8,231,0.21f,304,1,COLOR_BORDE);
         drawMenuBanner(uiText("BUSCAR Y REEMPLAZAR"),12.0f,25.0f,0.44f);
-        drawCloseButton(290.0f,13.5f,0.97f);
+        drawCloseButton(290.0f,26.5f,0.97f);
 
         drawText(uiText("BUSCAR"),20.0f,48.0f,0.31f,COLOR_CARBON);
         C2D_DrawRectSolid(18.0f,61.0f,0.70f,284.0f,29.0f,COLOR_BLANCO);
@@ -2776,7 +2777,7 @@ namespace
         const float levelWidth=batteryAvailable?((bw-2.0f)*std::min(100,static_cast<int>(batteryLevel)*20)/100.0f):0.0f;
         if(levelWidth>0.0f) C2D_DrawRectSolid(bx+1.0f,by+1.0f,0.99f,levelWidth,bh-2.0f,C2D_Color32(210,212,206,255));
         drawCenteredText(batteryText,bx+bw/2.0f,by+0.4f,0.29f,COLOR_CARBON,0.995f);
-        drawCenteredText(batteryText,bx+bw/2.28f,by+0.4f,0.29f,COLOR_CARBON,0.996f);
+        drawCenteredText(batteryText,bx+bw/2.0f+0.35f,by+0.4f,0.29f,COLOR_CARBON,0.996f);
 
         std::string documentName=uiText("Sin título");
         if(!currentFilePath.empty())
@@ -4007,6 +4008,35 @@ namespace
     }
 
 
+    void drawAboutParagraph(const ManualRun* runs,std::size_t count,float& y)
+    {
+        constexpr float left=20.0f,right=300.0f,scale=0.40f,lineHeight=18.0f;
+        float x=left;
+        for(std::size_t r=0;r<count;++r)
+        {
+            const std::string source=runs[r].text;
+            std::size_t start=0;
+            while(start<source.size())
+            {
+                const std::size_t space=source.find(' ',start);
+                const std::size_t end=space==std::string::npos?source.size():space+1;
+                std::string token=source.substr(start,end-start);
+                const bool beginsWithSpace=!token.empty() && token[0]==' ';
+                if(beginsWithSpace && x==left) token.erase(token.begin());
+                float width=measureTextWidthAtScale(token,scale);
+                if(x+width>right && x>left)
+                {
+                    x=left; y+=lineHeight;
+                    if(beginsWithSpace && !token.empty() && token[0]==' ') token.erase(token.begin());
+                    width=measureTextWidthAtScale(token,scale);
+                }
+                if(!token.empty()) { drawManualToken(token,x,y,scale,runs[r]); x+=width; }
+                start=end;
+            }
+        }
+        y+=lineHeight+3.0f;
+    }
+
     void drawAboutPage(u8 fadeAlpha)
     {
         C2D_TargetClear(topScreen,COLOR_CREMA);
@@ -4039,7 +4069,7 @@ namespace
                 const ManualRun p3[]={
                     {"Laura recoge ese gesto como homenaje familiar y lo reinterpreta en una pequeña máquina de escribir digital para Nintendo 3DS.",COLOR_CARBON,false,false,false}
                 };
-                drawManualParagraph(p1,1,y); drawManualParagraph(p2,1,y); drawManualParagraph(p3,1,y);
+                drawAboutParagraph(p1,1,y); drawAboutParagraph(p2,1,y); drawAboutParagraph(p3,1,y);
             }
             else
             {
@@ -4055,7 +4085,7 @@ namespace
                 const ManualRun p4[]={
                     {"Desarrollado con la ayuda de ChatGPT.",COLOR_CARBON,false,false,false}
                 };
-                drawManualParagraph(p1,1,y); drawManualParagraph(p2,1,y); drawManualParagraph(p3,1,y); drawManualParagraph(p4,1,y);
+                drawAboutParagraph(p1,1,y); drawAboutParagraph(p2,1,y); drawAboutParagraph(p3,1,y); drawAboutParagraph(p4,1,y);
             }
         }
         else
@@ -4071,7 +4101,7 @@ namespace
                 const ManualRun p3[]={
                     {"Laura carries that gesture forward as a family tribute, reimagined as a small digital typewriter for Nintendo 3DS.",COLOR_CARBON,false,false,false}
                 };
-                drawManualParagraph(p1,1,y); drawManualParagraph(p2,1,y); drawManualParagraph(p3,1,y);
+                drawAboutParagraph(p1,1,y); drawAboutParagraph(p2,1,y); drawAboutParagraph(p3,1,y);
             }
             else
             {
@@ -4087,7 +4117,7 @@ namespace
                 const ManualRun p4[]={
                     {"Developed with the help of ChatGPT.",COLOR_CARBON,false,false,false}
                 };
-                drawManualParagraph(p1,1,y); drawManualParagraph(p2,1,y); drawManualParagraph(p3,1,y); drawManualParagraph(p4,1,y);
+                drawAboutParagraph(p1,1,y); drawAboutParagraph(p2,1,y); drawAboutParagraph(p3,1,y); drawAboutParagraph(p4,1,y);
             }
         }
         drawText(aboutPage==0?"1 / 2":"2 / 2",20.0f,211.0f,0.34f,COLOR_SECUNDARIO,0.98f);
@@ -4164,7 +4194,7 @@ namespace
         }
         else
         {
-            if(searchReplaceOpen) drawSearchControls(); else drawWordViewer();
+            drawWordViewer();
             drawKeyboard(shift,alt);
             if(capsLock)
                 drawText(uiText("MAY"),283,64,0.30f,COLOR_MUSGO);
@@ -4264,7 +4294,7 @@ namespace
 
         if(searchReplaceOpen)
         {
-            if(x>=287.0f && x<=319.0f && y>=8.0f && y<=38.0f) return 325;
+            if(x>=287.0f && x<=319.0f && y>=23.0f && y<=53.0f) return 325;
             if(x>=18.0f && x<=302.0f && y>=61.0f && y<=90.0f) return 320;
             if(x>=18.0f && x<=302.0f && y>=111.0f && y<=140.0f) return 321;
             if(x>=18.0f && x<=104.0f && y>=153.0f && y<=184.0f) return 322;
