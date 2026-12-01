@@ -515,22 +515,35 @@ namespace
             ? visualLines.size()-1 : 0;
     }
 
+    float getVisualLineGlyphHeight(std::size_t start,std::size_t end)
+    {
+        float largestGlyphHeight=0.0f;
+        for(std::size_t p=start;p<end;p=nextUTF8(document,p))
+        {
+            const std::size_t next=nextUTF8(document,p);
+            const std::string character=document.substr(p,next-p);
+            if(character=="\t") continue;
+            const auto it=characterStyles.find(p);
+            const float requested=it==characterStyles.end()
+                ?typingFontSize:it->second.size;
+            const float size=std::max(MIN_FONT_SIZE,
+                                      std::min(MAX_FONT_SIZE,requested));
+            const float scale=TEXT_SCALE*(size/12.0f);
+            largestGlyphHeight=std::max(
+                largestGlyphHeight,measureTextHeightAtScale(character,scale)
+            );
+        }
+        return largestGlyphHeight;
+    }
+
     float getVisualLineHeight(std::size_t line)
     {
         if(line>=visualLines.size()) return LINE_HEIGHT;
-        float largestSize=MIN_FONT_SIZE;
         const std::size_t a=visualLines[line].first;
         const std::size_t b=visualLines[line].second;
-
-        for(std::size_t p=a;p<b;p=nextUTF8(document,p))
-        {
-            auto it=characterStyles.find(p);
-            const float size=it==characterStyles.end()?typingFontSize:it->second.size;
-            largestSize=std::max(largestSize,std::max(MIN_FONT_SIZE,
-                                      std::min(MAX_FONT_SIZE,size)));
-        }
-
-        return std::max(LINE_HEIGHT,LINE_HEIGHT*largestSize/12.0f)*
+        // Reservar la altura real del glifo mayor y una separación mínima.
+        const float contentHeight=getVisualLineGlyphHeight(a,b);
+        return std::max(LINE_HEIGHT,contentHeight+3.0f)*
                getParagraphSpacing(a);
     }
 
@@ -1853,22 +1866,8 @@ namespace
     void drawStyledLine(std::size_t start,std::size_t end,float x,float y,
                         float extraSpace=0.0f)
     {
-        float largestLineHeight=0.0f;
-        for(std::size_t scan=start;scan<end;scan=nextUTF8(document,scan))
-        {
-            const std::size_t next=nextUTF8(document,scan);
-            const std::string character=document.substr(scan,next-scan);
-            if(character=="\t") continue;
-            const auto styleIt=characterStyles.find(scan);
-            const float candidate=styleIt==characterStyles.end()
-                ? typingFontSize : styleIt->second.size;
-            const float clamped=std::max(MIN_FONT_SIZE,
-                                         std::min(MAX_FONT_SIZE,candidate));
-            const float scale=TEXT_SCALE*(clamped/12.0f);
-            largestLineHeight=std::max(
-                largestLineHeight,measureTextHeightAtScale(character,scale)
-            );
-        }
+        const float largestLineHeight=
+            getVisualLineGlyphHeight(start,end);
 
         std::size_t p=start;
 
@@ -2115,18 +2114,23 @@ namespace
             const float y=getLineY(line);
 
             const TextStyle cursorStyle=getCursorStyle();
-            const float desiredCursorHeight=std::max(
-                10.0f,LINE_HEIGHT*std::min(MAX_FONT_SIZE,
-                std::max(MIN_FONT_SIZE,cursorStyle.size))/12.0f
+            const float cursorSize=std::max(MIN_FONT_SIZE,
+                std::min(MAX_FONT_SIZE,cursorStyle.size));
+            const float cursorScale=TEXT_SCALE*(cursorSize/12.0f);
+            const float cursorHeight=std::max(
+                10.0f,measureTextHeightAtScale("M",cursorScale)
             );
-            const float cursorHeight=std::min(desiredCursorHeight,
-                                               std::max(1.0f,TEXT_BOTTOM-y));
+            const float baselineY=y+getVisualLineGlyphHeight(
+                visualLines[line].first,visualLines[line].second
+            );
+            const float cursorY=baselineY-cursorHeight;
             const u64 blinkNow=osGetTime();
             const bool recentlyMoved=blinkNow-cursorLastMoved<700;
             const bool cursorVisible=recentlyMoved ||
                 (blinkNow/CURSOR_BLINK_INTERVAL)%2==0;
-            if(y>=TEXT_Y && y<TEXT_BOTTOM && cursorVisible)
-                C2D_DrawRectSolid(x,y+1.0f,0.96f,1.5f,cursorHeight,COLOR_MUSGO);
+            if(cursorY>=TEXT_Y && cursorY<TEXT_BOTTOM && cursorVisible)
+                C2D_DrawRectSolid(x,cursorY,0.96f,1.5f,
+                    std::min(cursorHeight,TEXT_BOTTOM-cursorY),COLOR_MUSGO);
         }
     }
 
@@ -2478,16 +2482,18 @@ namespace
             return;
         }
         const std::size_t a=selectionStart(),b=selectionEnd();
+        // En una selección de tamaños mixtos, +/- uniforma todo el rango.
+        const TextStyle referenceStyle=getCursorStyle();
+        const float targetSize=std::max(MIN_FONT_SIZE,
+            std::min(MAX_FONT_SIZE,referenceStyle.size+delta));
         pushUndo();
         for(std::size_t p=a;p<b;p=nextUTF8(document,p))
         {
             TextStyle st=getCharacterStyleAt(p);
-            st.size=std::max(MIN_FONT_SIZE,
-                             std::min(MAX_FONT_SIZE,st.size+delta));
+            st.size=targetSize;
             characterStyles[p]=st;
         }
-        typingFontSize=std::max(MIN_FONT_SIZE,
-                               std::min(MAX_FONT_SIZE,typingFontSize+delta));
+        typingFontSize=targetSize;
         reset3DSliderAnchor();
         preferredVerticalColumn=-1;
         buildVisualLines();
