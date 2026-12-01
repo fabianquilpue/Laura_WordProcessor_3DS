@@ -74,6 +74,7 @@ namespace
     C2D_TextBuf textBuffer = nullptr;
     bool ptmuAvailable = false;
     C2D_SpriteSheet closeIconSheet = nullptr;
+    C2D_SpriteSheet aboutLogoSheet = nullptr;
     C2D_SpriteSheet manualDiagramES = nullptr;
     C2D_SpriteSheet manualDiagramEN = nullptr;
 
@@ -4041,11 +4042,25 @@ namespace
     {
         C2D_TargetClear(topScreen,COLOR_CREMA);
         C2D_SceneBegin(topScreen);
-        C2D_DrawRectSolid(24,28,0.20f,352,184,COLOR_PAPEL);
-        C2D_DrawRectSolid(24,28,0.21f,352,3,COLOR_MUSGO);
-        drawCenteredText("Laura",200,76,1.05f,COLOR_MUSGO,0.90f);
-        drawCenteredText(mainMenuEnglish?"Minimalist word processor for 3DS":"Procesador de texto minimalista para 3DS",
-                         200,119,0.42f,COLOR_CARBON,0.90f);
+        if(aboutLogoSheet)
+        {
+            const C2D_Image logo=C2D_SpriteSheetGetImage(aboutLogoSheet,0);
+            if(logo.subtex && logo.subtex->width>0 && logo.subtex->height>0)
+            {
+                const float originalWidth=static_cast<float>(logo.subtex->width);
+                const float originalHeight=static_cast<float>(logo.subtex->height);
+                constexpr float MAX_LOGO_WIDTH=260.0f,MAX_LOGO_HEIGHT=78.0f;
+                float scale=MAX_LOGO_WIDTH/originalWidth;
+                if(originalHeight*scale>MAX_LOGO_HEIGHT) scale=MAX_LOGO_HEIGHT/originalHeight;
+                const float width=originalWidth*scale;
+                C2D_DrawImageAt(logo,(400.0f-width)/2.0f,28.0f,0.0f,nullptr,scale,scale);
+            }
+        }
+        drawCenteredText("Laura v1.0",200.0f,126.0f,0.82f,COLOR_CARBON,0.90f);
+        drawCenteredText("Procesador de texto minimalista para Nintendo 3DS",
+                         200.0f,166.0f,0.43f,COLOR_CARBON,0.90f);
+        drawCenteredText("Minimalist word processor for the Nintendo 3DS",
+                         200.0f,190.0f,0.38f,COLOR_CARBON,0.90f);
         if(fadeAlpha>0) C2D_DrawRectSolid(0,0,0.99f,400,240,C2D_Color32(0,0,0,fadeAlpha));
 
         C2D_TargetClear(bottomScreen,COLOR_CREMA);
@@ -4698,6 +4713,7 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
 
     ptmuAvailable=R_SUCCEEDED(ptmuInit());
     closeIconSheet=C2D_SpriteSheetLoad("romfs:/close_red.t3x");
+    aboutLogoSheet=C2D_SpriteSheetLoad("romfs:/splash.t3x");
     manualDiagramES=C2D_SpriteSheetLoad("romfs:/diagram_es.t3x");
     manualDiagramEN=C2D_SpriteSheetLoad("romfs:/diagram_en.t3x");
 
@@ -4710,6 +4726,8 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
             C2D_SpriteSheetFree(closeIconSheet);
             closeIconSheet=nullptr;
         }
+        if(aboutLogoSheet) C2D_SpriteSheetFree(aboutLogoSheet);
+        aboutLogoSheet=nullptr;
 
         if(manualDiagramES) C2D_SpriteSheetFree(manualDiagramES);
         manualDiagramES=nullptr;
@@ -5404,6 +5422,8 @@ void Editor_Fini()
         C2D_SpriteSheetFree(closeIconSheet);
         closeIconSheet=nullptr;
     }
+    if(aboutLogoSheet) C2D_SpriteSheetFree(aboutLogoSheet);
+    aboutLogoSheet=nullptr;
     if(manualDiagramES) C2D_SpriteSheetFree(manualDiagramES);
     manualDiagramES=nullptr;
     if(manualDiagramEN) C2D_SpriteSheetFree(manualDiagramEN);
