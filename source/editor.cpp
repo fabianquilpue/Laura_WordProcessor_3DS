@@ -1995,7 +1995,7 @@ namespace
                     C2D_DrawRectSolid(
                         x+measureStyledRangeWidth(a,sa),y,0.65f,
                         std::max(1.0f,measureStyledRangeWidth(sa,sb)),
-                        lineHeight,COLOR_SELECCION
+                        lineHeight,(searchReplaceOpen && searchMatchStart!=std::string::npos?C2D_Color32(247,220,92,255):COLOR_SELECCION)
                     );
                 }
             }
@@ -3983,6 +3983,14 @@ namespace
         drawManualPage(alpha);
     }
 
+    void drawSearchControls()
+    {
+        drawKey({4,29,74,43},uiText("Campo"),searchFieldActive,0.30f);
+        drawKey({82,29,72,43},uiText("Siguiente"),false,0.28f);
+        drawKey({158,29,72,43},uiText("Reemplazar"),false,0.25f);
+        drawKey({234,29,78,43},uiText("Todos"),false,0.30f);
+    }
+
     void drawBottomScreen(bool shift,bool alt)
     {
         if(mainMenuOpen)
@@ -4000,7 +4008,7 @@ namespace
         }
         else
         {
-            drawWordViewer();
+            if(searchReplaceOpen) drawSearchControls(); else drawWordViewer();
             drawKeyboard(shift,alt);
             if(capsLock)
                 drawText(uiText("MAY"),283,64,0.30f,COLOR_MUSGO);
@@ -4090,6 +4098,15 @@ namespace
                 if(x>=left && x<=left+43.0f)
                     return 110+i;
             }
+            return -1;
+        }
+
+        if(searchReplaceOpen && y>=27.0f && y<=75.0f)
+        {
+            if(x>=4 && x<=78) return 320;
+            if(x>=82 && x<=154) return 321;
+            if(x>=158 && x<=230) return 322;
+            if(x>=234 && x<=312) return 323;
             return -1;
         }
 
@@ -4228,6 +4245,14 @@ namespace
             mainMenuOpen=false;
             mainMenuTouchArmed=-1;
             mainMenuNotice=false;
+            return;
+        }
+        if(searchReplaceOpen && key>=320 && key<=323)
+        {
+            if(key==320) searchFieldActive=!searchFieldActive;
+            else if(key==321) { searchCursor=0; findNextSearchMatch(); }
+            else if(key==322) replaceCurrentSearchMatch();
+            else replaceAllSearchMatches();
             return;
         }
         if(searchReplaceOpen)
