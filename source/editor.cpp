@@ -4321,35 +4321,6 @@ namespace
         }
         if(fadeAlpha>0) C2D_DrawRectSolid(0,0,0.99f,400,240,C2D_Color32(0,0,0,fadeAlpha));
 
-        std::vector<std::vector<ManualRun>> paragraphs;
-        if(!mainMenuEnglish)
-        {
-            paragraphs={
-                {{"«",COLOR_CARBON,false,false,false},{"Laura",COLOR_MUSGO,true,false,false},{"» es un procesador de textos diseñado para Nintendo 3DS.",COLOR_CARBON,false,false,false}},
-                {{"Posee herramientas esenciales para la edición básica de texto: ",COLOR_CARBON,false,false,false},{"negrita",COLOR_CARBON,true,false,false},{", ",COLOR_CARBON,false,false,false},{"cursiva",COLOR_CARBON,false,true,false},{", ",COLOR_CARBON,false,false,false},{"subrayado",COLOR_CARBON,false,false,true},{", alineación, interlineado, color y tamaño de fuente, entre otras. Sus archivos se exportan en formato RTF (Rich Text Format).",COLOR_CARBON,false,false,false}},
-                {{"Este software ha sido diseñado ergonómicamente en torno a la consola, contando con un teclado táctil de tres capas y funciones de acceso rápido mediante botones físicos. Los botones ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" y ",COLOR_CARBON,false,false,false},{"ZL",COLOR_NARANJA,true,false,false},{" sirven como ",COLOR_CARBON,false,false,false},{"modificadores",COLOR_NARANJA,true,false,false},{", tanto para el teclado como para los botones. El diagrama superior muestra las funciones disponibles.",COLOR_CARBON,false,false,false}}
-            };
-        }
-        else
-        {
-            paragraphs={
-                {{"«",COLOR_CARBON,false,false,false},{"Laura",COLOR_MUSGO,true,false,false},{"» is a word processor designed for the Nintendo 3DS.",COLOR_CARBON,false,false,false}},
-                {{"It includes essential tools for basic text editing: ",COLOR_CARBON,false,false,false},{"bold",COLOR_CARBON,true,false,false},{", ",COLOR_CARBON,false,false,false},{"italic",COLOR_CARBON,false,true,false},{", ",COLOR_CARBON,false,false,false},{"underline",COLOR_CARBON,false,false,true},{", alignment, line spacing, font color and font size, among others. Documents are exported in RTF (Rich Text Format).",COLOR_CARBON,false,false,false}},
-                {{"This software has been ergonomically designed around the console. It features a three-layer touch keyboard and quick-access functions through physical buttons. The ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" and ",COLOR_CARBON,false,false,false},{"ZL",COLOR_NARANJA,true,false,false},{" buttons act as ",COLOR_CARBON,false,false,false},{"modifiers",COLOR_NARANJA,true,false,false},{" for both the keyboard and physical controls. The upper diagram shows the available functions.",COLOR_CARBON,false,false,false}}
-            };
-        }
-
-        C2D_TargetClear(bottomScreen,COLOR_CREMA);
-        C2D_SceneBegin(bottomScreen);
-        C2D_DrawRectSolid(8,8,0.20f,304,224,COLOR_PAPEL);
-        C2D_DrawRectSolid(8,8,0.21f,304,1,COLOR_BORDE);
-        C2D_DrawRectSolid(8,231,0.21f,304,1,COLOR_BORDE);
-        drawMenuBanner(mainMenuEnglish?"USER MANUAL":"MANUAL DEL USUARIO",12.0f,25.0f,0.44f);
-        drawCloseButton(286.0f,13.5f,0.97f); // centro vertical alineado con el banner
-        drawFlowTextPage(paragraphs,manualPage,2,manualTotalPages,0.46f,18.0f,57.0f,188.0f);
-        manualPage=std::max(0,std::min(manualPage,manualTotalPages-1));
-        drawPageNavigationButtons(manualPage,manualTotalPages,manualPageActionSelection);
-
         if(manualNavigationHintVisible && fadeAlpha==0)
         {
             // La tarjeta inicial ocupa la pantalla superior: la imagen ya contiene
@@ -4382,6 +4353,37 @@ namespace
                 C2D_DrawImageAt(controlsImage,x,y,0.97f,nullptr,scale,scale);
             }
         }
+
+        std::vector<std::vector<ManualRun>> paragraphs;
+        if(!mainMenuEnglish)
+        {
+            paragraphs={
+                {{"«",COLOR_CARBON,false,false,false},{"Laura",COLOR_MUSGO,true,false,false},{"» es un procesador de textos diseñado para Nintendo 3DS.",COLOR_CARBON,false,false,false}},
+                {{"Posee herramientas esenciales para la edición básica de texto: ",COLOR_CARBON,false,false,false},{"negrita",COLOR_CARBON,true,false,false},{", ",COLOR_CARBON,false,false,false},{"cursiva",COLOR_CARBON,false,true,false},{", ",COLOR_CARBON,false,false,false},{"subrayado",COLOR_CARBON,false,false,true},{", alineación, interlineado, color y tamaño de fuente, entre otras. Sus archivos se exportan en formato RTF (Rich Text Format).",COLOR_CARBON,false,false,false}},
+                {{"Este software ha sido diseñado ergonómicamente en torno a la consola, contando con un teclado táctil de tres capas y funciones de acceso rápido mediante botones físicos. Los botones ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" y ",COLOR_CARBON,false,false,false},{"ZL",COLOR_NARANJA,true,false,false},{" sirven como ",COLOR_CARBON,false,false,false},{"modificadores",COLOR_NARANJA,true,false,false},{", tanto para el teclado como para los botones. El diagrama superior muestra las funciones disponibles.",COLOR_CARBON,false,false,false}}
+            };
+        }
+        else
+        {
+            paragraphs={
+                {{"«",COLOR_CARBON,false,false,false},{"Laura",COLOR_MUSGO,true,false,false},{"» is a word processor designed for the Nintendo 3DS.",COLOR_CARBON,false,false,false}},
+                {{"It includes essential tools for basic text editing: ",COLOR_CARBON,false,false,false},{"bold",COLOR_CARBON,true,false,false},{", ",COLOR_CARBON,false,false,false},{"italic",COLOR_CARBON,false,true,false},{", ",COLOR_CARBON,false,false,false},{"underline",COLOR_CARBON,false,false,true},{", alignment, line spacing, font color and font size, among others. Documents are exported in RTF (Rich Text Format).",COLOR_CARBON,false,false,false}},
+                {{"This software has been ergonomically designed around the console. It features a three-layer touch keyboard and quick-access functions through physical buttons. The ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" and ",COLOR_CARBON,false,false,false},{"ZL",COLOR_NARANJA,true,false,false},{" buttons act as ",COLOR_CARBON,false,false,false},{"modifiers",COLOR_NARANJA,true,false,false},{" for both the keyboard and physical controls. The upper diagram shows the available functions.",COLOR_CARBON,false,false,false}}
+            };
+        }
+
+        C2D_TargetClear(bottomScreen,COLOR_CREMA);
+        C2D_SceneBegin(bottomScreen);
+        C2D_DrawRectSolid(8,8,0.20f,304,224,COLOR_PAPEL);
+        C2D_DrawRectSolid(8,8,0.21f,304,1,COLOR_BORDE);
+        C2D_DrawRectSolid(8,231,0.21f,304,1,COLOR_BORDE);
+        drawMenuBanner(mainMenuEnglish?"USER MANUAL":"MANUAL DEL USUARIO",12.0f,25.0f,0.44f);
+        drawCloseButton(286.0f,13.5f,0.97f); // centro vertical alineado con el banner
+        drawFlowTextPage(paragraphs,manualPage,2,manualTotalPages,0.46f,18.0f,57.0f,188.0f);
+        manualPage=std::max(0,std::min(manualPage,manualTotalPages-1));
+        drawPageNavigationButtons(manualPage,manualTotalPages,manualPageActionSelection);
+
+
         if(fadeAlpha>0) C2D_DrawRectSolid(0,0,0.99f,320,240,C2D_Color32(0,0,0,fadeAlpha));
     }
 
