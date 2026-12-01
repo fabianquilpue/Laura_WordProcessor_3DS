@@ -4670,6 +4670,8 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
     formatMenuOpen=false;
     formatMenuNotice=false;
     mainMenuOpen=false;
+    aboutOpen=false;
+    aboutPage=0;
     mainMenuSelection=0;
     mainMenuEnglish=false;
     {
