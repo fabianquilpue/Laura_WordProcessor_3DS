@@ -4300,8 +4300,9 @@ namespace
         C2D_DrawRectSolid(8,231,0.21f,304,1,COLOR_BORDE);
         drawMenuBanner(mainMenuEnglish?"USER MANUAL":"MANUAL DEL USUARIO",12.0f,25.0f,0.44f);
         drawCloseButton(286.0f,13.5f,0.97f); // centro vertical alineado con el banner
-        drawFlowTextPage(paragraphs,manualPage,2,manualTotalPages,0.44f,17.0f,57.0f,188.0f,
-                          (mainMenuEnglish && manualPage==0)?17.0f:0.0f);
+        // Mantener el segundo párrafo (bold, italic y underline) en la primera
+        // página del User manual: usar solo la separación normal entre párrafos.
+        drawFlowTextPage(paragraphs,manualPage,2,manualTotalPages,0.44f,17.0f,57.0f,188.0f);
         manualPage=std::max(0,std::min(manualPage,manualTotalPages-1));
         drawPageNavigationButtons(manualPage,manualTotalPages,manualPageActionSelection);
 

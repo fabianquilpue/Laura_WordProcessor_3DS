@@ -801,3 +801,11 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - Se mantienen el botón A para ejecutar la opción seleccionada, B para cerrar y los controles táctiles existentes.
 - Se conserva el ajuste de separación entre el primer y segundo párrafo de la primera página de «User manual», ya incorporado en la revisión inmediatamente anterior.
 - Rama: `work/diagnostico-inicial`; `main` permanece intacta. La compilación automatizada y la prueba funcional en Nintendo 3DS quedan pendientes.
+
+
+## Ajuste final de la primera página de User manual (2026-12-01)
+
+- Se retiró exclusivamente el espacio extra añadido después del primer párrafo de la primera página del manual en inglés.
+- Se conserva la separación normal entre párrafos, de modo que el segundo párrafo —el que contiene «bold», «italic» y «underline»— pueda permanecer junto al primero en la página inicial.
+- No se modificó el texto, el formato de los términos, la paginación del resto del manual, ni ninguna otra sección del programa.
+- Rama: `work/diagnostico-inicial`; `main` permanece intacta. Compilación pendiente.
