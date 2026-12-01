@@ -515,3 +515,13 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - Al mostrar marcas de formato, el calderón identifica el salto de párrafo y la flecha curva identifica el salto de línea manual.
 - Se ajustó el cálculo de fin de línea para recalcular el desplazamiento y mantener visible el cursor después de ZL+Derecha. Requiere validación en la consola.
 - La compilación de esta revisión debe verificarse en GitHub Actions antes de distribuir el artefacto; no equivale a una prueba funcional en hardware.
+
+
+## Correcciones de búsqueda y navegación del manual (2026-12-01)
+
+- Se conserva el indicador de batería con cifra negra dentro de la carcasa; la corrección ya estaba en el código de la rama de trabajo y se incluye en la compilación siguiente.
+- Buscar y reemplazar: al abrir el panel, la búsqueda parte desde la posición actual del cursor; «Siguiente» y R continúan desde después de la coincidencia anterior y envuelven al inicio al alcanzar el final, en lugar de reiniciar siempre en la primera coincidencia.
+- Al editar el texto de búsqueda con el teclado virtual se invalida la coincidencia anterior y se reinicia el punto de búsqueda desde el cursor del documento.
+- Se añade un control táctil de cierre (X roja) al panel inferior de Buscar y reemplazar, manteniendo B como cierre físico.
+- Manual: A y el botón táctil «Siguiente» avanzan de la página 1 a la 2; Y y el botón táctil «Anterior» regresan. Cada cambio de página utiliza la transición de aparición existente. B y la X roja siguen cerrando el manual. El desplazamiento del diagrama superior mediante cruceta, Circle Pad y C-Stick permanece independiente.
+- Validación pendiente: compilación CI y prueba de interacción en Nintendo 3DS real.
