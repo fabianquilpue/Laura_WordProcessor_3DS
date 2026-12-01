@@ -168,8 +168,6 @@ all: $(BUILD) $(GFXBUILD) $(DEPSDIR) \
      $(ROMFS)/close_red.t3x \
      $(ROMFS)/diagram_es.t3x \
      $(ROMFS)/diagram_en.t3x \
-     $(ROMFS)/manual_es.t3x \
-     $(ROMFS)/manual_en.t3x \
      $(ROMFS_T3XFILES) $(T3XHFILES)
 	@$(MAKE) --no-print-directory -C $(BUILD) -f $(CURDIR)/Makefile APP_TITLE="$(APP_TITLE)" APP_DESCRIPTION="$(APP_DESCRIPTION)" APP_AUTHOR="$(APP_AUTHOR)"
 
@@ -224,29 +222,6 @@ $(ROMFS)/diagram_en.t3x: $(ROMFS)/diagram_en_resized.png
 	@echo "Convirtiendo diagrama del manual en inglés (máximo 1024 px)..."
 	@tex3ds -o $@ $<
 
-$(ROMFS)/manual_es_resized.png: assets/manual/manual_es.png
-	@mkdir -p $(ROMFS)
-	@if command -v magick >/dev/null 2>&1; then \
-		magick $< -fill white -draw 'rectangle 255,415 615,463' -resize '1024x1024>' $@; \
-	else \
-		convert $< -fill white -draw 'rectangle 255,415 615,463' -resize '1024x1024>' $@; \
-	fi
-
-$(ROMFS)/manual_es.t3x: $(ROMFS)/manual_es_resized.png
-	@echo "Convirtiendo página inferior del manual en español..."
-	@tex3ds -o $@ $<
-
-$(ROMFS)/manual_en_resized.png: assets/manual/manual_en.png
-	@mkdir -p $(ROMFS)
-	@if command -v magick >/dev/null 2>&1; then \
-		magick $< -fill white -draw 'rectangle 255,415 615,463' -resize '1024x1024>' $@; \
-	else \
-		convert $< -fill white -draw 'rectangle 255,415 615,463' -resize '1024x1024>' $@; \
-	fi
-
-$(ROMFS)/manual_en.t3x: $(ROMFS)/manual_en_resized.png
-	@echo "Convirtiendo página inferior del manual en inglés..."
-	@tex3ds -o $@ $<
 
 # --------------------------------------------------
 # Limpiar
@@ -259,8 +234,7 @@ clean:
 	        $(ROMFS)/splash.t3x $(ROMFS)/close_red.t3x \
 	        $(ROMFS)/diagram_es.t3x $(ROMFS)/diagram_es_resized.png \
 	        $(ROMFS)/diagram_en.t3x $(ROMFS)/diagram_en_resized.png \
-	        $(ROMFS)/manual_es.t3x $(ROMFS)/manual_es_resized.png \
-	        $(ROMFS)/manual_en.t3x $(ROMFS)/manual_en_resized.png
+	
 
 # --------------------------------------------------
 # Conversion de graficos adicionales
