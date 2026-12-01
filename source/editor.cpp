@@ -2679,7 +2679,7 @@ namespace
         C2D_DrawRectSolid(bx+1.0f,by+1.0f,0.98f,bw-2.0f,bh-2.0f,C2D_Color32(155,157,152,255));
         const float levelWidth=batteryAvailable?((bw-2.0f)*std::min(100,static_cast<int>(batteryLevel)*20)/100.0f):0.0f;
         if(levelWidth>0.0f) C2D_DrawRectSolid(bx+1.0f,by+1.0f,0.99f,levelWidth,bh-2.0f,C2D_Color32(210,212,206,255));
-        drawCenteredText(batteryText,bx+bw/2.0f,by+1.2f,0.21f,COLOR_CARBON,0.995f);
+        drawCenteredText(batteryText,bx+bw/2.0f,by+1.2f,0.21f,COLOR_BLANCO,0.995f);
 
         std::string documentName=uiText("Sin título");
         if(!currentFilePath.empty())
