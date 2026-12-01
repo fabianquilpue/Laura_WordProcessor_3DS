@@ -55,3 +55,63 @@ Proyecto: Laura — Procesador de textos para Nintendo 3DS
 Año: 2026
 
 Esta es una licencia personalizada de disponibilidad de código fuente (source-available). No es una licencia de código abierto aprobada por la Open Source Initiative.
+
+
+
+LAURA LICENSE
+NON-COMMERCIAL USE AND UNMODIFIED REDISTRIBUTION LICENSE
+
+Copyright (c) 2026 Fabián Contreras. All rights reserved, except for the permissions expressly granted under this license.
+
+1. PERMISSIONS
+
+Permission is granted to download, install, use, copy, and redistribute Laura, in both source-code and compiled forms, provided that every redistributed copy remains complete and unmodified and retains the copyright notices and the text of this license.
+
+Permission is granted to examine, study, and modify Laura's source code exclusively for personal and private use. Modifications made under this permission must remain private to the person who makes them.
+
+2. RESTRICTIONS ON MODIFICATION AND DISTRIBUTION
+
+You may not publish, distribute, sublicense, share, or otherwise make modified versions of Laura available to third parties, whether as source code, compiled files, adaptations, or derivative works.
+
+Permission to modify the program does not include permission to distribute those modifications or allow third parties to access them.
+
+3. PROHIBITION OF COMMERCIAL USE
+
+All commercial use of Laura is prohibited, both in its original version and in any modification made for private use.
+
+This prohibition includes, among other activities:
+- Selling the program or any of its copies.
+- Charging for its download, distribution, installation, access, support, or use.
+- Including or integrating it into products, packages, or services offered commercially.
+- Using it to provide services for compensation or to promote a commercial activity.
+- Exploiting it for profit, directly or indirectly, or allowing third parties to do so.
+
+Free redistribution of complete and unmodified copies is permitted, provided that all other conditions of this license are respected. The absence of a charge does not authorize the distribution of modified versions.
+
+4. PRESERVATION OF AUTHORSHIP AND LICENSE
+
+Every redistributed copy must retain the copyright notices, identification of authorship, and the full text of this license. These notices may not be removed, altered, or concealed.
+
+Redistribution does not transfer ownership of copyright or grant rights other than those expressly stated in this license.
+
+5. THIRD-PARTY COMPONENTS AND MATERIALS
+
+This license applies only to those elements of Laura for which its rights holder has sufficient rights to grant these permissions. Third-party components, libraries, tools, fonts, and other materials remain subject to their own licenses and terms. Nothing in this license is intended to restrict rights granted by their respective holders under other licenses.
+
+6. DISCLAIMER OF WARRANTY AND LIMITATION OF LIABILITY
+
+Laura is provided "as is", without express or implied warranties, to the extent permitted by applicable law. To the extent permitted by that law, the rights holder shall not be liable for damages arising from use, inability to use, modification, or authorized redistribution of the program.
+
+7. BREACH AND ADDITIONAL AUTHORIZATIONS
+
+Any use exceeding the permissions granted by this license requires the rights holder's prior express written authorization. The possibility of additional authorization does not extend to commercial use, which remains absolutely prohibited under this license. A breach of its conditions terminates the permissions granted to the breaching person, without prejudice to any rights and remedies available under applicable law.
+
+8. ACCEPTANCE
+
+By exercising any of the permissions granted under this license, the user agrees to be bound by its terms.
+
+Author: Fabián Contreras
+Project: Laura — Word Processor for Nintendo 3DS
+Year: 2026
+
+This is a custom source-available license. It is not an open-source license approved by the Open Source Initiative.
