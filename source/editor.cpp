@@ -4463,21 +4463,24 @@ namespace
             return;
         }
 
-        C2D_TargetClear(topScreen,COLOR_CREMA);
+        C2D_TargetClear(topScreen,fileBrowserOpen?COLOR_PAPEL:COLOR_CREMA);
         C2D_SceneBegin(topScreen);
 
-        drawPage();
-
-        buildVisualLines();
-        updateScroll();
-
-        drawDocument();
-
-        if(hudVisible)
-            drawInfoBars();
-        drawSizeIndicator(osGetTime());
         if(fileBrowserOpen)
+        {
+            // El explorador sustituye la vista del documento en la pantalla superior.
             drawFileBrowserTop();
+        }
+        else
+        {
+            drawPage();
+            buildVisualLines();
+            updateScroll();
+            drawDocument();
+            if(hudVisible)
+                drawInfoBars();
+            drawSizeIndicator(osGetTime());
+        }
 
         const u64 fadeNow=osGetTime();
         const u64 fadeElapsed=fadeNow-mainMenuFadeStart;
