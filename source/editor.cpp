@@ -4020,7 +4020,7 @@ namespace
     }
 
     int drawFlowTextPage(const std::vector<std::vector<ManualRun>>& paragraphs,
-                          int targetPage,int& totalPages,float scale,float lineHeight,
+                          int targetPage,int desiredPages,int& totalPages,float scale,float lineHeight,
                           float top,float bottom)
     {
         constexpr float left=20.0f,right=300.0f;
@@ -4082,7 +4082,9 @@ namespace
 
         // Busca el menor número de páginas que permita conservar párrafos
         // completos. Entre esas soluciones, minimiza la diferencia de carga.
-        for(int pageCount=1;pageCount<=paragraphCount;++pageCount)
+        const int firstPageCount=desiredPages>0?desiredPages:1;
+        const int lastPageCount=desiredPages>0?desiredPages:paragraphCount;
+        for(int pageCount=firstPageCount;pageCount<=lastPageCount;++pageCount)
         {
             std::vector<std::vector<float>> cost(
                 pageCount+1,std::vector<float>(paragraphCount+1,infinity));
@@ -4224,7 +4226,7 @@ namespace
         C2D_DrawRectSolid(8,231,0.21f,304,1,COLOR_BORDE);
         drawMenuBanner(mainMenuEnglish?"USER MANUAL":"MANUAL DEL USUARIO",12.0f,25.0f,0.44f);
         drawCloseButton(286.0f,13.5f,0.97f); // centro vertical alineado con el banner
-        drawFlowTextPage(paragraphs,manualPage,manualTotalPages,0.46f,18.0f,57.0f,188.0f);
+        drawFlowTextPage(paragraphs,manualPage,2,manualTotalPages,0.46f,18.0f,57.0f,188.0f);
         manualPage=std::max(0,std::min(manualPage,manualTotalPages-1));
         if(manualPage>0)
             drawKey({18.0f,202.0f,122.0f,25.0f},mainMenuEnglish?"Previous":"Anterior",false,0.37f);
@@ -4364,7 +4366,7 @@ namespace
         C2D_DrawRectSolid(8,231,0.21f,304,1,COLOR_BORDE);
         drawMenuBanner(mainMenuEnglish?"ABOUT LAURA":"ACERCA DE LAURA",12.0f,25.0f,0.44f);
         drawCloseButton(286.0f,13.5f,0.97f); // centro vertical alineado con el banner
-        drawFlowTextPage(paragraphs,aboutPage,aboutTotalPages,0.39f,16.5f,58.0f,187.0f);
+        drawFlowTextPage(paragraphs,aboutPage,0,aboutTotalPages,0.39f,16.5f,58.0f,187.0f);
         aboutPage=std::max(0,std::min(aboutPage,aboutTotalPages-1));
         if(aboutPage>0)
             drawKey({18.0f,202.0f,122.0f,25.0f},mainMenuEnglish?"Previous":"Anterior",false,0.37f);
