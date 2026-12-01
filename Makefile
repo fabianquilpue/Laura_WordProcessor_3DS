@@ -27,7 +27,7 @@ ROMFS := romfs
 # Metadatos
 # --------------------------------------------------
 
-APP_TITLE := Laura
+APP_TITLE := Procesador de textos para Nintendo 3DS
 APP_DESCRIPTION := Procesador de texto minimalista para Nintendo 3DS
 APP_AUTHOR := Laura Dev / Fabian Contreras
 
@@ -164,9 +164,6 @@ all: $(BUILD) $(GFXBUILD) $(DEPSDIR) \
      $(ROMFS)/splash.t3x \
      $(ROMFS)/close_red.t3x \
      $(ROMFS)/diagram_es.t3x \
-     $(ROMFS)/manual_es.t3x \
-     $(ROMFS)/diagram_en.t3x \
-     $(ROMFS)/manual_en.t3x \
      $(ROMFS_T3XFILES) $(T3XHFILES)
 	@$(MAKE) --no-print-directory -C $(BUILD) -f $(CURDIR)/Makefile
 
@@ -202,21 +199,6 @@ $(ROMFS)/diagram_es.t3x: assets/manual/diagram_es.png
 	@mkdir -p $(ROMFS)
 	@tex3ds -o $@ $<
 
-$(ROMFS)/manual_es.t3x: assets/manual/manual_es.png
-	@echo "Convirtiendo página del manual en español..."
-	@mkdir -p $(ROMFS)
-	@tex3ds -o $@ $<
-
-$(ROMFS)/diagram_en.t3x: assets/manual/diagram_en.png
-	@echo "Convirtiendo diagrama del manual en inglés..."
-	@mkdir -p $(ROMFS)
-	@tex3ds -o $@ $<
-
-$(ROMFS)/manual_en.t3x: assets/manual/manual_en.png
-	@echo "Convirtiendo página del manual en inglés..."
-	@mkdir -p $(ROMFS)
-	@tex3ds -o $@ $<
-
 # --------------------------------------------------
 # Limpiar
 # --------------------------------------------------
@@ -226,8 +208,7 @@ clean:
 	@rm -fr $(BUILD) $(TARGET).3dsx \
 	        $(TARGET).smdh $(TARGET).elf \
 	        $(ROMFS)/splash.t3x $(ROMFS)/close_red.t3x \
-	        $(ROMFS)/diagram_es.t3x $(ROMFS)/manual_es.t3x \
-	        $(ROMFS)/diagram_en.t3x $(ROMFS)/manual_en.t3x
+	        $(ROMFS)/diagram_es.t3x
 
 # --------------------------------------------------
 # Conversion de graficos adicionales

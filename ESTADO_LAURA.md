@@ -401,3 +401,16 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - Descarga: https://api.github.com/repos/fabianquilpue/Laura_WordProcessor_3DS/actions/artifacts/15438799480/zip
 - Verificación posterior: `main` continúa en `b6217f1af896a473fea7ac987c4551fa55366407`; no se modificó. La rama de desarrollo contiene los cambios en `work/diagnostico-inicial`.
 - La compilación confirma que el proyecto construye y publica los archivos de Nintendo 3DS. La navegación, el cursor, la aplicación de listas y los cambios visuales todavía requieren la prueba del usuario en la consola real.
+
+
+## Manual rediseñado, guardado nativo y correcciones de interfaz (01-12-2026)
+
+- Se reemplazó la página gráfica inferior del manual por contenido tipográfico dibujado en el programa. El título «MANUAL DEL USUARIO» conserva la franja verde redondeada; el texto aplica negrita, cursiva, subrayado, verde musgo y naranja en los términos especificados.
+- La pantalla superior carga únicamente `assets/manual/diagram_es.png`, recurso de mayor resolución subido por el usuario. Se añadió desplazamiento horizontal y vertical con Circle Pad, limitado al tamaño visible de la imagen y manteniendo la escala de presentación.
+- Se retiraron del flujo del manual las banderas, el selector y el cambio de idioma. No se implementa el menú en inglés ni el selector LANGUAGE/IDIOMA; el menú permanece en español.
+- El botón Abrir conserva el explorador limitado a `sdmc:/3ds/Laura`. Guardar conserva el nombre actual o genera automáticamente un nombre `Documento_...` si aún no existe. Guardar como utiliza `swkbdInputText` (teclado nativo de 3DS), muestra el nombre en la pantalla superior y pide confirmación Sí/No en la inferior; No vuelve a solicitar el nombre.
+- Se cambió el título SMDH de Homebrew Launcher a «Procesador de textos para Nintendo 3DS». La descripción interna mantiene la referencia a «minimalista».
+- El indicador del cursor se dibuja ahora por delante de los glifos para que no quede oculto cuando está sobre una letra. Los indicadores N/K/S consultan el estado de escritura actualizado inmediatamente.
+- Se elevó el título del menú de inicio, se amplió el paso vertical entre filas y se aumentó ligeramente la fuente. Se ajustaron las zonas táctiles correspondientes.
+- Archivos modificados: `source/editor.cpp`, `Makefile` y `ESTADO_LAURA.md`. Rama: `work/diagnostico-inicial`; `main` no se modifica.
+- La compilación y la validación en consola quedan pendientes de verificación.
