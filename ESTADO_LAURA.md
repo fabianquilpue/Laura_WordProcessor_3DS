@@ -524,4 +524,4 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - Al editar el texto de búsqueda con el teclado virtual se invalida la coincidencia anterior y se reinicia el punto de búsqueda desde el cursor del documento.
 - Se añade un control táctil de cierre (X roja) al panel inferior de Buscar y reemplazar, manteniendo B como cierre físico.
 - Manual: A y el botón táctil «Siguiente» avanzan de la página 1 a la 2; Y y el botón táctil «Anterior» regresan. Cada cambio de página utiliza la transición de aparición existente. B y la X roja siguen cerrando el manual. El desplazamiento del diagrama superior mediante cruceta, Circle Pad y C-Stick permanece independiente.
-- Validación pendiente: compilación CI y prueba de interacción en Nintendo 3DS real.
+- CI: compilación correcta en GitHub Actions, build 163 (run `46582791046`), commit de código `3b4c68b84367dd52d45e3f2969e7e47f6ad82025`; se generaron `Laura.3dsx`, `Laura.smdh`, `Laura.elf` y `LAURA_BUILD_INFO.txt`. Pendiente únicamente la prueba de interacción en una Nintendo 3DS real.
