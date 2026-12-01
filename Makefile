@@ -167,6 +167,7 @@ all: $(BUILD) $(GFXBUILD) $(DEPSDIR) \
      $(ROMFS)/splash.t3x \
      $(ROMFS)/close_red.t3x \
      $(ROMFS)/diagram_es.t3x \
+     $(ROMFS)/diagram_en.t3x \
      $(ROMFS_T3XFILES) $(T3XHFILES)
 	@$(MAKE) --no-print-directory -C $(BUILD) -f $(CURDIR)/Makefile APP_TITLE="$(APP_TITLE)" APP_DESCRIPTION="$(APP_DESCRIPTION)" APP_AUTHOR="$(APP_AUTHOR)"
 
@@ -209,6 +210,18 @@ $(ROMFS)/diagram_es.t3x: $(ROMFS)/diagram_es_resized.png
 	@echo "Convirtiendo diagrama del manual en español (máximo 1024 px)..."
 	@tex3ds -o $@ $<
 
+$(ROMFS)/diagram_en_resized.png: assets/manual/diagram_en.png
+	@mkdir -p $(ROMFS)
+	@if command -v magick >/dev/null 2>&1; then \\
+		magick $< -resize '1024x1024>' $@; \\
+	else \\
+		convert $< -resize '1024x1024>' $@; \\
+	fi
+
+$(ROMFS)/diagram_en.t3x: $(ROMFS)/diagram_en_resized.png
+	@echo "Convirtiendo diagrama del manual en inglés (máximo 1024 px)..."
+	@tex3ds -o $@ $<
+
 # --------------------------------------------------
 # Limpiar
 # --------------------------------------------------
@@ -218,7 +231,8 @@ clean:
 	@rm -fr $(BUILD) $(TARGET).3dsx \
 	        $(TARGET).smdh $(TARGET).elf \
 	        $(ROMFS)/splash.t3x $(ROMFS)/close_red.t3x \
-	        $(ROMFS)/diagram_es.t3x $(ROMFS)/diagram_es_resized.png
+	        $(ROMFS)/diagram_es.t3x $(ROMFS)/diagram_es_resized.png \\
+	        $(ROMFS)/diagram_en.t3x $(ROMFS)/diagram_en_resized.png
 
 # --------------------------------------------------
 # Conversion de graficos adicionales
