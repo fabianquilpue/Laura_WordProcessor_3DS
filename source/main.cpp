@@ -400,12 +400,12 @@ int main(int argc, char* argv[])
 
     prepareText(
         &instructionSpanishText,
-        "toca para continuar"
+        "Toca para continuar"
     );
 
     prepareText(
         &instructionEnglishText,
-        "touch to continue"
+        "Touch to continue"
     );
 
     splashSheet = C2D_SpriteSheetLoad(
