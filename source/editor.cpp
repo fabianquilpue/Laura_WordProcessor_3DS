@@ -2435,9 +2435,9 @@ namespace
 
             switch(i)
             {
-                case 0: label="N"; break;
-                case 1: label="K"; break;
-                case 2: label="S"; break;
+                case 0: label="B"; break;
+                case 1: label="I"; break;
+                case 2: label="U"; break;
                 case 3: label=""; break;
 
                 case 4:
