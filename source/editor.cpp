@@ -4025,10 +4025,10 @@ namespace
             if(aboutPage==0)
             {
                 const ManualRun p1[]={
-                    {"Laura es un espacio sencillo para escribir, creado para Nintendo 3DS. Reúne las herramientas esenciales de un procesador de textos y busca que la escritura vuelva a ocupar el centro de la experiencia.",COLOR_CARBON,false,false,false}
+                    {"Laura reúne las herramientas esenciales para escribir en Nintendo 3DS, con una experiencia sencilla y sin distracciones.",COLOR_CARBON,false,false,false}
                 };
                 const ManualRun p2[]={
-                    {"Un lugar para crear poemas, haikus, relatos y cartas; también para guardar pensamientos, ideas y apuntes. Sin distracciones innecesarias: abrir, escribir y dejar que las palabras encuentren su camino.",COLOR_CARBON,false,false,false}
+                    {"Un lugar para poemas, haikus, relatos, cartas, pensamientos y apuntes. Cada historia comienza con una primera palabra.",COLOR_CARBON,false,false,false}
                 };
                 drawManualParagraph(p1,1,y); drawManualParagraph(p2,1,y);
                 drawCenteredText("Cada historia comienza con una primera palabra.",160,187,0.36f,COLOR_MUSGO,0.98f);
@@ -4052,10 +4052,10 @@ namespace
             if(aboutPage==0)
             {
                 const ManualRun p1[]={
-                    {"Laura is a simple space for writing, created for Nintendo 3DS. It brings together the essential tools of a word processor and aims to put writing back at the center of the experience.",COLOR_CARBON,false,false,false}
+                    {"Laura brings together the essential tools for writing on Nintendo 3DS in a simple, distraction-free experience.",COLOR_CARBON,false,false,false}
                 };
                 const ManualRun p2[]={
-                    {"A place to create poems, haiku, stories and letters; and to keep thoughts, ideas and notes. Without unnecessary distractions: open, write, and let the words find their way.",COLOR_CARBON,false,false,false}
+                    {"A place for poems, haiku, stories, letters, thoughts and notes. Every story begins with a first word.",COLOR_CARBON,false,false,false}
                 };
                 drawManualParagraph(p1,1,y); drawManualParagraph(p2,1,y);
                 drawCenteredText("Every story begins with a first word.",160,187,0.36f,COLOR_MUSGO,0.98f);
