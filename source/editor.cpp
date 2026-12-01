@@ -80,6 +80,7 @@ namespace
     std::string document;
     std::size_t cursorPosition = 0, firstVisibleLine = 0;
     std::vector<std::pair<std::size_t,std::size_t>> visualLines;
+    bool suppressListRenumber=false;
 
     int preferredVerticalColumn = -1;
 
@@ -323,8 +324,11 @@ namespace
         return (--it)->second;
     }
 
+    void renumberAllNumberedLists();
+
     void markModified()
     {
+        if(!suppressListRenumber) renumberAllNumberedLists();
         lastModified=std::time(nullptr);
         documentModified=true;
     }
@@ -2293,6 +2297,13 @@ namespace
                     else if(e.first>=p+oldLength) styles[static_cast<std::size_t>(static_cast<std::ptrdiff_t>(e.first)+delta)]=e.second;
                 }
                 document.replace(p,oldLength,replacement);
+                auto adjustPosition=[&](std::size_t& position)
+                {
+                    if(position>=p+oldLength)
+                        position=static_cast<std::size_t>(static_cast<std::ptrdiff_t>(position)+delta);
+                    else if(position>p) position=p+replacement.size();
+                };
+                adjustPosition(cursorPosition); adjustPosition(selectionAnchor);
                 for(std::size_t q=0;q<replacement.size();)
                 {
                     const std::size_t next=nextUTF8(document,p+q);
@@ -2320,6 +2331,29 @@ namespace
         }
     }
 
+    void renumberAllNumberedLists()
+    {
+        std::size_t p=0;
+        while(p<document.size())
+        {
+            int number=0;
+            const std::size_t prefix=getListPrefixLength(p,&number);
+            if(prefix && number>0)
+            {
+                renumberNumberedListFrom(p,1);
+                const std::size_t end=getParagraphEnd(p);
+                if(end>=document.size()) break;
+                p=end+1;
+            }
+            else
+            {
+                const std::size_t end=getParagraphEnd(p);
+                if(end>=document.size()) break;
+                p=end+1;
+            }
+        }
+    }
+
     void applySelectedListStyle()
     {
         if(!hasSelection) return;
@@ -2336,6 +2370,7 @@ namespace
             p=e+1;
         }
         pushUndo();
+        suppressListRenumber=true;
         std::ptrdiff_t anchorDelta=0,cursorDelta=0;
         for(std::size_t index=starts.size();index>0;--index)
         {
@@ -2365,6 +2400,7 @@ namespace
         cursorPosition=std::min(cursorPosition,document.size());
         selectionMode=false;
         hasSelection=(selectionAnchor!=cursorPosition);
+        suppressListRenumber=false;
         buildVisualLines();
         updateScroll();
         markModified();
