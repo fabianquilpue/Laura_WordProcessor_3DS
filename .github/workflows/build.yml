@@ -114,7 +114,7 @@ jobs:
           data = Path("Laura.smdh").read_bytes()
           if data[:4] != b"SMDH":
               raise SystemExit("El archivo no contiene una cabecera SMDH válida")
-          title = data[4:4 + 0x80].decode("utf-16le").split("\\0", 1)[0]
+          title = data[8:8 + 0x80].decode("utf-16le").split("\\0", 1)[0]
           expected = "Procesador de textos para Nintendo 3DS"
           print(f"Título SMDH: {title}")
           if title != expected:

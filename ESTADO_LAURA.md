@@ -456,3 +456,5 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - El workflow comprueba el campo de título del archivo Laura.smdh después de compilar. El build falla si el título no es exactamente «Procesador de textos para Nintendo 3DS»; ya no basta con que el archivo SMDH exista.
 - Se trabaja sobre work/diagnostico-inicial; main permanece intacta.
 - Pendiente: compilación del nuevo commit y validación visual en la consola.
+
+- Ajuste de la validación: el lector del workflow considera la cabecera SMDH de 8 bytes antes del primer bloque de títulos, para comprobar el campo correcto y evitar falsos fallos.
