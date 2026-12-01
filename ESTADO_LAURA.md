@@ -354,3 +354,9 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - En la ventana CONFIRMAR, los botones Sí/No pasaron a 72×35 px (75 % del tamaño anterior), con textos centrados y zonas táctiles reajustadas. Se amplió la advertencia y se reforzó visualmente el título mediante doble trazado.
 - Archivo modificado: `source/editor.cpp`. Commit de implementación: `b8b5a72ae8b43f041a0e882e0b3e1023b42290c7`.
 - Estado de validación: el código quedó registrado en `work/diagnostico-inicial`; no se ha validado aún el comportamiento en una Nintendo 3DS real. La compilación debe verificarse en GitHub Actions y no sustituye la prueba física.
+
+
+- Refinamiento posterior de listas: al insertar o eliminar contenido, las listas numeradas contiguas se normalizan nuevamente desde 1 y conservan la secuencia; al insertar Enter en una lista, los elementos posteriores también se renumeran. Se preservan los estilos de párrafo y de caracteres al cambiar la longitud de los prefijos.
+- Ajuste final del indicador: su coordenada vertical quedó en y=120, en el límite entre el primer y segundo cuarto de la zona inferior.
+- Commits posteriores de código: `19e64629e3dca1653778772550bbe3a112f161ee` y `35ea67167ef84d081c1aca4f30f615988636518a` (refinamiento del renumerado y preservación de metadatos), y `14803a52e463e927d8822e5b8263b4a38d7f2b82` (renumeración automática después de ediciones).
+- GitHub Actions ha iniciado compilaciones automáticas por los pushes a la rama. La validación definitiva corresponde al run asociado al último commit; no se considerará compilado hasta que ese run termine correctamente y publique el artefacto.
