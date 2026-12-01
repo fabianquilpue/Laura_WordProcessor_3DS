@@ -360,3 +360,7 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - Ajuste final del indicador: su coordenada vertical quedó en y=120, en el límite entre el primer y segundo cuarto de la zona inferior.
 - Commits posteriores de código: `19e64629e3dca1653778772550bbe3a112f161ee` y `35ea67167ef84d081c1aca4f30f615988636518a` (refinamiento del renumerado y preservación de metadatos), y `14803a52e463e927d8822e5b8263b4a38d7f2b82` (renumeración automática después de ediciones).
 - GitHub Actions ha iniciado compilaciones automáticas por los pushes a la rama. La validación definitiva corresponde al run asociado al último commit; no se considerará compilado hasta que ese run termine correctamente y publique el artefacto.
+
+- Se amplió la renumeración automática: después de las modificaciones del documento, los grupos numerados contiguos vuelven a numerarse desde 1, y se ajustan los índices de estilos y metadatos de párrafo cuando cambia la longitud de un marcador.
+- Se afinó la herencia tipográfica en límites: cuando el cursor está justo antes de un espacio, toma el estilo del carácter anterior; al entrar en la palabra siguiente, toma el estilo de esa palabra.
+- Último commit de código: `4344c6d80ff5a986f1dfd3a6b0fd428edca80f06`. La compilación definitiva debe corresponder a este SHA o a uno posterior que sólo actualice documentación.
