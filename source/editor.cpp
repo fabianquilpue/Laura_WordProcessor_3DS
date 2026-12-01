@@ -1791,7 +1791,15 @@ namespace
         const auto it=characterStyles.find(position);
         const float size=std::max(MIN_FONT_SIZE,std::min(MAX_FONT_SIZE,
             it==characterStyles.end()?typingFontSize:it->second.size));
-        return measureTextHeightAtScale(ch,TEXT_SCALE*(size/12.0f));
+        const int sizeKey=static_cast<int>(std::round(size*10.0f));
+        static std::map<std::pair<std::string,int>,float> heightCache;
+        const auto key=std::make_pair(ch,sizeKey);
+        const auto cached=heightCache.find(key);
+        if(cached!=heightCache.end()) return cached->second;
+        const float height=measureTextHeightAtScale(ch,TEXT_SCALE*(size/12.0f));
+        if(heightCache.size()>4096) heightCache.clear();
+        heightCache[key]=height;
+        return height;
     }
 
     float getCharacterWidthAt(std::size_t position)
