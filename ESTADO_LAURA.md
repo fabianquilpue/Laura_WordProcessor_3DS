@@ -612,3 +612,18 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - Pendiente de esta intervención: comprobar el resultado de GitHub Actions y validar el comportamiento visual y de controles en una Nintendo 3DS real. La compilación por sí sola no acredita pruebas en hardware.
 
 - Refinamiento del paginador: el cálculo no agrega una página vacía después del último párrafo; al pasar de línea también elimina el espacio inicial de la nueva línea. La flecha de retorno tiene punta orientada hacia la izquierda, como el símbolo convencional de retorno.
+
+
+## Paginación equilibrada, etiquetas bilingües y explorador (2026-12-01)
+
+- Manual del usuario: paginación fijada en dos páginas por idioma. Los párrafos se agrupan mediante una estimación de líneas y se distribuyen entre páginas buscando una carga visual equilibrada, preservando el contenido y evitando cortes entre párrafos.
+- «Acerca de Laura»: paginación fijada en cuatro páginas por idioma, con el mismo criterio de reparto equilibrado entre párrafos.
+- Los controles «Anterior» y «Siguiente» se dibujan por separado y solo aparecen cuando corresponden a la página actual. Se mantienen A/Y para avanzar/retroceder y las zonas táctiles izquierda/derecha para esos controles.
+- Selector de idioma del Menú de Inicio: muestra «LANGUAGE» cuando la interfaz está en castellano y «IDIOMA» cuando está en inglés.
+- Barra de formato: negrita, cursiva y subrayado muestran N/K/S en castellano y B/I/U en inglés. La etiqueta del visor de palabra vacía cambia entre «Palabra actual» y «Current word».
+- El salto de página se representa como la etiqueta PAGE en blanco sobre un rectángulo verde musgo; el separador interno \\f y la exportación RTF \\page se mantienen.
+- «Abrir documento»: pantalla inferior ajustada al protocolo visual de CONFIRMAR, con un solo banner, marco opaco y tipografía ampliada para el mensaje y los nombres de archivo. La glosa A/B conserva su tamaño discreto.
+- «Abrir documento»: la instrucción de la pantalla superior aumenta de tamaño.
+- Archivos modificados: `source/editor.cpp` y `ESTADO_LAURA.md`.
+- Rama de trabajo: `work/diagnostico-inicial`. No se modifica `main`.
+- La compilación automática de GitHub Actions debe verificarse para este commit. La compilación no sustituye la prueba visual y funcional en una Nintendo 3DS real.
