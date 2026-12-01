@@ -582,3 +582,16 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - Refinamiento del explorador: mientras está abierto, la pantalla superior ya no dibuja la página, el texto ni la barra informativa del editor; el explorador sustituye por completo esa vista. Esto evita que elementos del documento puedan transparentarse por el orden de profundidad de Citro2D.
 
 - Se corrigió además la entrada física de Shift+Enter: ahora llama a `insertLineBreak()` e inserta `\\v` (salto manual de línea), en vez de insertar `\\n` (salto de párrafo). Así, las marcas `↵` y `¶` corresponden a separadores distintos también al escribir, no solo al importar RTF.
+
+
+## Corrección de Enter, salto de párrafo y salto de página (2026-12-01)
+
+- Se unificó el comportamiento del teclado físico y el teclado en pantalla:
+  - Enter: salto manual de línea (`\\v`), conserva el párrafo y muestra `↵` con las marcas activadas.
+  - L + Enter: salto de párrafo (`\\n`), muestra `¶` con las marcas activadas.
+  - ZL + Enter: salto de página (`\\f`), muestra `⇩` con las marcas activadas.
+- El salto de página ahora es un separador propio y no se implementa como la combinación de salto de párrafo más salto de página. La exportación RTF ya traduce `\\f` a `\\page`.
+- Las funciones que determinan el inicio y el final de un párrafo reconocen tanto `\\n` como `\\f`, para que el contenido posterior a un salto de página constituya un párrafo nuevo y pueda tener formato independiente.
+- En el teclado en pantalla se conserva la lógica de lista: L+Enter termina el elemento/lista actual en vez de continuar automáticamente la viñeta.
+- No se ha solicitado ni ejecutado una compilación manual ni se han realizado pruebas en hardware. Los commits pueden activar los flujos automáticos de GitHub Actions.
+- Rama: `work/diagnostico-inicial`; `main` no se modifica.
