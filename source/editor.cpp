@@ -137,6 +137,9 @@ namespace
     int manualFadeMode = 0; // 1: entrada, 4: salida
     u64 manualFadeStart = 0;
     int listStyleIndex = 0;
+    bool searchReplaceOpen=false,searchFieldActive=false;
+    std::string searchText,replaceText;
+    std::size_t searchCursor=0,searchMatchStart=std::string::npos;
     float typingFontSize = 12.0f;
     u32 typingTextColor = COLOR_CARBON;
     u32 typingBackgroundColor = COLOR_BLANCO;
@@ -2185,6 +2188,79 @@ namespace
         drawText(title,18.0f,titleY,scale,COLOR_PAPEL);
     }
 
+    std::string foldSearchText(const std::string& value)
+    {
+        std::string folded=value;
+        for(char& ch:folded) ch=static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+        return folded;
+    }
+
+    bool findNextSearchMatch()
+    {
+        searchMatchStart=std::string::npos;
+        if(searchText.empty() || document.empty()) return false;
+        const std::string haystack=foldSearchText(document),needle=foldSearchText(searchText);
+        const std::size_t from=std::min(searchCursor,document.size());
+        std::size_t found=haystack.find(needle,from);
+        if(found==std::string::npos && from>0) found=haystack.find(needle,0);
+        if(found==std::string::npos) return false;
+        searchMatchStart=found; searchCursor=found+needle.size();
+        cursorPosition=found; selectionAnchor=found+searchText.size();
+        hasSelection=true; selectionMode=false; preferredVerticalColumn=-1;
+        buildVisualLines(); updateScroll(); cursorLastMoved=osGetTime();
+        return true;
+    }
+
+    bool replaceCurrentSearchMatch()
+    {
+        if(searchText.empty() || replaceText.empty()) return false;
+        if(searchMatchStart==std::string::npos && !findNextSearchMatch()) return false;
+        const std::string haystack=foldSearchText(document),needle=foldSearchText(searchText);
+        if(haystack.compare(searchMatchStart,needle.size(),needle)!=0)
+            if(!findNextSearchMatch()) return false;
+        if(searchMatchStart==std::string::npos) return false;
+        const std::size_t at=searchMatchStart;
+        cursorPosition=at+searchText.size(); selectionAnchor=at; hasSelection=true; selectionMode=false;
+        pushUndo(); deleteSelection(); insertDocumentText(at,replaceText);
+        cursorPosition=at+replaceText.size(); clearSelection(); searchCursor=cursorPosition; searchMatchStart=std::string::npos;
+        buildVisualLines(); updateScroll(); markModified();
+        return true;
+    }
+
+    int replaceAllSearchMatches()
+    {
+        if(searchText.empty()) return 0;
+        const std::string needle=foldSearchText(searchText);
+        std::size_t pos=0; int count=0;
+        while(pos<document.size())
+        {
+            const std::string haystack=foldSearchText(document);
+            const std::size_t found=haystack.find(needle,pos);
+            if(found==std::string::npos) break;
+            cursorPosition=found+searchText.size(); selectionAnchor=found; hasSelection=true; selectionMode=false;
+            if(count==0) pushUndo();
+            deleteSelection(); insertDocumentText(found,replaceText);
+            pos=found+replaceText.size(); ++count;
+        }
+        if(count){ clearSelection(); cursorPosition=std::min(pos,document.size()); buildVisualLines(); updateScroll(); markModified(); }
+        searchCursor=0; searchMatchStart=std::string::npos; return count;
+    }
+
+    void drawSearchReplace()
+    {
+        C2D_DrawRectSolid(8,29,0.10f,304,202,COLOR_PAPEL);
+        C2D_DrawRectSolid(8,29,0.11f,304,1,COLOR_BORDE);
+        C2D_DrawRectSolid(8,230,0.11f,304,1,COLOR_BORDE);
+        drawMenuBanner(uiText("BUSCAR Y REEMPLAZAR"));
+        drawCloseButton(286.0f,30.0f);
+        drawText(uiText("BUSCAR"),20,66,0.34f,COLOR_CARBON);
+        drawText(searchText.empty()?uiText("Toca el teclado para escribir"):searchText.c_str(),22,88,0.38f,searchFieldActive?COLOR_MUSGO:COLOR_CARBON);
+        drawText(uiText("REEMPLAZAR POR"),20,121,0.34f,COLOR_CARBON);
+        drawText(replaceText.empty()?uiText("Texto de reemplazo"):replaceText.c_str(),22,143,0.38f,!searchFieldActive?COLOR_MUSGO:COLOR_CARBON);
+        drawText(uiText("A: cambiar campo   R: siguiente   ZR: reemplazar"),20,181,0.25f,COLOR_SECUNDARIO);
+        drawText(uiText("Y: reemplazar todo   B: cerrar"),20,199,0.25f,COLOR_SECUNDARIO);
+    }
+
     void drawFormatMenu()
     {
         C2D_DrawRectSolid(8,29,0.20f,304,202,COLOR_PAPEL);
@@ -3960,6 +4036,7 @@ namespace
         updateScroll();
 
         drawDocument();
+        if(searchReplaceOpen) drawSearchReplace();
 
         if(hudVisible)
             drawInfoBars();
@@ -4151,6 +4228,14 @@ namespace
             mainMenuOpen=false;
             mainMenuTouchArmed=-1;
             mainMenuNotice=false;
+            return;
+        }
+        if(searchReplaceOpen)
+        {
+            std::string& target=searchFieldActive?searchText:replaceText;
+            if(key==103) { if(!target.empty()) { const std::size_t p=previousUTF8(target,target.size()); target.erase(p); } return; }
+            if(key==101) { target.push_back(' '); return; }
+            if(key>=0 && key<50) { const int rr=key/10,cc=key%10; const char* value=getKeyLabel(keyboard[rr][cc],shift,alt,capsLock); if(value && value[0]) target+=value; }
             return;
         }
         if(key>=201 && key<=225)
@@ -4592,6 +4677,26 @@ void Editor_Run()
         }
 
         bool closedMenuWithB=false;
+
+        if((pressed&(KEY_L|KEY_X))==(KEY_L|KEY_X) && !mainMenuOpen && !formatMenuOpen)
+        {
+            searchReplaceOpen=!searchReplaceOpen;
+            searchFieldActive=true;
+            searchMatchStart=std::string::npos;
+            activeTouchKey=-1; nextRepeatTime=0; lastLPress=0;
+        }
+        if(searchReplaceOpen)
+        {
+            if(pressed&KEY_B) { searchReplaceOpen=false; searchMatchStart=std::string::npos; clearSelection(); }
+            else if(pressed&KEY_A) searchFieldActive=!searchFieldActive;
+            else if(pressed&KEY_R) { searchCursor=0; findNextSearchMatch(); }
+            else if(pressed&KEY_ZR) replaceCurrentSearchMatch();
+            else if(pressed&KEY_Y) replaceAllSearchMatches();
+            if(!searchReplaceOpen) { drawEditor(false,false); continue; }
+            processTouch(shift,alt);
+            drawEditor(shift,alt);
+            continue;
+        }
 
         if((pressed&KEY_START) && !mainMenuOpen)
         {
