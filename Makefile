@@ -233,8 +233,7 @@ clean:
 	        $(TARGET).smdh $(TARGET).elf \
 	        $(ROMFS)/splash.t3x $(ROMFS)/close_red.t3x \
 	        $(ROMFS)/diagram_es.t3x $(ROMFS)/diagram_es_resized.png \
-	        $(ROMFS)/diagram_en.t3x $(ROMFS)/diagram_en_resized.png \
-	
+	        $(ROMFS)/diagram_en.t3x $(ROMFS)/diagram_en_resized.png
 
 # --------------------------------------------------
 # Conversion de graficos adicionales
