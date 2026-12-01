@@ -124,6 +124,8 @@ namespace
     int confirmationTouchArmed = -1;
     bool manualOpen = false;
     float manualPanX = 0.0f, manualPanY = 0.0f;
+    u32 manualPanDpadKey = 0;
+    u64 nextManualPanRepeat = 0;
     bool saveNameConfirmationOpen = false;
     bool saveNameJustOpened = false;
     std::string pendingSaveName;
@@ -3623,7 +3625,7 @@ namespace
             {"L",COLOR_NARANJA,true,false,false},{" y ",COLOR_CARBON,false,false,false},
             {"ZL",COLOR_NARANJA,true,false,false},{" sirven como ",COLOR_CARBON,false,false,false},
             {"modificadores",COLOR_NARANJA,true,false,false},
-            {", tanto para el teclado como para los botones. Para consultar todas las funciones del programa, navegar la pantalla superior con el Circle Pad.",COLOR_CARBON,false,false,false}
+            {", tanto para el teclado como para los botones. Para consultar todas las funciones del programa, muévete en cualquier dirección para navegar el diagrama superior.",COLOR_CARBON,false,false,false}
         };
         drawManualParagraph(p1,sizeof(p1)/sizeof(p1[0]),y);
         drawManualParagraph(p2,sizeof(p2)/sizeof(p2[0]),y);
@@ -4288,6 +4290,8 @@ void Editor_Run()
                 activeTouchKey=-1;
                 navigationKey=0;
                 nextNavigationRepeat=0;
+                manualPanDpadKey=0;
+                nextManualPanRepeat=0;
             }
             else if((pressed&KEY_TOUCH) && manualFadeMode==0)
             {
@@ -4304,6 +4308,36 @@ void Editor_Run()
                 const float maxY=image.subtex?std::max(0.0f,static_cast<float>(image.subtex->height)*0.75f-240.0f):0.0f;
                 if(std::abs(static_cast<int>(pad.dx))>16) manualPanX+=static_cast<float>(pad.dx)*0.035f;
                 if(std::abs(static_cast<int>(pad.dy))>16) manualPanY-=static_cast<float>(pad.dy)*0.035f;
+
+                // La cruceta desplaza el diagrama por pasos y repite al mantener la dirección.
+                const u32 directions[]={KEY_UP,KEY_DOWN,KEY_LEFT,KEY_RIGHT};
+                u32 dpadPressed=0,dpadHeld=0;
+                for(u32 key:directions) if(pressed&key) { dpadPressed=key; break; }
+                for(u32 key:directions) if(held&key) { dpadHeld=key; break; }
+                auto panWithDpad=[&](u32 key)
+                {
+                    constexpr float step=24.0f;
+                    if(key==KEY_UP) manualPanY-=step;
+                    else if(key==KEY_DOWN) manualPanY+=step;
+                    else if(key==KEY_LEFT) manualPanX-=step;
+                    else if(key==KEY_RIGHT) manualPanX+=step;
+                };
+                if(dpadPressed)
+                {
+                    panWithDpad(dpadPressed);
+                    manualPanDpadKey=dpadPressed;
+                    nextManualPanRepeat=now+PHYSICAL_REPEAT_DELAY;
+                }
+                else if(dpadHeld && dpadHeld==manualPanDpadKey && now>=nextManualPanRepeat)
+                {
+                    panWithDpad(dpadHeld);
+                    nextManualPanRepeat=now+PHYSICAL_REPEAT_INTERVAL;
+                }
+                else if(!dpadHeld)
+                {
+                    manualPanDpadKey=0;
+                    nextManualPanRepeat=0;
+                }
                 manualPanX=std::max(0.0f,std::min(maxX,manualPanX));
                 manualPanY=std::max(0.0f,std::min(maxY,manualPanY));
             }

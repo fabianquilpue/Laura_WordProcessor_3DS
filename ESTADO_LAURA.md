@@ -439,3 +439,11 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - Rama de trabajo: work/diagnostico-inicial. No se modifica main.
 - Archivos modificados: source/editor.cpp, Makefile y ESTADO_LAURA.md.
 - Compilación y prueba en Nintendo 3DS pendientes; el resultado visual no se considera validado hasta probarlo en consola.
+
+
+## Navegación del diagrama del manual con cruceta (01-12-2026)
+
+- Se añadió navegación del diagrama de la pantalla superior mediante la cruceta: cada pulsación desplaza la imagen y mantener una dirección repite el movimiento. Se conserva el control analógico del Circle Pad.
+- Se actualizó la instrucción de la pantalla inferior a: «Para consultar todas las funciones del programa, muévete en cualquier dirección para navegar el diagrama superior».
+- Rama: work/diagnostico-inicial. main no se modifica.
+- Compilación y validación en consola pendientes.
