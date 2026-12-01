@@ -2305,7 +2305,7 @@ namespace
 
         drawKey({18,60,42,23},"-",false,0.48f);
         char sizeLabel[32];
-        float displayedSize=getCursorStyle().size;
+        float displayedSize=hasSelection?getCursorStyle().size:typingFontSize;
         const bool mixedSelection=selectionHasMixedFontSizes(displayedSize);
         if(mixedSelection)
             std::snprintf(sizeLabel,sizeof(sizeLabel),"%s",uiText("Varios tamaños"));
@@ -4056,7 +4056,7 @@ namespace
                     pos=finish;
                 }
             }
-            paragraphWeights.push_back(lines);
+            paragraphWeights.push_back(lines+1); // incluye el espacio entre párrafos para equilibrar las páginas
             totalWeight+=lines;
         }
 
@@ -4128,7 +4128,7 @@ namespace
             if(paragraphIndex+1<pageEnd)
             {
                 x=left;
-                y+=lineHeight*0.62f;
+                y+=lineHeight*0.80f; // separación de párrafo clara, equivalente a un espacio doble moderado
             }
         }
         return totalPages;
@@ -4182,12 +4182,10 @@ namespace
         C2D_DrawRectSolid(8,8,0.21f,304,1,COLOR_BORDE);
         C2D_DrawRectSolid(8,231,0.21f,304,1,COLOR_BORDE);
         drawMenuBanner(mainMenuEnglish?"USER MANUAL":"MANUAL DEL USUARIO",12.0f,25.0f,0.44f);
-        drawCloseButton(286.0f,16.5f,0.97f);
+        drawCloseButton(286.0f,13.5f,0.97f); // centro vertical alineado con el banner
         manualTotalPages=2;
         manualPage=std::max(0,std::min(manualPage,manualTotalPages-1));
-        drawFlowTextPage(paragraphs,manualPage,manualTotalPages,0.46f,18.0f,57.0f,191.0f);
-        const std::string pageLabel=std::to_string(manualPage+1)+" / 2";
-        drawText(pageLabel.c_str(),20.0f,211.0f,0.34f,COLOR_SECUNDARIO,0.98f);
+        drawFlowTextPage(paragraphs,manualPage,manualTotalPages,0.46f,18.0f,57.0f,188.0f);
         if(manualPage>0)
             drawKey({18.0f,202.0f,122.0f,25.0f},mainMenuEnglish?"Previous":"Anterior",false,0.37f);
         if(manualPage+1<manualTotalPages)
@@ -4325,12 +4323,10 @@ namespace
         C2D_DrawRectSolid(8,8,0.21f,304,1,COLOR_BORDE);
         C2D_DrawRectSolid(8,231,0.21f,304,1,COLOR_BORDE);
         drawMenuBanner(mainMenuEnglish?"ABOUT LAURA":"ACERCA DE LAURA",12.0f,25.0f,0.44f);
-        drawCloseButton(286.0f,16.5f,0.97f);
+        drawCloseButton(286.0f,13.5f,0.97f); // centro vertical alineado con el banner
         aboutTotalPages=4;
         aboutPage=std::max(0,std::min(aboutPage,aboutTotalPages-1));
-        drawFlowTextPage(paragraphs,aboutPage,aboutTotalPages,0.40f,22.0f,58.0f,191.0f);
-        const std::string pageLabel=std::to_string(aboutPage+1)+" / 4";
-        drawText(pageLabel.c_str(),20.0f,211.0f,0.34f,COLOR_SECUNDARIO,0.98f);
+        drawFlowTextPage(paragraphs,aboutPage,aboutTotalPages,0.39f,16.5f,58.0f,187.0f);
         if(aboutPage>0)
             drawKey({18.0f,202.0f,122.0f,25.0f},mainMenuEnglish?"Previous":"Anterior",false,0.37f);
         if(aboutPage+1<aboutTotalPages)
@@ -4998,7 +4994,7 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
     aboutOpen=false;
     aboutPage=0;
     mainMenuSelection=0;
-    mainMenuEnglish=false;
+    mainMenuEnglish=false; // primera instalación: castellano
     {
         FILE* languageFile=std::fopen(LANGUAGE_PATH,"rb");
         if(languageFile)
@@ -5006,7 +5002,28 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
             char languageValue[3]={0};
             const std::size_t languageBytes=std::fread(languageValue,1,2,languageFile);
             std::fclose(languageFile);
+            // Solo una preferencia EN explícita activa el inglés; ES o datos inválidos usan castellano.
             mainMenuEnglish=(languageBytes==2 && languageValue[0]=='E' && languageValue[1]=='N');
+            if(languageBytes!=2 || !((languageValue[0]=='E' && languageValue[1]=='N') ||
+                                     (languageValue[0]=='E' && languageValue[1]=='S')))
+            {
+                languageFile=std::fopen(LANGUAGE_PATH,"wb");
+                if(languageFile)
+                {
+                    std::fwrite("ES",1,2,languageFile);
+                    std::fclose(languageFile);
+                }
+            }
+        }
+        else
+        {
+            // Crear la preferencia inicial para que futuras ejecuciones sean deterministas.
+            languageFile=std::fopen(LANGUAGE_PATH,"wb");
+            if(languageFile)
+            {
+                std::fwrite("ES",1,2,languageFile);
+                std::fclose(languageFile);
+            }
         }
     }
     mainMenuNotice=false;
@@ -5074,7 +5091,7 @@ void Editor_Run()
             lastAutoSaveTime=now;
         }
 
-        if(!manualOpen && !aboutOpen && !mainMenuOpen && !formatMenuOpen && confirmationAction==0)
+        if(!manualOpen && !aboutOpen && !mainMenuOpen && confirmationAction==0)
             process3DSlider(now);
         else
             reset3DSliderAnchor();
@@ -5089,7 +5106,7 @@ void Editor_Run()
             {
                 touchPosition touch; hidTouchRead(&touch);
                 const float tx=static_cast<float>(touch.px),ty=static_cast<float>(touch.py);
-                if(tx>=286.0f && tx<=308.0f && ty>=16.0f && ty<=38.0f)
+                if(tx>=286.0f && tx<=308.0f && ty>=13.0f && ty<=35.0f)
                 { manualFadeMode=4; manualFadeStart=now; }
                 else if(ty>=198.0f && ty<=235.0f)
                 {
@@ -5125,7 +5142,7 @@ void Editor_Run()
             {
                 touchPosition touch; hidTouchRead(&touch);
                 const float tx=static_cast<float>(touch.px),ty=static_cast<float>(touch.py);
-                if(tx>=286.0f && tx<=308.0f && ty>=16.0f && ty<=38.0f)
+                if(tx>=286.0f && tx<=308.0f && ty>=13.0f && ty<=35.0f)
                 {
                     manualFadeMode=4;
                     manualFadeStart=now;
