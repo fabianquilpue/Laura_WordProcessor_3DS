@@ -422,3 +422,5 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - Se añadió una etapa de preprocesamiento que reduce proporcionalmente el diagrama a un máximo de 1024×1024 sin recortarlo, antes de convertirlo a T3X. La imagen se presenta a escala 0,75 y sigue siendo desplazable con Circle Pad.
 - Se agregó la comprobación/instalación de ImageMagick en el entorno de compilación y una validación de existencia del recurso en el workflow.
 - El nuevo build debe confirmar la conversión y compilación completas.
+
+- Se solicita una nueva compilación después del preprocesamiento del diagrama; el siguiente run debe corresponder al commit posterior a `480f96d0abc97d0ffe0fdca1d97971a30e66c566`.
