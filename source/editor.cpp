@@ -4122,9 +4122,12 @@ namespace
         // completos. Entre esas soluciones, minimiza la diferencia de carga.
         // No se pueden solicitar más páginas que párrafos: cada página debe
         // recibir al menos un párrafo.
+        // desiredPages es el mínimo de páginas, no un límite rígido.
+        // Si el texto no cabe respetando párrafos completos y el área segura,
+        // se prueban páginas adicionales hasta encontrar una distribución válida.
         const int firstPageCount=desiredPages>0
             ?std::max(1,std::min(desiredPages,paragraphCount)):1;
-        const int lastPageCount=desiredPages>0?firstPageCount:paragraphCount;
+        const int lastPageCount=paragraphCount;
         for(int pageCount=firstPageCount;pageCount<=lastPageCount;++pageCount)
         {
             std::vector<std::vector<float>> cost(

@@ -755,3 +755,11 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - En las cuatro secciones, la cruceta izquierda/derecha selecciona «Anterior»/«Siguiente» y A ejecuta la opción seleccionada. B cierra la sección. La opción «Siguiente» se selecciona inicialmente; «Anterior» no se dibuja en la primera página y «Siguiente» no se dibuja en la última. Si se intenta ejecutar una opción inexistente, la acción no hace nada.
 - Los controles táctiles de cambio de página y cierre se conservan. En el Manual, la cruceta vertical continúa desplazando el diagrama; Circle Pad y C-Stick mantienen navegación analógica completa.
 - Rama de trabajo: `work/diagnostico-inicial`; `main` permanece intacta. La compilación automatizada debe verificarse en GitHub Actions; la presentación y navegación requieren prueba posterior en Nintendo 3DS real.
+
+## Reserva efectiva del área de navegación en Manual y Acerca de (2026-12-01)
+
+- Se comprobó que los botones Anterior/Siguiente ocupan la franja inferior desde y=202 hasta y=227 en la pantalla inferior. El texto de las cuatro secciones termina en y=187 (Acerca de/About) o y=188 (Manual/User manual), dejando al menos 14 px de separación vertical antes de los botones.
+- Se corrigió el paginador para que el número de páginas solicitado sea un mínimo y no un máximo. El Manual mantiene dos páginas cuando el contenido cabe, pero agrega páginas automáticamente si una distribución equilibrada de párrafos completos no cabe en el área segura. «Acerca de» conserva su paginación dinámica.
+- La búsqueda de distribución solo acepta bloques de párrafos cuya altura medida cabe en el espacio disponible; continúa priorizando una carga vertical equilibrada y el orden original del contenido. No se recorta, omite ni duplica texto.
+- Se conserva el margen entre texto y controles en castellano e inglés. Los botones no comparten el área de dibujo del texto.
+- Rama: `work/diagnostico-inicial`; `main` permanece intacta. La compilación automática se verificará en GitHub Actions. La comprobación visual definitiva requiere probar el artefacto en una Nintendo 3DS real.
