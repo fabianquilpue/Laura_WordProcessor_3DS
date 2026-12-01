@@ -1095,6 +1095,7 @@ namespace
     }
 
     std::size_t getListPrefixLength(std::size_t paragraphStart,int* number=nullptr);
+    void renumberNumberedListFrom(std::size_t paragraphStart,int number);
 
     void insertParagraphBreak()
     {
@@ -1121,6 +1122,12 @@ namespace
             if(cursorPosition<start+prefix) cursorPosition=start+prefix;
             const std::string nextPrefix=number>0?std::to_string(number+1)+". ":document.compare(start,4,"• ")==0?"• ":document.compare(start,4,"– ")==0?"– ":"- ";
             const std::string insertion="\n"+nextPrefix; insertDocumentText(cursorPosition,insertion); cursorPosition+=insertion.size();
+            if(number>0)
+            {
+                const std::size_t newItemStart=getParagraphEnd(start)+1;
+                const std::size_t followingItemStart=getParagraphEnd(newItemStart)+1;
+                renumberNumberedListFrom(followingItemStart,number+2);
+            }
         }
         clearSelection(); preferredVerticalColumn=-1; buildVisualLines(); updateScroll(); markModified();
     }
@@ -2265,6 +2272,53 @@ namespace
         return 0;
     }
 
+    void renumberNumberedListFrom(std::size_t paragraphStart,int number)
+    {
+        std::size_t p=paragraphStart;
+        while(p<document.size())
+        {
+            int oldNumber=0;
+            const std::size_t oldLength=getListPrefixLength(p,&oldNumber);
+            if(!oldLength || oldNumber<=0) break;
+            const std::string replacement=std::to_string(number)+". ";
+            if(document.compare(p,oldLength,replacement)!=0)
+            {
+                const TextStyle prefixStyle=getCharacterStyleAt(p);
+                const std::ptrdiff_t delta=static_cast<std::ptrdiff_t>(replacement.size())-static_cast<std::ptrdiff_t>(oldLength);
+                std::map<std::size_t,TextStyle> styles;
+                for(const auto& e:characterStyles)
+                {
+                    if(e.first<p) styles[e.first]=e.second;
+                    else if(e.first>=p+oldLength) styles[static_cast<std::size_t>(static_cast<std::ptrdiff_t>(e.first)+delta)]=e.second;
+                }
+                document.replace(p,oldLength,replacement);
+                for(std::size_t q=0;q<replacement.size();)
+                {
+                    const std::size_t next=nextUTF8(document,p+q);
+                    styles[p+q]=prefixStyle; q=next-p;
+                }
+                characterStyles.swap(styles);
+                auto shiftKeys=[&](auto& values)
+                {
+                    using Map=std::decay_t<decltype(values)>;
+                    Map shifted;
+                    for(const auto& e:values)
+                    {
+                        if(e.first<p) shifted[e.first]=e.second;
+                        else if(e.first>=p+oldLength)
+                            shifted[static_cast<std::size_t>(static_cast<std::ptrdiff_t>(e.first)+delta)]=e.second;
+                    }
+                    values.swap(shifted);
+                };
+                shiftKeys(paragraphIndents); shiftKeys(paragraphAlignments); shiftKeys(paragraphLineSpacing);
+            }
+            ++number;
+            const std::size_t end=getParagraphEnd(p);
+            if(end>=document.size()) break;
+            p=end+1;
+        }
+    }
+
     void applySelectedListStyle()
     {
         if(!hasSelection) return;
@@ -3153,7 +3207,7 @@ namespace
     void drawSizeIndicator(u64 now)
     {
         if(!sizeIndicatorVisible || now>=sizeIndicatorUntil) return;
-        const float x=358.0f,y=132.0f,size=42.0f;
+        const float x=358.0f,y=120.0f,size=42.0f;
         C2D_DrawRectSolid(x,y,0.985f,size,size,COLOR_MUSGO);
         C2D_DrawRectSolid(x,y,0.986f,size,2.0f,COLOR_BLANCO);
         C2D_DrawRectSolid(x,y+size-2.0f,0.986f,size,2.0f,COLOR_BLANCO);
