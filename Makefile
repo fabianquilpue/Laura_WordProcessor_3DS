@@ -226,10 +226,10 @@ $(ROMFS)/diagram_en.t3x: $(ROMFS)/diagram_en_resized.png
 
 $(ROMFS)/manual_es_resized.png: assets/manual/manual_es.png
 	@mkdir -p $(ROMFS)
-	@if command -v magick >/dev/null 2>&1; then \\
-		magick $< -resize '1024x1024>' $@; \\
-	else \\
-		convert $< -resize '1024x1024>' $@; \\
+	@if command -v magick >/dev/null 2>&1; then \
+		magick $< -resize '1024x1024>' $@; \
+	else \
+		convert $< -resize '1024x1024>' $@; \
 	fi
 
 $(ROMFS)/manual_es.t3x: $(ROMFS)/manual_es_resized.png
@@ -238,10 +238,10 @@ $(ROMFS)/manual_es.t3x: $(ROMFS)/manual_es_resized.png
 
 $(ROMFS)/manual_en_resized.png: assets/manual/manual_en.png
 	@mkdir -p $(ROMFS)
-	@if command -v magick >/dev/null 2>&1; then \\
-		magick $< -resize '1024x1024>' $@; \\
-	else \\
-		convert $< -resize '1024x1024>' $@; \\
+	@if command -v magick >/dev/null 2>&1; then \
+		magick $< -resize '1024x1024>' $@; \
+	else \
+		convert $< -resize '1024x1024>' $@; \
 	fi
 
 $(ROMFS)/manual_en.t3x: $(ROMFS)/manual_en_resized.png
@@ -258,8 +258,8 @@ clean:
 	        $(TARGET).smdh $(TARGET).elf \
 	        $(ROMFS)/splash.t3x $(ROMFS)/close_red.t3x \
 	        $(ROMFS)/diagram_es.t3x $(ROMFS)/diagram_es_resized.png \
-	        $(ROMFS)/diagram_en.t3x $(ROMFS)/diagram_en_resized.png \\
-	        $(ROMFS)/manual_es.t3x $(ROMFS)/manual_es_resized.png \\
+	        $(ROMFS)/diagram_en.t3x $(ROMFS)/diagram_en_resized.png \
+	        $(ROMFS)/manual_es.t3x $(ROMFS)/manual_es_resized.png \
 	        $(ROMFS)/manual_en.t3x $(ROMFS)/manual_en_resized.png
 
 # --------------------------------------------------
