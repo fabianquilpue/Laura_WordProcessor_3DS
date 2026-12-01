@@ -413,7 +413,9 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - El indicador del cursor se dibuja ahora por delante de los glifos para que no quede oculto cuando está sobre una letra. Los indicadores N/K/S consultan el estado de escritura actualizado inmediatamente.
 - Se elevó el título del menú de inicio, se amplió el paso vertical entre filas y se aumentó ligeramente la fuente. Se ajustaron las zonas táctiles correspondientes.
 - Archivos modificados: `source/editor.cpp`, `Makefile` y `ESTADO_LAURA.md`. Rama: `work/diagnostico-inicial`; `main` no se modifica.
-- La compilación y la validación en consola quedan pendientes de verificación.
+- Build #106 (run ID `46553958891`) completado con éxito sobre el commit `fff749ce9a89be1da8ea6ca5850cd62d5e3ec36a`. Se generaron y verificaron `Laura.3dsx`, `Laura.smdh` y `Laura.elf`.
+- Artefacto: `Laura-Nintendo-3DS-106-fff749ce9a89be1da8ea6ca5850cd62d5e3ec36a`, ID `15442038438`, 2.770.389 bytes. SHA-256 del ZIP: `c6680f134c8dec1e61e4f0a2a10c6c0b4e0e7b4f00d047bc6dada164767501c3`. Expira el 01-03-2027.
+- La compilación no sustituye la validación funcional en una Nintendo 3DS real; queda pendiente la prueba del usuario. `main` permanece intacta.
 
 
 ## Compatibilidad del diagrama de alta resolución (01-12-2026)
