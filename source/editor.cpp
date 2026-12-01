@@ -2293,7 +2293,7 @@ namespace
         C2D_DrawLine(x+17.0f,y+5.0f,C2D_Color32(170,55,55,255),x+5.0f,y+17.0f,C2D_Color32(170,55,55,255),1.5f,1.5f);
     }
 
-    void drawMenuBanner(const char* title,float y=29.0f,float h=24.0f,float scale=0.40f)
+    void drawMenuBanner(const char* title,float y=29.0f,float h=24.0f,float scale=0.40f,float depth=0.24f)
     {
         const u32 moss=C2D_Color32(78,122,101,255);
         const float x=8.0f,w=304.0f;
@@ -2303,7 +2303,7 @@ namespace
             const float dy=std::fabs((static_cast<float>(row)+0.5f)-h*0.5f);
             const float inset=r-std::sqrt(std::max(0.0f,r*r-dy*dy));
             C2D_DrawRectSolid(
-                x+inset,y+static_cast<float>(row),0.24f,
+                x+inset,y+static_cast<float>(row),depth,
                 w-2.0f*inset,1.0f,moss
             );
         }
@@ -2314,7 +2314,7 @@ namespace
         float titleWidth=0.0f,titleHeight=0.0f;
         C2D_TextGetDimensions(&titleText,scale,scale,&titleWidth,&titleHeight);
         const float titleY=y+(h-titleHeight)*0.5f;
-        drawText(title,18.0f,titleY,scale,COLOR_PAPEL);
+        drawText(title,18.0f,titleY,scale,COLOR_PAPEL,depth+0.01f);
     }
 
     std::string foldSearchText(const std::string& value)
@@ -4016,7 +4016,7 @@ namespace
         const char* browserTitle=mainMenuEnglish
             ? (fileBrowserMode==0?"OPEN DOCUMENT":"SAVE AS")
             : (fileBrowserMode==0?"ABRIR DOCUMENTO":"GUARDAR COMO");
-        drawMenuBanner(browserTitle,12.0f,30.0f,0.48f);
+        drawMenuBanner(browserTitle,12.0f,30.0f,0.48f,0.98f);
         drawCloseButton(286.0f,16.0f,0.99f);
         const char* instruction=(fileBrowserMode==0 && !fileBrowserEntries.empty())
             ? (mainMenuEnglish?"Select a document from the list":"Selecciona un documento de la lista")
