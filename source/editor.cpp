@@ -1094,9 +1094,35 @@ namespace
         insertCharacter("\v");
     }
 
+    std::size_t getListPrefixLength(std::size_t paragraphStart,int* number=nullptr);
+
     void insertParagraphBreak()
     {
-        insertCharacter("\n");
+        if(hasSelection) { insertCharacter("\n"); return; }
+        const std::size_t start=getParagraphStart(cursorPosition); int number=0;
+        const std::size_t prefix=getListPrefixLength(start,&number);
+        if(!prefix) { insertCharacter("\n"); return; }
+        const std::size_t end=getParagraphEnd(start); pushUndo();
+        if(end==start+prefix)
+        {
+            document.erase(start,prefix);
+            std::map<std::size_t,TextStyle> styles;
+            for(const auto& e:characterStyles) { if(e.first<start) styles[e.first]=e.second; else if(e.first>=start+prefix) styles[e.first-prefix]=e.second; }
+            characterStyles.swap(styles);
+            std::map<std::size_t,int> indents,alignments; std::map<std::size_t,float> spacings;
+            for(const auto& e:paragraphIndents) indents[e.first>=start+prefix?e.first-prefix:e.first]=e.second;
+            for(const auto& e:paragraphAlignments) alignments[e.first>=start+prefix?e.first-prefix:e.first]=e.second;
+            for(const auto& e:paragraphLineSpacing) spacings[e.first>=start+prefix?e.first-prefix:e.first]=e.second;
+            paragraphIndents.swap(indents); paragraphAlignments.swap(alignments); paragraphLineSpacing.swap(spacings);
+            cursorPosition=start;
+        }
+        else
+        {
+            if(cursorPosition<start+prefix) cursorPosition=start+prefix;
+            const std::string nextPrefix=number>0?std::to_string(number+1)+". ":document.compare(start,4,"• ")==0?"• ":document.compare(start,4,"– ")==0?"– ":"- ";
+            const std::string insertion="\n"+nextPrefix; insertDocumentText(cursorPosition,insertion); cursorPosition+=insertion.size();
+        }
+        clearSelection(); preferredVerticalColumn=-1; buildVisualLines(); updateScroll(); markModified();
     }
 
     void insertPageBreak()
@@ -1125,8 +1151,11 @@ namespace
         }
     }
 
+    void syncTypingStyleToCursor();
+
     void finishCursorMovement()
     {
+        syncTypingStyleToCursor();
         if(selectionMode)
             hasSelection=(cursorPosition!=selectionAnchor);
 
@@ -1228,14 +1257,29 @@ namespace
     void moveCursorToParagraphBoundary(bool toEnd,bool selecting)
     {
         prepareCursorMovement(selecting);
+        const std::size_t start=getParagraphStart(cursorPosition),end=getParagraphEnd(cursorPosition);
+        if(toEnd) cursorPosition=(cursorPosition>=end && end<document.size())?getParagraphEnd(end+1):end;
+        else cursorPosition=(cursorPosition<=start && start>0)?getParagraphStart(start-1):start;
+        preferredVerticalColumn=-1; finishCursorMovement();
+    }
 
-        cursorPosition=toEnd
-            ?getParagraphEnd(cursorPosition)
-            :getParagraphStart(cursorPosition);
-
-        preferredVerticalColumn=-1;
-
-        finishCursorMovement();
+    void moveCursorToPageBoundary(bool forward,bool selecting)
+    {
+        buildVisualLines(); if(visualLines.empty()) return;
+        const std::size_t current=findCursorLine();
+        const float pageHeight=std::max(1.0f,TEXT_BOTTOM-TEXT_Y);
+        std::vector<std::size_t> pageStarts(1,0); float accumulated=0.0f;
+        for(std::size_t i=0;i<visualLines.size();++i)
+        {
+            if(i>0 && accumulated+0.001f>=pageHeight*pageStarts.size()) pageStarts.push_back(i);
+            accumulated+=getVisualLineHeight(i);
+        }
+        std::size_t page=0;
+        for(std::size_t i=0;i<pageStarts.size();++i) if(pageStarts[i]<=current) page=i;
+        std::size_t target=forward?std::min(page+1,pageStarts.size()-1):page;
+        if(!forward && current==pageStarts[page] && page>0) --target;
+        prepareCursorMovement(selecting); cursorPosition=visualLines[pageStarts[target]].first;
+        preferredVerticalColumn=-1; finishCursorMovement();
     }
 
     void moveCursorWord(int dir,bool selecting)
@@ -1456,7 +1500,22 @@ namespace
 
     TextStyle getCursorStyle()
     {
+        auto it=characterStyles.find(cursorPosition);
+        if(it!=characterStyles.end()) return it->second;
+        if(cursorPosition>0)
+        {
+            const std::size_t previous=previousUTF8(document,cursorPosition);
+            it=characterStyles.find(previous);
+            if(it!=characterStyles.end()) return it->second;
+        }
         return getCharacterStyleAt(cursorPosition);
+    }
+
+    void syncTypingStyleToCursor()
+    {
+        const TextStyle style=getCursorStyle();
+        boldEnabled=style.bold; italicEnabled=style.italic; underlineEnabled=style.underline;
+        typingFontSize=style.size; typingTextColor=style.color; typingBackgroundColor=style.background;
     }
 
     bool selectionHasMixedFontSizes(float& commonSize)
@@ -2196,6 +2255,16 @@ namespace
         markModified();
     }
 
+    std::size_t getListPrefixLength(std::size_t paragraphStart,int* number)
+    {
+        if(document.compare(paragraphStart,4,"• ")==0 || document.compare(paragraphStart,4,"– ")==0) return 4;
+        if(document.compare(paragraphStart,2,"- ")==0) return 2;
+        std::size_t p=paragraphStart; int value=0;
+        while(p<document.size() && std::isdigit(static_cast<unsigned char>(document[p]))) { value=std::min(9999,value*10+(document[p]-'0')); ++p; }
+        if(p>paragraphStart && p+1<document.size() && document[p]=='.' && document[p+1]==' ') { if(number) *number=value; return p-paragraphStart+2; }
+        return 0;
+    }
+
     void applySelectedListStyle()
     {
         if(!hasSelection) return;
@@ -2213,25 +2282,11 @@ namespace
         }
         pushUndo();
         std::ptrdiff_t anchorDelta=0,cursorDelta=0;
-        const std::string prefix=listStyleIndex==0?"• ":
-                                 listStyleIndex==1?"1. ":"– ";
-        for(auto it=starts.rbegin();it!=starts.rend();++it)
+        for(std::size_t index=starts.size();index>0;--index)
         {
-            const std::size_t p=*it;
-            std::size_t oldLength=0;
-            if(document.compare(p,2,"• ")==0 || document.compare(p,2,"– ")==0 ||
-               document.compare(p,2,"- ")==0)
-                oldLength=2;
-            else if(document.compare(p,3,"1. ")==0 ||
-                    document.compare(p,3,"2. ")==0 ||
-                    document.compare(p,3,"3. ")==0 ||
-                    document.compare(p,3,"4. ")==0 ||
-                    document.compare(p,3,"5. ")==0 ||
-                    document.compare(p,3,"6. ")==0 ||
-                    document.compare(p,3,"7. ")==0 ||
-                    document.compare(p,3,"8. ")==0 ||
-                    document.compare(p,3,"9. ")==0)
-                oldLength=3;
+            const std::size_t p=starts[index-1];
+            const std::string prefix=listStyleIndex==0?"• ":listStyleIndex==1?(std::to_string(index)+". "):"– ";
+            const std::size_t oldLength=getListPrefixLength(p,nullptr);
 
             if(oldLength)
             {
@@ -3086,9 +3141,9 @@ namespace
         {
             // El recorrido físico completo representa siempre 8–48 pt;
             // no depende del tamaño ni de la posición al iniciar el editor.
-            const float rawSize=MIN_FONT_SIZE+
-                (MAX_FONT_SIZE-MIN_FONT_SIZE)*position;
-            applySliderFontSize(rawSize);
+            const std::size_t count=sizeof(FONT_SIZE_STEPS)/sizeof(FONT_SIZE_STEPS[0]);
+            const std::size_t stop=static_cast<std::size_t>(std::floor(position*(count-1)+0.5f));
+            applySliderFontSize(FONT_SIZE_STEPS[std::min(stop,count-1)]);
         }
 
         if(sizeIndicatorVisible && now>=sizeIndicatorUntil)
@@ -3098,7 +3153,7 @@ namespace
     void drawSizeIndicator(u64 now)
     {
         if(!sizeIndicatorVisible || now>=sizeIndicatorUntil) return;
-        const float x=368.0f,y=137.0f,size=28.0f;
+        const float x=358.0f,y=132.0f,size=42.0f;
         C2D_DrawRectSolid(x,y,0.985f,size,size,COLOR_MUSGO);
         C2D_DrawRectSolid(x,y,0.986f,size,2.0f,COLOR_BLANCO);
         C2D_DrawRectSolid(x,y+size-2.0f,0.986f,size,2.0f,COLOR_BLANCO);
@@ -3110,9 +3165,9 @@ namespace
         C2D_TextParse(&t,textBuffer,label);
         C2D_TextOptimize(&t);
         float w=0.0f,h=0.0f;
-        C2D_TextGetDimensions(&t,0.40f,0.40f,&w,&h);
+        C2D_TextGetDimensions(&t,0.52f,0.52f,&w,&h);
         C2D_DrawText(&t,C2D_WithColor,x+(size-w)*0.5f,y+(size-h)*0.5f,
-                     0.99f,0.40f,0.40f,COLOR_BLANCO);
+                     0.99f,0.52f,0.52f,COLOR_BLANCO);
     }
 
     void resetDocumentForNewFile()
@@ -3158,10 +3213,11 @@ namespace
         C2D_DrawRectSolid(308,8,0.97f,4,224,COLOR_MUSGO);
 
         drawCenteredText("CONFIRMAR",160,23,0.58f,COLOR_MUSGO,0.99f);
-        drawCenteredText("Se perderán todos los cambios no guardados.",160,63,0.43f,COLOR_CARBON,0.99f);
+        drawCenteredText("CONFIRMAR",160.5f,23,0.58f,COLOR_MUSGO,0.99f);
+        drawCenteredText("Se perderán todos los cambios no guardados.",160,63,0.48f,COLOR_CARBON,0.99f);
         drawCenteredText("¿Quieres proceder?",160,96,0.46f,COLOR_CARBON,0.99f);
 
-        const float yesX=45.0f, noX=179.0f, optionY=137.0f;
+        const float yesX=57.0f, noX=191.0f, optionY=142.5f;
         const u32 yesFill=confirmationSelection==0
             ? C2D_Color32(70+glow/5,150+glow/3,91+glow/4,255)
             : C2D_Color32(78,145,94,255);
@@ -3169,16 +3225,16 @@ namespace
             ? C2D_Color32(190+glow/4,68+glow/6,68+glow/6,255)
             : C2D_Color32(190,82,82,255);
 
-        C2D_DrawRectSolid(yesX,optionY,0.98f,96,46,yesFill);
-        C2D_DrawRectSolid(noX,optionY,0.98f,96,46,noFill);
-        drawCenteredText("Sí",yesX+48,optionY+7,0.56f,COLOR_BLANCO,0.99f);
-        drawCenteredText("No",noX+48,optionY+7,0.56f,COLOR_BLANCO,0.99f);
+        C2D_DrawRectSolid(yesX,optionY,0.98f,72,35,yesFill);
+        C2D_DrawRectSolid(noX,optionY,0.98f,72,35,noFill);
+        drawCenteredText("Sí",yesX+36,optionY+4,0.50f,COLOR_BLANCO,0.99f);
+        drawCenteredText("No",noX+36,optionY+4,0.50f,COLOR_BLANCO,0.99f);
 
         const float selectedX=confirmationSelection==0?yesX:noX;
-        C2D_DrawRectSolid(selectedX-3,optionY-3,0.99f,102,2,COLOR_CARBON);
-        C2D_DrawRectSolid(selectedX-3,optionY+47,0.99f,102,2,COLOR_CARBON);
-        C2D_DrawRectSolid(selectedX-3,optionY-3,0.99f,2,52,COLOR_CARBON);
-        C2D_DrawRectSolid(selectedX+97,optionY-3,0.99f,2,52,COLOR_CARBON);
+        C2D_DrawRectSolid(selectedX-3,optionY-3,0.99f,78,2,COLOR_CARBON);
+        C2D_DrawRectSolid(selectedX-3,optionY+36,0.99f,78,2,COLOR_CARBON);
+        C2D_DrawRectSolid(selectedX-3,optionY-3,0.99f,2,41,COLOR_CARBON);
+        C2D_DrawRectSolid(selectedX+73,optionY-3,0.99f,2,41,COLOR_CARBON);
 
         drawCenteredText("A: confirmar     B: cancelar",160,204,0.42f,COLOR_MUSGO,0.99f);
     }
@@ -3736,125 +3792,53 @@ namespace
         }
     }
 
-    void performNavigation(u32 key,bool wordMode,bool selecting)
+    void performNavigation(u32 key,u32 modifier,bool selecting)
     {
         if(key==KEY_LEFT)
-        {
-            if(wordMode)
-                moveCursorWord(-1,selecting);
-            else
-                moveCursorHorizontal(-1,selecting);
-        }
+        { if(modifier==KEY_ZL) moveCursorToLineBoundary(false,selecting); else if(modifier==KEY_L) moveCursorWord(-1,selecting); else moveCursorHorizontal(-1,selecting); }
         else if(key==KEY_RIGHT)
-        {
-            if(wordMode)
-                moveCursorWord(1,selecting);
-            else
-                moveCursorHorizontal(1,selecting);
-        }
+        { if(modifier==KEY_ZL) moveCursorToLineBoundary(true,selecting); else if(modifier==KEY_L) moveCursorWord(1,selecting); else moveCursorHorizontal(1,selecting); }
         else if(key==KEY_UP)
-        {
-            if(wordMode)
-                moveCursorToParagraphBoundary(false,selecting);
-            else
-                moveCursorToLineBoundary(false,selecting);
-        }
+        { if(modifier==KEY_ZL) moveCursorToPageBoundary(false,selecting); else if(modifier==KEY_L) moveCursorToParagraphBoundary(false,selecting); else moveCursorVertical(-1,selecting); }
         else if(key==KEY_DOWN)
-        {
-            if(wordMode)
-                moveCursorToParagraphBoundary(true,selecting);
-            else
-                moveCursorToLineBoundary(true,selecting);
-        }
+        { if(modifier==KEY_ZL) moveCursorToPageBoundary(true,selecting); else if(modifier==KEY_L) moveCursorToParagraphBoundary(true,selecting); else moveCursorVertical(1,selecting); }
     }
 
-    void processPhysicalNavigation(u32 pressed,u32 held,bool shift,u64 now)
+    u32 navigationModifier=0;
+
+    void processPhysicalNavigation(u32 pressed,u32 held,bool shift,bool alt,u64 now)
     {
-        // Arriba/abajo usan un temporizador independiente para que la
-        // autorrepetición vertical no comparta estado con izquierda/derecha.
-        const u32 verticalPressed=pressed&(KEY_UP|KEY_DOWN);
-        const u32 verticalHeld=held&(KEY_UP|KEY_DOWN);
-        if(verticalPressed)
+        const u32 dirs[]={KEY_UP,KEY_DOWN,KEY_LEFT,KEY_RIGHT};
+        u32 down=0,active=0;
+        for(u32 key:dirs) if(pressed&key) { down=key; break; }
+        for(u32 key:dirs) if(held&key) { active=key; break; }
+        const u32 modifier=alt?KEY_ZL:(shift?KEY_L:0);
+        // ZL + izquierda/derecha son acciones de una sola ejecución.
+        if(modifier==KEY_ZL && (active==KEY_LEFT || active==KEY_RIGHT))
         {
-            verticalNavigationKey=(verticalPressed&KEY_UP)?KEY_UP:KEY_DOWN;
-            performNavigation(verticalNavigationKey,shift,(held&KEY_SELECT)!=0);
-            nextVerticalNavigationRepeat=now+PHYSICAL_REPEAT_DELAY;
-            navigationKey=0;
+            if(down==KEY_LEFT || down==KEY_RIGHT) performNavigation(down,modifier,(held&KEY_SELECT)!=0);
+            navigationKey=0; navigationModifier=modifier; nextNavigationRepeat=0;
             return;
         }
-        if(verticalHeld)
+        if(down)
         {
-            const u32 direction=(verticalHeld&KEY_UP)?KEY_UP:KEY_DOWN;
-            if(verticalNavigationKey!=direction)
-            {
-                verticalNavigationKey=direction;
-                nextVerticalNavigationRepeat=now+PHYSICAL_REPEAT_DELAY;
-            }
-            else if(now>=nextVerticalNavigationRepeat)
-            {
-                performNavigation(direction,shift,(held&KEY_SELECT)!=0);
-                nextVerticalNavigationRepeat=now+PHYSICAL_REPEAT_INTERVAL;
-            }
-            navigationKey=0;
+            performNavigation(down,modifier,(held&KEY_SELECT)!=0);
+            navigationKey=down; navigationModifier=modifier; nextNavigationRepeat=now+PHYSICAL_REPEAT_DELAY;
             return;
         }
-        verticalNavigationKey=0;
-        nextVerticalNavigationRepeat=0;
-
-        const u32 directions[]={KEY_LEFT,KEY_RIGHT};
-
-        u32 pressedDirection=0;
-        u32 heldDirection=0;
-
-        for(u32 key:directions)
+        if(!active)
         {
-            if(pressed&key)
-            {
-                pressedDirection=key;
-                break;
-            }
-        }
-
-        for(u32 key:directions)
-        {
-            if(held&key)
-            {
-                heldDirection=key;
-                break;
-            }
-        }
-
-        if(pressedDirection)
-        {
-            performNavigation(pressedDirection,shift,(held&KEY_SELECT)!=0);
-
-            navigationKey=pressedDirection;
-            navigationShift=shift;
-            nextNavigationRepeat=now+PHYSICAL_REPEAT_DELAY;
-
+            navigationKey=0; navigationModifier=modifier; nextNavigationRepeat=0;
             return;
         }
-
-        if(!heldDirection)
+        if(navigationKey!=active || navigationModifier!=modifier)
         {
-            navigationKey=0;
-            navigationShift=shift;
-            nextNavigationRepeat=0;
+            navigationKey=active; navigationModifier=modifier; nextNavigationRepeat=now+PHYSICAL_REPEAT_DELAY;
             return;
         }
-
-        if(navigationKey!=heldDirection || navigationShift!=shift)
-        {
-            navigationKey=heldDirection;
-            navigationShift=shift;
-            nextNavigationRepeat=now+PHYSICAL_REPEAT_DELAY;
-
-            return;
-        }
-
         if(now>=nextNavigationRepeat)
         {
-            performNavigation(heldDirection,shift,(held&KEY_SELECT)!=0);
+            performNavigation(active,modifier,(held&KEY_SELECT)!=0);
             nextNavigationRepeat=now+PHYSICAL_REPEAT_INTERVAL;
         }
     }
@@ -4099,7 +4083,7 @@ void Editor_Run()
         if(pressed&KEY_X)
             hudVisible=!hudVisible;
 
-        if((pressed&KEY_L) && !mainMenuOpen && !formatMenuOpen)
+        if((pressed&KEY_L) && !(held&(KEY_UP|KEY_DOWN|KEY_LEFT|KEY_RIGHT)) && !mainMenuOpen && !formatMenuOpen)
         {
             if(lastLPress && now-lastLPress<=CAPS_DOUBLE_PRESS_MS)
             {
@@ -4177,8 +4161,8 @@ void Editor_Run()
                 {
                     touchPosition touch;
                     hidTouchRead(&touch);
-                    const int target=(touch.px>=42 && touch.px<=144 && touch.py>=134 && touch.py<=186) ? 0 :
-                                     (touch.px>=176 && touch.px<=278 && touch.py>=134 && touch.py<=186) ? 1 : -1;
+                    const int target=(touch.px>=54 && touch.px<=132 && touch.py>=139 && touch.py<=181) ? 0 :
+                                     (touch.px>=188 && touch.px<=266 && touch.py>=139 && touch.py<=181) ? 1 : -1;
                     if(target>=0)
                     {
                         if(confirmationTouchArmed==target)
@@ -4326,7 +4310,7 @@ void Editor_Run()
             nextUndoRepeat=0;
 
         if(!mainMenuOpen && !formatMenuOpen)
-            processPhysicalNavigation(pressed,held,shift,now);
+            processPhysicalNavigation(pressed,held,shift,alt,now);
 
         const bool pageCombo=(pressed&KEY_R)&&(held&KEY_ZR);
 
@@ -4446,4 +4430,7 @@ void Editor_Fini()
 
     navigationKey=0;
     nextNavigationRepeat=0;
+    navigationModifier=0;
+    verticalNavigationKey=0;
+    nextVerticalNavigationRepeat=0;
 }
