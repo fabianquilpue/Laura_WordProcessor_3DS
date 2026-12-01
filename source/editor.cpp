@@ -157,6 +157,40 @@ namespace
     int mainMenuTouchArmed = -1;
     int fileBrowserTouchArmed = -1;
     std::string fileBrowserMessage;
+
+    // Traducciones de la interfaz; el idioma no modifica el texto del documento.
+    constexpr const char* LANGUAGE_PATH = "sdmc:/3ds/Laura/language.cfg";
+    const char* uiText(const char* spanish)
+    {
+        if(!mainMenuEnglish || spanish==nullptr) return spanish;
+        struct Translation { const char* es; const char* en; };
+        static const Translation translations[]={
+            {"FORMATO","FORMAT"},{"Varios tamaños","Mixed sizes"},{"LISTAS","LISTS"},
+            {"• Puntos","• Bullets"},{"– Guiones","– Hyphens"},{"Ninguna","None"},
+            {"Selecciona texto primero","Select text first"},{"Actúa sobre texto seleccionado","Applies to selected text"},
+            {"COLOR DE TEXTO","TEXT COLOR"},{"FONDO DE TEXTO","TEXT BACKGROUND"},{"Sin título","Untitled"},
+            {"No se pudo acceder a la SD","Could not access the SD card"},{"No se pudo abrir la carpeta","Could not open the folder"},
+            {"No hay documentos RTF","No RTF documents found"},{"Selecciona un documento","Select a document"},
+            {"Error: tarjeta SD no disponible","Error: SD card unavailable"},{"No se pudo crear el archivo","Could not create the file"},
+            {"Error al escribir el documento","Error writing the document"},{"No se pudo preparar el reemplazo del archivo","Could not prepare file replacement"},
+            {"Error al reemplazar el documento","Error replacing the document"},{"Documento guardado","Document saved"},
+            {"No se pudo abrir el archivo","Could not open the file"},{"Archivo demasiado grande","File is too large"},
+            {"Lectura incompleta","Incomplete read"},{"El archivo no parece ser RTF válido","The file does not appear to be a valid RTF document"},
+            {"Documento recuperado","Document recovered"},{"No se pudo acceder a la carpeta Laura","Could not access the Laura folder"},
+            {"Nombre del archivo","File name"},{"El nombre no puede estar vacío","The file name cannot be empty"},
+            {"No se pudo recuperar el documento","Could not recover the document"},{"ABRIR DOCUMENTO","OPEN DOCUMENT"},
+            {"A: seleccionar   B: volver","A: select     B: back"},{"A: confirmar     B: cancelar","A: confirm     B: cancel"},
+            {"RECUPERAR DOCUMENTO","RECOVER DOCUMENT"},{"Laura detectó un cierre inesperado.","Laura detected an unexpected shutdown."},
+            {"¿Quieres recuperar el último guardado automático?","Would you like to recover the latest autosave?"},
+            {"CONFIRMAR","CONFIRM"},{"Se perderán todos los cambios no guardados.","All unsaved changes will be lost."},
+            {"¿Quieres proceder?","Do you want to continue?"},{"Sí","Yes"},{"No","No"},
+            {"Accion no disponible","Action unavailable"},{"¿ESTÁ CORRECTO?","IS THIS CORRECT?"},
+            {"No se pudo cargar el diagrama del manual.","Could not load the manual diagram."},{"MAY","CAPS"}
+        };
+        for(const Translation& item:translations)
+            if(std::string(spanish)==item.es) return item.en;
+        return spanish;
+    }
     int saveNameTouchArmed = -1;
 
     constexpr const char* RECOVERY_PATH = "sdmc:/3ds/Laura/recovery.rtf";
@@ -1819,7 +1853,7 @@ namespace
             if(st.underline)
             {
                 C2D_DrawRectSolid(
-                    x,y+11.0f*glyphRatio,0.85f,std::max(1.0f,w),
+                    x,y+13.0f*glyphRatio,0.85f,std::max(1.0f,w),
                     std::max(1.0f,1.35f*glyphRatio),st.color
                 );
             }
@@ -2156,7 +2190,7 @@ namespace
         C2D_DrawRectSolid(8,29,0.20f,304,202,COLOR_PAPEL);
         C2D_DrawRectSolid(8,29,0.21f,304,1,COLOR_BORDE);
         C2D_DrawRectSolid(8,230,0.21f,304,1,COLOR_BORDE);
-        drawMenuBanner("FORMATO");
+        drawMenuBanner(uiText("FORMATO"));
         drawCloseButton(286.0f,30.0f);
 
         drawKey({18,60,42,23},"-",false,0.48f);
@@ -2164,20 +2198,20 @@ namespace
         float displayedSize=getCursorStyle().size;
         const bool mixedSelection=selectionHasMixedFontSizes(displayedSize);
         if(mixedSelection)
-            std::snprintf(sizeLabel,sizeof(sizeLabel),"Varios tamaños");
+            std::snprintf(sizeLabel,sizeof(sizeLabel),"%s",uiText("Varios tamaños"));
         else
             std::snprintf(sizeLabel,sizeof(sizeLabel),"%.0f pt",displayedSize);
         drawKey({65,60,170,23},sizeLabel,false,mixedSelection?0.34f:0.43f);
         drawKey({240,60,42,23},"+",false,0.48f);
 
-        drawText("LISTAS",18,92,0.34f,COLOR_CARBON);
-        const char* listLabel=listStyleIndex==0?"• Puntos":
-                              listStyleIndex==1?"– Guiones":"Ninguna";
+        drawText(uiText("LISTAS"),18,92,0.34f,COLOR_CARBON);
+        const char* listLabel=listStyleIndex==0?uiText("• Puntos"):
+                              listStyleIndex==1?uiText("– Guiones"):uiText("Ninguna");
         drawKey({18,109,264,25},listLabel,false,0.40f);
-        drawText(formatMenuNotice?"Selecciona texto primero":"Actúa sobre texto seleccionado",18,138,0.27f,formatMenuNotice?COLOR_MUSGO:COLOR_SECUNDARIO);
+        drawText(uiText(formatMenuNotice?"Selecciona texto primero":"Actúa sobre texto seleccionado"),18,138,0.27f,formatMenuNotice?COLOR_MUSGO:COLOR_SECUNDARIO);
 
-        drawText("COLOR DE TEXTO",18,156,0.30f,COLOR_CARBON);
-        drawText("FONDO DE TEXTO",18,196,0.30f,COLOR_CARBON);
+        drawText(uiText("COLOR DE TEXTO"),18,156,0.30f,COLOR_CARBON);
+        drawText(uiText("FONDO DE TEXTO"),18,196,0.30f,COLOR_CARBON);
 
         for(int i=0;i<6;++i)
         {
@@ -2645,9 +2679,9 @@ namespace
         C2D_DrawRectSolid(bx+1.0f,by+1.0f,0.98f,bw-2.0f,bh-2.0f,C2D_Color32(155,157,152,255));
         const float levelWidth=batteryAvailable?((bw-2.0f)*std::min(100,static_cast<int>(batteryLevel)*20)/100.0f):0.0f;
         if(levelWidth>0.0f) C2D_DrawRectSolid(bx+1.0f,by+1.0f,0.99f,levelWidth,bh-2.0f,C2D_Color32(210,212,206,255));
-        drawCenteredText(batteryText,bx+bw/2.0f,by+1.2f,0.21f,COLOR_CARBON,0.995f);
+        drawCenteredText(batteryText,bx+bw/2.0f,by+1.2f,0.21f,COLOR_BLANCO,0.995f);
 
-        std::string documentName="Sin título";
+        std::string documentName=uiText("Sin título");
         if(!currentFilePath.empty())
         {
             const std::size_t slash=currentFilePath.find_last_of('/');
@@ -2694,17 +2728,17 @@ namespace
         char pageText[24];
 
         std::snprintf(
-            wordText,sizeof(wordText),"Palabras: %lu",
+            wordText,sizeof(wordText),mainMenuEnglish?"Words: %lu":"Palabras: %lu",
             static_cast<unsigned long>(words)
         );
 
         std::snprintf(
-            characterText,sizeof(characterText),"Caracteres: %lu",
+            characterText,sizeof(characterText),mainMenuEnglish?"Characters: %lu":"Caracteres: %lu",
             static_cast<unsigned long>(characters)
         );
 
         std::snprintf(
-            pageText,sizeof(pageText),"Páginas: %lu",
+            pageText,sizeof(pageText),mainMenuEnglish?"Pages: %lu":"Páginas: %lu",
             static_cast<unsigned long>(pages)
         );
 
@@ -3262,7 +3296,7 @@ namespace
         SwkbdState keyboardState;
         char input[64]={0};
         swkbdInit(&keyboardState,SWKBD_TYPE_NORMAL,2,48);
-        swkbdSetHintText(&keyboardState,"Nombre del archivo");
+        swkbdSetHintText(&keyboardState,uiText("Nombre del archivo"));
         const SwkbdButton result=swkbdInputText(&keyboardState,input,sizeof(input));
         if(result!=SWKBD_BUTTON_CONFIRM) return false;
         std::string name=input;
@@ -3353,18 +3387,18 @@ namespace
         C2D_DrawRectSolid(8,8,0.97f,304,4,COLOR_MUSGO); C2D_DrawRectSolid(8,228,0.97f,304,4,COLOR_MUSGO);
         C2D_DrawRectSolid(8,8,0.97f,4,224,COLOR_MUSGO); C2D_DrawRectSolid(308,8,0.97f,4,224,COLOR_MUSGO);
         drawCenteredText("ABRIR DOCUMENTO",160,22,0.54f,COLOR_MUSGO,0.99f);
-        const std::string question="¿Abrir "+fileBrowserEntries[fileBrowserSelection]+"?";
+        const std::string question=mainMenuEnglish?"Open "+fileBrowserEntries[fileBrowserSelection]+"?":"¿Abrir "+fileBrowserEntries[fileBrowserSelection]+"?";
         const float scale=std::min(0.50f,278.0f/std::max(1.0f,measureTextWidthAtScale(question,0.50f)));
         drawCenteredText(question.c_str(),160,78,scale,COLOR_CARBON,0.99f);
         const float yesX=57.0f,noX=191.0f,buttonY=142.5f;
         const u32 yesColor=fileOpenConfirmationSelection==0?C2D_Color32(70+glow/5,150+glow/3,91+glow/4,255):C2D_Color32(78,145,94,255);
         const u32 noColor=fileOpenConfirmationSelection==1?C2D_Color32(190+glow/4,68+glow/6,68+glow/6,255):C2D_Color32(190,82,82,255);
         C2D_DrawRectSolid(yesX,buttonY,0.98f,72,35,yesColor); C2D_DrawRectSolid(noX,buttonY,0.98f,72,35,noColor);
-        drawCenteredTextInRect("Sí",yesX,buttonY,72.0f,35.0f,0.50f,COLOR_BLANCO,0.99f); drawCenteredTextInRect("No",noX,buttonY,72.0f,35.0f,0.50f,COLOR_BLANCO,0.99f);
+        drawCenteredTextInRect(uiText("Sí"),yesX,buttonY,72.0f,35.0f,0.50f,COLOR_BLANCO,0.99f); drawCenteredTextInRect(uiText("No"),noX,buttonY,72.0f,35.0f,0.50f,COLOR_BLANCO,0.99f);
         const float sx=fileOpenConfirmationSelection==0?yesX:noX;
         C2D_DrawRectSolid(sx-3,buttonY-3,0.99f,78,2,COLOR_CARBON); C2D_DrawRectSolid(sx-3,buttonY+36,0.99f,78,2,COLOR_CARBON);
         C2D_DrawRectSolid(sx-3,buttonY-3,0.99f,2,41,COLOR_CARBON); C2D_DrawRectSolid(sx+73,buttonY-3,0.99f,2,41,COLOR_CARBON);
-        drawCenteredText("A: confirmar     B: cancelar",160,204,0.42f,COLOR_MUSGO,0.99f);
+        drawCenteredText(uiText("A: confirmar     B: cancelar"),160,204,0.42f,COLOR_MUSGO,0.99f);
     }
 
     void drawFileBrowser()
@@ -3378,8 +3412,8 @@ namespace
         C2D_DrawRectSolid(15,38,0.96f,290,190,COLOR_PAPEL);
         C2D_DrawRectSolid(15,38,0.97f,290,2,COLOR_MUSGO);
 
-        drawMenuBanner(fileBrowserMode==0?"ABRIR DOCUMENTO":"GUARDAR COMO",12.0f,30.0f,0.48f);
-        drawText(fileBrowserMessage.c_str(),24,54,0.34f,COLOR_SECUNDARIO,0.99f);
+        drawMenuBanner(mainMenuEnglish?(fileBrowserMode==0?"OPEN DOCUMENT":"SAVE AS"):(fileBrowserMode==0?"ABRIR DOCUMENTO":"GUARDAR COMO"),12.0f,30.0f,0.48f);
+        drawText(uiText(fileBrowserMessage.c_str()),24,54,0.34f,COLOR_SECUNDARIO,0.99f);
         const int count=static_cast<int>(fileBrowserEntries.size());
         for(int i=0;i<5 && fileBrowserFirstVisible+i<count;++i)
         {
@@ -3388,7 +3422,7 @@ namespace
             if(index==fileBrowserSelection) C2D_DrawRectSolid(22,y,0.98f,276,23,C2D_Color32(218,231,220,255));
             drawText(fileBrowserEntries[index].c_str(),29,y+3,0.39f,COLOR_CARBON,0.99f);
         }
-        drawText("A: seleccionar   B: volver",24,211,0.36f,COLOR_MUSGO,0.99f);
+        drawText(uiText("A: seleccionar   B: volver"),24,211,0.36f,COLOR_MUSGO,0.99f);
         if(fileOpenConfirmationOpen) drawFileOpenConfirmation();
     }
 
@@ -3549,16 +3583,16 @@ namespace
 
         if(confirmationAction==4)
         {
-            drawCenteredText("RECUPERAR DOCUMENTO",160,23,0.53f,COLOR_MUSGO,0.99f);
-            drawCenteredText("Laura detectó un cierre inesperado.",160,62,0.44f,COLOR_CARBON,0.99f);
-            drawCenteredText("¿Quieres recuperar el último guardado automático?",160,94,0.39f,COLOR_CARBON,0.99f);
+            drawCenteredText(uiText("RECUPERAR DOCUMENTO"),160,23,0.53f,COLOR_MUSGO,0.99f);
+            drawCenteredText(uiText("Laura detectó un cierre inesperado."),160,62,0.44f,COLOR_CARBON,0.99f);
+            drawCenteredText(uiText("¿Quieres recuperar el último guardado automático?"),160,94,0.39f,COLOR_CARBON,0.99f);
         }
         else
         {
-            drawCenteredText("CONFIRMAR",160,23,0.58f,COLOR_MUSGO,0.99f);
-            drawCenteredText("CONFIRMAR",160.5f,23,0.58f,COLOR_MUSGO,0.99f);
-            drawCenteredText("Se perderán todos los cambios no guardados.",160,63,0.48f,COLOR_CARBON,0.99f);
-            drawCenteredText("¿Quieres proceder?",160,96,0.46f,COLOR_CARBON,0.99f);
+            drawCenteredText(uiText("CONFIRMAR"),160,23,0.58f,COLOR_MUSGO,0.99f);
+            drawCenteredText(uiText("CONFIRMAR"),160.5f,23,0.58f,COLOR_MUSGO,0.99f);
+            drawCenteredText(uiText("Se perderán todos los cambios no guardados."),160,63,0.48f,COLOR_CARBON,0.99f);
+            drawCenteredText(uiText("¿Quieres proceder?"),160,96,0.46f,COLOR_CARBON,0.99f);
         }
 
         const float yesX=57.0f, noX=191.0f, optionY=142.5f;
@@ -3571,9 +3605,9 @@ namespace
 
         C2D_DrawRectSolid(yesX,optionY,0.98f,72,35,yesFill);
         C2D_DrawRectSolid(noX,optionY,0.98f,72,35,noFill);
-        drawCenteredTextInRect("Sí",yesX,optionY,72.0f,35.0f,
+        drawCenteredTextInRect(uiText("Sí"),yesX,optionY,72.0f,35.0f,
                                0.50f,COLOR_BLANCO,0.99f);
-        drawCenteredTextInRect("No",noX,optionY,72.0f,35.0f,
+        drawCenteredTextInRect(uiText("No"),noX,optionY,72.0f,35.0f,
                                0.50f,COLOR_BLANCO,0.99f);
 
         const float selectedX=confirmationSelection==0?yesX:noX;
@@ -3599,7 +3633,7 @@ namespace
             mainMenuEnglish?"SAVE":"GUARDAR",
             mainMenuEnglish?"SAVE AS":"GUARDAR COMO",
             mainMenuEnglish?"USER MANUAL":"MANUAL DEL USUARIO",
-            mainMenuEnglish?"IDIOMA":"LANGUAGE",
+            mainMenuEnglish?"LANGUAGE":"IDIOMA",
             mainMenuEnglish?"ABOUT":"ACERCA DE",
             mainMenuEnglish?"EXIT PROGRAM":"SALIR DEL PROGRAMA"
         };
@@ -3654,7 +3688,7 @@ namespace
         }
 
         if(mainMenuNotice)
-            drawText(fileBrowserMessage.empty()?"Accion no disponible":fileBrowserMessage.c_str(),18.0f,226.0f,0.25f,COLOR_MUSGO);
+            drawText(uiText(fileBrowserMessage.empty()?"Accion no disponible":fileBrowserMessage.c_str()),18.0f,226.0f,0.25f,COLOR_MUSGO);
         if(fileBrowserOpen)
             drawFileBrowser();
         if(confirmationAction!=0)
@@ -3728,7 +3762,7 @@ namespace
         {
             C2D_DrawRectSolid(12,12,0.20f,376,216,COLOR_PAPEL);
             C2D_DrawRectSolid(12,12,0.21f,376,2,COLOR_MUSGO);
-            drawText("No se pudo cargar el diagrama del manual.",24,110,0.36f,COLOR_SECUNDARIO,0.90f);
+            drawText(uiText("No se pudo cargar el diagrama del manual."),24,110,0.36f,COLOR_SECUNDARIO,0.90f);
         }
         if(fadeAlpha>0) C2D_DrawRectSolid(0,0,0.99f,400,240,C2D_Color32(0,0,0,fadeAlpha));
 
@@ -3812,7 +3846,7 @@ namespace
         C2D_TargetClear(topScreen,COLOR_CREMA); C2D_SceneBegin(topScreen);
         C2D_DrawRectSolid(28,48,0.20f,344,144,COLOR_PAPEL);
         C2D_DrawRectSolid(28,48,0.21f,344,3,COLOR_MUSGO);
-        drawCenteredText("Nombre del archivo",200,78,0.46f,COLOR_MUSGO);
+        drawCenteredText(uiText("Nombre del archivo"),200,78,0.46f,COLOR_MUSGO);
         const float nameScale=std::min(0.56f,330.0f/std::max(1.0f,measureTextWidthAtScale(pendingSaveName,0.56f)));
         drawCenteredText(pendingSaveName.c_str(),200,119,nameScale,COLOR_CARBON);
         C2D_TargetClear(bottomScreen,COLOR_CREMA); C2D_SceneBegin(bottomScreen);
@@ -3825,7 +3859,7 @@ namespace
         C2D_DrawRectSolid(8,228,0.97f,304,4,COLOR_MUSGO);
         C2D_DrawRectSolid(8,8,0.97f,4,224,COLOR_MUSGO);
         C2D_DrawRectSolid(308,8,0.97f,4,224,COLOR_MUSGO);
-        drawCenteredText("¿ESTÁ CORRECTO?",160,23,0.58f,COLOR_MUSGO,0.99f);
+        drawCenteredText(uiText("¿ESTÁ CORRECTO?"),160,23,0.58f,COLOR_MUSGO,0.99f);
         const float yesX=57.0f,noX=191.0f,buttonY=142.5f;
         const u32 yesColor=saveNameSelection==0?C2D_Color32(70+glow/5,150+glow/3,91+glow/4,255):C2D_Color32(78,145,94,255);
         const u32 noColor=saveNameSelection==1?C2D_Color32(190+glow/4,68+glow/6,68+glow/6,255):C2D_Color32(190,82,82,255);
@@ -3884,7 +3918,7 @@ namespace
             drawWordViewer();
             drawKeyboard(shift,alt);
             if(capsLock)
-                drawText("MAY",283,64,0.30f,COLOR_MUSGO);
+                drawText(uiText("MAY"),283,64,0.30f,COLOR_MUSGO);
         }
     }
 
@@ -4393,6 +4427,16 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
     mainMenuOpen=false;
     mainMenuSelection=0;
     mainMenuEnglish=false;
+    {
+        FILE* languageFile=std::fopen(LANGUAGE_PATH,"rb");
+        if(languageFile)
+        {
+            char languageValue[3]={0};
+            const std::size_t languageBytes=std::fread(languageValue,1,2,languageFile);
+            std::fclose(languageFile);
+            mainMenuEnglish=(languageBytes==2 && languageValue[0]=='E' && languageValue[1]=='N');
+        }
+    }
     mainMenuNotice=false;
     confirmationAction=0;
     confirmationSelection=1;
@@ -4764,6 +4808,13 @@ void Editor_Run()
                     else if(mainMenuSelection==5)
                     {
                         mainMenuEnglish=!mainMenuEnglish;
+                        FILE* languageFile=std::fopen(LANGUAGE_PATH,"wb");
+                        if(languageFile)
+                        {
+                            const char* languageValue=mainMenuEnglish?"EN":"ES";
+                            std::fwrite(languageValue,1,2,languageFile);
+                            std::fclose(languageFile);
+                        }
                         mainMenuNotice=false;
                     }
                     else
