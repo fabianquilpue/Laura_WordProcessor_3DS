@@ -662,3 +662,5 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - El workflow comprueba la presencia de ambos PNG antes de compilar.
 - Rama: `work/diagnostico-inicial`. `main` permanece intacta.
 - La presentación visual debe validarse posteriormente en una Nintendo 3DS real.
+
+- Compilación solicitada para la integración de las banderas; se verificará el artefacto de GitHub Actions asociado al commit de esta revisión.
