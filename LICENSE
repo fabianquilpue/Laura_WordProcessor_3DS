@@ -1,17 +1,57 @@
-Creative Commons Attribution-NonCommercial 4.0 International
-(CC BY-NC 4.0)
+LICENCIA LAURA
+LICENCIA DE USO NO COMERCIAL Y REDISTRIBUCIÓN SIN MODIFICACIONES
 
-Copyright (c) Fabián Contreras
+Copyright (c) 2026 Fabián Contreras. Todos los derechos reservados, salvo los permisos expresamente concedidos en esta licencia.
 
-This project is licensed under the Creative Commons Attribution-NonCommercial
-4.0 International License.
+1. PERMISOS
 
-You are free to share and adapt this material, provided that you give
-appropriate credit, provide a link to the license, and indicate if changes
-were made. You may do so only for non-commercial purposes.
+Se permite descargar, instalar, utilizar, copiar y redistribuir Laura, tanto en su código fuente como en sus versiones compiladas, siempre que cada copia redistribuida se mantenga íntegra y sin modificaciones y conserve los avisos de autoría y el texto de esta licencia.
 
-You may not use this material for commercial purposes or redistribute it
-for commercial purposes.
+Se permite examinar, estudiar y modificar el código fuente de Laura exclusivamente para uso personal y privado. Las modificaciones realizadas bajo este permiso deberán permanecer en el ámbito privado de quien las efectúe.
 
-The full legal code is available at:
-https://creativecommons.org/licenses/by-nc/4.0/legalcode
+2. RESTRICCIONES DE MODIFICACIÓN Y DISTRIBUCIÓN
+
+No se permite publicar, distribuir, sublicenciar, compartir ni poner a disposición de terceros versiones modificadas de Laura, ya sea en forma de código fuente, archivos compilados, adaptaciones o trabajos derivados.
+
+La autorización para modificar el programa no incluye autorización para distribuir las modificaciones ni para permitir que terceros accedan a ellas.
+
+3. PROHIBICIÓN DE USO COMERCIAL
+
+Queda prohibido todo uso comercial de Laura, tanto en su versión original como en cualquier modificación realizada para uso privado.
+
+Esta prohibición comprende, entre otras actividades:
+- Vender el programa o cualquiera de sus copias.
+- Cobrar por su descarga, distribución, instalación, acceso, soporte o utilización.
+- Incluirlo o integrarlo en productos, paquetes o servicios ofrecidos comercialmente.
+- Utilizarlo para prestar servicios a cambio de una remuneración o para promover una actividad comercial.
+- Explotarlo con fines de lucro, directa o indirectamente, o permitir que terceros lo hagan.
+
+La redistribución gratuita de copias íntegras y sin modificaciones sí está permitida, siempre que se respeten todas las demás condiciones de esta licencia. La ausencia de cobro no autoriza la distribución de versiones modificadas.
+
+4. CONSERVACIÓN DE LA AUTORÍA Y DE LA LICENCIA
+
+Toda copia redistribuida deberá conservar los avisos de derechos de autor, la identificación de la autoría y el texto íntegro de esta licencia. No se permite eliminar, alterar ni ocultar dichos avisos.
+
+La redistribución no transfiere la titularidad de los derechos de autor ni concede derechos distintos de los expresamente indicados en esta licencia.
+
+5. COMPONENTES Y MATERIALES DE TERCEROS
+
+Esta licencia se aplica únicamente a los elementos de Laura sobre los que su titular tenga derechos suficientes para conceder estos permisos. Los componentes, bibliotecas, herramientas, tipografías y demás materiales de terceros mantienen sus propias licencias y condiciones. Nada de esta licencia pretende restringir derechos que sus respectivos titulares hayan concedido bajo otras licencias.
+
+6. AUSENCIA DE GARANTÍA Y LIMITACIÓN DE RESPONSABILIDAD
+
+Laura se proporciona «tal cual», sin garantías expresas ni implícitas, en la medida permitida por la legislación aplicable. En la medida permitida por dicha legislación, el titular no será responsable por daños o perjuicios derivados del uso, imposibilidad de uso, modificación o redistribución autorizada del programa.
+
+7. INCUMPLIMIENTO Y AUTORIZACIONES ADICIONALES
+
+Cualquier uso que exceda los permisos concedidos por esta licencia requiere autorización previa y expresa por escrito del titular de los derechos. El incumplimiento de sus condiciones deja sin efecto los permisos concedidos a la persona infractora, sin perjuicio de los derechos y acciones que correspondan conforme a la legislación aplicable.
+
+8. ACEPTACIÓN
+
+Al ejercer cualquiera de los permisos concedidos por esta licencia, la persona usuaria acepta quedar sujeta a sus condiciones.
+
+Autor: Fabián Contreras
+Proyecto: Laura — Procesador de textos para Nintendo 3DS
+Año: 2026
+
+Esta es una licencia personalizada de disponibilidad de código fuente (source-available). No es una licencia de código abierto aprobada por la Open Source Initiative.
