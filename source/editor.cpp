@@ -19,6 +19,7 @@
 #include <map>
 #include <string>
 #include <utility>
+#include <type_traits>
 #include <vector>
 
 namespace
@@ -2304,7 +2305,7 @@ namespace
                     Map shifted;
                     for(const auto& e:values)
                     {
-                        if(e.first<p) shifted[e.first]=e.second;
+                        if(e.first<=p) shifted[e.first]=e.second;
                         else if(e.first>=p+oldLength)
                             shifted[static_cast<std::size_t>(static_cast<std::ptrdiff_t>(e.first)+delta)]=e.second;
                     }
