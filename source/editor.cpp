@@ -4249,7 +4249,7 @@ namespace
         C2D_DrawRectSolid(8.0f,231.0f,0.21f,304.0f,1.0f,COLOR_BORDE);
         drawMenuBanner(mainMenuEnglish?"START MENU":"MENÚ DE INICIO",14.5f,27.0f,0.45f);
         drawCloseButton(286.0f,16.5f);
-        drawCenteredText(uiText("B: cerrar"),160.0f,218.0f,0.34f,COLOR_MUSGO);
+        drawText(uiText("B: cerrar"),226.0f,23.0f,0.23f,COLOR_PAPEL,0.92f);
 
         const char* items[]={
             mainMenuEnglish?"NEW FILE":"NUEVO ARCHIVO",
@@ -4618,7 +4618,7 @@ namespace
         drawFlowTextPage(paragraphs,manualPage,3,manualTotalPages,0.44f,17.0f,57.0f,188.0f,0.0f,true);
         manualPage=std::max(0,std::min(manualPage,manualTotalPages-1));
         drawPageNavigationButtons(manualPage,manualTotalPages,manualPageActionSelection);
-
+        drawCenteredText(uiText("B: volver"),160.0f,229.0f,0.30f,COLOR_MUSGO);
 
         if(fadeAlpha>0) C2D_DrawRectSolid(0,0,0.99f,320,240,C2D_Color32(0,0,0,fadeAlpha));
     }
@@ -4757,6 +4757,7 @@ namespace
         drawFlowTextPage(paragraphs,aboutPage,0,aboutTotalPages,0.50f,20.5f,58.0f,187.0f);
         aboutPage=std::max(0,std::min(aboutPage,aboutTotalPages-1));
         drawPageNavigationButtons(aboutPage,aboutTotalPages,aboutPageActionSelection);
+        drawCenteredText(uiText("B: volver"),160.0f,229.0f,0.30f,COLOR_MUSGO);
     }
 
     void drawAboutScreen(u64 now)
