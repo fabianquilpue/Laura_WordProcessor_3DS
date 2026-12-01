@@ -704,3 +704,11 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - La ilustración de controles del aviso inicial también pasa por la misma validación y fallback bilingüe. Si no hay una imagen válida, el aviso textual continúa funcionando sin intentar dibujar una textura inválida.
 - Estas comprobaciones permiten abrir el Manual en español o inglés incluso si alguno de sus recursos gráficos no puede cargarse; cuando falta un recurso, se presenta el contenido alternativo disponible en vez de acceder a una subtextura inválida.
 - Rama: `work/diagnostico-inicial`; `main` permanece intacta. La compilación verifica integración, pero la validación definitiva de estabilidad requiere probar el Manual en hardware Nintendo 3DS real.
+
+
+## Corrección de cierre inesperado del Manual y banderas del selector (2026-12-01)
+
+- Se identificó una ruta insegura en `drawFlowTextPage`: cuando no existía una partición que permitiera mantener todos los párrafos completos dentro del alto disponible (en particular con el Manual fijado a dos páginas), la optimización dejaba `bestStarts` vacío y luego lo indexaba durante la reconstrucción de páginas. Ese acceso fuera de rango podía provocar el cierre inesperado al abrir el Manual.
+- Se añadió una segunda estrategia de partición que conserva la cantidad de páginas solicitada, pero no exige que cada bloque quepa por completo en el área útil; además, se validan todos los índices y existe una última construcción de rangos contiguos válidos. La paginación no puede acceder a una matriz vacía ni a un índice fuera de rango.
+- Se corrigió la correspondencia de banderas según el idioma indicado por la etiqueta del menú: cuando aparece `LANGUAGE`, se muestra la bandera inglesa; cuando aparece `IDIOMA`, se muestra la española. Esto es independiente del idioma actual de la interfaz.
+- Rama: `work/diagnostico-inicial`; `main` permanece intacta. La compilación comprueba la corrección del código; la prueba en consola real sigue siendo necesaria para confirmar que el cierre inesperado quedó resuelto.

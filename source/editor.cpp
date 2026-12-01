@@ -4001,7 +4001,9 @@ namespace
             float labelWidth=0.0f,labelHeight=0.0f;
             C2D_TextGetDimensions(&menuLabel,0.42f,0.42f,&labelWidth,&labelHeight);
             const bool languageRow=(i==5);
-            const C2D_SpriteSheet flagSheet=mainMenuEnglish?languageFlagEN:languageFlagES;
+            // La etiqueta nombra el idioma al que se cambiará: LANGUAGE -> inglés,
+            // IDIOMA -> español, independientemente del idioma actual de la interfaz.
+            const C2D_SpriteSheet flagSheet=mainMenuEnglish?languageFlagES:languageFlagEN;
             const float flagWidth=languageRow?20.0f:0.0f;
             const float flagGap=languageRow?7.0f:0.0f;
             const float groupWidth=labelWidth+flagGap+flagWidth;
@@ -4012,7 +4014,7 @@ namespace
                 C2D_SpriteSheet selectedFlag=flagSheet;
                 if(!getValidFirstSpriteImage(selectedFlag,flag))
                 {
-                    selectedFlag=mainMenuEnglish?languageFlagES:languageFlagEN;
+                    selectedFlag=mainMenuEnglish?languageFlagEN:languageFlagES;
                     getValidFirstSpriteImage(selectedFlag,flag);
                 }
                 if(flag.subtex && flag.subtex->width>0 && flag.subtex->height>0)
@@ -4110,14 +4112,13 @@ namespace
 
         const float infinity=1.0e30f;
         std::vector<std::pair<int,int>> pageRanges;
-        std::vector<std::vector<float>> bestCosts;
         std::vector<std::vector<int>> bestStarts;
         int chosenPages=paragraphCount;
 
-        // Busca el menor número de páginas que permita conservar párrafos
-        // completos. Entre esas soluciones, minimiza la diferencia de carga.
-        const int firstPageCount=desiredPages>0?desiredPages:1;
-        const int lastPageCount=desiredPages>0?desiredPages:paragraphCount;
+        // Busca una partición que respete el alto disponible y distribuya
+        // los párrafos completos de la forma más equilibrada posible.
+        const int firstPageCount=desiredPages>0?std::min(desiredPages,paragraphCount):1;
+        const int lastPageCount=desiredPages>0?firstPageCount:paragraphCount;
         for(int pageCount=firstPageCount;pageCount<=lastPageCount;++pageCount)
         {
             std::vector<std::vector<float>> cost(
@@ -4157,16 +4158,73 @@ namespace
             }
         }
 
+        // Si un párrafo individual supera el área disponible, la búsqueda
+        // anterior no encuentra partición. Antes esto dejaba bestStarts vacío
+        // y el acceso bestStarts[pages][endParagraph] podía cerrar el programa.
+        // En ese caso se conserva el número de páginas solicitado y se calcula
+        // una partición equilibrada sin la restricción de altura; el renderizado
+        // queda acotado por la pantalla y nunca accede a un vector inexistente.
+        if(bestStarts.empty())
+        {
+            chosenPages=desiredPages>0?std::min(desiredPages,paragraphCount):paragraphCount;
+            chosenPages=std::max(1,chosenPages);
+            std::vector<std::vector<float>> cost(
+                chosenPages+1,std::vector<float>(paragraphCount+1,infinity));
+            std::vector<std::vector<int>> previous(
+                chosenPages+1,std::vector<int>(paragraphCount+1,-1));
+            cost[0][0]=0.0f;
+            const float target=totalHeight/static_cast<float>(chosenPages);
+            for(int pages=1;pages<=chosenPages;++pages)
+            {
+                for(int finish=pages;finish<=paragraphCount-(chosenPages-pages);++finish)
+                {
+                    float groupHeight=0.0f;
+                    for(int begin=finish-1;begin>=pages-1;--begin)
+                    {
+                        groupHeight+=paragraphHeights[begin];
+                        if(begin<finish-1) groupHeight+=paragraphGap;
+                        if(cost[pages-1][begin]>=infinity) continue;
+                        const float difference=groupHeight-target;
+                        const float candidate=cost[pages-1][begin]+difference*difference;
+                        if(candidate<cost[pages][finish])
+                        {
+                            cost[pages][finish]=candidate;
+                            previous[pages][finish]=begin;
+                        }
+                    }
+                }
+            }
+            bestStarts=std::move(previous);
+        }
+
         int endParagraph=paragraphCount;
         for(int pages=chosenPages;pages>0;--pages)
         {
+            if(pages>=static_cast<int>(bestStarts.size()) ||
+               endParagraph<0 || endParagraph>=static_cast<int>(bestStarts[pages].size()))
+                break;
             const int begin=bestStarts[pages][endParagraph];
-            if(begin<0) break;
+            if(begin<0 || begin>=endParagraph) break;
             pageRanges.push_back({begin,endParagraph});
             endParagraph=begin;
         }
         std::reverse(pageRanges.begin(),pageRanges.end());
-        if(pageRanges.empty()) pageRanges.push_back({0,paragraphCount});
+        if(pageRanges.empty() || endParagraph!=0)
+        {
+            // Última barrera defensiva: rangos contiguos y válidos, sin
+            // depender de los resultados parciales de la optimización.
+            pageRanges.clear();
+            chosenPages=std::max(1,std::min(chosenPages,paragraphCount));
+            int begin=0;
+            for(int page=0;page<chosenPages;++page)
+            {
+                const int finish=((page+1)*paragraphCount)/chosenPages;
+                if(finish>begin) pageRanges.push_back({begin,finish});
+                begin=finish;
+            }
+            if(begin<paragraphCount) pageRanges.push_back({begin,paragraphCount});
+            if(pageRanges.empty()) pageRanges.push_back({0,paragraphCount});
+        }
 
         totalPages=static_cast<int>(pageRanges.size());
         targetPage=std::max(0,std::min(targetPage,totalPages-1));
