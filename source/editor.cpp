@@ -4813,18 +4813,7 @@ void Editor_Run()
                 const float tx=static_cast<float>(touch.px),ty=static_cast<float>(touch.py);
                 if(tx>=287.0f && tx<=319.0f && ty>=13.0f && ty<=37.0f)
                 { manualFadeMode=4; manualFadeStart=now; }
-                else if(ty>=207.0f && ty<=238.0f && tx>=260.0f && tx<291.0f)
-                {
-                    mainMenuEnglish=false;
-                    FILE* languageFile=std::fopen(LANGUAGE_PATH,"wb");
-                    if(languageFile) { std::fwrite("ES",1,2,languageFile); std::fclose(languageFile); }
-                }
-                else if(ty>=207.0f && ty<=238.0f && tx>=291.0f && tx<=319.0f)
-                {
-                    mainMenuEnglish=true;
-                    FILE* languageFile=std::fopen(LANGUAGE_PATH,"wb");
-                    if(languageFile) { std::fwrite("EN",1,2,languageFile); std::fclose(languageFile); }
-                }
+
             }
             C2D_SpriteSheet activeDiagram=mainMenuEnglish?manualDiagramEN:manualDiagramES;
             if(!activeDiagram) activeDiagram=manualDiagramES?manualDiagramES:manualDiagramEN;
