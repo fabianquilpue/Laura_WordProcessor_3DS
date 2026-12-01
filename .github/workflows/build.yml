@@ -108,7 +108,20 @@ jobs:
           test -f Laura.smdh
           test -f Laura.elf
 
-          echo "Archivos generados correctamente."
+          echo "Comprobando metadatos SMDH..."
+          python3 - <<'PY'
+          from pathlib import Path
+          data = Path("Laura.smdh").read_bytes()
+          if data[:4] != b"SMDH":
+              raise SystemExit("El archivo no contiene una cabecera SMDH válida")
+          title = data[4:4 + 0x80].decode("utf-16le").split("\\0", 1)[0]
+          expected = "Procesador de textos para Nintendo 3DS"
+          print(f"Título SMDH: {title}")
+          if title != expected:
+              raise SystemExit(f"Título incorrecto: se esperaba {expected!r}")
+          PY
+
+          echo "Archivos y metadatos generados correctamente."
 
       - name: Generar identificacion de compilacion
         run: |

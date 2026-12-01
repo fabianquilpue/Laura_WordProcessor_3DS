@@ -4302,12 +4302,17 @@ void Editor_Run()
             }
             if(manualFadeMode==0 && manualDiagramES)
             {
-                circlePosition pad; hidCircleRead(&pad);
+                circlePosition pad, cstick;
+                hidCircleRead(&pad);
+                hidCstickRead(&cstick);
                 const C2D_Image image=C2D_SpriteSheetGetImage(manualDiagramES,0);
                 const float maxX=image.subtex?std::max(0.0f,static_cast<float>(image.subtex->width)*0.75f-400.0f):0.0f;
                 const float maxY=image.subtex?std::max(0.0f,static_cast<float>(image.subtex->height)*0.75f-240.0f):0.0f;
+                // Circle Pad y C-Stick desplazan el diagrama con control analógico.
                 if(std::abs(static_cast<int>(pad.dx))>16) manualPanX+=static_cast<float>(pad.dx)*0.035f;
                 if(std::abs(static_cast<int>(pad.dy))>16) manualPanY-=static_cast<float>(pad.dy)*0.035f;
+                if(std::abs(static_cast<int>(cstick.dx))>16) manualPanX+=static_cast<float>(cstick.dx)*0.035f;
+                if(std::abs(static_cast<int>(cstick.dy))>16) manualPanY-=static_cast<float>(cstick.dy)*0.035f;
 
                 // La cruceta desplaza el diagrama por pasos y repite al mantener la dirección.
                 const u32 directions[]={KEY_UP,KEY_DOWN,KEY_LEFT,KEY_RIGHT};

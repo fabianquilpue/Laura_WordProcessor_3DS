@@ -447,3 +447,12 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - Se actualizó la instrucción de la pantalla inferior a: «Para consultar todas las funciones del programa, muévete en cualquier dirección para navegar el diagrama superior».
 - Rama: work/diagnostico-inicial. main no se modifica.
 - Compilación y validación en consola pendientes.
+
+
+## C-Stick y verificación estricta del título SMDH (01-12-2026)
+
+- Se añadió el C-Stick como control analógico adicional para desplazar el diagrama del manual. Circle Pad y cruceta se mantienen; el C-Stick no se menciona en el texto del manual.
+- La invocación recursiva de Makefile entrega APP_TITLE, APP_DESCRIPTION y APP_AUTHOR explícitamente como variables de línea de comandos al sub-make que genera el SMDH, evitando que una definición posterior las reemplace silenciosamente.
+- El workflow comprueba el campo de título del archivo Laura.smdh después de compilar. El build falla si el título no es exactamente «Procesador de textos para Nintendo 3DS»; ya no basta con que el archivo SMDH exista.
+- Se trabaja sobre work/diagnostico-inicial; main permanece intacta.
+- Pendiente: compilación del nuevo commit y validación visual en la consola.
