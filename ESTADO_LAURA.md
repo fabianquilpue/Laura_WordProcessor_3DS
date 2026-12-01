@@ -503,3 +503,15 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - El flujo `.github/workflows/build.yml` ahora verifica los dos campos de manera independiente: título esperado `Laura`, descripción esperada `Procesador de textos para Nintendo 3DS`. Así, una compilación no podrá aprobar si vuelve a confundirse el título visible con la descripción.
 - Commits: `a80aa4250b7d1a4171ca5d9c6f5202d2e85bc2c0` (Makefile) y `13045d4a4cba55420e0fa5a46263103dd3b5b80c` (verificador).
 - La compilación automática de esta corrección se ejecuta en `work/diagnostico-inicial`; no se modifica `main`.
+
+
+## Cambios posteriores — interfaz, listas y navegación (30-11-2026)
+- El título SMDH de Homebrew Launcher se mantiene como `Laura`; la descripción queda separada como `Procesador de textos para Nintendo 3DS` en el Makefile.
+- El menú de inicio inicia siempre en castellano.
+- Indicador de batería compacto: carcasa blanca, contorno negro, nivel de carga gris y porcentaje pequeño al costado.
+- Explorador de documentos rediseñado con tipografía mayor y banner coherente con los menús. Al seleccionar un RTF aparece una confirmación modal con el nombre completo y opciones Sí/No; abrir requiere confirmar.
+- Listas numeradas desactivadas temporalmente. El selector rota entre puntos, guiones y ninguna.
+- Enter crea el siguiente elemento con la viñeta actual; L+Enter crea un nuevo párrafo sin viñeta. Las viñetas se aplican por párrafo/línea lógica, no por los renglones visuales generados por ajuste automático.
+- Al mostrar marcas de formato, el calderón identifica el salto de párrafo y la flecha curva identifica el salto de línea manual.
+- Se ajustó el cálculo de fin de línea para recalcular el desplazamiento y mantener visible el cursor después de ZL+Derecha. Requiere validación en la consola.
+- La compilación de esta revisión debe verificarse en GitHub Actions antes de distribuir el artefacto; no equivale a una prueba funcional en hardware.
