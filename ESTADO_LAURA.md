@@ -783,3 +783,11 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - Idioma inicial: se añadió una migración única mediante `language_initialized.cfg`. En la primera ejecución de esta versión se establece castellano, incluso si quedó una preferencia EN de una instalación anterior en la tarjeta SD. Después de esa inicialización, los cambios de idioma del menú vuelven a persistir normalmente.
 - Las imágenes del diagrama y de la tarjeta de controles no se modificaron.
 - Rama de trabajo: `work/diagnostico-inicial`; `main` permanece intacta. La compilación se verifica en GitHub Actions; la distribución visual debe comprobarse en consola.
+
+
+## Separación del primer bloque de «User Manual» (2026-12-01)
+
+- Se aumentó únicamente el espacio vertical entre el primer y el segundo párrafo de la primera página de «User Manual» en inglés, añadiendo el equivalente a una línea en blanco.
+- El espacio adicional se incluye también en el cálculo de altura del paginador para mantener ambos párrafos dentro de la misma página cuando caben.
+- No se modifican el Manual en castellano, las páginas siguientes, «Acerca de»/«About», ni ningún otro texto o comportamiento.
+- Rama: `work/diagnostico-inicial`; `main` permanece intacta. La compilación automatizada y la revisión visual en consola quedan pendientes.

@@ -4060,7 +4060,7 @@ namespace
 
     int drawFlowTextPage(const std::vector<std::vector<ManualRun>>& paragraphs,
                           int targetPage,int desiredPages,int& totalPages,float scale,float lineHeight,
-                          float top,float bottom)
+                          float top,float bottom,float firstParagraphExtraGap=0.0f)
     {
         (void)desiredPages; // La cantidad de páginas se determina por el flujo real de párrafos.
         constexpr float left=20.0f,right=300.0f;
@@ -4117,7 +4117,7 @@ namespace
         float pageHeight=0.0f;
         for(int p=0;p<paragraphCount;++p)
         {
-            const float itemHeight=paragraphHeights[p]+(p>pageStart?paragraphGap:0.0f);
+            const float itemHeight=paragraphHeights[p]+(p>pageStart?paragraphGap:0.0f)+(p==0?firstParagraphExtraGap:0.0f);
             if(p>pageStart && pageHeight+itemHeight>availableHeight+0.01f)
             {
                 pageRanges.push_back({pageStart,p});
@@ -4173,6 +4173,7 @@ namespace
             {
                 x=left;
                 y+=paragraphGap;
+                if(paragraphIndex==0) y+=firstParagraphExtraGap;
             }
         }
         return totalPages;
@@ -4301,7 +4302,8 @@ namespace
         C2D_DrawRectSolid(8,231,0.21f,304,1,COLOR_BORDE);
         drawMenuBanner(mainMenuEnglish?"USER MANUAL":"MANUAL DEL USUARIO",12.0f,25.0f,0.44f);
         drawCloseButton(286.0f,13.5f,0.97f); // centro vertical alineado con el banner
-        drawFlowTextPage(paragraphs,manualPage,2,manualTotalPages,0.44f,17.0f,57.0f,188.0f);
+        drawFlowTextPage(paragraphs,manualPage,2,manualTotalPages,0.44f,17.0f,57.0f,188.0f,
+                          (mainMenuEnglish && manualPage==0)?17.0f:0.0f);
         manualPage=std::max(0,std::min(manualPage,manualTotalPages-1));
         drawPageNavigationButtons(manualPage,manualTotalPages,manualPageActionSelection);
 
