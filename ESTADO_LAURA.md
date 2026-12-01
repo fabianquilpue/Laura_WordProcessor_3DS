@@ -467,3 +467,13 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - El verificador ahora elimina los terminadores UTF-16 nulos y valida tanto título como descripción en el SMDH generado.
 - El C-Stick se mantiene en el código de navegación del manual.
 - Rama de trabajo: work/diagnostico-inicial. main permanece intacta.
+
+
+## Diagnóstico del build 113 y corrección del verificador SMDH (01-12-2026)
+
+- GitHub Actions run #113 (ID `46558145218`) compiló correctamente `Laura.elf`, `Laura.3dsx` y `Laura.smdh` para el commit `f0a2c36007ef71f063231ef569b7a48a0749b4f0`.
+- Falló únicamente el paso posterior de comprobación: el script usaba `.rstrip("\\x00")`, que busca una secuencia literal de caracteres en vez de eliminar el carácter nulo U+0000 al final de los campos UTF-16. Los metadatos generados por `smdhtool` mostraban correctamente el título y la descripción «Procesador de textos para Nintendo 3DS».
+- Se corrigió el verificador para usar `.rstrip(chr(0))`, evitando la ambigüedad de escape en el bloque YAML/Python.
+- Commit de corrección del workflow: `286c69a6df7eb70e655fb6e17ef02cabe45f19e3`. El push a la rama `work/diagnostico-inicial` debe iniciar una nueva ejecución automática.
+- No se modificó código C++ ni assets en esta corrección. Las advertencias de compilación sobre secuenciación de incrementos en `decodeRtfCodepoint`, tipos enumerados en una expresión condicional y una función no utilizada no provocaron el fallo; quedan registradas para una revisión posterior.
+- `main` permanece intacta. El nuevo build debe confirmar la validación SMDH y publicar los artefactos antes de considerarse exitoso.
