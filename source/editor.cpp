@@ -77,6 +77,8 @@ namespace
     C2D_SpriteSheet aboutLogoSheet = nullptr;
     C2D_SpriteSheet manualDiagramES = nullptr;
     C2D_SpriteSheet manualDiagramEN = nullptr;
+    C2D_SpriteSheet manualControlsES = nullptr;
+    C2D_SpriteSheet manualControlsEN = nullptr;
     C2D_SpriteSheet languageFlagES = nullptr;
     C2D_SpriteSheet languageFlagEN = nullptr;
 
@@ -134,6 +136,7 @@ namespace
     int aboutTotalPages = 1;
     int manualTotalPages = 1;
     float manualPanX = 0.0f, manualPanY = 0.0f;
+    bool manualNavigationHintVisible = true;
     u32 manualPanDpadKey = 0;
     u64 nextManualPanRepeat = 0;
     bool saveNameConfirmationOpen = false;
@@ -4217,12 +4220,6 @@ namespace
             C2D_DrawRectSolid(12,12,0.21f,376,2,COLOR_MUSGO);
             drawText(uiText("No se pudo cargar el diagrama del manual."),24,110,0.36f,COLOR_SECUNDARIO,0.90f);
         }
-        else
-        {
-            C2D_DrawRectSolid(12,12,0.20f,376,216,COLOR_PAPEL);
-            C2D_DrawRectSolid(12,12,0.21f,376,2,COLOR_MUSGO);
-            drawText(uiText("No se pudo cargar el diagrama del manual."),24,110,0.36f,COLOR_SECUNDARIO,0.90f);
-        }
         if(fadeAlpha>0) C2D_DrawRectSolid(0,0,0.99f,400,240,C2D_Color32(0,0,0,fadeAlpha));
 
         std::vector<std::vector<ManualRun>> paragraphs;
@@ -4256,6 +4253,42 @@ namespace
             drawKey({18.0f,202.0f,122.0f,25.0f},mainMenuEnglish?"Previous":"Anterior",false,0.37f);
         if(manualPage+1<manualTotalPages)
             drawKey({180.0f,202.0f,122.0f,25.0f},mainMenuEnglish?"Next":"Siguiente",false,0.37f);
+
+        if(manualNavigationHintVisible && fadeAlpha==0)
+        {
+            const float pulse=0.5f+0.5f*std::sin(static_cast<float>(osGetTime()%1500)*6.2831853f/1500.0f);
+            const u8 edge=static_cast<u8>(145.0f+70.0f*pulse);
+            const float px=12.0f,py=67.0f,pw=296.0f,ph=112.0f;
+            C2D_DrawRectSolid(px,py,0.94f,pw,ph,COLOR_BLANCO);
+            C2D_DrawRectSolid(px,py,0.95f,pw,3.0f,C2D_Color32(78,122,101,edge));
+            C2D_DrawRectSolid(px,py+ph-3.0f,0.95f,pw,3.0f,C2D_Color32(78,122,101,edge));
+            C2D_DrawRectSolid(px,py,0.95f,3.0f,ph,C2D_Color32(78,122,101,edge));
+            C2D_DrawRectSolid(px+pw-3.0f,py,0.95f,3.0f,ph,C2D_Color32(78,122,101,edge));
+            if(mainMenuEnglish)
+            {
+                drawCenteredText(uiText("Press the D-pad or move the Circle Pad"),160.0f,79.0f,0.36f,COLOR_CARBON,0.97f);
+                drawCenteredText(uiText("or C-Stick to navigate the diagram"),160.0f,96.0f,0.36f,COLOR_CARBON,0.97f);
+            }
+            else
+            {
+                drawCenteredText(uiText("Presiona la cruceta o mueve el Circle Pad"),160.0f,79.0f,0.36f,COLOR_CARBON,0.97f);
+                drawCenteredText(uiText("o C-Stick para navegar por el diagrama"),160.0f,96.0f,0.36f,COLOR_CARBON,0.97f);
+            }
+            C2D_SpriteSheet controls=mainMenuEnglish?manualControlsEN:manualControlsES;
+            if(!controls) controls=manualControlsES?manualControlsES:manualControlsEN;
+            if(controls && C2D_SpriteSheetCount(controls)>0)
+            {
+                const C2D_Image controlsImage=C2D_SpriteSheetGetImage(controls,0);
+                if(controlsImage.subtex && controlsImage.subtex->width>0 && controlsImage.subtex->height>0)
+                {
+                    const float scale=std::min(260.0f/static_cast<float>(controlsImage.subtex->width),
+                                               55.0f/static_cast<float>(controlsImage.subtex->height));
+                    const float w=static_cast<float>(controlsImage.subtex->width)*scale;
+                    const float h=static_cast<float>(controlsImage.subtex->height)*scale;
+                    C2D_DrawImageAt(controlsImage,(320.0f-w)*0.5f,111.0f+(55.0f-h)*0.5f,0.97f,nullptr,scale,scale);
+                }
+            }
+        }
         if(fadeAlpha>0) C2D_DrawRectSolid(0,0,0.99f,320,240,C2D_Color32(0,0,0,fadeAlpha));
     }
 
@@ -4694,6 +4727,7 @@ namespace
                 else if(selected==4)
                 {
                     manualOpen=true; manualPage=0; manualPanX=manualPanY=0.0f;
+                    manualNavigationHintVisible=true;
                     manualFadeMode=1; manualFadeStart=osGetTime();
                     mainMenuOpen=false; mainMenuNotice=false;
                     activeTouchKey=-1; nextRepeatTime=0;
@@ -4980,6 +5014,8 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
     aboutLogoSheet=C2D_SpriteSheetLoad("romfs:/splash.t3x");
     manualDiagramES=C2D_SpriteSheetLoad("romfs:/diagram_es.t3x");
     manualDiagramEN=C2D_SpriteSheetLoad("romfs:/diagram_en.t3x");
+    manualControlsES=C2D_SpriteSheetLoad("romfs:/manual_controls_es.t3x");
+    manualControlsEN=C2D_SpriteSheetLoad("romfs:/manual_controls_en.t3x");
     languageFlagES=C2D_SpriteSheetLoad("romfs:/flag_es.t3x");
     languageFlagEN=C2D_SpriteSheetLoad("romfs:/flag_en.t3x");
 
@@ -4999,6 +5035,10 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
         manualDiagramES=nullptr;
         if(manualDiagramEN) C2D_SpriteSheetFree(manualDiagramEN);
         manualDiagramEN=nullptr;
+        if(manualControlsES) C2D_SpriteSheetFree(manualControlsES);
+        manualControlsES=nullptr;
+        if(manualControlsEN) C2D_SpriteSheetFree(manualControlsEN);
+        manualControlsEN=nullptr;
         if(languageFlagES) C2D_SpriteSheetFree(languageFlagES);
         languageFlagES=nullptr;
         if(languageFlagEN) C2D_SpriteSheetFree(languageFlagEN);
@@ -5251,6 +5291,12 @@ void Editor_Run()
                 u32 dpadPressed=0,dpadHeld=0;
                 for(u32 key:directions) if(pressed&key) { dpadPressed=key; break; }
                 for(u32 key:directions) if(held&key) { dpadHeld=key; break; }
+                const bool analogInput=std::abs(static_cast<int>(pad.dx))>16 ||
+                                       std::abs(static_cast<int>(pad.dy))>16 ||
+                                       std::abs(static_cast<int>(cstick.dx))>16 ||
+                                       std::abs(static_cast<int>(cstick.dy))>16;
+                if(manualNavigationHintVisible && (analogInput || dpadPressed))
+                    manualNavigationHintVisible=false;
                 auto panWithDpad=[&](u32 key)
                 {
                     constexpr float step=24.0f;
@@ -5520,6 +5566,7 @@ void Editor_Run()
                         manualOpen=true;
                         manualPage=0;
                         manualPanX=manualPanY=0.0f;
+                        manualNavigationHintVisible=true;
                         manualFadeMode=1;
                         manualFadeStart=now;
                         mainMenuOpen=false;
@@ -5731,6 +5778,10 @@ void Editor_Fini()
     manualDiagramES=nullptr;
     if(manualDiagramEN) C2D_SpriteSheetFree(manualDiagramEN);
     manualDiagramEN=nullptr;
+    if(manualControlsES) C2D_SpriteSheetFree(manualControlsES);
+    manualControlsES=nullptr;
+    if(manualControlsEN) C2D_SpriteSheetFree(manualControlsEN);
+    manualControlsEN=nullptr;
     if(languageFlagES) C2D_SpriteSheetFree(languageFlagES);
     languageFlagES=nullptr;
     if(languageFlagEN) C2D_SpriteSheetFree(languageFlagEN);

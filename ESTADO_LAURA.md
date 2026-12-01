@@ -673,3 +673,16 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - La navegación analógica y con cruceta aplica las mismas comprobaciones; inicializa de forma segura las lecturas de Circle Pad/C-Stick y evita consultar dimensiones de una imagen inválida.
 - Se mantienen el diseño actual del Manual y sus controles. Esta es una corrección defensiva ante una posible hoja de sprites vacía o inválida; sin un crash dump no es posible atribuir con certeza la causa exacta del cierre inesperado.
 - Rama: `work/diagnostico-inicial`; `main` permanece intacta. La compilación se verifica en GitHub Actions y no sustituye la prueba en consola.
+
+
+## Aviso inicial de navegación del Manual y protección adicional (2026-12-01)
+
+- Se integran las imágenes `assets/manual/manual_controls_es.png` y `assets/manual/manual_controls_en.png` como hojas T3X dentro de RomFS.
+- Al abrir el Manual aparece en la pantalla inferior un recuadro blanco sólido con borde verde musgo y una pulsación visual suave. La indicación se muestra en el idioma activo y presenta las imágenes de controles correspondientes.
+- El aviso permanece visible hasta detectar la primera entrada direccional de la cruceta, Circle Pad o C-Stick; esa primera entrada también se procesa como navegación del diagrama.
+- Se corrige una rama de renderizado que dibujaba el panel de error incluso cuando el diagrama se había cargado correctamente.
+- Se validan las subtexturas de las imágenes de controles antes de dibujarlas. Los recursos se liberan tanto ante fallo de inicialización como al cerrar el editor.
+- La compilación comprueba la presencia de ambos PNG y los convierte automáticamente a T3X.
+- La protección de carga del diagrama se mantiene: si no existe una hoja válida, se muestra un aviso de error en vez de intentar dibujarla.
+- Pendiente: verificar apertura y navegación en hardware Nintendo 3DS real; una compilación exitosa no sustituye esa prueba.
+- Rama de trabajo: `work/diagnostico-inicial`; `main` permanece intacta.

@@ -168,6 +168,8 @@ all: $(BUILD) $(GFXBUILD) $(DEPSDIR) \
      $(ROMFS)/close_red.t3x \
      $(ROMFS)/diagram_es.t3x \
      $(ROMFS)/diagram_en.t3x \
+     $(ROMFS)/manual_controls_es.t3x \
+     $(ROMFS)/manual_controls_en.t3x \
      $(ROMFS)/flag_es.t3x \
      $(ROMFS)/flag_en.t3x \
      $(ROMFS_T3XFILES) $(T3XHFILES)
@@ -225,6 +227,16 @@ $(ROMFS)/diagram_en.t3x: $(ROMFS)/diagram_en_resized.png
 	@tex3ds -o $@ $<
 
 
+$(ROMFS)/manual_controls_es.t3x: assets/manual/manual_controls_es.png
+	@echo "Convirtiendo indicación de controles del manual en español..."
+	@mkdir -p $(ROMFS)
+	@tex3ds -o $@ $<
+
+$(ROMFS)/manual_controls_en.t3x: assets/manual/manual_controls_en.png
+	@echo "Convirtiendo indicación de controles del manual en inglés..."
+	@mkdir -p $(ROMFS)
+	@tex3ds -o $@ $<
+
 $(ROMFS)/flag_es.t3x: assets/flags/flag_es.png
 	@echo "Convirtiendo bandera española..."
 	@mkdir -p $(ROMFS)
@@ -247,6 +259,7 @@ clean:
 	        $(ROMFS)/splash.t3x $(ROMFS)/close_red.t3x \
 	        $(ROMFS)/diagram_es.t3x $(ROMFS)/diagram_es_resized.png \
 	        $(ROMFS)/diagram_en.t3x $(ROMFS)/diagram_en_resized.png \
+	        $(ROMFS)/manual_controls_es.t3x $(ROMFS)/manual_controls_en.t3x \
 	        $(ROMFS)/flag_es.t3x $(ROMFS)/flag_en.t3x
 
 # --------------------------------------------------
