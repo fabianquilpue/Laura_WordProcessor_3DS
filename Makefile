@@ -168,6 +168,8 @@ all: $(BUILD) $(GFXBUILD) $(DEPSDIR) \
      $(ROMFS)/close_red.t3x \
      $(ROMFS)/diagram_es.t3x \
      $(ROMFS)/diagram_en.t3x \
+     $(ROMFS)/flag_es.t3x \
+     $(ROMFS)/flag_en.t3x \
      $(ROMFS_T3XFILES) $(T3XHFILES)
 	@$(MAKE) --no-print-directory -C $(BUILD) -f $(CURDIR)/Makefile APP_TITLE="$(APP_TITLE)" APP_DESCRIPTION="$(APP_DESCRIPTION)" APP_AUTHOR="$(APP_AUTHOR)"
 
@@ -223,6 +225,17 @@ $(ROMFS)/diagram_en.t3x: $(ROMFS)/diagram_en_resized.png
 	@tex3ds -o $@ $<
 
 
+$(ROMFS)/flag_es.t3x: assets/flags/flag_es.png
+	@echo "Convirtiendo bandera española..."
+	@mkdir -p $(ROMFS)
+	@tex3ds -o $@ $<
+
+$(ROMFS)/flag_en.t3x: assets/flags/flag_en.png
+	@echo "Convirtiendo bandera inglesa..."
+	@mkdir -p $(ROMFS)
+	@tex3ds -o $@ $<
+
+
 # --------------------------------------------------
 # Limpiar
 # --------------------------------------------------
@@ -233,7 +246,8 @@ clean:
 	        $(TARGET).smdh $(TARGET).elf \
 	        $(ROMFS)/splash.t3x $(ROMFS)/close_red.t3x \
 	        $(ROMFS)/diagram_es.t3x $(ROMFS)/diagram_es_resized.png \
-	        $(ROMFS)/diagram_en.t3x $(ROMFS)/diagram_en_resized.png
+	        $(ROMFS)/diagram_en.t3x $(ROMFS)/diagram_en_resized.png \
+	        $(ROMFS)/flag_es.t3x $(ROMFS)/flag_en.t3x
 
 # --------------------------------------------------
 # Conversion de graficos adicionales

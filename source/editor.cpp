@@ -77,6 +77,8 @@ namespace
     C2D_SpriteSheet aboutLogoSheet = nullptr;
     C2D_SpriteSheet manualDiagramES = nullptr;
     C2D_SpriteSheet manualDiagramEN = nullptr;
+    C2D_SpriteSheet languageFlagES = nullptr;
+    C2D_SpriteSheet languageFlagEN = nullptr;
 
     std::string document;
     std::size_t cursorPosition = 0, firstVisibleLine = 0;
@@ -3986,10 +3988,21 @@ namespace
             C2D_TextOptimize(&menuLabel);
             float labelWidth=0.0f,labelHeight=0.0f;
             C2D_TextGetDimensions(&menuLabel,0.42f,0.42f,&labelWidth,&labelHeight);
-            C2D_DrawText(&menuLabel,C2D_WithColor,
-                         (320.0f-labelWidth)*0.5f,
-                         y+(22.0f-labelHeight)*0.5f,
-                         0.90f,0.42f,0.42f,COLOR_CARBON);
+            const bool languageRow=(i==5);
+            const C2D_SpriteSheet flagSheet=mainMenuEnglish?languageFlagEN:languageFlagES;
+            const float flagWidth=languageRow?20.0f:0.0f;
+            const float flagGap=languageRow?7.0f:0.0f;
+            const float groupWidth=labelWidth+flagGap+flagWidth;
+            const float groupX=(320.0f-groupWidth)*0.5f;
+            if(languageRow && flagSheet)
+            {
+                const C2D_Image flag=C2D_SpriteSheetGetImage(flagSheet,0);
+                const float sourceWidth=flag.subtex?static_cast<float>(flag.subtex->width):20.0f;
+                const float sourceHeight=flag.subtex?static_cast<float>(flag.subtex->height):14.0f;
+                C2D_DrawImageAt(flag,groupX,y+4.0f,0.90f,nullptr,flagWidth/sourceWidth,14.0f/sourceHeight);
+            }
+            C2D_DrawText(&menuLabel,C2D_WithColor,groupX+flagWidth+flagGap,
+                         y+(22.0f-labelHeight)*0.5f,0.90f,0.42f,0.42f,COLOR_CARBON);
         }
 
         if(mainMenuNotice)
@@ -4956,6 +4969,8 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
     aboutLogoSheet=C2D_SpriteSheetLoad("romfs:/splash.t3x");
     manualDiagramES=C2D_SpriteSheetLoad("romfs:/diagram_es.t3x");
     manualDiagramEN=C2D_SpriteSheetLoad("romfs:/diagram_en.t3x");
+    languageFlagES=C2D_SpriteSheetLoad("romfs:/flag_es.t3x");
+    languageFlagEN=C2D_SpriteSheetLoad("romfs:/flag_en.t3x");
 
     textBuffer=C2D_TextBufNew(32768);
 
@@ -4973,6 +4988,10 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
         manualDiagramES=nullptr;
         if(manualDiagramEN) C2D_SpriteSheetFree(manualDiagramEN);
         manualDiagramEN=nullptr;
+        if(languageFlagES) C2D_SpriteSheetFree(languageFlagES);
+        languageFlagES=nullptr;
+        if(languageFlagEN) C2D_SpriteSheetFree(languageFlagEN);
+        languageFlagEN=nullptr;
 
         if(ptmuAvailable)
         {
@@ -5694,6 +5713,10 @@ void Editor_Fini()
     manualDiagramES=nullptr;
     if(manualDiagramEN) C2D_SpriteSheetFree(manualDiagramEN);
     manualDiagramEN=nullptr;
+    if(languageFlagES) C2D_SpriteSheetFree(languageFlagES);
+    languageFlagES=nullptr;
+    if(languageFlagEN) C2D_SpriteSheetFree(languageFlagEN);
+    languageFlagEN=nullptr;
 
     if(ptmuAvailable)
     {

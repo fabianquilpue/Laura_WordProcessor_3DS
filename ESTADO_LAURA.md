@@ -652,3 +652,13 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 
 
 - Ajuste de alcance: el Manual conserva las dos páginas acordadas; la paginación automática con cantidad variable se aplica únicamente a «Acerca de», para no alterar el diseño aprobado del Manual.
+
+
+## Banderas del selector de idioma (2026-12-01)
+
+- El selector del Menú de Inicio muestra la bandera inglesa junto a «Language» cuando la interfaz está en inglés y la bandera española junto a «Idioma» cuando está en castellano.
+- Los PNG originales se conservan en `assets/flags/flag_en.png` y `assets/flags/flag_es.png`; el Makefile los convierte a T3X y los incorpora a RomFS como `flag_en.t3x` y `flag_es.t3x`.
+- Las banderas se cargan al iniciar el editor, se muestran a la izquierda de la etiqueta y se liberan al finalizar. El conjunto (bandera + texto) permanece centrado.
+- El workflow comprueba la presencia de ambos PNG antes de compilar.
+- Rama: `work/diagnostico-inicial`. `main` permanece intacta.
+- La presentación visual debe validarse posteriormente en una Nintendo 3DS real.
