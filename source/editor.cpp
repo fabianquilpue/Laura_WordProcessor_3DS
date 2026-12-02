@@ -3970,13 +3970,13 @@ namespace
         // El modal debe cubrir la lista y el menú de fondo (dibujados a 0.99).
         // Se pinta una superficie blanca opaca en una profundidad superior y
         // se mantienen textos y controles delante de ella.
-        C2D_DrawRectSolid(0,0,0.994f,320,240,COLOR_MUSGO);
-        C2D_DrawRectSolid(3,3,0.995f,314,234,COLOR_PAPEL);
-        C2D_DrawRectSolid(3,3,0.996f,314,2,C2D_Color32(118,151,128,255));
-        drawCenteredText(uiText("CONFIRMAR"),160,23,0.58f,COLOR_MUSGO,0.999f);
+        C2D_DrawRectSolid(0,0,0.9995f,320,240,COLOR_MUSGO);
+        C2D_DrawRectSolid(3,3,0.9996f,314,234,COLOR_PAPEL);
+        C2D_DrawRectSolid(3,3,0.9997f,314,2,C2D_Color32(118,151,128,255));
+        drawCenteredText(uiText("CONFIRMAR"),160,23,0.58f,COLOR_MUSGO,0.9999f);
         const std::string question=mainMenuEnglish?"Open "+fileBrowserEntries[fileBrowserSelection]+"?":"¿Abrir "+fileBrowserEntries[fileBrowserSelection]+"?";
         const float scale=std::min(0.50f,278.0f/std::max(1.0f,measureTextWidthAtScale(question,0.50f)));
-        drawCenteredText(question.c_str(),160,78,scale,COLOR_CARBON,0.999f);
+        drawCenteredText(question.c_str(),160,78,scale,COLOR_CARBON,0.9999f);
         const float yesX=57.0f,noX=191.0f,buttonY=142.5f;
         const u32 yesColor=fileOpenConfirmationSelection==0?C2D_Color32(70+glow/5,150+glow/3,91+glow/4,255):C2D_Color32(78,145,94,255);
         const u32 noColor=fileOpenConfirmationSelection==1?C2D_Color32(190+glow/4,68+glow/6,68+glow/6,255):C2D_Color32(190,82,82,255);
@@ -4353,7 +4353,7 @@ namespace
                          y+(20.0f-labelHeight)*0.5f,0.90f,0.42f,0.42f,COLOR_CARBON);
         }
 
-        drawCenteredText(uiText("B: cerrar"),160.0f,224.0f,0.38f,COLOR_MUSGO);
+        drawCenteredText(uiText("B: cerrar"),160.0f,218.0f,0.38f,COLOR_MUSGO);
         if(mainMenuNotice)
             drawText(uiText(fileBrowserMessage.empty()?"Accion no disponible":fileBrowserMessage.c_str()),18.0f,218.0f,0.25f,COLOR_MUSGO);
         if(fileBrowserOpen)
@@ -4514,7 +4514,7 @@ namespace
     }
     void drawPageNavigationButtons(int page,int totalPages,int selection)
     {
-        const float leftX=18.0f,rightX=180.0f,y=190.0f,w=122.0f,h=25.0f;
+        const float leftX=18.0f,rightX=180.0f,y=186.0f,w=122.0f,h=25.0f;
         const bool hasPrevious=page>0;
         const bool hasNext=page+1<totalPages;
         const float pulse=0.5f+0.5f*std::sin(
@@ -4630,7 +4630,7 @@ namespace
         drawFlowTextPage(paragraphs,manualPage,3,manualTotalPages,0.44f,17.0f,57.0f,188.0f,0.0f,true);
         manualPage=std::max(0,std::min(manualPage,manualTotalPages-1));
         drawPageNavigationButtons(manualPage,manualTotalPages,manualPageActionSelection);
-        drawCenteredText(uiText("B: volver"),160.0f,226.0f,0.40f,COLOR_MUSGO);
+        drawCenteredText(uiText("B: volver"),160.0f,219.0f,0.40f,COLOR_MUSGO);
 
         if(fadeAlpha>0) C2D_DrawRectSolid(0,0,0.99f,320,240,C2D_Color32(0,0,0,fadeAlpha));
     }
@@ -4752,7 +4752,7 @@ namespace
         drawFlowTextPage(paragraphs,aboutPage,0,aboutTotalPages,0.50f,20.5f,58.0f,187.0f);
         aboutPage=std::max(0,std::min(aboutPage,aboutTotalPages-1));
         drawPageNavigationButtons(aboutPage,aboutTotalPages,aboutPageActionSelection);
-        drawCenteredText(uiText("B: volver"),160.0f,226.0f,0.40f,COLOR_MUSGO);
+        drawCenteredText(uiText("B: volver"),160.0f,219.0f,0.40f,COLOR_MUSGO);
     }
 
     void drawAboutScreen(u64 now)
