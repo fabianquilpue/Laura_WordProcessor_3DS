@@ -4006,8 +4006,8 @@ namespace
             const float nameScale=std::min(0.66f,360.0f/std::max(1.0f,nameWidth));
             if(fileBrowserMode==0 && fileOpenConfirmationOpen)
             {
-                drawRoundedBanner(uiText("ABRIR DOCUMENTO"),28.0f,38.0f,344.0f,28.0f,0.48f,0.985f);
-                drawCenteredText(selectedName.c_str(),200,105,nameScale,COLOR_CARBON,0.99f);
+                // Al confirmar, no conservar el banner de la vista anterior.
+                drawCenteredText(selectedName.c_str(),200,91,nameScale,COLOR_CARBON,0.99f);
             }
             else
                 drawCenteredText(selectedName.c_str(),200,91,nameScale,COLOR_CARBON,0.99f);
@@ -4048,7 +4048,7 @@ namespace
             ? (mainMenuEnglish?"Select a document from the list":"Selecciona un documento de la lista")
             : uiText(fileBrowserMessage.c_str());
         if(fileBrowserMode==0 && !fileBrowserEntries.empty())
-            drawText(instruction,22.0f,55.0f,0.52f,COLOR_CARBON,0.99f);
+            drawText(instruction,22.0f,55.0f,0.52f,COLOR_MUSGO,0.99f);
         else
             drawCenteredText(instruction,160,55,0.43f,COLOR_CARBON,0.99f);
         const int count=static_cast<int>(fileBrowserEntries.size());
@@ -4353,7 +4353,7 @@ namespace
                          y+(20.0f-labelHeight)*0.5f,0.90f,0.42f,0.42f,COLOR_CARBON);
         }
 
-        drawCenteredText(uiText("B: cerrar"),160.0f,218.0f,0.38f,COLOR_MUSGO);
+        drawCenteredText(uiText("B: cerrar"),160.0f,212.0f,0.38f,COLOR_MUSGO);
         if(mainMenuNotice)
             drawText(uiText(fileBrowserMessage.empty()?"Accion no disponible":fileBrowserMessage.c_str()),18.0f,218.0f,0.25f,COLOR_MUSGO);
         if(fileBrowserOpen)
@@ -4514,7 +4514,7 @@ namespace
     }
     void drawPageNavigationButtons(int page,int totalPages,int selection)
     {
-        const float leftX=18.0f,rightX=180.0f,y=186.0f,w=122.0f,h=25.0f;
+        const float leftX=18.0f,rightX=180.0f,y=180.0f,w=122.0f,h=25.0f;
         const bool hasPrevious=page>0;
         const bool hasNext=page+1<totalPages;
         const float pulse=0.5f+0.5f*std::sin(
@@ -4630,7 +4630,7 @@ namespace
         drawFlowTextPage(paragraphs,manualPage,3,manualTotalPages,0.44f,17.0f,57.0f,188.0f,0.0f,true);
         manualPage=std::max(0,std::min(manualPage,manualTotalPages-1));
         drawPageNavigationButtons(manualPage,manualTotalPages,manualPageActionSelection);
-        drawCenteredText(uiText("B: volver"),160.0f,219.0f,0.40f,COLOR_MUSGO);
+        drawCenteredText(uiText("B: volver"),160.0f,211.0f,0.40f,COLOR_MUSGO);
 
         if(fadeAlpha>0) C2D_DrawRectSolid(0,0,0.99f,320,240,C2D_Color32(0,0,0,fadeAlpha));
     }
@@ -4752,7 +4752,7 @@ namespace
         drawFlowTextPage(paragraphs,aboutPage,0,aboutTotalPages,0.50f,20.5f,58.0f,187.0f);
         aboutPage=std::max(0,std::min(aboutPage,aboutTotalPages-1));
         drawPageNavigationButtons(aboutPage,aboutTotalPages,aboutPageActionSelection);
-        drawCenteredText(uiText("B: volver"),160.0f,219.0f,0.40f,COLOR_MUSGO);
+        drawCenteredText(uiText("B: volver"),160.0f,211.0f,0.40f,COLOR_MUSGO);
     }
 
     void drawAboutScreen(u64 now)
