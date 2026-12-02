@@ -2733,40 +2733,60 @@ namespace
 
     void editFontSizeManually()
     {
+        // La selección real del editor es la autoridad: no inferirla únicamente
+        // comparando cursorPosition y selectionAnchor.
         const std::size_t savedCursor=cursorPosition;
         const std::size_t savedAnchor=selectionAnchor;
-        const std::size_t savedStart=std::min(savedCursor,savedAnchor);
-        const std::size_t savedEnd=std::max(savedCursor,savedAnchor);
-        const bool hadSelection=savedStart<savedEnd;
+        const bool savedHasSelection=hasSelection;
+        const bool savedSelectionMode=selectionMode;
+        const std::size_t savedStart=savedHasSelection?selectionStart():savedCursor;
+        const std::size_t savedEnd=savedHasSelection?selectionEnd():savedCursor;
+
         char input[8]={0};
         SwkbdState keyboardState;
         swkbdInit(&keyboardState,SWKBD_TYPE_NUMPAD,1,5);
         swkbdSetHintText(&keyboardState,uiText("Tamaño en puntos (8–48)"));
         const SwkbdButton result=swkbdInputText(&keyboardState,input,sizeof(input));
+
+        // Restaurar el estado de edición inmediatamente al volver del teclado.
+        // El teclado del sistema no debe decidir qué texto queda seleccionado.
+        cursorPosition=std::min(savedCursor,document.size());
+        selectionAnchor=std::min(savedAnchor,document.size());
+        hasSelection=savedHasSelection && savedStart<savedEnd;
+        selectionMode=savedSelectionMode;
+
         if(result!=SWKBD_BUTTON_CONFIRM || input[0]=='\0')
             return;
+
         char* end=nullptr;
         const float value=std::strtof(input,&end);
         if(end==input || *end!='\0' || !std::isfinite(value) ||
            value<MIN_FONT_SIZE || value>MAX_FONT_SIZE)
             return;
 
-        cursorPosition=std::min(savedCursor,document.size());
-        selectionAnchor=std::min(savedAnchor,document.size());
-        hasSelection=hadSelection;
-        selectionMode=false;
-        // Aplicar a los índices capturados antes de abrir el teclado; no depender
-        // del estado de selección que el teclado del sistema deje al cerrarse.
-        if(hadSelection)
+        if(hasSelection)
+        {
+            // Se aplica el mismo tamaño a cada carácter seleccionado, sin
+            // reemplazar sus atributos individuales de negrita, cursiva o color.
             applyFontSizeToRange(savedStart,savedEnd,value);
+        }
         else
-            applyFontSizeToRange(cursorPosition,cursorPosition,value);
+        {
+            // Sin selección, solo cambia el formato de escritura futura.
+            typingFontSize=value;
+            reset3DSliderAnchor();
+            preferredVerticalColumn=-1;
+            buildVisualLines();
+            updateScroll();
+            cursorLastMoved=osGetTime();
+        }
+
+        // La operación de formato no debe colapsar ni desplazar la selección.
         cursorPosition=std::min(savedCursor,document.size());
         selectionAnchor=std::min(savedAnchor,document.size());
-        hasSelection=hadSelection;
-        selectionMode=false;
+        hasSelection=savedHasSelection && savedStart<savedEnd;
+        selectionMode=savedSelectionMode;
     }
-
     void activateFormatMenu(int action)
     {
         if(action==204)
