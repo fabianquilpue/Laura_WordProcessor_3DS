@@ -4246,8 +4246,8 @@ namespace
             mainMenuEnglish?"SAVE AS":"GUARDAR COMO",
             mainMenuEnglish?"USER MANUAL":"MANUAL DEL USUARIO",
             mainMenuEnglish?"ABOUT":"ACERCA DE",
-            mainMenuEnglish?"EXIT PROGRAM":"SALIR DEL PROGRAMA",
-            mainMenuEnglish?"CAMBIAR IDIOMA":"SWITCH LANGUAGE"
+            mainMenuEnglish?"CAMBIAR IDIOMA":"SWITCH LANGUAGE",
+            mainMenuEnglish?"EXIT PROGRAM":"SALIR DEL PROGRAMA"
         };
 
         const float menuPulse=0.5f+0.5f*std::sin(
@@ -4293,7 +4293,7 @@ namespace
             C2D_TextOptimize(&menuLabel);
             float labelWidth=0.0f,labelHeight=0.0f;
             C2D_TextGetDimensions(&menuLabel,0.42f,0.42f,&labelWidth,&labelHeight);
-            const bool languageRow=(i==7);
+            const bool languageRow=(i==6);
             // La etiqueta nombra el idioma al que se cambiará: LANGUAGE -> inglés,
             // IDIOMA -> español, independientemente del idioma actual de la interfaz.
             const C2D_SpriteSheet flagSheet=mainMenuEnglish?languageFlagES:languageFlagEN;
@@ -5005,7 +5005,7 @@ namespace
             {
                 mainMenuSelection=selected;
                 mainMenuTouchArmed=-1;
-                if(selected==0 || selected==1 || selected==6)
+                if(selected==0 || selected==1 || selected==7)
                 {
                     confirmationAction=selected==0?1:selected==1?2:3;
                     confirmationSelection=1;
@@ -5029,7 +5029,7 @@ namespace
                     mainMenuOpen=false; mainMenuNotice=false;
                     activeTouchKey=-1; nextRepeatTime=0;
                 }
-                else if(selected==7)
+                else if(selected==6)
                 {
                     mainMenuEnglish=!mainMenuEnglish;
                     FILE* languageFile=std::fopen(LANGUAGE_PATH,"wb");
@@ -5860,7 +5860,7 @@ void Editor_Run()
                 if(pressed&KEY_A)
                 {
                     mainMenuTouchArmed=-1;
-                    if(mainMenuSelection==0 || mainMenuSelection==1 || mainMenuSelection==6)
+                    if(mainMenuSelection==0 || mainMenuSelection==1 || mainMenuSelection==7)
                     {
                         confirmationAction=mainMenuSelection==0 ? 1 : mainMenuSelection==1 ? 2 : 3;
                         confirmationSelection=1;
@@ -5891,7 +5891,7 @@ void Editor_Run()
                         activeTouchKey=-1;
                         nextRepeatTime=0;
                     }
-                    else if(mainMenuSelection==7)
+                    else if(mainMenuSelection==6)
                     {
                         mainMenuEnglish=!mainMenuEnglish;
                         FILE* languageFile=std::fopen(LANGUAGE_PATH,"wb");
