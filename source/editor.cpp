@@ -2665,7 +2665,7 @@ namespace
         {
             const std::size_t p=starts[index-1];
             const std::string prefix=listStyleIndex==0?"• ":listStyleIndex==1?"- ":"";
-            const std::size_t oldLength=getListPrefixLength(p,nullptr);
+            const std::size_t oldLength=getListPrefixLength(p);
 
             if(oldLength)
             {
