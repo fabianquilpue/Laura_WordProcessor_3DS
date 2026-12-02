@@ -1204,7 +1204,7 @@ namespace
         // L+Enter crea un párrafo nuevo y termina el elemento de lista actual.
         if(!continueList) { insertCharacter("\n"); return; }
         if(hasSelection) { insertCharacter("\n"); return; }
-        const std::size_t start=getParagraphStart(cursorPosition); int number=0;
+        const std::size_t start=getParagraphStart(cursorPosition);
         const std::size_t prefix=getListPrefixLength(start);
         if(!prefix) { insertCharacter("\n"); return; }
         const std::size_t end=getParagraphEnd(start); pushUndo();
