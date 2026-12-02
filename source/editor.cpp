@@ -2312,7 +2312,6 @@ namespace
         {
             const float dy=std::fabs((static_cast<float>(row)+0.5f)-radius);
             const float inset=radius-std::sqrt(std::max(0.0f,radius*radius-dy*dy));
-            const float innerInset=std::max(0.0f,inset-2.0f);
             const u32 face=(row<2)?topFace:(row>=static_cast<int>(h)-2?lowerFace:COLOR_MUSGO);
             C2D_DrawRectSolid(x+inset,y+static_cast<float>(row),depth,w-2.0f*inset,1.0f,face);
             if(row>=2 && row<static_cast<int>(h)-2 && inset>0.5f)
