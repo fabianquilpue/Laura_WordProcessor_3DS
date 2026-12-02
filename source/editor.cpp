@@ -3978,13 +3978,7 @@ namespace
             const std::string& selectedName=fileBrowserEntries[fileBrowserSelection];
             const float nameWidth=measureTextWidthAtScale(selectedName,0.66f);
             const float nameScale=std::min(0.66f,360.0f/std::max(1.0f,nameWidth));
-            if(fileBrowserMode==0 && fileOpenConfirmationOpen)
-            {
-                // Al confirmar, no conservar el banner de la vista anterior.
-                drawCenteredText(selectedName.c_str(),200,91,nameScale,COLOR_CARBON,0.99f);
-            }
-            else
-                drawCenteredText(selectedName.c_str(),200,91,nameScale,COLOR_CARBON,0.99f);
+            drawCenteredText(selectedName.c_str(),200,91,nameScale,COLOR_CARBON,0.99f);
             const std::string selectedPath=std::string(DOCUMENT_DIRECTORY)+"/"+selectedName;
             char dateText[64]={0};
             std::time_t timestamp=readDocumentTimestamp(selectedPath);
