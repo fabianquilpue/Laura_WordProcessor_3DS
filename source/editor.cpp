@@ -16,12 +16,10 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include <utime.h>
-#include <sstream>
 #include <ctime>
 #include <map>
 #include <string>
 #include <utility>
-#include <type_traits>
 #include <vector>
 
 namespace
@@ -33,7 +31,7 @@ namespace
     constexpr float INDENT_WIDTH = 12.0f;
     constexpr float TEXT_WIDTH = 310.0f;
     constexpr float TEXT_BOTTOM = 213.0f;
-    constexpr int MAX_LINE_CHARACTERS = 43, VISIBLE_LINES = 15;
+    constexpr int VISIBLE_LINES = 15;
     constexpr int MAX_INDENT_LEVEL = 8;
     constexpr float MIN_FONT_SIZE = 8.0f, MAX_FONT_SIZE = 48.0f;
     constexpr float FONT_SIZE_STEPS[] = {8,9,10,11,12,14,16,18,20,24,28,36,48};
@@ -262,7 +260,6 @@ namespace
     u32 verticalNavigationKey = 0;
     u64 nextVerticalNavigationRepeat = 0;
     u64 cursorLastMoved = 0;
-    bool navigationShift = false;
     u64 nextMenuNavigationRepeat = 0;
     u64 nextEnterRepeat = 0;
 
@@ -1711,7 +1708,7 @@ namespace
                      depth,scale,scale,color);
     }
 
-    void drawLeftCenteredTextInRect(const char* s,float x,float y,float width,
+    void drawLeftCenteredTextInRect(const char* s,float x,float y,float,
                                     float height,float scale,u32 color,
                                     float leftInset=7.0f,float depth=0.80f)
     {
@@ -1985,19 +1982,6 @@ namespace
 
             p=q;
         }
-    }
-
-    void drawPilcrow(float x,float y,float scale,u32 color,float depth=0.88f)
-    {
-        const float t=1.35f*scale;
-        const float left=x+2.0f*scale, top=y+1.0f*scale;
-        const float right=x+12.0f*scale, bottom=y+14.0f*scale;
-        const float mid=y+7.5f*scale;
-        C2D_DrawRectSolid(left,top,depth,10.0f*scale,t,color);
-        C2D_DrawRectSolid(right-t,top,depth,t,7.0f*scale,color);
-        C2D_DrawRectSolid(left,top,depth,t,mid-top,color);
-        C2D_DrawRectSolid(left,mid,depth,10.0f*scale,t,color);
-        C2D_DrawRectSolid(left,bottom-6.5f*scale,depth,t,6.5f*scale,color);
     }
 
     void drawParagraphMark(char separator,float x,float y)
@@ -2661,9 +2645,6 @@ namespace
         return 0;
     }
 
-    void renumberNumberedListFrom(std::size_t paragraphStart,int number)
-    { (void)paragraphStart; (void)number; }
-
     void renumberAllNumberedLists()
     { }
 
@@ -2762,16 +2743,6 @@ namespace
         cursorLastMoved=osGetTime();
     }
 
-    void setSelectedFontSize(float requestedSize)
-    {
-        // Los extremos son la fuente de verdad: el estado visual de selección
-        // puede cambiar al abrir el teclado del sistema.
-        const std::size_t a=std::min(cursorPosition,selectionAnchor);
-        const std::size_t b=std::max(cursorPosition,selectionAnchor);
-        if(a<b) applyFontSizeToRange(a,b,requestedSize);
-        else applyFontSizeToRange(cursorPosition,cursorPosition,requestedSize);
-    }
-
     void editFontSizeManually()
     {
         const std::size_t savedCursor=cursorPosition;
@@ -2784,11 +2755,11 @@ namespace
         swkbdInit(&keyboardState,SWKBD_TYPE_NUMPAD,1,5);
         swkbdSetHintText(&keyboardState,uiText("Tamaño en puntos (8–48)"));
         const SwkbdButton result=swkbdInputText(&keyboardState,input,sizeof(input));
-        if(result!=SWKBD_BUTTON_CONFIRM || input[0]=='\\0')
+        if(result!=SWKBD_BUTTON_CONFIRM || input[0]=='\0')
             return;
         char* end=nullptr;
         const float value=std::strtof(input,&end);
-        if(end==input || *end!='\\0' || !std::isfinite(value) ||
+        if(end==input || *end!='\0' || !std::isfinite(value) ||
            value<MIN_FONT_SIZE || value>MAX_FONT_SIZE)
             return;
 
@@ -3178,9 +3149,24 @@ namespace
         if(p>=s.size()) return 0;
         const unsigned char c=static_cast<unsigned char>(s[p++]);
         if(c<0x80) return c;
-        if((c&0xE0)==0xC0 && p<s.size()) return ((c&0x1F)<<6)|(static_cast<unsigned char>(s[p++])&0x3F);
-        if((c&0xF0)==0xE0 && p+1<s.size()) return ((c&0x0F)<<12)|((static_cast<unsigned char>(s[p++])&0x3F)<<6)|(static_cast<unsigned char>(s[p++])&0x3F);
-        if((c&0xF8)==0xF0 && p+2<s.size()) return ((c&7)<<18)|((static_cast<unsigned char>(s[p++])&0x3F)<<12)|((static_cast<unsigned char>(s[p++])&0x3F)<<6)|(static_cast<unsigned char>(s[p++])&0x3F);
+        if((c&0xE0)==0xC0 && p<s.size())
+        {
+            const unsigned char c1=static_cast<unsigned char>(s[p++]);
+            return ((c&0x1F)<<6)|(c1&0x3F);
+        }
+        if((c&0xF0)==0xE0 && p+1<s.size())
+        {
+            const unsigned char c1=static_cast<unsigned char>(s[p++]);
+            const unsigned char c2=static_cast<unsigned char>(s[p++]);
+            return ((c&0x0F)<<12)|((c1&0x3F)<<6)|(c2&0x3F);
+        }
+        if((c&0xF8)==0xF0 && p+2<s.size())
+        {
+            const unsigned char c1=static_cast<unsigned char>(s[p++]);
+            const unsigned char c2=static_cast<unsigned char>(s[p++]);
+            const unsigned char c3=static_cast<unsigned char>(s[p++]);
+            return ((c&7)<<18)|((c1&0x3F)<<12)|((c2&0x3F)<<6)|(c3&0x3F);
+        }
         return '?';
     }
 
@@ -3859,13 +3845,6 @@ namespace
             const std::string path=std::string(DOCUMENT_DIRECTORY)+"/"+fileBrowserEntries[row];
             if(saveDocumentToPath(path)) closeFileBrowser();
         }
-    }
-
-    void saveAsNewDocument()
-    {
-        const std::string path=makeNewDocumentPath();
-        if(saveDocumentToPath(path)) mainMenuNotice=false;
-        else mainMenuNotice=true;
     }
 
     bool beginSaveAs()
@@ -5428,7 +5407,6 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
 
     nextNavigationRepeat=0;
     navigationKey=0;
-    navigationShift=false;
 
     activeTouchKey=-1;
     formatMenuOpen=false;
