@@ -5277,7 +5277,8 @@ namespace
         u32 down=0,active=0;
         for(u32 key:dirs) if(pressed&key) { down=key; break; }
         for(u32 key:dirs) if(held&key) { active=key; break; }
-        const u32 modifier=alt?KEY_ZL:(shift?KEY_L:0);
+        const u32 modifier=alt?static_cast<u32>(KEY_ZL):
+            (shift?static_cast<u32>(KEY_L):u32{0});
         // ZL + izquierda/derecha son acciones de una sola ejecución.
         if(modifier==KEY_ZL && (active==KEY_LEFT || active==KEY_RIGHT))
         {
