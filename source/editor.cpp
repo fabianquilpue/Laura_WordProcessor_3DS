@@ -2341,7 +2341,7 @@ namespace
         C2D_Text titleText; C2D_TextParse(&titleText,textBuffer,title); C2D_TextOptimize(&titleText);
         float titleWidth=0.0f,titleHeight=0.0f;
         C2D_TextGetDimensions(&titleText,scale,scale,&titleWidth,&titleHeight);
-        drawText(title,18.0f,y+(h-titleHeight)*0.5f,scale,COLOR_PAPEL,depth+0.05f);
+        drawText(title,18.0f,y+(h-titleHeight)*0.5f,scale,COLOR_PAPEL,std::min(depth+0.05f,0.999f));
     }
 
     std::string foldSearchText(const std::string& value)
@@ -3967,9 +3967,12 @@ namespace
         const float pulse=0.5f+0.5f*std::sin(static_cast<float>(osGetTime()%1200)*6.2831853f/1200.0f);
         const u8 glow=static_cast<u8>(35.0f+70.0f*pulse);
 
-        // El contenido del explorador usa profundidad 0.99: el modal debe
-        // dibujarse por delante de él, no dejar que sus textos se filtren.
-        drawFullScreenPanel(0.96f);
+        // El modal debe cubrir la lista y el menú de fondo (dibujados a 0.99).
+        // Se pinta una superficie blanca opaca en una profundidad superior y
+        // se mantienen textos y controles delante de ella.
+        C2D_DrawRectSolid(0,0,0.994f,320,240,COLOR_MUSGO);
+        C2D_DrawRectSolid(3,3,0.995f,314,234,COLOR_PAPEL);
+        C2D_DrawRectSolid(3,3,0.996f,314,2,C2D_Color32(118,151,128,255));
         drawCenteredText(uiText("CONFIRMAR"),160,23,0.58f,COLOR_MUSGO,0.999f);
         const std::string question=mainMenuEnglish?"Open "+fileBrowserEntries[fileBrowserSelection]+"?":"¿Abrir "+fileBrowserEntries[fileBrowserSelection]+"?";
         const float scale=std::min(0.50f,278.0f/std::max(1.0f,measureTextWidthAtScale(question,0.50f)));
@@ -4350,7 +4353,7 @@ namespace
                          y+(20.0f-labelHeight)*0.5f,0.90f,0.42f,0.42f,COLOR_CARBON);
         }
 
-        drawCenteredText(uiText("B: cerrar"),160.0f,224.0f,0.32f,COLOR_MUSGO);
+        drawCenteredText(uiText("B: cerrar"),160.0f,224.0f,0.38f,COLOR_MUSGO);
         if(mainMenuNotice)
             drawText(uiText(fileBrowserMessage.empty()?"Accion no disponible":fileBrowserMessage.c_str()),18.0f,218.0f,0.25f,COLOR_MUSGO);
         if(fileBrowserOpen)
@@ -4511,37 +4514,30 @@ namespace
     }
     void drawPageNavigationButtons(int page,int totalPages,int selection)
     {
-        const float leftX=18.0f,rightX=180.0f,y=196.0f,w=122.0f,h=25.0f;
+        const float leftX=18.0f,rightX=180.0f,y=190.0f,w=122.0f,h=25.0f;
         const bool hasPrevious=page>0;
         const bool hasNext=page+1<totalPages;
         const float pulse=0.5f+0.5f*std::sin(
-            static_cast<float>(osGetTime()%900)*6.2831853f/900.0f
+            static_cast<float>(osGetTime()%1200)*6.2831853f/1200.0f
         );
-        const u8 glow=static_cast<u8>(90.0f+165.0f*pulse);
+        const u8 glow=static_cast<u8>(35.0f+70.0f*pulse);
+        auto drawNavigationButton=[&](float x,const char* label,bool active)
+        {
+            drawKey({x,y,w,h},label,false,0.37f);
+            if(active)
+            {
+                const u32 green=C2D_Color32(
+                    static_cast<u8>(70+glow/5),
+                    static_cast<u8>(150+glow/3),
+                    static_cast<u8>(91+glow/4),255);
+                C2D_DrawRectSolid(x+2.0f,y+2.0f,0.85f,w-4.0f,h-4.0f,green);
+                drawCenteredText(label,x,y,w,h,0.37f,COLOR_CARBON,0.90f);
+            }
+        };
         if(hasPrevious)
-        {
-            drawKey({leftX,y,w,h},mainMenuEnglish?"Previous":"Anterior",false,0.37f);
-            if(selection==0)
-            {
-                const u32 border=C2D_Color32(20,20,20,glow);
-                C2D_DrawRectSolid(leftX-2,y-2,0.99f,w+4,2,border);
-                C2D_DrawRectSolid(leftX-2,y+h,0.99f,w+4,2,border);
-                C2D_DrawRectSolid(leftX-2,y-2,0.99f,2,h+4,border);
-                C2D_DrawRectSolid(leftX+w,y-2,0.99f,2,h+4,border);
-            }
-        }
+            drawNavigationButton(leftX,mainMenuEnglish?"Previous":"Anterior",selection==0);
         if(hasNext)
-        {
-            drawKey({rightX,y,w,h},mainMenuEnglish?"Next":"Siguiente",false,0.37f);
-            if(selection==1)
-            {
-                const u32 border=C2D_Color32(20,20,20,glow);
-                C2D_DrawRectSolid(rightX-2,y-2,0.99f,w+4,2,border);
-                C2D_DrawRectSolid(rightX-2,y+h,0.99f,w+4,2,border);
-                C2D_DrawRectSolid(rightX-2,y-2,0.99f,2,h+4,border);
-                C2D_DrawRectSolid(rightX+w,y-2,0.99f,2,h+4,border);
-            }
-        }
+            drawNavigationButton(rightX,mainMenuEnglish?"Next":"Siguiente",selection==1);
     }
 
     void drawManualPage(u8 fadeAlpha)
@@ -4634,7 +4630,7 @@ namespace
         drawFlowTextPage(paragraphs,manualPage,3,manualTotalPages,0.44f,17.0f,57.0f,188.0f,0.0f,true);
         manualPage=std::max(0,std::min(manualPage,manualTotalPages-1));
         drawPageNavigationButtons(manualPage,manualTotalPages,manualPageActionSelection);
-        drawCenteredText(uiText("B: volver"),160.0f,226.0f,0.36f,COLOR_MUSGO);
+        drawCenteredText(uiText("B: volver"),160.0f,226.0f,0.40f,COLOR_MUSGO);
 
         if(fadeAlpha>0) C2D_DrawRectSolid(0,0,0.99f,320,240,C2D_Color32(0,0,0,fadeAlpha));
     }
@@ -4756,7 +4752,7 @@ namespace
         drawFlowTextPage(paragraphs,aboutPage,0,aboutTotalPages,0.50f,20.5f,58.0f,187.0f);
         aboutPage=std::max(0,std::min(aboutPage,aboutTotalPages-1));
         drawPageNavigationButtons(aboutPage,aboutTotalPages,aboutPageActionSelection);
-        drawCenteredText(uiText("B: volver"),160.0f,226.0f,0.36f,COLOR_MUSGO);
+        drawCenteredText(uiText("B: volver"),160.0f,226.0f,0.40f,COLOR_MUSGO);
     }
 
     void drawAboutScreen(u64 now)
@@ -5583,7 +5579,7 @@ void Editor_Run()
                 const float tx=static_cast<float>(touch.px),ty=static_cast<float>(touch.py);
                 if(tx>=286.0f && tx<=308.0f && ty>=13.0f && ty<=35.0f)
                 { manualFadeMode=4; manualFadeStart=now; }
-                else if(ty>=198.0f && ty<=235.0f)
+                else if(ty>=190.0f && ty<=235.0f)
                 {
                     if(tx>=20.0f && tx<=140.0f && aboutPage>0) --aboutPage;
                     else if(tx>=182.0f && tx<=300.0f && aboutPage+1<aboutTotalPages) ++aboutPage;
@@ -5625,7 +5621,7 @@ void Editor_Run()
                     manualFadeMode=4;
                     manualFadeStart=now;
                 }
-                else if(ty>=198.0f && ty<=235.0f)
+                else if(ty>=190.0f && ty<=235.0f)
                 {
                     if(tx>=20.0f && tx<=140.0f && manualPage>0) --manualPage;
                     else if(tx>=182.0f && tx<=300.0f && manualPage+1<manualTotalPages) ++manualPage;
