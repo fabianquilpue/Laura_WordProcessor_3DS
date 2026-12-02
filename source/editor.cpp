@@ -93,7 +93,6 @@ namespace
     std::string document;
     std::size_t cursorPosition = 0, firstVisibleLine = 0;
     std::vector<std::pair<std::size_t,std::size_t>> visualLines;
-    bool suppressListRenumber=false;
 
     int preferredVerticalColumn = -1;
 
@@ -401,11 +400,8 @@ namespace
         return (--it)->second;
     }
 
-    void renumberAllNumberedLists();
-
     void markModified()
     {
-        if(!suppressListRenumber) renumberAllNumberedLists();
         lastModified=std::time(nullptr);
         documentModified=true;
     }
@@ -1201,8 +1197,7 @@ namespace
         insertCharacter("\v");
     }
 
-    std::size_t getListPrefixLength(std::size_t paragraphStart,int* number=nullptr);
-    void renumberNumberedListFrom(std::size_t paragraphStart,int number);
+    std::size_t getListPrefixLength(std::size_t paragraphStart);
 
     void insertParagraphBreak(bool continueList=true)
     {
@@ -1210,7 +1205,7 @@ namespace
         if(!continueList) { insertCharacter("\n"); return; }
         if(hasSelection) { insertCharacter("\n"); return; }
         const std::size_t start=getParagraphStart(cursorPosition); int number=0;
-        const std::size_t prefix=getListPrefixLength(start,&number);
+        const std::size_t prefix=getListPrefixLength(start);
         if(!prefix) { insertCharacter("\n"); return; }
         const std::size_t end=getParagraphEnd(start); pushUndo();
         if(end==start+prefix)
@@ -1232,7 +1227,6 @@ namespace
             const std::string nextPrefix=document.compare(start,4,"• ")==0?"• ":
                                          document.compare(start,4,"– ")==0?"– ":"- ";
             const std::string insertion="\n"+nextPrefix; insertDocumentText(cursorPosition,insertion); cursorPosition+=insertion.size();
-            (void)number;
         }
         clearSelection(); preferredVerticalColumn=-1; buildVisualLines(); updateScroll(); markModified();
     }
@@ -2637,16 +2631,12 @@ namespace
         markModified();
     }
 
-    std::size_t getListPrefixLength(std::size_t paragraphStart,int* number)
+    std::size_t getListPrefixLength(std::size_t paragraphStart)
     {
-        if(number) *number=0;
         if(document.compare(paragraphStart,4,"• ")==0 || document.compare(paragraphStart,4,"– ")==0) return 4;
         if(document.compare(paragraphStart,2,"- ")==0) return 2;
         return 0;
     }
-
-    void renumberAllNumberedLists()
-    { }
 
     void applySelectedListStyle()
     {
@@ -2670,7 +2660,6 @@ namespace
         if(starts.empty()) return;
 
         pushUndo();
-        suppressListRenumber=true;
         std::ptrdiff_t anchorDelta=0,cursorDelta=0;
         for(std::size_t index=starts.size();index>0;--index)
         {
@@ -2701,7 +2690,6 @@ namespace
         selectionMode=false;
         hasSelection=hadSelection && (selectionAnchor!=cursorPosition);
         if(!hadSelection) selectionAnchor=cursorPosition;
-        suppressListRenumber=false;
         preferredVerticalColumn=-1;
         buildVisualLines();
         updateScroll();
@@ -3551,19 +3539,6 @@ namespace
         closedir(dir);
         std::sort(fileBrowserEntries.begin(),fileBrowserEntries.end());
         fileBrowserMessage=fileBrowserEntries.empty()?"No hay documentos RTF": "Selecciona un documento";
-    }
-
-    std::string makeNewDocumentPath()
-    {
-        std::time_t now=std::time(nullptr); std::tm* tmv=std::localtime(&now);
-        char name[80]; std::strftime(name,sizeof(name),"Documento_%Y%m%d_%H%M%S.rtf",tmv);
-        std::string path=std::string(DOCUMENT_DIRECTORY)+"/"+name;
-        for(int suffix=2;access(path.c_str(),F_OK)==0;++suffix)
-        {
-            char extra[24]; std::snprintf(extra,sizeof(extra),"_%d.rtf",suffix);
-            path=std::string(DOCUMENT_DIRECTORY)+"/Documento_"+std::string(name+10,15)+extra;
-        }
-        return path;
     }
 
     bool isProtectedLicensePath(const std::string& path)
