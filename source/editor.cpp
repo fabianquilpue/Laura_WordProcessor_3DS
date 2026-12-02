@@ -4531,7 +4531,7 @@ namespace
                     static_cast<u8>(150+glow/3),
                     static_cast<u8>(91+glow/4),255);
                 C2D_DrawRectSolid(x+2.0f,y+2.0f,0.85f,w-4.0f,h-4.0f,green);
-                drawCenteredText(label,x,y,w,h,0.37f,COLOR_CARBON,0.90f);
+                drawCenteredTextInRect(label,x,y,w,h,0.37f,COLOR_CARBON,0.90f);
             }
         };
         if(hasPrevious)
