@@ -214,7 +214,7 @@ namespace
             {"No se pudo cargar el diagrama del manual.","Could not load the manual diagram."},{"MAY","CAPS"},
             {"BUSCAR Y REEMPLAZAR","SEARCH AND REPLACE"},{"BUSCAR","SEARCH"},{"REEMPLAZAR POR","REPLACE WITH"},
             {"Toca para escribir el texto que buscas","Tap to enter the text to find"},{"Toca para escribir el reemplazo","Tap to enter replacement text"},
-            {"Anterior","Previous"},{"Siguiente","Next"},{"Reemplazar","Replace"},{"Reemplazar todos","Replace all"},{"B: cerrar","B: close"},
+            {"Anterior","Previous"},{"Siguiente","Next"},{"Reemplazar","Replace"},{"Reemplazar todos","Replace all"},{"B: cerrar","B: close"},{"B: volver","B: back"},
             {"Texto que deseas buscar","Text to find"},{"Texto de reemplazo","Replacement text"},
             {"LICENSE.RTF es un documento protegido","LICENSE.RTF is a protected document"}
         };
@@ -3980,16 +3980,16 @@ namespace
         const float yesX=57.0f,noX=191.0f,buttonY=142.5f;
         const u32 yesColor=fileOpenConfirmationSelection==0?C2D_Color32(70+glow/5,150+glow/3,91+glow/4,255):C2D_Color32(78,145,94,255);
         const u32 noColor=fileOpenConfirmationSelection==1?C2D_Color32(190+glow/4,68+glow/6,68+glow/6,255):C2D_Color32(190,82,82,255);
-        C2D_DrawRectSolid(yesX,buttonY,0.997f,72,35,yesColor);
-        C2D_DrawRectSolid(noX,buttonY,0.997f,72,35,noColor);
-        drawCenteredTextInRect(uiText("Sí"),yesX,buttonY,72.0f,35.0f,0.50f,COLOR_BLANCO,0.999f);
-        drawCenteredTextInRect(uiText("No"),noX,buttonY,72.0f,35.0f,0.50f,COLOR_BLANCO,0.999f);
+        C2D_DrawRectSolid(yesX,buttonY,0.9998f,72,35,yesColor);
+        C2D_DrawRectSolid(noX,buttonY,0.9998f,72,35,noColor);
+        drawCenteredTextInRect(uiText("Sí"),yesX,buttonY,72.0f,35.0f,0.50f,COLOR_BLANCO,0.9999f);
+        drawCenteredTextInRect(uiText("No"),noX,buttonY,72.0f,35.0f,0.50f,COLOR_BLANCO,0.9999f);
         const float sx=fileOpenConfirmationSelection==0?yesX:noX;
-        C2D_DrawRectSolid(sx-3,buttonY-3,0.999f,78,2,COLOR_CARBON);
-        C2D_DrawRectSolid(sx-3,buttonY+36,0.999f,78,2,COLOR_CARBON);
-        C2D_DrawRectSolid(sx-3,buttonY-3,0.999f,2,41,COLOR_CARBON);
-        C2D_DrawRectSolid(sx+73,buttonY-3,0.999f,2,41,COLOR_CARBON);
-        drawCenteredText(uiText("A: confirmar     B: cancelar"),160,204,0.42f,COLOR_MUSGO,0.999f);
+        C2D_DrawRectSolid(sx-3,buttonY-3,0.99985f,78,2,COLOR_CARBON);
+        C2D_DrawRectSolid(sx-3,buttonY+36,0.99985f,78,2,COLOR_CARBON);
+        C2D_DrawRectSolid(sx-3,buttonY-3,0.99985f,2,41,COLOR_CARBON);
+        C2D_DrawRectSolid(sx+73,buttonY-3,0.99985f,2,41,COLOR_CARBON);
+        drawCenteredText(uiText("A: confirmar     B: cancelar"),160,204,0.42f,COLOR_MUSGO,0.9999f);
     }
 
     void drawFileBrowserTop()
