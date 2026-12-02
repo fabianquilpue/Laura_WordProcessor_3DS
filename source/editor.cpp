@@ -2305,11 +2305,20 @@ namespace
     void drawRoundedBanner(const char* title,float x,float y,float w,float h,float scale,float depth)
     {
         const float radius=h*0.5f;
+        const u32 topFace=C2D_Color32(139,169,145,255);
+        const u32 sideFace=C2D_Color32(111,148,122,255);
+        const u32 lowerFace=C2D_Color32(39,73,53,255);
         for(int row=0;row<static_cast<int>(h);++row)
         {
             const float dy=std::fabs((static_cast<float>(row)+0.5f)-radius);
             const float inset=radius-std::sqrt(std::max(0.0f,radius*radius-dy*dy));
-            C2D_DrawRectSolid(x+inset,y+static_cast<float>(row),depth,w-2.0f*inset,1.0f,COLOR_MUSGO);
+            const float innerInset=std::max(0.0f,inset-2.0f);
+            const u32 face=(row<2)?topFace:(row>=static_cast<int>(h)-2?lowerFace:COLOR_MUSGO);
+            C2D_DrawRectSolid(x+inset,y+static_cast<float>(row),depth,w-2.0f*inset,1.0f,face);
+            if(row>=2 && row<static_cast<int>(h)-2 && inset>0.5f)
+                C2D_DrawRectSolid(x+inset,y+static_cast<float>(row),depth+0.01f,
+                                  std::min(2.0f,w-2.0f*inset),1.0f,sideFace);
+            (void)innerInset;
         }
         C2D_Text titleText; C2D_TextParse(&titleText,textBuffer,title); C2D_TextOptimize(&titleText);
         float titleWidth=0.0f,titleHeight=0.0f;
@@ -2321,13 +2330,12 @@ namespace
         const float x=8.0f,w=304.0f;
         const u32 topLight=C2D_Color32(139,169,145,255),sideLight=C2D_Color32(111,148,122,255);
         const u32 sideDark=C2D_Color32(39,73,53,255),bottomDark=C2D_Color32(31,62,44,255);
-        C2D_DrawRectSolid(x+2.0f,y+3.0f,depth,w,h-1.0f,bottomDark);
-        C2D_DrawRectSolid(x,y+1.0f,depth+0.01f,w,h-2.0f,COLOR_MUSGO);
-        C2D_DrawRectSolid(x+2.0f,y+2.0f,depth+0.02f,w-4.0f,h-5.0f,COLOR_MUSGO);
-        C2D_DrawRectSolid(x+2.0f,y+2.0f,depth+0.03f,w-4.0f,2.0f,topLight);
-        C2D_DrawRectSolid(x,y+2.0f,depth+0.03f,2.0f,h-4.0f,sideLight);
-        C2D_DrawRectSolid(x+w-3.0f,y+2.0f,depth+0.03f,2.0f,h-4.0f,sideDark);
-        C2D_DrawRectSolid(x+2.0f,y+h-3.0f,depth+0.03f,w-4.0f,2.0f,bottomDark);
+        // Una sola pieza: cara frontal musgo y biseles integrados, sin sombra posterior.
+        C2D_DrawRectSolid(x,y+1.0f,depth,w,h-2.0f,COLOR_MUSGO);
+        C2D_DrawRectSolid(x+2.0f,y+1.0f,depth+0.01f,w-4.0f,2.0f,topLight);
+        C2D_DrawRectSolid(x,y+2.0f,depth+0.01f,2.0f,h-4.0f,sideLight);
+        C2D_DrawRectSolid(x+w-2.0f,y+2.0f,depth+0.01f,2.0f,h-4.0f,sideDark);
+        C2D_DrawRectSolid(x+2.0f,y+h-3.0f,depth+0.01f,w-4.0f,2.0f,bottomDark);
         C2D_Text titleText; C2D_TextParse(&titleText,textBuffer,title); C2D_TextOptimize(&titleText);
         float titleWidth=0.0f,titleHeight=0.0f;
         C2D_TextGetDimensions(&titleText,scale,scale,&titleWidth,&titleHeight);
@@ -2455,16 +2463,16 @@ namespace
         drawKey({165.0f,153.0f,137.0f,29.0f},uiText("Siguiente"),false,0.38f);
         drawKey({18.0f,188.0f,137.0f,29.0f},uiText("Reemplazar"),false,0.37f);
         drawKey({165.0f,188.0f,137.0f,29.0f},uiText("Reemplazar todos"),false,0.32f);
-        drawCenteredText(uiText("B: cerrar"),160.0f,224.0f,0.32f,COLOR_MUSGO);
+        drawCenteredText(uiText("B: cerrar"),160.0f,222.0f,0.36f,COLOR_MUSGO);
     }
 
     void drawFormatMenu()
     {
-        C2D_DrawRectSolid(8,29,0.20f,304,202,COLOR_PAPEL);
+        C2D_DrawRectSolid(8,29,0.20f,304,208,COLOR_PAPEL);
         C2D_DrawRectSolid(8,29,0.21f,304,3,COLOR_MUSGO);
-        C2D_DrawRectSolid(8,228,0.21f,304,3,COLOR_MUSGO);
-        C2D_DrawRectSolid(8,29,0.21f,3,202,COLOR_MUSGO);
-        C2D_DrawRectSolid(309,29,0.21f,3,202,COLOR_MUSGO);
+        C2D_DrawRectSolid(8,234,0.21f,304,3,COLOR_MUSGO);
+        C2D_DrawRectSolid(8,29,0.21f,3,208,COLOR_MUSGO);
+        C2D_DrawRectSolid(309,29,0.21f,3,208,COLOR_MUSGO);
         drawMenuBanner(uiText("FORMATO"));
         drawBannerCloseButton(29.0f,24.0f);
 
@@ -3959,8 +3967,7 @@ namespace
 
         // El contenido del explorador usa profundidad 0.99: el modal debe
         // dibujarse por delante de él, no dejar que sus textos se filtren.
-        C2D_DrawRectSolid(0,0,0.995f,320,240,C2D_Color32(18,24,20,255));
-        drawFullScreenPanel(0.996f);
+        drawFullScreenPanel(0.96f);
         drawCenteredText(uiText("CONFIRMAR"),160,23,0.58f,COLOR_MUSGO,0.999f);
         const std::string question=mainMenuEnglish?"Open "+fileBrowserEntries[fileBrowserSelection]+"?":"¿Abrir "+fileBrowserEntries[fileBrowserSelection]+"?";
         const float scale=std::min(0.50f,278.0f/std::max(1.0f,measureTextWidthAtScale(question,0.50f)));
@@ -3995,10 +4002,10 @@ namespace
             if(fileBrowserMode==0 && fileOpenConfirmationOpen)
             {
                 drawRoundedBanner(uiText("ABRIR DOCUMENTO"),28.0f,38.0f,344.0f,28.0f,0.48f,0.985f);
-                drawCenteredText(selectedName.c_str(),200,91,nameScale,COLOR_CARBON,0.99f);
+                drawCenteredText(selectedName.c_str(),200,105,nameScale,COLOR_CARBON,0.99f);
             }
             else
-                drawCenteredText(selectedName.c_str(),200,78,nameScale,COLOR_CARBON,0.99f);
+                drawCenteredText(selectedName.c_str(),200,91,nameScale,COLOR_CARBON,0.99f);
             const std::string selectedPath=std::string(DOCUMENT_DIRECTORY)+"/"+selectedName;
             char dateText[64]={0};
             std::time_t timestamp=readDocumentTimestamp(selectedPath);
@@ -4052,7 +4059,7 @@ namespace
             drawFileOpenConfirmation();
             return;
         }
-        drawCenteredText(uiText("A: seleccionar   B: volver"),160,215,0.38f,COLOR_MUSGO,0.99f);
+        drawCenteredText(uiText("A: seleccionar   B: volver"),160,215,0.40f,COLOR_MUSGO,0.99f);
     }
 
 
@@ -4256,8 +4263,8 @@ namespace
     void drawMainMenu()
     {
         drawFullScreenPanel(0.20f);
-        drawMenuBanner(mainMenuEnglish?"START MENU":"MENÚ DE INICIO",14.5f,27.0f,0.45f);
-        drawBannerCloseButton(14.5f,27.0f);
+        drawMenuBanner(mainMenuEnglish?"START MENU":"MENÚ DE INICIO",8.0f,27.0f,0.45f);
+        drawBannerCloseButton(8.0f,27.0f);
 
         const char* items[]={
             mainMenuEnglish?"NEW FILE":"NUEVO ARCHIVO",
@@ -4277,7 +4284,7 @@ namespace
 
         for(int i=0;i<8;++i)
         {
-            const float y=47.0f+i*21.0f;
+            const float y=40.0f+i*21.5f;
             const bool active=(i==mainMenuSelection);
             const u32 rowFill=active
                 ? C2D_Color32(
@@ -4502,7 +4509,7 @@ namespace
     }
     void drawPageNavigationButtons(int page,int totalPages,int selection)
     {
-        const float leftX=18.0f,rightX=180.0f,y=202.0f,w=122.0f,h=25.0f;
+        const float leftX=18.0f,rightX=180.0f,y=196.0f,w=122.0f,h=25.0f;
         const bool hasPrevious=page>0;
         const bool hasNext=page+1<totalPages;
         const float pulse=0.5f+0.5f*std::sin(
@@ -4625,7 +4632,7 @@ namespace
         drawFlowTextPage(paragraphs,manualPage,3,manualTotalPages,0.44f,17.0f,57.0f,188.0f,0.0f,true);
         manualPage=std::max(0,std::min(manualPage,manualTotalPages-1));
         drawPageNavigationButtons(manualPage,manualTotalPages,manualPageActionSelection);
-        drawCenteredText(uiText("B: volver"),160.0f,229.0f,0.30f,COLOR_MUSGO);
+        drawCenteredText(uiText("B: volver"),160.0f,226.0f,0.36f,COLOR_MUSGO);
 
         if(fadeAlpha>0) C2D_DrawRectSolid(0,0,0.99f,320,240,C2D_Color32(0,0,0,fadeAlpha));
     }
@@ -4636,24 +4643,13 @@ namespace
         const u8 glow=static_cast<u8>(35.0f+70.0f*pulse);
         C2D_TargetClear(topScreen,COLOR_CREMA); C2D_SceneBegin(topScreen);
         C2D_DrawRectSolid(28,48,0.20f,344,144,COLOR_PAPEL);
-        // Banner superior redondeado, coherente con los encabezados del resto de Laura.
-        const float bannerX=28.0f,bannerY=58.0f,bannerW=344.0f,bannerH=28.0f;
-        const float bannerR=bannerH*0.5f;
-        for(int row=0;row<static_cast<int>(bannerH);++row)
-        {
-            const float dy=std::fabs((static_cast<float>(row)+0.5f)-bannerH*0.5f);
-            const float inset=bannerR-std::sqrt(std::max(0.0f,bannerR*bannerR-dy*dy));
-            C2D_DrawRectSolid(bannerX+inset,bannerY+static_cast<float>(row),0.24f,
-                              bannerW-2.0f*inset,1.0f,COLOR_MUSGO);
-        }
-        drawCenteredText(uiText("NOMBRE DEL ARCHIVO"),200,66,0.44f,COLOR_PAPEL,0.90f);
+        drawRoundedBanner(uiText("NOMBRE DEL ARCHIVO"),28.0f,58.0f,344.0f,28.0f,0.44f,0.24f);
         const float nameScale=std::min(0.56f,330.0f/std::max(1.0f,measureTextWidthAtScale(pendingSaveName,0.56f)));
         drawCenteredText(pendingSaveName.c_str(),200,119,nameScale,COLOR_CARBON);
         C2D_TargetClear(bottomScreen,COLOR_CREMA); C2D_SceneBegin(bottomScreen);
         C2D_DrawRectSolid(8,8,0.20f,304,224,COLOR_PAPEL);
         C2D_DrawRectSolid(8,8,0.21f,304,3,COLOR_MUSGO);
         // Reutiliza la composición de CONFIRMAR para que ambas ventanas sean idénticas.
-        C2D_DrawRectSolid(0,0,0.94f,320,240,C2D_Color32(18,24,20,238));
         drawFullScreenPanel(0.96f);
         drawCenteredText(uiText("¿ESTÁ CORRECTO?"),160,23,0.58f,COLOR_MUSGO,0.99f);
         const float yesX=57.0f,noX=191.0f,buttonY=142.5f;
@@ -4758,7 +4754,7 @@ namespace
         drawFlowTextPage(paragraphs,aboutPage,0,aboutTotalPages,0.50f,20.5f,58.0f,187.0f);
         aboutPage=std::max(0,std::min(aboutPage,aboutTotalPages-1));
         drawPageNavigationButtons(aboutPage,aboutTotalPages,aboutPageActionSelection);
-        drawCenteredText(uiText("B: volver"),160.0f,229.0f,0.30f,COLOR_MUSGO);
+        drawCenteredText(uiText("B: volver"),160.0f,226.0f,0.36f,COLOR_MUSGO);
     }
 
     void drawAboutScreen(u64 now)
