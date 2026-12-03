@@ -38,12 +38,12 @@ namespace
     constexpr float MIN_FONT_SIZE = 8.0f, MAX_FONT_SIZE = 48.0f;
     constexpr float FONT_SIZE_STEPS[] = {8,9,10,11,12,14,16,18,20,24,28,36,48};
 
-    constexpr float KEY_WIDTH = 25.0f, KEY_HEIGHT = 26.0f;
+    constexpr float KEY_WIDTH = 25.0f, KEY_HEIGHT = 24.0f;
     constexpr float KEY_GAP = 0.0f, KEY_START_X = 22.0f;
     constexpr float KEY_START_Y = 82.0f, KEY_ROW_STEP = 26.0f;
     constexpr float KEY_SPECIAL_X = KEY_START_X + 10.0f * KEY_WIDTH;
-    constexpr float KEY_SPECIAL_WIDTH = 28.0f;
-    constexpr float SPACE_KEY_WIDTH = 250.0f;
+    constexpr float KEY_SPECIAL_WIDTH = 34.0f;
+    constexpr float SPACE_KEY_WIDTH = 222.0f;
     constexpr float KEY_BOTTOM_Y = KEY_START_Y + 4.0f * KEY_ROW_STEP + KEY_HEIGHT;
 
     constexpr u64 CURSOR_BLINK_INTERVAL = 500;
@@ -2973,7 +2973,7 @@ namespace
             KEY_HEIGHT*2.0f
         };
 
-        drawKey(r,label,activeTouchKey==104,0.34f);
+        drawKey(r,label,activeTouchKey==104,0.37f);
     }
 
     void drawKeyboard(bool shift,bool alt)
@@ -2999,7 +2999,7 @@ namespace
             {KEY_SPECIAL_X,KEY_START_Y,KEY_SPECIAL_WIDTH,KEY_HEIGHT},
             deleteLabel,
             activeTouchKey==103,
-            0.30f
+            0.34f
         );
 
         drawEnterKey(shift,alt);
@@ -3008,15 +3008,15 @@ namespace
                           (alt?"INDENT":
                           (shift?"TAB":(mainMenuEnglish?"SPACE":"ESPACIO")));
 
-        // La barra espaciadora toca la última fila; SHIFT ocupa el tramo
-        // inferior de la primera tecla y ALT GR queda junto a Enter.
-        drawKey({KEY_START_X,KEY_BOTTOM_Y,28.0f,28.0f},"SHIFT",virtualShift,0.30f);
-        // La barra comparte borde con SHIFT y recibe una base más profunda,
-        // sin dejar una franja vacía entre ambas teclas.
-        C2D_DrawRectSolid(KEY_START_X+28.0f,KEY_BOTTOM_Y+2.5f,0.46f,SPACE_KEY_WIDTH,25.5f,COLOR_TECLA_SOMBRA);
-        C2D_DrawRectSolid(KEY_START_X+28.0f+SPACE_KEY_WIDTH-2.0f,KEY_BOTTOM_Y+2.0f,0.47f,2.0f,25.0f,COLOR_TECLA_BORDE);
-        drawKey({KEY_START_X+28.0f,KEY_BOTTOM_Y,SPACE_KEY_WIDTH,28.0f},label,activeTouchKey==101,0.42f);
-        drawKey({KEY_SPECIAL_X+30.0f,KEY_START_Y+KEY_ROW_STEP,18.0f,KEY_HEIGHT*2.0f},"ALT GR",virtualAltGr,0.25f);
+        // La fila inferior se divide en tres teclas contiguas: SHIFT, ESPACIO y ALT GR.
+        // Los modificadores ocupan los extremos y ceden el ancho central a la barra.
+        drawKey({KEY_START_X,KEY_BOTTOM_Y,28.0f,KEY_HEIGHT},"⇧",virtualShift,0.62f);
+        const float spaceX=KEY_START_X+28.0f;
+        const float altGrX=spaceX+SPACE_KEY_WIDTH;
+        C2D_DrawRectSolid(spaceX,KEY_BOTTOM_Y+2.5f,0.46f,SPACE_KEY_WIDTH,KEY_HEIGHT-2.5f,COLOR_TECLA_SOMBRA);
+        C2D_DrawRectSolid(altGrX-2.0f,KEY_BOTTOM_Y+2.0f,0.47f,2.0f,KEY_HEIGHT-2.0f,COLOR_TECLA_BORDE);
+        drawKey({spaceX,KEY_BOTTOM_Y,SPACE_KEY_WIDTH,KEY_HEIGHT},label,activeTouchKey==101,0.42f);
+        drawKey({altGrX,KEY_BOTTOM_Y,KEY_SPECIAL_WIDTH,KEY_HEIGHT},"⌥",virtualAltGr,0.58f);
     }
 
     void drawFormattedPreview(const std::string& word,float centerX,float y)
@@ -5099,12 +5099,13 @@ namespace
 
         if(y>=KEY_START_Y+KEY_ROW_STEP && y<=KEY_START_Y+KEY_ROW_STEP+KEY_HEIGHT*2 &&
            x>=KEY_SPECIAL_X && x<=KEY_SPECIAL_X+KEY_SPECIAL_WIDTH) return 104;
-        if(x>=KEY_SPECIAL_X+30.0f && x<=KEY_SPECIAL_X+48.0f &&
-           y>=KEY_START_Y+KEY_ROW_STEP && y<=KEY_START_Y+KEY_ROW_STEP+KEY_HEIGHT*2) return 106;
-        if(y>=KEY_BOTTOM_Y && y<=KEY_BOTTOM_Y+28.0f &&
-           x>=KEY_START_X && x<=KEY_START_X+28.0f) return 105;
-        if(y>=KEY_BOTTOM_Y && y<=KEY_BOTTOM_Y+28.0f &&
-           x>=KEY_START_X+28.0f && x<=KEY_START_X+28.0f+SPACE_KEY_WIDTH) return 101;
+        if(y>=KEY_BOTTOM_Y && y<=KEY_BOTTOM_Y+KEY_HEIGHT)
+        {
+            if(x>=KEY_START_X && x<=KEY_START_X+28.0f) return 105;
+            if(x>=KEY_START_X+28.0f && x<=KEY_START_X+28.0f+SPACE_KEY_WIDTH) return 101;
+            if(x>=KEY_START_X+28.0f+SPACE_KEY_WIDTH &&
+               x<=KEY_START_X+28.0f+SPACE_KEY_WIDTH+KEY_SPECIAL_WIDTH) return 106;
+        }
 
         for(int r=0;r<5;++r)
         {
