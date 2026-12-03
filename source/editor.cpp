@@ -2958,9 +2958,9 @@ namespace
             );
 
             if(i==3)
-                drawAlignmentIcon(x+11.0f,8.0f);
+                drawAlignmentIcon(x+11.0f,8.75f);
             else if(i==6)
-                drawText("¶",x+15.0f,4.0f,0.56f,COLOR_CARBON,0.90f);
+                drawCenteredTextInRect("¶",x,3.0f,43.0f,21.0f,0.56f,COLOR_CARBON,0.90f);
         }
     }
 
