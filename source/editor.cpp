@@ -4906,6 +4906,7 @@ namespace
                 {
                     hudFadeActive=false;
                     if(hudFadeOut) hudVisible=false;
+                    else if(hudVisible) drawInfoBars();
                     hudFadeOut=false;
                 }
                 else if(hudFadeOut)
