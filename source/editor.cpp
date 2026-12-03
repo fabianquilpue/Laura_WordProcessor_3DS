@@ -3011,6 +3011,7 @@ namespace
         // La barra espaciadora toca la última fila; SHIFT ocupa el tramo
         // inferior de la primera tecla y ALT GR queda junto a Enter.
         drawKey({KEY_START_X,KEY_BOTTOM_Y,28.0f,32.0f},"SHIFT",virtualShift,0.27f);
+        C2D_DrawRectSolid(KEY_START_X+28.0f,KEY_BOTTOM_Y+2.0f,0.48f,SPACE_KEY_WIDTH,32.0f,COLOR_TECLA_SOMBRA);
         drawKey({KEY_START_X+28.0f,KEY_BOTTOM_Y,SPACE_KEY_WIDTH,32.0f},label,activeTouchKey==101,0.40f);
         drawKey({KEY_SPECIAL_X+30.0f,KEY_START_Y+KEY_ROW_STEP,18.0f,KEY_HEIGHT*2.0f},"ALT GR",virtualAltGr,0.22f);
     }
@@ -3783,6 +3784,9 @@ namespace
         undoHistory.clear(); redoHistory.clear(); pendingDeadKey.clear();
         currentFilePath=path; documentModified=false;
         lastModified=readDocumentTimestamp(path);
+        // Si un archivo antiguo todavía expone una fecha del sistema de archivos,
+        // conservarla en el metadato de Laura para futuras aperturas.
+        if(lastModified>0) writeDocumentTimestamp(path,lastModified);
         buildVisualLines(); updateScroll(); return true;
     }
 
@@ -6167,15 +6171,20 @@ void Editor_Run()
         if(!(held&KEY_B))
             nextUndoRepeat=0;
 
-        if(!mainMenuOpen)
+        if(!mainMenuOpen && !formatMenuOpen)
         {
             processPhysicalNavigation(pressed,held,shift,alt,now);
-            circlePosition circle{},cstick{};
-            hidCircleRead(&circle);
-            hidCstickRead(&cstick);
-            const float analogX=std::fabs(static_cast<int>(circle.dx))>18?circle.dx:cstick.dx;
-            const float analogY=std::fabs(static_cast<int>(circle.dy))>18?circle.dy:cstick.dy;
-            moveCursorWithAnalog(analogX,analogY,(held&KEY_SELECT)!=0,now);
+            if(held&(KEY_UP|KEY_DOWN|KEY_LEFT|KEY_RIGHT))
+                analogCursorActive=false;
+            else
+            {
+                circlePosition circle{},cstick{};
+                hidCircleRead(&circle);
+                hidCstickRead(&cstick);
+                const float analogX=std::fabs(static_cast<int>(circle.dx))>18?circle.dx:cstick.dx;
+                const float analogY=std::fabs(static_cast<int>(circle.dy))>18?circle.dy:cstick.dy;
+                moveCursorWithAnalog(analogX,analogY,(held&KEY_SELECT)!=0,now);
+            }
         }
 
         const bool pageCombo=(pressed&KEY_R)&&(held&KEY_ZL);
