@@ -3055,6 +3055,7 @@ namespace
         const float scale=PREVIEW_SCALE*std::min(1.0f,MAX_WIDTH/std::max(1.0f,naturalWidth));
         const float width=measureTextWidthAtScale(word,scale);
         const float previewTextHeight=measureTextHeightAtScale("Ágj",scale);
+        // Centrar la caja tipográfica completa evita recortar acentos y descendentes.
         const float textY=30.0f+(46.0f-previewTextHeight)*0.5f;
         std::size_t wordStart=cursorPosition;
         while(wordStart>0)
