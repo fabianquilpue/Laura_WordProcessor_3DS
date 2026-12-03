@@ -3072,7 +3072,8 @@ namespace
         if(levelWidth>0.0f) C2D_DrawRectSolid(bx+1.0f,by+1.0f,0.985f,levelWidth,bh-2.0f,C2D_Color32(210,212,206,255));
         C2D_DrawRectSolid(bx+1.0f,by+1.0f,0.99f,bw-2.0f,1.0f,C2D_Color32(235,236,231,255));
         C2D_DrawRectSolid(bx+1.0f,by+bh-2.0f,0.99f,bw-2.0f,1.0f,C2D_Color32(95,97,92,255));
-        drawCenteredTextInRect(batteryText,bx+1.0f,by+1.0f,bw-2.0f,bh-2.0f,0.28f,COLOR_CARBON,0.995f);
+        drawCenteredTextInRect(batteryText,bx+1.0f,by+1.0f,bw-2.0f,bh-2.0f,0.36f,COLOR_CARBON,0.995f);
+        drawCenteredTextInRect(batteryText,bx+1.3f,by+1.0f,bw-2.0f,bh-2.0f,0.36f,COLOR_CARBON,0.996f);
 
         std::string documentName=uiText("Sin título");
         if(!currentFilePath.empty())
@@ -3623,6 +3624,18 @@ namespace
             if(info.st_mtime>0) return info.st_mtime;
             if(info.st_ctime>0) return info.st_ctime;
         }
+
+        // Algunas combinaciones de FAT/libctru no exponen st_mtime de forma
+        // consistente. Laura conserva una copia persistente de la fecha.
+        const std::string metadataPath=path+".laura-meta";
+        FILE* metadata=std::fopen(metadataPath.c_str(),"rb");
+        if(metadata)
+        {
+            long long stored=0;
+            const bool valid=std::fscanf(metadata,"%lld",&stored)==1 && stored>0;
+            std::fclose(metadata);
+            if(valid) return static_cast<std::time_t>(stored);
+        }
         return 0;
     }
 
@@ -4020,6 +4033,20 @@ namespace
             const std::string selectedPath=std::string(DOCUMENT_DIRECTORY)+"/"+selectedName;
             char dateText[64]={0};
             std::time_t timestamp=readDocumentTimestamp(selectedPath);
+            if(timestamp<=0)
+            {
+                FILE* selectedFile=std::fopen(selectedPath.c_str(),"rb");
+                if(selectedFile)
+                {
+                    struct stat openedInfo{};
+                    if(fstat(fileno(selectedFile),&openedInfo)==0)
+                    {
+                        if(openedInfo.st_mtime>0) timestamp=openedInfo.st_mtime;
+                        else if(openedInfo.st_ctime>0) timestamp=openedInfo.st_ctime;
+                    }
+                    std::fclose(selectedFile);
+                }
+            }
             if(timestamp<=0 && selectedPath==currentFilePath && lastModified>0)
                 timestamp=lastModified;
             if(timestamp>0)
@@ -4871,29 +4898,38 @@ namespace
             buildVisualLines();
             updateScroll();
             drawDocument();
-            if(hudVisible)
+            if(hudFadeActive)
+            {
+                constexpr u64 INFO_FADE_DURATION=180;
+                const u64 infoFadeElapsed=osGetTime()-hudFadeStart;
+                if(infoFadeElapsed>=INFO_FADE_DURATION)
+                {
+                    hudFadeActive=false;
+                    if(hudFadeOut) hudVisible=false;
+                    hudFadeOut=false;
+                }
+                else if(hudFadeOut)
+                {
+                    // El velo cubre progresivamente las barras; el último
+                    // fotograma no debe dibujarlas antes de ocultarlas.
+                    if(hudVisible) drawInfoBars();
+                    const u8 coverAlpha=static_cast<u8>((infoFadeElapsed*255)/INFO_FADE_DURATION);
+                    const u32 veil=C2D_Color32(247,245,238,coverAlpha);
+                    C2D_DrawRectSolid(0,0,1.0f,400,16,veil);
+                    C2D_DrawRectSolid(0,228,1.0f,400,12,veil);
+                }
+                else
+                {
+                    if(hudVisible) drawInfoBars();
+                    const u8 coverAlpha=static_cast<u8>(255-(infoFadeElapsed*255)/INFO_FADE_DURATION);
+                    const u32 veil=C2D_Color32(247,245,238,coverAlpha);
+                    C2D_DrawRectSolid(0,0,1.0f,400,16,veil);
+                    C2D_DrawRectSolid(0,228,1.0f,400,12,veil);
+                }
+            }
+            else if(hudVisible)
             {
                 drawInfoBars();
-                if(hudFadeActive)
-                {
-                    constexpr u64 INFO_FADE_DURATION=180;
-                    const u64 infoFadeElapsed=osGetTime()-hudFadeStart;
-                    if(infoFadeElapsed>=INFO_FADE_DURATION)
-                    {
-                        hudFadeActive=false;
-                        if(hudFadeOut) hudVisible=false;
-                        hudFadeOut=false;
-                    }
-                    else
-                    {
-                        const u8 coverAlpha=hudFadeOut
-                            ? static_cast<u8>((infoFadeElapsed*255)/INFO_FADE_DURATION)
-                            : static_cast<u8>(255-(infoFadeElapsed*255)/INFO_FADE_DURATION);
-                        const u32 veil=C2D_Color32(247,245,238,coverAlpha);
-                        C2D_DrawRectSolid(0,0,1.0f,400,16,veil);
-                        C2D_DrawRectSolid(0,228,1.0f,400,12,veil);
-                    }
-                }
             }
             drawSizeIndicator(osGetTime());
         }
