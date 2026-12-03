@@ -5146,7 +5146,7 @@ namespace
 
         if(y>=KEY_START_Y+KEY_ROW_STEP && y<=KEY_START_Y+KEY_ROW_STEP+KEY_HEIGHT*2 &&
            x>=KEY_SPECIAL_X && x<=KEY_SPECIAL_X+KEY_SPECIAL_WIDTH) return 104;
-        if(y>=KEY_BOTTOM_Y && y<=KEY_BOTTOM_Y+KEY_HEIGHT)
+        if(y>=KEY_BOTTOM_Y-1.5f && y<=KEY_BOTTOM_Y+KEY_HEIGHT+1.5f)
         {
             if(x>=KEY_START_X && x<=KEY_START_X+38.0f) return 105;
             if(x>=KEY_START_X+38.0f && x<=KEY_START_X+38.0f+210.0f) return 101;
