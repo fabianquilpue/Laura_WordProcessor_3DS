@@ -3103,7 +3103,7 @@ namespace
         C2D_DrawText(&modifiedStampText,C2D_WithColor,infoStart+documentNameWidth+infoGap,3.0f,0.98f,0.30f,0.30f,COLOR_CARBON);
 
         // Reloj algo mayor y más próximo al extremo derecho.
-        drawText(clock,378.0f,4.0f,0.40f,COLOR_CARBON,0.98f);
+        drawText(clock,368.0f,4.0f,0.40f,COLOR_CARBON,0.98f);
 
         const std::size_t words=countWords();
 
@@ -4633,7 +4633,7 @@ namespace
         drawPageNavigationButtons(manualPage,manualTotalPages,manualPageActionSelection);
         drawCenteredText(uiText("B: volver"),160.0f,217.0f,0.40f,COLOR_MUSGO);
 
-        if(fadeAlpha>0) C2D_DrawRectSolid(0,0,0.99f,320,240,C2D_Color32(0,0,0,fadeAlpha));
+        if(fadeAlpha>0) C2D_DrawRectSolid(0,0,1.0f,320,240,C2D_Color32(0,0,0,fadeAlpha));
     }
 
     void drawSaveNameConfirmation()
@@ -4753,7 +4753,7 @@ namespace
         // El velo cubre toda la pantalla inferior, incluida la tecla circular,
         // durante la entrada y salida para que nada permanezca visible.
         if(fadeAlpha>0)
-            C2D_DrawRectSolid(0,0,0.999f,320,240,C2D_Color32(0,0,0,fadeAlpha));
+            C2D_DrawRectSolid(0,0,1.0f,320,240,C2D_Color32(0,0,0,fadeAlpha));
     }
 
     void drawAboutScreen(u64 now)
@@ -4902,14 +4902,14 @@ namespace
         if(mainMenuFadeActive && fadeElapsed>=450)
             mainMenuFadeActive=false;
         if(menuFadeAlpha>0)
-            C2D_DrawRectSolid(0,0,0.99f,400,240,C2D_Color32(0,0,0,menuFadeAlpha));
+            C2D_DrawRectSolid(0,0,1.0f,400,240,C2D_Color32(0,0,0,menuFadeAlpha));
 
         C2D_TargetClear(bottomScreen,fileBrowserOpen?COLOR_PAPEL:COLOR_CREMA);
         C2D_SceneBegin(bottomScreen);
 
         drawBottomScreen(shift,alt);
         if(menuFadeAlpha>0)
-            C2D_DrawRectSolid(0,0,0.99f,320,240,C2D_Color32(0,0,0,menuFadeAlpha));
+            C2D_DrawRectSolid(0,0,1.0f,320,240,C2D_Color32(0,0,0,menuFadeAlpha));
 
         C3D_FrameEnd(0);
     }
