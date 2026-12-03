@@ -2598,10 +2598,10 @@ namespace
         {
             const float x=18.0f+i*24.0f;
             C2D_DrawRectSolid(x,165,0.22f,20.0f,18,FORMAT_COLORS[i]);
-            C2D_DrawRectSolid(x,170,0.23f,20.0f,1,COLOR_BORDE);
+            C2D_DrawRectSolid(x,165,0.23f,20.0f,1,COLOR_BORDE);
             C2D_DrawRectSolid(x,182,0.23f,20.0f,1,COLOR_BORDE);
             C2D_DrawRectSolid(x,205,0.22f,20.0f,18,FORMAT_COLORS[i]);
-            C2D_DrawRectSolid(x,210,0.23f,20.0f,1,COLOR_BORDE);
+            C2D_DrawRectSolid(x,205,0.23f,20.0f,1,COLOR_BORDE);
             C2D_DrawRectSolid(x,222,0.23f,20.0f,1,COLOR_BORDE);
 
             if(activeTextColor==FORMAT_COLORS[i])
