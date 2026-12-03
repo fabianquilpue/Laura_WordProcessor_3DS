@@ -2629,12 +2629,12 @@ namespace
         if(y>=170 && y<=188)
         {
             const int i=static_cast<int>((x-18.0f)/24.0f);
-            if(i>=0 && i<12 && x>=18.0f+i*24.0f && x<=38.0f+i*24.0f) return 210+i;
+            if(i>=0 && i<12) return 210+i;
         }
         if(y>=210 && y<=228)
         {
             const int i=static_cast<int>((x-18.0f)/24.0f);
-            if(i>=0 && i<12 && x>=18.0f+i*24.0f && x<=38.0f+i*24.0f) return 230+i;
+            if(i>=0 && i<12) return 230+i;
         }
         return -1;
     }
