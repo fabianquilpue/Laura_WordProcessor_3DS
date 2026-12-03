@@ -2309,9 +2309,12 @@ namespace
 
 
     const u32 FORMAT_COLORS[]={
-        C2D_Color32(30,30,30,255), C2D_Color32(255,255,255,255),
-        C2D_Color32(190,55,55,255), C2D_Color32(45,105,190,255),
-        C2D_Color32(55,135,80,255), C2D_Color32(210,160,35,255)
+        C2D_Color32(255,255,255,255), C2D_Color32(205,235,245,255),
+        C2D_Color32(105,190,220,255), C2D_Color32(65,145,205,255),
+        C2D_Color32(80,165,125,255), C2D_Color32(155,195,85,255),
+        C2D_Color32(235,215,75,255), C2D_Color32(235,155,65,255),
+        C2D_Color32(210,90,75,255), C2D_Color32(170,75,125,255),
+        C2D_Color32(105,85,125,255), C2D_Color32(30,30,30,255)
     };
 
     void drawCloseButton(float x,float y,float depth=0.90f)
@@ -2586,29 +2589,29 @@ namespace
         // un cambio recién elegido hasta que se escriba otro carácter.
         const u32 activeTextColor=typingTextColor;
         const u32 activeBackgroundColor=typingBackgroundColor;
-        for(int i=0;i<6;++i)
+        for(int i=0;i<12;++i)
         {
-            const float x=18.0f+i*43.0f;
-            C2D_DrawRectSolid(x,170,0.22f,29,18,FORMAT_COLORS[i]);
-            C2D_DrawRectSolid(x,170,0.23f,29,1,COLOR_BORDE);
-            C2D_DrawRectSolid(x,187,0.23f,29,1,COLOR_BORDE);
-            C2D_DrawRectSolid(x,210,0.22f,29,18,FORMAT_COLORS[i]);
-            C2D_DrawRectSolid(x,210,0.23f,29,1,COLOR_BORDE);
-            C2D_DrawRectSolid(x,227,0.23f,29,1,COLOR_BORDE);
+            const float x=18.0f+i*24.0f;
+            C2D_DrawRectSolid(x,170,0.22f,20.0f,18,FORMAT_COLORS[i]);
+            C2D_DrawRectSolid(x,170,0.23f,20.0f,1,COLOR_BORDE);
+            C2D_DrawRectSolid(x,187,0.23f,20.0f,1,COLOR_BORDE);
+            C2D_DrawRectSolid(x,210,0.22f,20.0f,18,FORMAT_COLORS[i]);
+            C2D_DrawRectSolid(x,210,0.23f,20.0f,1,COLOR_BORDE);
+            C2D_DrawRectSolid(x,227,0.23f,20.0f,1,COLOR_BORDE);
 
             if(activeTextColor==FORMAT_COLORS[i])
             {
-                C2D_DrawRectSolid(x-2.0f,168,0.86f,33.0f,2.0f,COLOR_CARBON);
-                C2D_DrawRectSolid(x-2.0f,188,0.86f,33.0f,2.0f,COLOR_CARBON);
+                C2D_DrawRectSolid(x-2.0f,168,0.86f,24.0f,2.0f,COLOR_CARBON);
+                C2D_DrawRectSolid(x-2.0f,188,0.86f,24.0f,2.0f,COLOR_CARBON);
                 C2D_DrawRectSolid(x-2.0f,168,0.86f,2.0f,22.0f,COLOR_CARBON);
-                C2D_DrawRectSolid(x+29.0f,168,0.86f,2.0f,22.0f,COLOR_CARBON);
+                C2D_DrawRectSolid(x+20.0f,168,0.86f,2.0f,22.0f,COLOR_CARBON);
             }
             if(activeBackgroundColor==FORMAT_COLORS[i])
             {
-                C2D_DrawRectSolid(x-2.0f,208,0.86f,33.0f,2.0f,COLOR_CARBON);
-                C2D_DrawRectSolid(x-2.0f,228,0.86f,33.0f,2.0f,COLOR_CARBON);
+                C2D_DrawRectSolid(x-2.0f,208,0.86f,24.0f,2.0f,COLOR_CARBON);
+                C2D_DrawRectSolid(x-2.0f,228,0.86f,24.0f,2.0f,COLOR_CARBON);
                 C2D_DrawRectSolid(x-2.0f,208,0.86f,2.0f,22.0f,COLOR_CARBON);
-                C2D_DrawRectSolid(x+29.0f,208,0.86f,2.0f,22.0f,COLOR_CARBON);
+                C2D_DrawRectSolid(x+20.0f,208,0.86f,2.0f,22.0f,COLOR_CARBON);
             }
         }
     }
@@ -2626,12 +2629,12 @@ namespace
         if(y>=170 && y<=188)
         {
             const int i=static_cast<int>((x-18.0f)/43.0f);
-            if(i>=0 && i<6) return 210+i;
+            if(i>=0 && i<12) return 210+i;
         }
         if(y>=210 && y<=228)
         {
             const int i=static_cast<int>((x-18.0f)/43.0f);
-            if(i>=0 && i<6) return 220+i;
+            if(i>=0 && i<12) return 230+i;
         }
         return -1;
     }
@@ -2909,10 +2912,10 @@ namespace
             applySelectedListStyle();
             formatMenuNotice=false;
         }
-        else if(action>=210 && action<216)
+        else if(action>=210 && action<222)
             changeSelectedColor(FORMAT_COLORS[action-210],false);
-        else if(action>=220 && action<226)
-            changeSelectedColor(FORMAT_COLORS[action-220],true);
+        else if(action>=230 && action<242)
+            changeSelectedColor(FORMAT_COLORS[action-230],true);
     }
 
     void drawToolbar()
