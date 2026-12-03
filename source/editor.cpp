@@ -2318,6 +2318,13 @@ namespace
         C2D_Color32(105,85,125,255), C2D_Color32(30,30,30,255)
     };
 
+    void drawFullScreenPanel(float depth=0.20f)
+    {
+        C2D_DrawRectSolid(0.0f,0.0f,depth,320.0f,240.0f,COLOR_MUSGO);
+        C2D_DrawRectSolid(3.0f,3.0f,depth+0.01f,314.0f,234.0f,COLOR_PAPEL);
+        C2D_DrawRectSolid(3.0f,3.0f,depth+0.02f,314.0f,2.0f,C2D_Color32(118,151,128,255));
+    }
+
     void drawCloseButton(float x,float y,float depth=0.90f,float size=22.0f)
     {
         const float center=x+size*0.5f;
