@@ -38,9 +38,9 @@ namespace
     constexpr float MIN_FONT_SIZE = 8.0f, MAX_FONT_SIZE = 48.0f;
     constexpr float FONT_SIZE_STEPS[] = {8,9,10,11,12,14,16,18,20,24,28,36,48};
 
-    constexpr float KEY_WIDTH = 25.0f, KEY_HEIGHT = 22.0f;
+    constexpr float KEY_WIDTH = 25.0f, KEY_HEIGHT = 26.0f;
     constexpr float KEY_GAP = 0.0f, KEY_START_X = 22.0f;
-    constexpr float KEY_START_Y = 88.0f, KEY_ROW_STEP = 22.0f;
+    constexpr float KEY_START_Y = 82.0f, KEY_ROW_STEP = 26.0f;
     constexpr float KEY_SPECIAL_X = KEY_START_X + 10.0f * KEY_WIDTH;
     constexpr float KEY_SPECIAL_WIDTH = 28.0f;
     constexpr float SPACE_KEY_WIDTH = 250.0f;
@@ -2988,7 +2988,7 @@ namespace
                     getKeyRect(r,c),
                     getKeyLabel(keyboard[r][c],shift,alt,capsLock),
                     activeTouchKey==key || isDeadKeyActive(key),
-                    0.55f
+                    0.60f
                 );
             }
         }
@@ -3010,10 +3010,13 @@ namespace
 
         // La barra espaciadora toca la última fila; SHIFT ocupa el tramo
         // inferior de la primera tecla y ALT GR queda junto a Enter.
-        drawKey({KEY_START_X,KEY_BOTTOM_Y,28.0f,32.0f},"SHIFT",virtualShift,0.27f);
-        C2D_DrawRectSolid(KEY_START_X+28.0f,KEY_BOTTOM_Y+2.0f,0.48f,SPACE_KEY_WIDTH,32.0f,COLOR_TECLA_SOMBRA);
-        drawKey({KEY_START_X+28.0f,KEY_BOTTOM_Y,SPACE_KEY_WIDTH,32.0f},label,activeTouchKey==101,0.40f);
-        drawKey({KEY_SPECIAL_X+30.0f,KEY_START_Y+KEY_ROW_STEP,18.0f,KEY_HEIGHT*2.0f},"ALT GR",virtualAltGr,0.22f);
+        drawKey({KEY_START_X,KEY_BOTTOM_Y,28.0f,28.0f},"SHIFT",virtualShift,0.30f);
+        // La barra comparte borde con SHIFT y recibe una base más profunda,
+        // sin dejar una franja vacía entre ambas teclas.
+        C2D_DrawRectSolid(KEY_START_X+28.0f,KEY_BOTTOM_Y+2.5f,0.46f,SPACE_KEY_WIDTH,25.5f,COLOR_TECLA_SOMBRA);
+        C2D_DrawRectSolid(KEY_START_X+28.0f+SPACE_KEY_WIDTH-2.0f,KEY_BOTTOM_Y+2.0f,0.47f,2.0f,25.0f,COLOR_TECLA_BORDE);
+        drawKey({KEY_START_X+28.0f,KEY_BOTTOM_Y,SPACE_KEY_WIDTH,28.0f},label,activeTouchKey==101,0.42f);
+        drawKey({KEY_SPECIAL_X+30.0f,KEY_START_Y+KEY_ROW_STEP,18.0f,KEY_HEIGHT*2.0f},"ALT GR",virtualAltGr,0.25f);
     }
 
     void drawFormattedPreview(const std::string& word,float centerX,float y)
@@ -5094,9 +5097,9 @@ namespace
            x>=KEY_SPECIAL_X && x<=KEY_SPECIAL_X+KEY_SPECIAL_WIDTH) return 104;
         if(x>=KEY_SPECIAL_X+30.0f && x<=KEY_SPECIAL_X+48.0f &&
            y>=KEY_START_Y+KEY_ROW_STEP && y<=KEY_START_Y+KEY_ROW_STEP+KEY_HEIGHT*2) return 106;
-        if(y>=KEY_BOTTOM_Y && y<=KEY_BOTTOM_Y+32.0f &&
+        if(y>=KEY_BOTTOM_Y && y<=KEY_BOTTOM_Y+28.0f &&
            x>=KEY_START_X && x<=KEY_START_X+28.0f) return 105;
-        if(y>=KEY_BOTTOM_Y && y<=KEY_BOTTOM_Y+32.0f &&
+        if(y>=KEY_BOTTOM_Y && y<=KEY_BOTTOM_Y+28.0f &&
            x>=KEY_START_X+28.0f && x<=KEY_START_X+28.0f+SPACE_KEY_WIDTH) return 101;
 
         for(int r=0;r<5;++r)
