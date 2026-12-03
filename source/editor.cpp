@@ -24,6 +24,8 @@
 
 namespace
 {
+    std::time_t readDocumentTimestamp(const std::string& path);
+
     constexpr float PAGE_X = 24.0f, PAGE_Y = 12.0f;
     constexpr float PAGE_WIDTH = 352.0f, PAGE_HEIGHT = 216.0f;
     constexpr float TEXT_X = 43.0f, TEXT_Y = 29.0f;
@@ -36,12 +38,13 @@ namespace
     constexpr float MIN_FONT_SIZE = 8.0f, MAX_FONT_SIZE = 48.0f;
     constexpr float FONT_SIZE_STEPS[] = {8,9,10,11,12,14,16,18,20,24,28,36,48};
 
-    constexpr float KEY_WIDTH = 25.0f, KEY_HEIGHT = 18.0f;
+    constexpr float KEY_WIDTH = 25.0f, KEY_HEIGHT = 22.0f;
     constexpr float KEY_GAP = 0.0f, KEY_START_X = 22.0f;
-    constexpr float KEY_START_Y = 88.0f, KEY_ROW_STEP = 18.0f;
+    constexpr float KEY_START_Y = 88.0f, KEY_ROW_STEP = 22.0f;
     constexpr float KEY_SPECIAL_X = KEY_START_X + 10.0f * KEY_WIDTH;
     constexpr float KEY_SPECIAL_WIDTH = 28.0f;
-    constexpr float SPACE_KEY_WIDTH = 278.0f;
+    constexpr float SPACE_KEY_WIDTH = 250.0f;
+    constexpr float KEY_BOTTOM_Y = KEY_START_Y + 4.0f * KEY_ROW_STEP + KEY_HEIGHT;
 
     constexpr u64 CURSOR_BLINK_INTERVAL = 500;
     constexpr u64 CAPS_DOUBLE_PRESS_MS = 350;
@@ -121,6 +124,10 @@ namespace
     ClipboardData clipboard;
 
     bool capsLock = false;
+    bool virtualShift = false, virtualAltGr = false;
+    bool analogCursorActive = false;
+    float analogCursorX = 0.0f, analogCursorY = 0.0f;
+    u64 nextAnalogCursorMove = 0;
     std::string pendingDeadKey;
     bool hasSelection = false, selectionMode = false;
     std::size_t selectionAnchor = 0;
@@ -2078,6 +2085,57 @@ namespace
         return x;
     }
 
+    void moveCursorWithAnalog(float dx,float dy,bool selecting,u64 now)
+    {
+        constexpr float DEAD_ZONE=18.0f;
+        if(std::fabs(dx)<=DEAD_ZONE && std::fabs(dy)<=DEAD_ZONE)
+        {
+            analogCursorActive=false;
+            nextAnalogCursorMove=0;
+            return;
+        }
+        buildVisualLines();
+        if(visualLines.empty()) return;
+        const std::size_t line=std::min(findCursorLine(),visualLines.size()-1);
+        if(!analogCursorActive)
+        {
+            analogCursorX=getCursorX(line);
+            analogCursorY=getLineY(line)+getVisualLineHeight(line)*0.5f;
+            analogCursorActive=true;
+            nextAnalogCursorMove=now;
+        }
+        if(now<nextAnalogCursorMove) return;
+        const float magnitudeX=std::fabs(dx),magnitudeY=std::fabs(dy);
+        const float speedX=0.006f*magnitudeX+0.000035f*magnitudeX*magnitudeX;
+        const float speedY=0.006f*magnitudeY+0.000035f*magnitudeY*magnitudeY;
+        analogCursorX+=dx>DEAD_ZONE?speedX:dx<-DEAD_ZONE?-speedX:0.0f;
+        analogCursorY+=dy>DEAD_ZONE?speedY:dy<-DEAD_ZONE?-speedY:0.0f;
+        analogCursorX=std::max(TEXT_X,std::min(TEXT_X+TEXT_WIDTH,analogCursorX));
+        analogCursorY=std::max(TEXT_Y,std::min(TEXT_BOTTOM-1.0f,analogCursorY));
+        std::size_t targetLine=firstVisibleLine;
+        while(targetLine+1<visualLines.size() &&
+              analogCursorY>getLineY(targetLine)+getVisualLineHeight(targetLine)) ++targetLine;
+        const std::size_t start=visualLines[targetLine].first;
+        const std::size_t end=visualLines[targetLine].second;
+        const float lineStartX=getAlignedLineX(start,measureStyledRangeWidth(start,end));
+        float bestDistance=std::fabs(analogCursorX-lineStartX);
+        std::size_t bestPosition=start;
+        float x=lineStartX;
+        for(std::size_t p=start;p<end;)
+        {
+            const std::size_t next=nextUTF8(document,p);
+            x+=getCharacterWidthAt(p);
+            const float distance=std::fabs(analogCursorX-x);
+            if(distance<bestDistance) { bestDistance=distance; bestPosition=next; }
+            p=next;
+        }
+        prepareCursorMovement(selecting);
+        cursorPosition=bestPosition;
+        preferredVerticalColumn=-1;
+        finishCursorMovement();
+        nextAnalogCursorMove=now+18;
+    }
+
     void drawDocument()
     {
         // drawEditor ya prepara las líneas una vez por cuadro. Evita repetir el análisis
@@ -2930,7 +2988,7 @@ namespace
                     getKeyRect(r,c),
                     getKeyLabel(keyboard[r][c],shift,alt,capsLock),
                     activeTouchKey==key || isDeadKeyActive(key),
-                    0.50f
+                    0.55f
                 );
             }
         }
@@ -2950,12 +3008,11 @@ namespace
                           (alt?"INDENT":
                           (shift?"TAB":(mainMenuEnglish?"SPACE":"ESPACIO")));
 
-        drawKey(
-            {KEY_START_X,185.0f,SPACE_KEY_WIDTH,27.0f},
-            label,
-            activeTouchKey==101,
-            0.38f
-        );
+        // La barra espaciadora toca la última fila; SHIFT ocupa el tramo
+        // inferior de la primera tecla y ALT GR queda junto a Enter.
+        drawKey({KEY_START_X,KEY_BOTTOM_Y,28.0f,32.0f},"SHIFT",virtualShift,0.27f);
+        drawKey({KEY_START_X+28.0f,KEY_BOTTOM_Y,SPACE_KEY_WIDTH,32.0f},label,activeTouchKey==101,0.40f);
+        drawKey({KEY_SPECIAL_X+30.0f,KEY_START_Y+KEY_ROW_STEP,18.0f,KEY_HEIGHT*2.0f},"ALT GR",virtualAltGr,0.22f);
     }
 
     void drawFormattedPreview(const std::string& word,float centerX,float y)
@@ -3063,17 +3120,11 @@ namespace
         C2D_DrawRectSolid(0,228,0.93f,1,12,COLOR_INFO_BORDE);
         C2D_DrawRectSolid(399,228,0.93f,1,12,COLOR_INFO_BORDE);
 
-        // Batería con carcasa en relieve; el número queda separado del icono.
-        const float bx=5.0f,by=4.0f,bw=17.0f,bh=9.0f;
+        // Silueta plana y completamente negra; sólo la lectura queda en blanco.
+        const float bx=5.0f,by=3.0f,bw=19.0f,bh=11.0f;
         C2D_DrawRectSolid(bx,by,0.965f,bw,bh,COLOR_CARBON);
-        C2D_DrawRectSolid(bx+bw,by+2.5f,0.965f,2.0f,4.0f,COLOR_CARBON);
-        C2D_DrawRectSolid(bx+1.0f,by+1.0f,0.975f,bw-2.0f,bh-2.0f,C2D_Color32(155,157,152,255));
-        const float levelWidth=batteryAvailable?((bw-2.0f)*std::min(100,static_cast<int>(batteryLevel)*20)/100.0f):0.0f;
-        if(levelWidth>0.0f) C2D_DrawRectSolid(bx+1.0f,by+1.0f,0.985f,levelWidth,bh-2.0f,C2D_Color32(210,212,206,255));
-        C2D_DrawRectSolid(bx+1.0f,by+1.0f,0.99f,bw-2.0f,1.0f,C2D_Color32(235,236,231,255));
-        C2D_DrawRectSolid(bx+1.0f,by+bh-2.0f,0.99f,bw-2.0f,1.0f,C2D_Color32(95,97,92,255));
-        drawCenteredTextInRect(batteryText,bx+1.0f,by+1.0f,bw-2.0f,bh-2.0f,0.36f,COLOR_CARBON,0.995f);
-        drawCenteredTextInRect(batteryText,bx+1.3f,by+1.0f,bw-2.0f,bh-2.0f,0.36f,COLOR_CARBON,0.996f);
+        C2D_DrawRectSolid(bx+bw,by+3.0f,0.965f,2.0f,5.0f,COLOR_CARBON);
+        drawCenteredTextInRect(batteryText,bx+0.5f,by+0.5f,bw-1.0f,bh-1.0f,0.28f,COLOR_BLANCO,0.98f);
 
         std::string documentName=uiText("Sin título");
         if(!currentFilePath.empty())
@@ -3083,13 +3134,8 @@ namespace
             if(documentName.size()>19) documentName=documentName.substr(0,16)+"...";
         }
         if(documentModified) documentName+=" *";
-        std::time_t fileModifiedTime=lastModified;
-        if(!currentFilePath.empty())
-        {
-            struct stat fileInfo{};
-            if(stat(currentFilePath.c_str(),&fileInfo)==0 && fileInfo.st_mtime>0)
-                fileModifiedTime=fileInfo.st_mtime;
-        }
+        std::time_t fileModifiedTime=currentFilePath.empty()
+            ? lastModified : readDocumentTimestamp(currentFilePath);
         std::tm modifiedTime{};
         std::tm* modifiedLocal=std::localtime(&fileModifiedTime);
         if(modifiedLocal) modifiedTime=*modifiedLocal;
@@ -3097,24 +3143,28 @@ namespace
         if(fileModifiedTime>0)
             std::strftime(modifiedStamp,sizeof(modifiedStamp),"%d/%m/%y %H:%M",&modifiedTime);
 
-        C2D_Text documentNameText,modifiedStampText;
+        C2D_Text documentNameText,modifiedStampText,separatorText;
         C2D_TextParse(&documentNameText,textBuffer,documentName.c_str());
         C2D_TextOptimize(&documentNameText);
         C2D_TextParse(&modifiedStampText,textBuffer,modifiedStamp);
         C2D_TextOptimize(&modifiedStampText);
-        float documentNameWidth=0.0f,modifiedStampWidth=0.0f;
+        C2D_TextParse(&separatorText,textBuffer,"-");
+        C2D_TextOptimize(&separatorText);
+        float documentNameWidth=0.0f,modifiedStampWidth=0.0f,separatorWidth=0.0f;
         C2D_TextGetDimensions(&documentNameText,0.40f,0.40f,&documentNameWidth,nullptr);
-        C2D_TextGetDimensions(&modifiedStampText,0.30f,0.30f,&modifiedStampWidth,nullptr);
-        const float infoGap=5.0f;
-        const float infoStart=(400.0f-documentNameWidth-infoGap-modifiedStampWidth)*0.5f;
-        // Doble trazo mínimo para dar negrita al nombre, sin engrosar la fecha.
-        // Centrar verticalmente nombre, fecha y reloj dentro de la barra superior.
+        C2D_TextGetDimensions(&modifiedStampText,0.36f,0.36f,&modifiedStampWidth,nullptr);
+        C2D_TextGetDimensions(&separatorText,0.36f,0.36f,&separatorWidth,nullptr);
+        const float infoGap=7.0f;
+        const float totalInfoWidth=documentNameWidth+infoGap+separatorWidth+infoGap+modifiedStampWidth;
+        const float infoStart=(400.0f-totalInfoWidth)*0.5f;
+        // El guión separa visualmente el nombre de la fecha y hora.
         drawCenteredTextInRect(documentName.c_str(),infoStart,0.0f,documentNameWidth+0.5f,16.0f,0.40f,COLOR_CARBON,0.98f);
         drawCenteredTextInRect(documentName.c_str(),infoStart+0.35f,0.0f,documentNameWidth+0.5f,16.0f,0.40f,COLOR_CARBON,0.981f);
-        drawCenteredTextInRect(modifiedStamp,infoStart+documentNameWidth+infoGap,0.0f,modifiedStampWidth,16.0f,0.30f,COLOR_CARBON,0.98f);
+        drawCenteredTextInRect("-",infoStart+documentNameWidth+infoGap,0.0f,separatorWidth,16.0f,0.36f,COLOR_CARBON,0.98f);
+        drawCenteredTextInRect(modifiedStamp,infoStart+documentNameWidth+infoGap+separatorWidth+infoGap,0.0f,modifiedStampWidth,16.0f,0.36f,COLOR_CARBON,0.98f);
 
-        // Reloj algo mayor y próximo al extremo derecho, centrado verticalmente.
-        drawCenteredTextInRect(clock,365.0f,0.0f,31.0f,16.0f,0.40f,COLOR_CARBON,0.98f);
+        // Hora de sistema ampliada para mejorar su lectura en la 3DS original.
+        drawCenteredTextInRect(clock,362.0f,0.0f,34.0f,16.0f,0.44f,COLOR_CARBON,0.98f);
 
         const std::size_t words=countWords();
 
@@ -5015,20 +5065,14 @@ namespace
             return 103;
         }
 
-        if(y>=KEY_START_Y+KEY_ROW_STEP &&
-           y<=KEY_START_Y+KEY_ROW_STEP+KEY_HEIGHT*2 &&
-           x>=KEY_SPECIAL_X &&
-           x<=KEY_SPECIAL_X+KEY_SPECIAL_WIDTH)
-        {
-            return 104;
-        }
-
-        if(y>=185 && y<=212 &&
-           x>=KEY_START_X &&
-           x<=KEY_START_X+SPACE_KEY_WIDTH)
-        {
-            return 101;
-        }
+        if(y>=KEY_START_Y+KEY_ROW_STEP && y<=KEY_START_Y+KEY_ROW_STEP+KEY_HEIGHT*2 &&
+           x>=KEY_SPECIAL_X && x<=KEY_SPECIAL_X+KEY_SPECIAL_WIDTH) return 104;
+        if(x>=KEY_SPECIAL_X+30.0f && x<=KEY_SPECIAL_X+48.0f &&
+           y>=KEY_START_Y+KEY_ROW_STEP && y<=KEY_START_Y+KEY_ROW_STEP+KEY_HEIGHT*2) return 106;
+        if(y>=KEY_BOTTOM_Y && y<=KEY_BOTTOM_Y+32.0f &&
+           x>=KEY_START_X && x<=KEY_START_X+28.0f) return 105;
+        if(y>=KEY_BOTTOM_Y && y<=KEY_BOTTOM_Y+32.0f &&
+           x>=KEY_START_X+28.0f && x<=KEY_START_X+28.0f+SPACE_KEY_WIDTH) return 101;
 
         for(int r=0;r<5;++r)
         {
@@ -5229,6 +5273,8 @@ namespace
             return;
         }
 
+        if(key==105) { virtualShift=!virtualShift; return; }
+        if(key==106) { virtualAltGr=!virtualAltGr; return; }
         if(key==101)
         {
             if(shift && alt)
@@ -5327,6 +5373,8 @@ namespace
             activeTouchKey=key;
 
             activateKeyboardKey(key,shift,alt);
+            if(key>=0 && key<100) { virtualShift=false; virtualAltGr=false; }
+            else if(key==101 || key==103 || key==104) { virtualShift=false; virtualAltGr=false; }
 
             nextRepeatTime=now+KEY_REPEAT_DELAY;
         }
@@ -5466,6 +5514,8 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
     characterStyles.clear();
 
     capsLock=false;
+    virtualShift=false; virtualAltGr=false;
+    analogCursorActive=false; nextAnalogCursorMove=0;
     pendingDeadKey.clear();
 
     hasSelection=selectionMode=false;
@@ -5610,8 +5660,8 @@ void Editor_Run()
         const u32 pressed=hidKeysDown();
         const u32 held=hidKeysHeld();
 
-        const bool shift=(held&KEY_L)!=0;
-        const bool alt=(held&KEY_ZL)!=0;
+        const bool shift=(held&KEY_L)!=0 || virtualShift;
+        const bool alt=(held&KEY_ZL)!=0 || virtualAltGr;
 
         const u64 now=osGetTime();
 
@@ -6118,7 +6168,15 @@ void Editor_Run()
             nextUndoRepeat=0;
 
         if(!mainMenuOpen)
+        {
             processPhysicalNavigation(pressed,held,shift,alt,now);
+            circlePosition circle{},cstick{};
+            hidCircleRead(&circle);
+            hidCstickRead(&cstick);
+            const float analogX=std::fabs(static_cast<int>(circle.dx))>18?circle.dx:cstick.dx;
+            const float analogY=std::fabs(static_cast<int>(circle.dy))>18?circle.dy:cstick.dy;
+            moveCursorWithAnalog(analogX,analogY,(held&KEY_SELECT)!=0,now);
+        }
 
         const bool pageCombo=(pressed&KEY_R)&&(held&KEY_ZL);
 
