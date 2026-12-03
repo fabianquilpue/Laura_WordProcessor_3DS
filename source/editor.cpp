@@ -3127,14 +3127,6 @@ namespace
         C2D_DrawRectSolid(bx+bw,by+3.0f,0.965f,2.0f,5.0f,COLOR_CARBON);
         drawCenteredTextInRect(batteryText,bx+0.5f,by+0.5f,bw-1.0f,bh-1.0f,0.28f,COLOR_BLANCO,0.98f);
 
-        std::string documentName=uiText("Sin título");
-        if(!currentFilePath.empty())
-        {
-            const std::size_t slash=currentFilePath.find_last_of('/');
-            documentName=currentFilePath.substr(slash==std::string::npos?0:slash+1);
-            if(documentName.size()>19) documentName=documentName.substr(0,16)+"...";
-        }
-        if(documentModified) documentName+=" *";
         std::time_t fileModifiedTime=currentFilePath.empty()
             ? lastModified : readDocumentTimestamp(currentFilePath);
         std::tm modifiedTime{};
@@ -3144,25 +3136,54 @@ namespace
         if(fileModifiedTime>0)
             std::strftime(modifiedStamp,sizeof(modifiedStamp),"%d/%m/%y %H:%M",&modifiedTime);
 
-        C2D_Text documentNameText,modifiedStampText,separatorText;
-        C2D_TextParse(&documentNameText,textBuffer,documentName.c_str());
-        C2D_TextOptimize(&documentNameText);
+        C2D_Text modifiedStampText,separatorText;
         C2D_TextParse(&modifiedStampText,textBuffer,modifiedStamp);
         C2D_TextOptimize(&modifiedStampText);
         C2D_TextParse(&separatorText,textBuffer,"-");
         C2D_TextOptimize(&separatorText);
-        float documentNameWidth=0.0f,modifiedStampWidth=0.0f,separatorWidth=0.0f;
+        float modifiedStampWidth=0.0f,separatorWidth=0.0f;
+        C2D_TextGetDimensions(&modifiedStampText,0.40f,0.40f,&modifiedStampWidth,nullptr);
+        C2D_TextGetDimensions(&separatorText,0.40f,0.40f,&separatorWidth,nullptr);
+
+        std::string documentName=uiText("Sin título");
+        if(!currentFilePath.empty())
+        {
+            const std::size_t slash=currentFilePath.find_last_of('/');
+            const std::string fullName=currentFilePath.substr(slash==std::string::npos?0:slash+1);
+            const std::size_t extensionStart=fullName.find_last_of('.');
+            const std::string extension=(extensionStart!=std::string::npos && extensionStart>0)
+                ? fullName.substr(extensionStart) : std::string{};
+            std::string stem=(extension.empty()?fullName:fullName.substr(0,extensionStart));
+            const float infoAvailableWidth=326.0f;
+            const float infoGap=8.0f;
+            const float maxNameWidth=std::max(24.0f,
+                infoAvailableWidth-2.0f*infoGap-separatorWidth-modifiedStampWidth);
+            std::string candidate=fullName;
+            const std::string modifiedSuffix=documentModified?" *":"";
+            while(measureTextWidthAtScale(candidate+modifiedSuffix,0.40f)>maxNameWidth && !stem.empty())
+            {
+                stem.erase(previousUTF8(stem,stem.size()));
+                candidate=stem+"[…]"+extension;
+            }
+            if(candidate!=fullName && candidate.find("[…]")==std::string::npos)
+                candidate=stem+"[…]"+extension;
+            documentName=candidate;
+        }
+        if(documentModified) documentName+=" *";
+
+        C2D_Text documentNameText;
+        C2D_TextParse(&documentNameText,textBuffer,documentName.c_str());
+        C2D_TextOptimize(&documentNameText);
+        float documentNameWidth=0.0f;
         C2D_TextGetDimensions(&documentNameText,0.40f,0.40f,&documentNameWidth,nullptr);
-        C2D_TextGetDimensions(&modifiedStampText,0.36f,0.36f,&modifiedStampWidth,nullptr);
-        C2D_TextGetDimensions(&separatorText,0.36f,0.36f,&separatorWidth,nullptr);
-        const float infoGap=7.0f;
+        const float infoGap=8.0f;
         const float totalInfoWidth=documentNameWidth+infoGap+separatorWidth+infoGap+modifiedStampWidth;
-        const float infoStart=(400.0f-totalInfoWidth)*0.5f;
-        // El guión separa visualmente el nombre de la fecha y hora.
+        const float infoStart=30.0f+(326.0f-totalInfoWidth)*0.5f;
+        // Nombre y fecha comparten tamaño; el guión y los espacios evitan que se junten.
         drawCenteredTextInRect(documentName.c_str(),infoStart,0.0f,documentNameWidth+0.5f,16.0f,0.40f,COLOR_CARBON,0.98f);
         drawCenteredTextInRect(documentName.c_str(),infoStart+0.35f,0.0f,documentNameWidth+0.5f,16.0f,0.40f,COLOR_CARBON,0.981f);
-        drawCenteredTextInRect("-",infoStart+documentNameWidth+infoGap,0.0f,separatorWidth,16.0f,0.36f,COLOR_CARBON,0.98f);
-        drawCenteredTextInRect(modifiedStamp,infoStart+documentNameWidth+infoGap+separatorWidth+infoGap,0.0f,modifiedStampWidth,16.0f,0.36f,COLOR_CARBON,0.98f);
+        drawCenteredTextInRect("-",infoStart+documentNameWidth+infoGap,0.0f,separatorWidth,16.0f,0.40f,COLOR_CARBON,0.98f);
+        drawCenteredTextInRect(modifiedStamp,infoStart+documentNameWidth+infoGap+separatorWidth+infoGap,0.0f,modifiedStampWidth,16.0f,0.40f,COLOR_CARBON,0.98f);
 
         // Hora de sistema ampliada para mejorar su lectura en la 3DS original.
         drawCenteredTextInRect(clock,362.0f,0.0f,34.0f,16.0f,0.44f,COLOR_CARBON,0.98f);
@@ -4597,7 +4618,7 @@ namespace
     }
     void drawPageNavigationButtons(int page,int totalPages,int selection)
     {
-        const float leftX=18.0f,rightX=180.0f,y=180.0f,w=122.0f,h=25.0f;
+        const float leftX=18.0f,rightX=180.0f,y=178.0f,w=122.0f,h=29.0f;
         const bool hasPrevious=page>0;
         const bool hasNext=page+1<totalPages;
         const float pulse=0.5f+0.5f*std::sin(
@@ -4606,7 +4627,7 @@ namespace
         const u8 glow=static_cast<u8>(35.0f+70.0f*pulse);
         auto drawNavigationButton=[&](float x,const char* label,bool active)
         {
-            drawKey({x,y,w,h},label,false,0.37f);
+            drawKey({x,y,w,h},label,false,0.43f);
             if(active)
             {
                 const u32 green=C2D_Color32(
@@ -4614,7 +4635,7 @@ namespace
                     static_cast<u8>(150+glow/3),
                     static_cast<u8>(91+glow/4),255);
                 C2D_DrawRectSolid(x+2.0f,y+2.0f,0.85f,w-4.0f,h-4.0f,green);
-                drawCenteredTextInRect(label,x,y,w,h,0.37f,COLOR_CARBON,0.90f);
+                drawCenteredTextInRect(label,x,y,w,h,0.43f,COLOR_CARBON,0.90f);
             }
         };
         if(hasPrevious)
