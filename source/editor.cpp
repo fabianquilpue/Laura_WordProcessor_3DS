@@ -4642,7 +4642,7 @@ namespace
         const float nameScale=std::min(0.56f,330.0f/std::max(1.0f,measureTextWidthAtScale(pendingSaveName,0.56f)));
         drawCenteredText(pendingSaveName.c_str(),200,119,nameScale,COLOR_CARBON);
         C2D_TargetClear(bottomScreen,COLOR_CREMA); C2D_SceneBegin(bottomScreen);
-        // La confirmación conserva un fondo blanco continuo en toda la pantalla.
+        // La confirmación usa el panel opaco habitual, sin conservar el panel previo.
         drawFullScreenPanel(0.96f);
         drawCenteredText(uiText("¿ESTÁ CORRECTO?"),160,23,0.58f,COLOR_MUSGO,0.99f);
         const float yesX=57.0f,noX=191.0f,buttonY=142.5f;
