@@ -2255,6 +2255,15 @@ namespace
 
     void drawCloseButton(float x,float y,float depth=0.90f)
     {
+        C2D_DrawRectSolid(x+1.5f,y+2.0f,depth-0.03f,22.0f,22.0f,
+                          C2D_Color32(82,28,28,255));
+        C2D_DrawRectSolid(x,y,depth-0.02f,22.0f,22.0f,
+                          C2D_Color32(112,35,35,255));
+        C2D_DrawRectSolid(x+1.0f,y+1.0f,depth-0.01f,20.0f,20.0f,
+                          C2D_Color32(205,76,72,255));
+        C2D_DrawRectSolid(x+2.0f,y+2.0f,depth,18.0f,1.0f,
+                          C2D_Color32(245,145,137,255));
+        const float iconDepth=std::min(0.999f,depth+0.01f);
         if(closeIconSheet)
         {
             const C2D_Image image=C2D_SpriteSheetGetImage(closeIconSheet,0);
@@ -2262,12 +2271,12 @@ namespace
             {
                 const float sx=22.0f/static_cast<float>(image.subtex->width);
                 const float sy=22.0f/static_cast<float>(image.subtex->height);
-                C2D_DrawImageAt(image,x,y,depth,nullptr,sx,sy);
+                C2D_DrawImageAt(image,x,y,iconDepth,nullptr,sx,sy);
                 return;
             }
         }
-        C2D_DrawRectSolid(x,y,depth,22.0f,22.0f,C2D_Color32(170,55,55,255));
-        C2D_DrawRectSolid(x+1.0f,y+1.0f,depth+0.01f,20.0f,20.0f,COLOR_PAPEL);
+        C2D_DrawRectSolid(x,y,iconDepth,22.0f,22.0f,C2D_Color32(170,55,55,255));
+        C2D_DrawRectSolid(x+1.0f,y+1.0f,iconDepth+0.001f,20.0f,20.0f,COLOR_PAPEL);
         C2D_DrawLine(x+5.0f,y+5.0f,C2D_Color32(170,55,55,255),x+17.0f,y+17.0f,C2D_Color32(170,55,55,255),1.5f,1.5f);
         C2D_DrawLine(x+17.0f,y+5.0f,C2D_Color32(170,55,55,255),x+5.0f,y+17.0f,C2D_Color32(170,55,55,255),1.5f,1.5f);
     }
@@ -2320,6 +2329,26 @@ namespace
         float titleWidth=0.0f,titleHeight=0.0f;
         C2D_TextGetDimensions(&titleText,scale,scale,&titleWidth,&titleHeight);
         drawText(title,18.0f,y+(h-titleHeight)*0.5f,scale,COLOR_PAPEL,std::min(depth+0.05f,0.999f));
+    }
+
+    void drawRaisedButton(float x,float y,float width,float height,
+                          const char* label,u32 faceColor,u32 textColor,
+                          float scale,float depth=0.70f)
+    {
+        const u32 edge=C2D_Color32(58,68,58,255);
+        const u32 lower=C2D_Color32(42,67,48,255);
+        C2D_DrawRectSolid(x+1.5f,y+2.5f,depth-0.03f,width,height,lower);
+        C2D_DrawRectSolid(x,y,depth-0.02f,width,height,edge);
+        C2D_DrawRectSolid(x+1.0f,y+1.0f,depth-0.01f,width-2.0f,height-3.0f,faceColor);
+        C2D_DrawRectSolid(x+2.0f,y+1.0f,depth,width-4.0f,1.5f,
+                          C2D_Color32(255,255,255,125));
+        C2D_DrawRectSolid(x+1.0f,y+2.0f,depth,width-2.0f,1.0f,
+                          C2D_Color32(255,255,255,65));
+        C2D_DrawRectSolid(x+1.0f,y+height-2.0f,depth,width-2.0f,1.0f,lower);
+        C2D_DrawRectSolid(x+width-2.0f,y+1.0f,depth,1.0f,height-3.0f,
+                          C2D_Color32(75,83,72,255));
+        drawCenteredTextInRect(label,x+1.0f,y+1.0f,width-2.0f,height-3.0f,
+                               scale,textColor,std::min(0.9999f,depth+0.01f));
     }
 
     std::string foldSearchText(const std::string& value)
@@ -2439,10 +2468,10 @@ namespace
             replaceText.empty() || !searchFieldActive?COLOR_MUSGO:COLOR_CARBON,7.0f
         );
 
-        drawKey({18.0f,153.0f,137.0f,29.0f},uiText("Anterior"),false,0.38f);
-        drawKey({165.0f,153.0f,137.0f,29.0f},uiText("Siguiente"),false,0.38f);
-        drawKey({18.0f,188.0f,137.0f,29.0f},uiText("Reemplazar"),false,0.37f);
-        drawKey({165.0f,188.0f,137.0f,29.0f},uiText("Reemplazar todos"),false,0.32f);
+        drawRaisedButton(18.0f,153.0f,137.0f,29.0f,uiText("Anterior"),COLOR_TECLA,COLOR_CARBON,0.38f,0.74f);
+        drawRaisedButton(165.0f,153.0f,137.0f,29.0f,uiText("Siguiente"),COLOR_TECLA,COLOR_CARBON,0.38f,0.74f);
+        drawRaisedButton(18.0f,188.0f,137.0f,29.0f,uiText("Reemplazar"),COLOR_TECLA,COLOR_CARBON,0.37f,0.74f);
+        drawRaisedButton(165.0f,188.0f,137.0f,29.0f,uiText("Reemplazar todos"),COLOR_TECLA,COLOR_CARBON,0.32f,0.74f);
         drawCenteredText(uiText("B: cerrar"),160.0f,222.0f,0.36f,COLOR_MUSGO);
     }
 
@@ -3954,16 +3983,14 @@ namespace
         const float yesX=57.0f,noX=191.0f,buttonY=142.5f;
         const u32 yesColor=fileOpenConfirmationSelection==0?C2D_Color32(70+glow/5,150+glow/3,91+glow/4,255):C2D_Color32(78,145,94,255);
         const u32 noColor=fileOpenConfirmationSelection==1?C2D_Color32(190+glow/4,68+glow/6,68+glow/6,255):C2D_Color32(190,82,82,255);
-        C2D_DrawRectSolid(yesX,buttonY,0.9998f,72,35,yesColor);
-        C2D_DrawRectSolid(noX,buttonY,0.9998f,72,35,noColor);
-        drawCenteredTextInRect(uiText("Sí"),yesX,buttonY,72.0f,35.0f,0.50f,COLOR_BLANCO,0.9999f);
-        drawCenteredTextInRect(uiText("No"),noX,buttonY,72.0f,35.0f,0.50f,COLOR_BLANCO,0.9999f);
+        drawRaisedButton(yesX,buttonY,72.0f,35.0f,uiText("Sí"),yesColor,COLOR_BLANCO,0.50f,0.9998f);
+        drawRaisedButton(noX,buttonY,72.0f,35.0f,uiText("No"),noColor,COLOR_BLANCO,0.50f,0.9998f);
         const float sx=fileOpenConfirmationSelection==0?yesX:noX;
         C2D_DrawRectSolid(sx-3,buttonY-3,0.99985f,78,2,COLOR_CARBON);
         C2D_DrawRectSolid(sx-3,buttonY+36,0.99985f,78,2,COLOR_CARBON);
         C2D_DrawRectSolid(sx-3,buttonY-3,0.99985f,2,41,COLOR_CARBON);
         C2D_DrawRectSolid(sx+73,buttonY-3,0.99985f,2,41,COLOR_CARBON);
-        drawCenteredText(uiText("A: confirmar     B: cancelar"),160,204,0.42f,COLOR_MUSGO,0.9999f);
+        drawCenteredText(uiText("A: confirmar     B: cancelar"),160,212,0.42f,COLOR_MUSGO,0.9999f);
     }
 
     void drawFileBrowserTop()
@@ -3976,9 +4003,12 @@ namespace
         if(fileBrowserSelection>=0 && fileBrowserSelection<static_cast<int>(fileBrowserEntries.size()))
         {
             const std::string& selectedName=fileBrowserEntries[fileBrowserSelection];
+            const bool openingConfirmation=fileOpenConfirmationOpen && fileBrowserMode==0;
+            if(openingConfirmation)
+                drawRoundedBanner(uiText("ABRIR DOCUMENTO"),28.0f,48.0f,344.0f,28.0f,0.44f,0.975f);
             const float nameWidth=measureTextWidthAtScale(selectedName,0.66f);
             const float nameScale=std::min(0.66f,360.0f/std::max(1.0f,nameWidth));
-            drawCenteredText(selectedName.c_str(),200,91,nameScale,COLOR_CARBON,0.99f);
+            drawCenteredText(selectedName.c_str(),200,openingConfirmation?108.0f:91.0f,nameScale,COLOR_CARBON,0.99f);
             const std::string selectedPath=std::string(DOCUMENT_DIRECTORY)+"/"+selectedName;
             char dateText[64]={0};
             std::time_t timestamp=readDocumentTimestamp(selectedPath);
@@ -4217,12 +4247,8 @@ namespace
             ? C2D_Color32(190+glow/4,68+glow/6,68+glow/6,255)
             : C2D_Color32(190,82,82,255);
 
-        C2D_DrawRectSolid(yesX,optionY,0.98f,72,35,yesFill);
-        C2D_DrawRectSolid(noX,optionY,0.98f,72,35,noFill);
-        drawCenteredTextInRect(uiText("Sí"),yesX,optionY,72.0f,35.0f,
-                               0.50f,COLOR_BLANCO,0.99f);
-        drawCenteredTextInRect(uiText("No"),noX,optionY,72.0f,35.0f,
-                               0.50f,COLOR_BLANCO,0.99f);
+        drawRaisedButton(yesX,optionY,72.0f,35.0f,uiText("Sí"),yesFill,COLOR_BLANCO,0.50f,0.98f);
+        drawRaisedButton(noX,optionY,72.0f,35.0f,uiText("No"),noFill,COLOR_BLANCO,0.50f,0.98f);
 
         const float selectedX=confirmationSelection==0?yesX:noX;
         C2D_DrawRectSolid(selectedX-3,optionY-3,0.99f,78,2,COLOR_CARBON);
@@ -4230,7 +4256,7 @@ namespace
         C2D_DrawRectSolid(selectedX-3,optionY-3,0.99f,2,41,COLOR_CARBON);
         C2D_DrawRectSolid(selectedX+73,optionY-3,0.99f,2,41,COLOR_CARBON);
 
-        drawCenteredText(uiText("A: confirmar     B: cancelar"),160,204,0.42f,COLOR_MUSGO,0.99f);
+        drawCenteredText(uiText("A: confirmar     B: cancelar"),160,212,0.42f,COLOR_MUSGO,0.99f);
     }
 
     void drawMainMenu()
@@ -4321,7 +4347,7 @@ namespace
                          y+(20.0f-labelHeight)*0.5f,0.90f,0.42f,0.42f,COLOR_CARBON);
         }
 
-        drawCenteredText(uiText("B: cerrar"),160.0f,212.0f,0.38f,COLOR_MUSGO);
+        drawCenteredText(uiText("B: cerrar"),160.0f,216.0f,0.38f,COLOR_MUSGO);
         if(mainMenuNotice)
             drawText(uiText(fileBrowserMessage.empty()?"Accion no disponible":fileBrowserMessage.c_str()),18.0f,218.0f,0.25f,COLOR_MUSGO);
         if(fileBrowserOpen)
@@ -4598,7 +4624,7 @@ namespace
         drawFlowTextPage(paragraphs,manualPage,3,manualTotalPages,0.44f,17.0f,57.0f,188.0f,0.0f,true);
         manualPage=std::max(0,std::min(manualPage,manualTotalPages-1));
         drawPageNavigationButtons(manualPage,manualTotalPages,manualPageActionSelection);
-        drawCenteredText(uiText("B: volver"),160.0f,211.0f,0.40f,COLOR_MUSGO);
+        drawCenteredText(uiText("B: volver"),160.0f,217.0f,0.40f,COLOR_MUSGO);
 
         if(fadeAlpha>0) C2D_DrawRectSolid(0,0,0.99f,320,240,C2D_Color32(0,0,0,fadeAlpha));
     }
@@ -4607,30 +4633,26 @@ namespace
     {
         const float pulse=0.5f+0.5f*std::sin(static_cast<float>(osGetTime()%1200)*6.2831853f/1200.0f);
         const u8 glow=static_cast<u8>(35.0f+70.0f*pulse);
-        C2D_TargetClear(topScreen,COLOR_CREMA); C2D_SceneBegin(topScreen);
-        C2D_DrawRectSolid(28,48,0.20f,344,144,COLOR_PAPEL);
+        C2D_TargetClear(topScreen,COLOR_BLANCO); C2D_SceneBegin(topScreen);
+        C2D_DrawRectSolid(28,48,0.20f,344,144,COLOR_BLANCO);
         drawRoundedBanner(uiText("NOMBRE DEL ARCHIVO"),28.0f,58.0f,344.0f,28.0f,0.44f,0.24f);
         const float nameScale=std::min(0.56f,330.0f/std::max(1.0f,measureTextWidthAtScale(pendingSaveName,0.56f)));
         drawCenteredText(pendingSaveName.c_str(),200,119,nameScale,COLOR_CARBON);
         C2D_TargetClear(bottomScreen,COLOR_CREMA); C2D_SceneBegin(bottomScreen);
-        C2D_DrawRectSolid(8,8,0.20f,304,224,COLOR_PAPEL);
-        C2D_DrawRectSolid(8,8,0.21f,304,3,COLOR_MUSGO);
-        // Reutiliza la composición de CONFIRMAR para que ambas ventanas sean idénticas.
+        // La confirmación conserva un fondo blanco continuo en toda la pantalla.
         drawFullScreenPanel(0.96f);
         drawCenteredText(uiText("¿ESTÁ CORRECTO?"),160,23,0.58f,COLOR_MUSGO,0.99f);
         const float yesX=57.0f,noX=191.0f,buttonY=142.5f;
         const u32 yesColor=saveNameSelection==0?C2D_Color32(70+glow/5,150+glow/3,91+glow/4,255):C2D_Color32(78,145,94,255);
         const u32 noColor=saveNameSelection==1?C2D_Color32(190+glow/4,68+glow/6,68+glow/6,255):C2D_Color32(190,82,82,255);
-        C2D_DrawRectSolid(yesX,buttonY,0.98f,72,35,yesColor);
-        C2D_DrawRectSolid(noX,buttonY,0.98f,72,35,noColor);
-        drawCenteredTextInRect(uiText("Sí"),yesX,buttonY,72.0f,35.0f,0.50f,COLOR_BLANCO,0.99f);
-        drawCenteredTextInRect(uiText("No"),noX,buttonY,72.0f,35.0f,0.50f,COLOR_BLANCO,0.99f);
+        drawRaisedButton(yesX,buttonY,72.0f,35.0f,uiText("Sí"),yesColor,COLOR_BLANCO,0.50f,0.98f);
+        drawRaisedButton(noX,buttonY,72.0f,35.0f,uiText("No"),noColor,COLOR_BLANCO,0.50f,0.98f);
         const float selectedX=saveNameSelection==0?yesX:noX;
         C2D_DrawRectSolid(selectedX-3,buttonY-3,0.99f,78,2,COLOR_CARBON);
         C2D_DrawRectSolid(selectedX-3,buttonY+36,0.99f,78,2,COLOR_CARBON);
         C2D_DrawRectSolid(selectedX-3,buttonY-3,0.99f,2,41,COLOR_CARBON);
         C2D_DrawRectSolid(selectedX+73,buttonY-3,0.99f,2,41,COLOR_CARBON);
-        drawCenteredText(uiText("A: confirmar     B: cancelar"),160,204,0.42f,COLOR_MUSGO,0.99f);
+        drawCenteredText(uiText("A: confirmar     B: cancelar"),160,212,0.42f,COLOR_MUSGO,0.99f);
     }
 
     void drawManualScreen(u64 now)
@@ -4720,7 +4742,7 @@ namespace
         drawFlowTextPage(paragraphs,aboutPage,0,aboutTotalPages,0.50f,20.5f,58.0f,187.0f);
         aboutPage=std::max(0,std::min(aboutPage,aboutTotalPages-1));
         drawPageNavigationButtons(aboutPage,aboutTotalPages,aboutPageActionSelection);
-        drawCenteredText(uiText("B: volver"),160.0f,211.0f,0.40f,COLOR_MUSGO);
+        drawCenteredText(uiText("B: volver"),160.0f,217.0f,0.40f,COLOR_MUSGO);
     }
 
     void drawAboutScreen(u64 now)
