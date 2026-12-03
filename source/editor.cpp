@@ -2933,6 +2933,7 @@ namespace
                 i==0?boldEnabled:
                 i==1?italicEnabled:
                 i==2?underlineEnabled:
+                i==5?formatMenuOpen:
                 i==6?showParagraphMarks:false;
 
             char spacing[8];
@@ -3092,11 +3093,11 @@ namespace
     void drawWordViewer()
     {
         C2D_DrawRectSolid(
-            5,27,0.5f,310,48,C2D_Color32(105,105,105,255)
+            5,29,0.5f,310,48,C2D_Color32(105,105,105,255)
         );
 
         C2D_DrawRectSolid(
-            6,28,0.6f,308,46,COLOR_PAPEL
+            6,30,0.6f,308,46,COLOR_PAPEL
         );
 
         const std::string word=getCurrentWord();
@@ -3105,12 +3106,12 @@ namespace
         {
             drawText(
                 mainMenuEnglish?"Current word":"Palabra actual",
-                10,43,mainMenuEnglish?0.42f:0.40f,COLOR_SECUNDARIO
+                10,45,0.45f,COLOR_SECUNDARIO
             );
             return;
         }
 
-        drawFormattedPreview(word,160.0f,41.0f);
+        drawFormattedPreview(word,160.0f,43.0f);
     }
 
     std::size_t countWords()
