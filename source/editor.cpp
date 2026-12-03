@@ -2255,14 +2255,14 @@ namespace
 
     void drawCloseButton(float x,float y,float depth=0.90f)
     {
-        C2D_DrawRectSolid(x+1.5f,y+2.0f,depth-0.03f,22.0f,22.0f,
-                          C2D_Color32(82,28,28,255));
-        C2D_DrawRectSolid(x,y,depth-0.02f,22.0f,22.0f,
-                          C2D_Color32(112,35,35,255));
-        C2D_DrawRectSolid(x+1.0f,y+1.0f,depth-0.01f,20.0f,20.0f,
-                          C2D_Color32(205,76,72,255));
-        C2D_DrawRectSolid(x+2.0f,y+2.0f,depth,18.0f,1.0f,
-                          C2D_Color32(245,145,137,255));
+        // Tecla circular del mismo diámetro original (22 px), con bisel
+        // integrado y sin desplazar ni ampliar su silueta.
+        C2D_DrawCircleSolid(x+11.0f,y+11.0f,depth-0.02f,11.0f,
+                            C2D_Color32(112,35,35,255));
+        C2D_DrawCircleSolid(x+11.0f,y+11.0f,depth-0.01f,10.0f,
+                            C2D_Color32(205,76,72,255));
+        C2D_DrawCircleSolid(x+11.0f,y+10.5f,depth,9.0f,
+                            C2D_Color32(225,91,84,255));
         const float iconDepth=std::min(0.999f,depth+0.01f);
         if(closeIconSheet)
         {
@@ -2275,10 +2275,9 @@ namespace
                 return;
             }
         }
-        C2D_DrawRectSolid(x,y,iconDepth,22.0f,22.0f,C2D_Color32(170,55,55,255));
-        C2D_DrawRectSolid(x+1.0f,y+1.0f,iconDepth+0.001f,20.0f,20.0f,COLOR_PAPEL);
-        C2D_DrawLine(x+5.0f,y+5.0f,C2D_Color32(170,55,55,255),x+17.0f,y+17.0f,C2D_Color32(170,55,55,255),1.5f,1.5f);
-        C2D_DrawLine(x+17.0f,y+5.0f,C2D_Color32(170,55,55,255),x+5.0f,y+17.0f,C2D_Color32(170,55,55,255),1.5f,1.5f);
+        C2D_DrawCircleSolid(x+11.0f,y+11.0f,iconDepth,8.5f,COLOR_PAPEL);
+        C2D_DrawLine(x+6.0f,y+6.0f,C2D_Color32(170,55,55,255),x+16.0f,y+16.0f,C2D_Color32(170,55,55,255),1.5f,1.5f);
+        C2D_DrawLine(x+16.0f,y+6.0f,C2D_Color32(170,55,55,255),x+6.0f,y+16.0f,C2D_Color32(170,55,55,255),1.5f,1.5f);
     }
 
     void drawFullScreenPanel(float depth=0.20f)
@@ -2336,21 +2335,20 @@ namespace
                           float scale,float depth=0.70f)
     {
         const u32 edge=C2D_Color32(58,68,58,255);
-        const u32 lower=C2D_Color32(42,67,48,255);
-        // En modales cercanos al plano frontal se comprimen las capas de Z
-        // para que todas permanezcan delante del fondo opaco.
+        const u32 lower=C2D_Color32(75,83,72,255);
+        // Relieve integrado en la superficie: sin sombra ni base desplazada.
+        // En modales cercanos al plano frontal se comprimen las capas de Z.
         const float layer=depth>0.99f?0.00003f:0.01f;
-        C2D_DrawRectSolid(x+1.5f,y+2.5f,depth-3.0f*layer,width,height,lower);
         C2D_DrawRectSolid(x,y,depth-2.0f*layer,width,height,edge);
-        C2D_DrawRectSolid(x+1.0f,y+1.0f,depth-layer,width-2.0f,height-3.0f,faceColor);
-        C2D_DrawRectSolid(x+2.0f,y+1.0f,depth,width-4.0f,1.5f,
+        C2D_DrawRectSolid(x+1.0f,y+1.0f,depth-layer,width-2.0f,height-2.0f,faceColor);
+        C2D_DrawRectSolid(x+2.0f,y+2.0f,depth,width-4.0f,1.5f,
                           C2D_Color32(255,255,255,125));
-        C2D_DrawRectSolid(x+1.0f,y+2.0f,depth,width-2.0f,1.0f,
+        C2D_DrawRectSolid(x+1.0f,y+3.0f,depth,width-2.0f,1.0f,
                           C2D_Color32(255,255,255,65));
         C2D_DrawRectSolid(x+1.0f,y+height-2.0f,depth,width-2.0f,1.0f,lower);
-        C2D_DrawRectSolid(x+width-2.0f,y+1.0f,depth,1.0f,height-3.0f,
+        C2D_DrawRectSolid(x+width-2.0f,y+2.0f,depth,1.0f,height-4.0f,
                           C2D_Color32(75,83,72,255));
-        drawCenteredTextInRect(label,x+1.0f,y+1.0f,width-2.0f,height-3.0f,
+        drawCenteredTextInRect(label,x+1.0f,y+1.0f,width-2.0f,height-2.0f,
                                scale,textColor,std::min(0.9999f,depth+layer));
     }
 
