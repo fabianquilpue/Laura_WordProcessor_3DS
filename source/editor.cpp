@@ -4637,7 +4637,6 @@ namespace
         const float pulse=0.5f+0.5f*std::sin(static_cast<float>(osGetTime()%1200)*6.2831853f/1200.0f);
         const u8 glow=static_cast<u8>(35.0f+70.0f*pulse);
         C2D_TargetClear(topScreen,COLOR_BLANCO); C2D_SceneBegin(topScreen);
-        C2D_DrawRectSolid(28,48,0.20f,344,144,COLOR_BLANCO);
         drawRoundedBanner(uiText("NOMBRE DEL ARCHIVO"),28.0f,58.0f,344.0f,28.0f,0.44f,0.24f);
         const float nameScale=std::min(0.56f,330.0f/std::max(1.0f,measureTextWidthAtScale(pendingSaveName,0.56f)));
         drawCenteredText(pendingSaveName.c_str(),200,119,nameScale,COLOR_CARBON);
