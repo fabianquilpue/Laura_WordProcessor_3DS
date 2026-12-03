@@ -39,7 +39,7 @@ namespace
     constexpr float FONT_SIZE_STEPS[] = {8,9,10,11,12,14,16,18,20,24,28,36,48};
 
     constexpr float KEY_WIDTH = 25.0f, KEY_HEIGHT = 24.0f;
-    constexpr float KEY_GAP = 0.0f, KEY_START_X = 22.0f;
+    constexpr float KEY_GAP = 0.0f, KEY_START_X = 19.0f;
     constexpr float KEY_START_Y = 78.0f, KEY_ROW_STEP = 26.0f;
     constexpr float KEY_SPECIAL_X = KEY_START_X + 10.0f * KEY_WIDTH;
     constexpr float KEY_SPECIAL_WIDTH = 34.0f;
@@ -2214,7 +2214,7 @@ namespace
     }
 
     void drawKey(const KeyRect&r,const char*label,bool active=false,
-                 float scale=0.48f)
+                 float scale=0.48f,u32 faceColor=COLOR_TECLA)
     {
         C2D_DrawRectSolid(
             r.x,r.y,0.5f,r.width,r.height,COLOR_TECLA_BORDE
@@ -2223,7 +2223,7 @@ namespace
         C2D_DrawRectSolid(
             r.x+1.0f,r.y+1.0f,0.6f,
             r.width-2.0f,r.height-2.0f,
-            active?COLOR_TECLA_ACTIVA:COLOR_TECLA
+            active?COLOR_TECLA_ACTIVA:faceColor
         );
 
         C2D_DrawRectSolid(
@@ -2953,7 +2953,7 @@ namespace
             }
 
             drawKey(
-                {x,3,43,19},label,active,
+                {x,3,43,20},label,active,
                 i==5?0.46f:0.45f
             );
 
@@ -3028,18 +3028,14 @@ namespace
         // La fila inferior se divide en tres teclas contiguas: SHIFT, ESPACIO y ALT GR.
         // Los modificadores ocupan los extremos y ceden el ancho central a la barra.
         const float modifierHeight=KEY_HEIGHT+3.0f, modifierY=KEY_BOTTOM_Y-1.5f;
-        drawKey({KEY_START_X,modifierY,28.0f,modifierHeight},"",virtualShift,0.62f);
-        const float sx=KEY_START_X+14.0f, sy=modifierY+modifierHeight*0.5f;
-        const u32 shiftInk=virtualShift?COLOR_BLANCO:COLOR_CARBON;
-        C2D_DrawLine(sx,sy-7.0f,shiftInk,sx,sy+6.0f,shiftInk,2.2f,0.98f);
-        C2D_DrawLine(sx,sy-7.0f,shiftInk,sx-6.0f,sy-1.0f,shiftInk,2.2f,0.98f);
-        C2D_DrawLine(sx,sy-7.0f,shiftInk,sx+6.0f,sy-1.0f,shiftInk,2.2f,0.98f);
-        C2D_DrawLine(sx-6.0f,sy-1.0f,shiftInk,sx+6.0f,sy-1.0f,shiftInk,2.2f,0.98f);
-        const float spaceX=KEY_START_X+28.0f, altGrX=spaceX+SPACE_KEY_WIDTH;
-        C2D_DrawRectSolid(spaceX,modifierY+2.5f,0.46f,SPACE_KEY_WIDTH,modifierHeight-2.5f,COLOR_TECLA_SOMBRA);
+        constexpr u32 modifierFace=C2D_Color32(239,199,160,255);
+        constexpr float shiftWidth=38.0f, altGrWidth=38.0f, spaceWidth=210.0f;
+        const float spaceX=KEY_START_X+shiftWidth, altGrX=spaceX+spaceWidth;
+        drawKey({KEY_START_X,modifierY,shiftWidth,modifierHeight},"SHIFT",virtualShift,0.31f,modifierFace);
+        C2D_DrawRectSolid(spaceX,modifierY+2.5f,0.46f,spaceWidth,modifierHeight-2.5f,COLOR_TECLA_SOMBRA);
         C2D_DrawRectSolid(altGrX-2.0f,modifierY+2.0f,0.47f,2.0f,modifierHeight-2.0f,COLOR_TECLA_BORDE);
-        drawKey({spaceX,modifierY,SPACE_KEY_WIDTH,modifierHeight},label,activeTouchKey==101,0.42f);
-        drawKey({altGrX,modifierY,KEY_SPECIAL_WIDTH,modifierHeight},"ALT GR",virtualAltGr,0.35f);
+        drawKey({spaceX,modifierY,spaceWidth,modifierHeight},label,activeTouchKey==101,0.42f);
+        drawKey({altGrX,modifierY,altGrWidth,modifierHeight},"ALT GR",virtualAltGr,0.33f,modifierFace);
     }
 
     void drawFormattedPreview(const std::string& word,float centerX,float y)
@@ -3067,27 +3063,28 @@ namespace
             if(found!=characterStyles.end()) style=found->second;
             else { style.bold=boldEnabled; style.italic=italicEnabled; style.underline=underlineEnabled; style.color=typingTextColor; style.background=typingBackgroundColor; }
             const float glyphWidth=measureTextWidthAtScale(glyph,scale);
-            C2D_DrawRectSolid(x-0.4f,y-2.0f,0.86f,glyphWidth+0.8f,15.0f,style.background);
-            if(style.italic) drawItalicText(glyph.c_str(),x,y,scale,style.color,0.91f);
+            const float italicBearing=style.italic?1.25f:0.0f;
+            C2D_DrawRectSolid(x-0.4f,y-2.0f,0.86f,glyphWidth+italicBearing+0.8f,15.0f,style.background);
+            if(style.italic) drawItalicText(glyph.c_str(),x+italicBearing,y,scale,style.color,0.91f);
             else drawText(glyph.c_str(),x,y,scale,style.color,0.91f);
             if(style.bold)
             {
-                if(style.italic) drawItalicText(glyph.c_str(),x+0.35f,y,scale,style.color,0.92f);
+                if(style.italic) drawItalicText(glyph.c_str(),x+italicBearing+0.35f,y,scale,style.color,0.92f);
                 else drawText(glyph.c_str(),x+0.35f,y,scale,style.color,0.92f);
             }
-            if(style.underline) C2D_DrawRectSolid(x,y+11.5f,0.93f,std::max(1.0f,glyphWidth),1.2f,style.color);
-            x+=glyphWidth; offset=next;
+            if(style.underline) C2D_DrawRectSolid(x,y+14.0f,0.93f,std::max(1.0f,glyphWidth),1.1f,style.color);
+            x+=glyphWidth+italicBearing; offset=next;
         }
     }
 
     void drawWordViewer()
     {
         C2D_DrawRectSolid(
-            5,27,0.5f,310,49,COLOR_BORDE
+            5,27,0.5f,310,48,COLOR_BORDE
         );
 
         C2D_DrawRectSolid(
-            6,28,0.6f,308,47,COLOR_PAPEL
+            6,28,0.6f,308,46,COLOR_PAPEL
         );
 
         const std::string word=getCurrentWord();
@@ -5151,10 +5148,10 @@ namespace
            x>=KEY_SPECIAL_X && x<=KEY_SPECIAL_X+KEY_SPECIAL_WIDTH) return 104;
         if(y>=KEY_BOTTOM_Y && y<=KEY_BOTTOM_Y+KEY_HEIGHT)
         {
-            if(x>=KEY_START_X && x<=KEY_START_X+28.0f) return 105;
-            if(x>=KEY_START_X+28.0f && x<=KEY_START_X+28.0f+SPACE_KEY_WIDTH) return 101;
-            if(x>=KEY_START_X+28.0f+SPACE_KEY_WIDTH &&
-               x<=KEY_START_X+28.0f+SPACE_KEY_WIDTH+KEY_SPECIAL_WIDTH) return 106;
+            if(x>=KEY_START_X && x<=KEY_START_X+38.0f) return 105;
+            if(x>=KEY_START_X+38.0f && x<=KEY_START_X+38.0f+210.0f) return 101;
+            if(x>=KEY_START_X+38.0f+210.0f &&
+               x<=KEY_START_X+38.0f+210.0f+38.0f) return 106;
         }
 
         for(int r=0;r<5;++r)
