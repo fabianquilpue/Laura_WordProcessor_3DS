@@ -3124,12 +3124,15 @@ namespace
         C2D_DrawRectSolid(0,228,0.93f,1,12,COLOR_INFO_BORDE);
         C2D_DrawRectSolid(399,228,0.93f,1,12,COLOR_INFO_BORDE);
 
-        // Silueta plana y completamente negra; sólo la lectura queda en blanco.
+        // Batería monocroma: dos superficies negras planas, sin contorno,
+        // brillos, sombreado ni capas de profundidad.
         const float bx=5.0f,by=3.0f,bw=19.0f,bh=11.0f;
         const u32 batteryBlack=C2D_Color32(0,0,0,255);
         C2D_DrawRectSolid(bx,by,0.965f,bw,bh,batteryBlack);
         C2D_DrawRectSolid(bx+bw,by+3.0f,0.965f,2.0f,5.0f,batteryBlack);
-        drawCenteredTextInRect(batteryText,bx+0.5f,by+0.5f,bw-1.0f,bh-1.0f,0.28f,COLOR_BLANCO,0.98f);
+        // Cifras blancas, centradas y reforzadas para que se lean en la 3DS pequeña.
+        drawCenteredTextInRect(batteryText,bx+0.5f,by+0.5f,bw-1.0f,bh-1.0f,0.34f,COLOR_BLANCO,0.98f);
+        drawCenteredTextInRect(batteryText,bx+0.8f,by+0.5f,bw-1.0f,bh-1.0f,0.34f,COLOR_BLANCO,0.981f);
 
         std::time_t fileModifiedTime=currentFilePath.empty()
             ? lastModified : readDocumentTimestamp(currentFilePath);
