@@ -40,7 +40,7 @@ namespace
 
     constexpr float KEY_WIDTH = 25.0f, KEY_HEIGHT = 24.0f;
     constexpr float KEY_GAP = 0.0f, KEY_START_X = 22.0f;
-    constexpr float KEY_START_Y = 82.0f, KEY_ROW_STEP = 26.0f;
+    constexpr float KEY_START_Y = 78.0f, KEY_ROW_STEP = 26.0f;
     constexpr float KEY_SPECIAL_X = KEY_START_X + 10.0f * KEY_WIDTH;
     constexpr float KEY_SPECIAL_WIDTH = 34.0f;
     constexpr float SPACE_KEY_WIDTH = 222.0f;
@@ -2416,7 +2416,21 @@ namespace
     std::string foldSearchText(const std::string& value)
     {
         std::string folded=value;
-        for(char& ch:folded) ch=static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+        for(std::size_t i=0;i<folded.size();)
+        {
+            const unsigned char lead=static_cast<unsigned char>(folded[i]);
+            if(lead<0x80) { folded[i]=static_cast<char>(std::tolower(lead)); ++i; }
+            else if((lead&0xE0)==0xC0 && i+1<folded.size())
+            {
+                const unsigned char trail=static_cast<unsigned char>(folded[i+1]);
+                std::uint32_t cp=((lead&0x1F)<<6)|(trail&0x3F);
+                if((cp>=0x00C0 && cp<=0x00D6) || (cp>=0x00D8 && cp<=0x00DE)) cp+=0x20;
+                folded[i]=static_cast<char>(0xC0|(cp>>6)); folded[i+1]=static_cast<char>(0x80|(cp&0x3F)); i+=2;
+            }
+            else if((lead&0xF0)==0xE0) i=std::min(folded.size(),i+3);
+            else if((lead&0xF8)==0xF0) i=std::min(folded.size(),i+4);
+            else ++i;
+        }
         return folded;
     }
 
@@ -2937,7 +2951,7 @@ namespace
 
             drawKey(
                 {x,3,43,19},label,active,
-                i==5?0.42f:0.40f
+                i==5?0.46f:0.45f
             );
 
             if(i==3)
@@ -3010,13 +3024,19 @@ namespace
 
         // La fila inferior se divide en tres teclas contiguas: SHIFT, ESPACIO y ALT GR.
         // Los modificadores ocupan los extremos y ceden el ancho central a la barra.
-        drawKey({KEY_START_X,KEY_BOTTOM_Y,28.0f,KEY_HEIGHT},"⇧",virtualShift,0.62f);
-        const float spaceX=KEY_START_X+28.0f;
-        const float altGrX=spaceX+SPACE_KEY_WIDTH;
-        C2D_DrawRectSolid(spaceX,KEY_BOTTOM_Y+2.5f,0.46f,SPACE_KEY_WIDTH,KEY_HEIGHT-2.5f,COLOR_TECLA_SOMBRA);
-        C2D_DrawRectSolid(altGrX-2.0f,KEY_BOTTOM_Y+2.0f,0.47f,2.0f,KEY_HEIGHT-2.0f,COLOR_TECLA_BORDE);
-        drawKey({spaceX,KEY_BOTTOM_Y,SPACE_KEY_WIDTH,KEY_HEIGHT},label,activeTouchKey==101,0.42f);
-        drawKey({altGrX,KEY_BOTTOM_Y,KEY_SPECIAL_WIDTH,KEY_HEIGHT},"⌥",virtualAltGr,0.58f);
+        const float modifierHeight=KEY_HEIGHT+3.0f, modifierY=KEY_BOTTOM_Y-1.5f;
+        drawKey({KEY_START_X,modifierY,28.0f,modifierHeight},"",virtualShift,0.62f);
+        const float sx=KEY_START_X+14.0f, sy=modifierY+modifierHeight*0.5f;
+        const u32 shiftInk=virtualShift?COLOR_BLANCO:COLOR_CARBON;
+        C2D_DrawLine(sx,sy-7.0f,shiftInk,sx,sy+6.0f,shiftInk,2.2f,0.98f);
+        C2D_DrawLine(sx,sy-7.0f,shiftInk,sx-6.0f,sy-1.0f,shiftInk,2.2f,0.98f);
+        C2D_DrawLine(sx,sy-7.0f,shiftInk,sx+6.0f,sy-1.0f,shiftInk,2.2f,0.98f);
+        C2D_DrawLine(sx-6.0f,sy-1.0f,shiftInk,sx+6.0f,sy-1.0f,shiftInk,2.2f,0.98f);
+        const float spaceX=KEY_START_X+28.0f, altGrX=spaceX+SPACE_KEY_WIDTH;
+        C2D_DrawRectSolid(spaceX,modifierY+2.5f,0.46f,SPACE_KEY_WIDTH,modifierHeight-2.5f,COLOR_TECLA_SOMBRA);
+        C2D_DrawRectSolid(altGrX-2.0f,modifierY+2.0f,0.47f,2.0f,modifierHeight-2.0f,COLOR_TECLA_BORDE);
+        drawKey({spaceX,modifierY,SPACE_KEY_WIDTH,modifierHeight},label,activeTouchKey==101,0.42f);
+        drawKey({altGrX,modifierY,KEY_SPECIAL_WIDTH,modifierHeight},"ALT GR",virtualAltGr,0.35f);
     }
 
     void drawFormattedPreview(const std::string& word,float centerX,float y)
@@ -3025,11 +3045,36 @@ namespace
         constexpr float PREVIEW_SCALE=0.82f;
         constexpr float MAX_WIDTH=300.0f;
         const float naturalWidth=measureTextWidthAtScale(word,PREVIEW_SCALE);
-        const float scale=PREVIEW_SCALE*
-            std::min(1.0f,MAX_WIDTH/std::max(1.0f,naturalWidth));
+        const float scale=PREVIEW_SCALE*std::min(1.0f,MAX_WIDTH/std::max(1.0f,naturalWidth));
         const float width=measureTextWidthAtScale(word,scale);
-        // Vista neutra: sólo la palabra en curso, sin estilos del documento.
-        drawText(word.c_str(),centerX-width*0.5f,y,scale,COLOR_CARBON,0.90f);
+        std::size_t wordStart=cursorPosition;
+        while(wordStart>0)
+        {
+            const std::size_t previous=previousUTF8(document,wordStart);
+            if(isWhitespace(document.substr(previous,wordStart-previous))) break;
+            wordStart=previous;
+        }
+        float x=centerX-width*0.5f;
+        for(std::size_t offset=0;offset<word.size();)
+        {
+            const std::size_t next=nextUTF8(word,offset);
+            const std::string glyph=word.substr(offset,next-offset);
+            TextStyle style;
+            const auto found=characterStyles.find(wordStart+offset);
+            if(found!=characterStyles.end()) style=found->second;
+            else { style.bold=boldEnabled; style.italic=italicEnabled; style.underline=underlineEnabled; style.color=typingTextColor; style.background=typingBackgroundColor; }
+            const float glyphWidth=measureTextWidthAtScale(glyph,scale);
+            C2D_DrawRectSolid(x-0.4f,y-2.0f,0.86f,glyphWidth+0.8f,15.0f,style.background);
+            if(style.italic) drawItalicText(glyph.c_str(),x,y,scale,style.color,0.91f);
+            else drawText(glyph.c_str(),x,y,scale,style.color,0.91f);
+            if(style.bold)
+            {
+                if(style.italic) drawItalicText(glyph.c_str(),x+0.35f,y,scale,style.color,0.92f);
+                else drawText(glyph.c_str(),x+0.35f,y,scale,style.color,0.92f);
+            }
+            if(style.underline) C2D_DrawRectSolid(x,y+11.5f,0.93f,std::max(1.0f,glyphWidth),1.2f,style.color);
+            x+=glyphWidth; offset=next;
+        }
     }
 
     void drawWordViewer()
@@ -4720,7 +4765,8 @@ namespace
                 {{"«",COLOR_CARBON,false,false,false},{"Laura",COLOR_MUSGO,true,false,false},{"» es un procesador de textos diseñado para Nintendo 3DS. Posee herramientas esenciales para la edición básica de texto: ",COLOR_CARBON,false,false,false},{"negrita",COLOR_CARBON,true,false,false},{", ",COLOR_CARBON,false,false,false},{"cursiva",COLOR_CARBON,false,true,false},{", ",COLOR_CARBON,false,false,false},{"subrayado",COLOR_CARBON,false,false,true},{", alineación, interlineado, color y tamaño de fuente, entre otras. Sus archivos se exportan en formato RTF (Rich Text Format).",COLOR_CARBON,false,false,false}},
                 {{"Este software ha sido diseñado ergonómicamente en torno a la consola, contando con un teclado táctil de tres capas y funciones de acceso rápido mediante botones físicos.",COLOR_CARBON,false,false,false}},
                 {{"Los botones ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" y ",COLOR_CARBON,false,false,false},{"ZL",COLOR_NARANJA,true,false,false},{" sirven como ",COLOR_CARBON,false,false,false},{"modificadores",COLOR_NARANJA,true,false,false},{", tanto para el teclado como para los botones. El diagrama superior muestra las funciones disponibles.",COLOR_CARBON,false,false,false}}
-            };
+            {"Laura admite tamaños de fuente entre 8 y 48 puntos. Al importar un documento RTF, los tamaños inferiores a 8 puntos se ajustan al mínimo y los superiores a 48 puntos se limitan al máximo. Por ello, la apariencia del documento importado puede variar respecto del archivo original.",COLOR_CARBON,false,false,false}},
+             };
         }
         else
         {
@@ -4728,7 +4774,8 @@ namespace
                 {{"«",COLOR_CARBON,false,false,false},{"Laura",COLOR_MUSGO,true,false,false},{"» is a word processor designed for the Nintendo 3DS. It includes essential tools for basic text editing: ",COLOR_CARBON,false,false,false},{"bold",COLOR_CARBON,true,false,false},{", ",COLOR_CARBON,false,false,false},{"italic",COLOR_CARBON,false,true,false},{", ",COLOR_CARBON,false,false,false},{"underline",COLOR_CARBON,false,false,true},{", alignment, line spacing, font color and font size, among others. Documents are exported in RTF (Rich Text Format).",COLOR_CARBON,false,false,false}},
                 {{"This software has been ergonomically designed around the console. It features a three-layer touch keyboard and quick-access functions through physical buttons.",COLOR_CARBON,false,false,false}},
                 {{"The ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" and ",COLOR_CARBON,false,false,false},{"ZL",COLOR_NARANJA,true,false,false},{" buttons act as ",COLOR_CARBON,false,false,false},{"modifiers",COLOR_NARANJA,true,false,false},{" for both the keyboard and physical controls. The upper diagram shows the available functions.",COLOR_CARBON,false,false,false}}
-            };
+            {"Laura supports font sizes from 8 to 48 points. When importing an RTF document, sizes below 8 points are raised to the minimum and sizes above 48 points are limited to the maximum. As a result, the appearance of the imported document may differ from the original file.",COLOR_CARBON,false,false,false}},
+             };
         }
 
         C2D_TargetClear(bottomScreen,COLOR_CREMA);
@@ -4738,7 +4785,7 @@ namespace
         drawBannerCloseButton(8.0f,27.0f,0.99f);
         // Mantener el segundo párrafo (bold, italic y underline) en la primera
         // página del User manual: usar solo la separación normal entre párrafos.
-        drawFlowTextPage(paragraphs,manualPage,3,manualTotalPages,0.44f,17.0f,57.0f,188.0f,0.0f,true);
+        drawFlowTextPage(paragraphs,manualPage,4,manualTotalPages,0.44f,17.0f,57.0f,188.0f,0.0f,true);
         manualPage=std::max(0,std::min(manualPage,manualTotalPages-1));
         drawPageNavigationButtons(manualPage,manualTotalPages,manualPageActionSelection);
         drawCenteredText(uiText("B: volver"),160.0f,217.0f,0.40f,COLOR_MUSGO);
