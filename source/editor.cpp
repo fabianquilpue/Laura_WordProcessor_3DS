@@ -128,6 +128,7 @@ namespace
     bool boldEnabled = false, italicEnabled = false, underlineEnabled = false;
     bool showParagraphMarks = false, hudVisible = true;
     bool hudFadeActive = false;
+    bool hudFadeOut = false;
     u64 hudFadeStart = 0;
     bool formatMenuOpen = false;
     bool formatMenuNotice = false;
@@ -3071,7 +3072,7 @@ namespace
         if(levelWidth>0.0f) C2D_DrawRectSolid(bx+1.0f,by+1.0f,0.985f,levelWidth,bh-2.0f,C2D_Color32(210,212,206,255));
         C2D_DrawRectSolid(bx+1.0f,by+1.0f,0.99f,bw-2.0f,1.0f,C2D_Color32(235,236,231,255));
         C2D_DrawRectSolid(bx+1.0f,by+bh-2.0f,0.99f,bw-2.0f,1.0f,C2D_Color32(95,97,92,255));
-        drawText(batteryText,bx+bw+4.0f,by+0.1f,0.36f,COLOR_CARBON,0.995f);
+        drawCenteredTextInRect(batteryText,bx+1.0f,by+1.0f,bw-2.0f,bh-2.0f,0.28f,COLOR_CARBON,0.995f);
 
         std::string documentName=uiText("Sin título");
         if(!currentFilePath.empty())
@@ -3081,11 +3082,19 @@ namespace
             if(documentName.size()>19) documentName=documentName.substr(0,16)+"...";
         }
         if(documentModified) documentName+=" *";
+        std::time_t fileModifiedTime=lastModified;
+        if(!currentFilePath.empty())
+        {
+            struct stat fileInfo{};
+            if(stat(currentFilePath.c_str(),&fileInfo)==0 && fileInfo.st_mtime>0)
+                fileModifiedTime=fileInfo.st_mtime;
+        }
         std::tm modifiedTime{};
-        std::tm* modifiedLocal=std::localtime(&lastModified);
+        std::tm* modifiedLocal=std::localtime(&fileModifiedTime);
         if(modifiedLocal) modifiedTime=*modifiedLocal;
         char modifiedStamp[24]="--/--/-- --:--";
-        std::strftime(modifiedStamp,sizeof(modifiedStamp),"%d/%m/%y %H:%M",&modifiedTime);
+        if(fileModifiedTime>0)
+            std::strftime(modifiedStamp,sizeof(modifiedStamp),"%d/%m/%y %H:%M",&modifiedTime);
 
         C2D_Text documentNameText,modifiedStampText;
         C2D_TextParse(&documentNameText,textBuffer,documentName.c_str());
@@ -3098,12 +3107,13 @@ namespace
         const float infoGap=5.0f;
         const float infoStart=(400.0f-documentNameWidth-infoGap-modifiedStampWidth)*0.5f;
         // Doble trazo mínimo para dar negrita al nombre, sin engrosar la fecha.
-        C2D_DrawText(&documentNameText,C2D_WithColor,infoStart,1.0f,0.98f,0.40f,0.40f,COLOR_CARBON);
-        C2D_DrawText(&documentNameText,C2D_WithColor,infoStart+0.35f,1.0f,0.981f,0.40f,0.40f,COLOR_CARBON);
-        C2D_DrawText(&modifiedStampText,C2D_WithColor,infoStart+documentNameWidth+infoGap,3.0f,0.98f,0.30f,0.30f,COLOR_CARBON);
+        // Centrar verticalmente nombre, fecha y reloj dentro de la barra superior.
+        drawCenteredTextInRect(documentName.c_str(),infoStart,0.0f,documentNameWidth+0.5f,16.0f,0.40f,COLOR_CARBON,0.98f);
+        drawCenteredTextInRect(documentName.c_str(),infoStart+0.35f,0.0f,documentNameWidth+0.5f,16.0f,0.40f,COLOR_CARBON,0.981f);
+        drawCenteredTextInRect(modifiedStamp,infoStart+documentNameWidth+infoGap,0.0f,modifiedStampWidth,16.0f,0.30f,COLOR_CARBON,0.98f);
 
-        // Reloj algo mayor y más próximo al extremo derecho.
-        drawText(clock,368.0f,4.0f,0.40f,COLOR_CARBON,0.98f);
+        // Reloj algo mayor y próximo al extremo derecho, centrado verticalmente.
+        drawCenteredTextInRect(clock,365.0f,0.0f,31.0f,16.0f,0.40f,COLOR_CARBON,0.98f);
 
         const std::size_t words=countWords();
 
@@ -3607,16 +3617,7 @@ namespace
 
     std::time_t readDocumentTimestamp(const std::string& path)
     {
-        const std::string metadataPath=path+".laura-meta";
-        FILE* metadata=std::fopen(metadataPath.c_str(),"rb");
-        if(metadata)
-        {
-            long long stored=0;
-            const bool valid=std::fscanf(metadata,"%lld",&stored)==1 && stored>0;
-            std::fclose(metadata);
-            if(valid) return static_cast<std::time_t>(stored);
-        }
-        struct stat info;
+        struct stat info{};
         if(stat(path.c_str(),&info)==0)
         {
             if(info.st_mtime>0) return info.st_mtime;
@@ -4624,8 +4625,8 @@ namespace
         C2D_TargetClear(bottomScreen,COLOR_CREMA);
         C2D_SceneBegin(bottomScreen);
         drawFullScreenPanel(0.20f);
-        drawMenuBanner(mainMenuEnglish?"USER MANUAL":"MANUAL DEL USUARIO",12.0f,25.0f,0.44f);
-        drawBannerCloseButton(12.0f,25.0f,0.99f);
+        drawMenuBanner(mainMenuEnglish?"USER MANUAL":"MANUAL DEL USUARIO",8.0f,27.0f,0.44f);
+        drawBannerCloseButton(8.0f,27.0f,0.99f);
         // Mantener el segundo párrafo (bold, italic y underline) en la primera
         // página del User manual: usar solo la separación normal entre párrafos.
         drawFlowTextPage(paragraphs,manualPage,3,manualTotalPages,0.44f,17.0f,57.0f,188.0f,0.0f,true);
@@ -4743,8 +4744,8 @@ namespace
         C2D_TargetClear(bottomScreen,COLOR_CREMA);
         C2D_SceneBegin(bottomScreen);
         drawFullScreenPanel(0.20f);
-        drawMenuBanner(mainMenuEnglish?"ABOUT LAURA":"ACERCA DE LAURA",12.0f,25.0f,0.44f);
-        drawBannerCloseButton(12.0f,25.0f,0.99f);
+        drawMenuBanner(mainMenuEnglish?"ABOUT LAURA":"ACERCA DE LAURA",8.0f,27.0f,0.44f);
+        drawBannerCloseButton(8.0f,27.0f,0.99f);
         drawFlowTextPage(paragraphs,aboutPage,0,aboutTotalPages,0.50f,20.5f,58.0f,187.0f);
         aboutPage=std::max(0,std::min(aboutPage,aboutTotalPages-1));
         drawPageNavigationButtons(aboutPage,aboutTotalPages,aboutPageActionSelection);
@@ -4878,16 +4879,19 @@ namespace
                     constexpr u64 INFO_FADE_DURATION=180;
                     const u64 infoFadeElapsed=osGetTime()-hudFadeStart;
                     if(infoFadeElapsed>=INFO_FADE_DURATION)
+                    {
                         hudFadeActive=false;
+                        if(hudFadeOut) hudVisible=false;
+                        hudFadeOut=false;
+                    }
                     else
                     {
-                        const u8 coverAlpha=static_cast<u8>(
-                            255-(infoFadeElapsed*255)/INFO_FADE_DURATION
-                        );
-                        C2D_DrawRectSolid(0,0,0.999f,400,16,
-                                          C2D_Color32(0,0,0,coverAlpha));
-                        C2D_DrawRectSolid(0,228,0.999f,400,12,
-                                          C2D_Color32(0,0,0,coverAlpha));
+                        const u8 coverAlpha=hudFadeOut
+                            ? static_cast<u8>((infoFadeElapsed*255)/INFO_FADE_DURATION)
+                            : static_cast<u8>(255-(infoFadeElapsed*255)/INFO_FADE_DURATION);
+                        const u32 veil=C2D_Color32(255,255,255,coverAlpha);
+                        C2D_DrawRectSolid(0,0,1.0f,400,16,veil);
+                        C2D_DrawRectSolid(0,228,1.0f,400,12,veil);
                     }
                 }
             }
@@ -5438,6 +5442,7 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
     showParagraphMarks=false;
     hudVisible=true;
     hudFadeActive=false;
+    hudFadeOut=false;
     hudFadeStart=0;
 
     lastModified=std::time(nullptr);
@@ -5759,14 +5764,16 @@ void Editor_Run()
 
         if((pressed&KEY_X) && !(held&KEY_L) && !searchReplaceOpen)
         {
-            if(hudVisible)
+            if(!hudVisible)
             {
-                hudVisible=false;
-                hudFadeActive=false;
+                hudVisible=true;
+                hudFadeOut=false;
+                hudFadeActive=true;
+                hudFadeStart=now;
             }
             else
             {
-                hudVisible=true;
+                hudFadeOut=!hudFadeOut;
                 hudFadeActive=true;
                 hudFadeStart=now;
             }
