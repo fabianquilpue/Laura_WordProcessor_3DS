@@ -39,8 +39,8 @@ namespace
     constexpr float FONT_SIZE_STEPS[] = {8,9,10,11,12,14,16,18,20,24,28,36,48};
 
     constexpr float KEY_WIDTH = 25.0f, KEY_HEIGHT = 24.0f;
-    constexpr float KEY_GAP = 0.0f, KEY_START_X = 18.0f;
-    constexpr float KEY_START_Y = 78.0f, KEY_ROW_STEP = 26.0f;
+    constexpr float KEY_GAP = 0.0f, KEY_START_X = 19.0f;
+    constexpr float KEY_START_Y = 85.0f, KEY_ROW_STEP = 24.0f;
     constexpr float KEY_SPECIAL_X = KEY_START_X + 10.0f * KEY_WIDTH;
     constexpr float KEY_SPECIAL_WIDTH = 34.0f;
     constexpr float SPACE_KEY_WIDTH = 222.0f;
@@ -2214,7 +2214,8 @@ namespace
     }
 
     void drawKey(const KeyRect&r,const char*label,bool active=false,
-                 float scale=0.48f,u32 faceColor=COLOR_TECLA)
+                 float scale=0.48f,u32 faceColor=COLOR_TECLA,
+                 u32 labelColor=COLOR_CARBON)
     {
         C2D_DrawRectSolid(
             r.x,r.y,0.5f,r.width,r.height,COLOR_TECLA_BORDE
@@ -2261,7 +2262,7 @@ namespace
             C2D_DrawText(
                 &t,C2D_WithColor,
                 r.x+(r.width-w)/2,r.y+(r.height-h)/2,
-                0.80f,scale,scale,COLOR_CARBON
+                0.80f,scale,scale,labelColor
             );
         }
     }
@@ -2317,41 +2318,38 @@ namespace
         C2D_Color32(105,85,125,255), C2D_Color32(30,30,30,255)
     };
 
-    void drawCloseButton(float x,float y,float depth=0.90f)
+    void drawCloseButton(float x,float y,float depth=0.90f,float size=22.0f)
     {
-        // Tecla circular del mismo diámetro original (22 px), con bisel
-        // integrado y sin desplazar ni ampliar su silueta.
-        C2D_DrawCircleSolid(x+11.0f,y+11.0f,depth-0.02f,11.0f,
-                            C2D_Color32(112,35,35,255));
-        C2D_DrawCircleSolid(x+11.0f,y+11.0f,depth-0.01f,10.0f,
-                            C2D_Color32(205,76,72,255));
-        C2D_DrawCircleSolid(x+11.0f,y+10.5f,depth,9.0f,
-                            C2D_Color32(225,91,84,255));
+        const float center=x+size*0.5f;
+        const float radius=size*0.5f;
+        C2D_DrawCircleSolid(center,y+radius,depth-0.02f,radius,C2D_Color32(112,35,35,255));
+        C2D_DrawCircleSolid(center,y+radius,depth-0.01f,radius-1.0f,C2D_Color32(205,76,72,255));
+        C2D_DrawCircleSolid(center,y+radius-0.5f,depth,radius-2.0f,C2D_Color32(225,91,84,255));
         const float iconDepth=std::min(0.999f,depth+0.01f);
         if(closeIconSheet)
         {
             const C2D_Image image=C2D_SpriteSheetGetImage(closeIconSheet,0);
             if(image.subtex && image.subtex->width>0 && image.subtex->height>0)
             {
-                const float sx=22.0f/static_cast<float>(image.subtex->width);
-                const float sy=22.0f/static_cast<float>(image.subtex->height);
+                const float sx=size/static_cast<float>(image.subtex->width);
+                const float sy=size/static_cast<float>(image.subtex->height);
                 C2D_DrawImageAt(image,x,y,iconDepth,nullptr,sx,sy);
                 return;
             }
         }
-        C2D_DrawCircleSolid(x+11.0f,y+11.0f,iconDepth,8.5f,COLOR_PAPEL);
-        C2D_DrawLine(x+6.0f,y+6.0f,C2D_Color32(170,55,55,255),x+16.0f,y+16.0f,C2D_Color32(170,55,55,255),1.5f,1.5f);
-        C2D_DrawLine(x+16.0f,y+6.0f,C2D_Color32(170,55,55,255),x+6.0f,y+16.0f,C2D_Color32(170,55,55,255),1.5f,1.5f);
+        C2D_DrawCircleSolid(center,y+radius,iconDepth,radius-2.5f,COLOR_PAPEL);
+        const float inset=size*0.27f;
+        C2D_DrawLine(x+inset,y+inset,C2D_Color32(170,55,55,255),x+size-inset,y+size-inset,C2D_Color32(170,55,55,255),1.5f,1.5f);
+        C2D_DrawLine(x+size-inset,y+inset,C2D_Color32(170,55,55,255),x+inset,y+size-inset,C2D_Color32(170,55,55,255),1.5f,1.5f);
     }
 
-    void drawFullScreenPanel(float depth=0.20f)
-    {
-        C2D_DrawRectSolid(0.0f,0.0f,depth,320.0f,240.0f,COLOR_MUSGO);
-        C2D_DrawRectSolid(3.0f,3.0f,depth+0.01f,314.0f,234.0f,COLOR_PAPEL);
-        C2D_DrawRectSolid(3.0f,3.0f,depth+0.02f,314.0f,2.0f,C2D_Color32(118,151,128,255));
-    }
     void drawBannerCloseButton(float y,float h,float depth=0.90f)
-    { drawCloseButton(286.0f,y+(h-22.0f)*0.5f,depth); }
+    {
+        const bool compact=(h<=24.0f);
+        const float size=compact?18.0f:22.0f;
+        const float x=compact?289.0f:286.0f;
+        drawCloseButton(x,y+(h-size)*0.5f,depth,size);
+    }
     void drawRoundedBanner(const char* title,float x,float y,float w,float h,float scale,float depth)
     {
         const float radius=h*0.5f;
@@ -2618,7 +2616,7 @@ namespace
 
     int getFormatMenuAction(float x,float y)
     {
-        if(x>=286.0f && x<=308.0f && y>=32.0f && y<=54.0f) return 204;
+        if(x>=289.0f && x<=307.0f && y>=32.0f && y<=50.0f) return 204;
         if(y>=60 && y<=83)
         {
             if(x>=18 && x<=60) return 201;
@@ -3001,11 +2999,13 @@ namespace
             {
                 const int key=r*10+c;
 
+                const u32 rowLabelColor=(r==0 || r==4 || (r==3 && c>=7))
+                    ? C2D_Color32(112,112,112,255) : COLOR_CARBON;
                 drawKey(
                     getKeyRect(r,c),
                     getKeyLabel(keyboard[r][c],shift,alt,capsLock),
                     activeTouchKey==key || isDeadKeyActive(key),
-                    0.60f
+                    0.60f,COLOR_TECLA,rowLabelColor
                 );
             }
         }
@@ -3063,7 +3063,7 @@ namespace
             if(found!=characterStyles.end()) style=found->second;
             else { style.bold=boldEnabled; style.italic=italicEnabled; style.underline=underlineEnabled; style.color=typingTextColor; style.background=typingBackgroundColor; }
             const float glyphWidth=measureTextWidthAtScale(glyph,scale);
-            const float italicBearing=style.italic?3.0f:0.0f;
+            const float italicBearing=style.italic?1.0f:0.0f;
             C2D_DrawRectSolid(x-0.4f,y-2.0f,0.86f,glyphWidth+italicBearing+0.8f,15.0f,style.background);
             if(style.italic) drawItalicText(glyph.c_str(),x+italicBearing,y,scale,style.color,0.91f);
             else drawText(glyph.c_str(),x,y,scale,style.color,0.91f);
@@ -3075,7 +3075,7 @@ namespace
             if(style.underline)
             {
                 const float glyphHeight=measureTextHeightAtScale("M",scale);
-                const float underlineY=y+glyphHeight+2.5f;
+                const float underlineY=y+glyphHeight+0.5f;
                 C2D_DrawRectSolid(x,underlineY,0.93f,std::max(1.0f,glyphWidth+italicBearing),1.1f,style.color);
             }
             x+=glyphWidth+italicBearing; offset=next;
@@ -5322,7 +5322,7 @@ namespace
             }
             return;
         }
-        if(key>=201 && key<=225)
+        if(key>=201 && key<=241)
         {
             activateFormatMenu(key);
             return;
