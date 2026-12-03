@@ -43,7 +43,6 @@ namespace
     constexpr float KEY_START_Y = 85.0f, KEY_ROW_STEP = 24.0f;
     constexpr float KEY_SPECIAL_X = KEY_START_X + 10.0f * KEY_WIDTH;
     constexpr float KEY_SPECIAL_WIDTH = 34.0f;
-    constexpr float SPACE_KEY_WIDTH = 222.0f;
     constexpr float KEY_BOTTOM_Y = KEY_START_Y + 4.0f * KEY_ROW_STEP + KEY_HEIGHT;
 
     constexpr u64 CURSOR_BLINK_INTERVAL = 500;
@@ -200,7 +199,7 @@ namespace
         static const Translation translations[]={
             {"FORMATO","FORMAT"},{"Varios tamaños","Mixed"},{"LISTAS","LISTS"},
             {"• Puntos","• Bullets"},{"– Guiones","– Hyphens"},{"Ninguna","None"},
-            {"Selecciona texto primero","Select text first"},{"Actúa sobre texto seleccionado","Applies to selected text"},
+            {"Selecciona texto primero","Select text first"},
             {"COLOR DE TEXTO","TEXT COLOR"},{"FONDO DE TEXTO","TEXT BACKGROUND"},{"Sin título","Untitled"},
             {"No se pudo acceder a la SD","Could not access the SD card"},{"No se pudo abrir la carpeta","Could not open the folder"},
             {"No hay documentos RTF","No RTF documents found"},{"Selecciona un documento","Select a document"},
@@ -2580,14 +2579,15 @@ namespace
         drawKey({65,60,170,23},sizeLabel,false,mixedSelection?0.34f:0.43f);
         drawKey({240,60,42,23},"+",false,0.48f);
 
-        drawText(uiText("LISTAS"),18,92,0.34f,COLOR_CARBON);
+        drawText(uiText("LISTAS"),18,92,0.38f,COLOR_CARBON);
         const char* listLabel=listStyleIndex==0?uiText("• Puntos"):
                               listStyleIndex==1?uiText("– Guiones"):uiText("Ninguna");
         drawKey({18,109,264,25},listLabel,false,0.40f);
-        drawText(uiText(formatMenuNotice?"Selecciona texto primero":"Actúa sobre texto seleccionado"),18,138,0.27f,formatMenuNotice?COLOR_MUSGO:COLOR_SECUNDARIO);
+        if(formatMenuNotice)
+            drawText(uiText("Selecciona texto primero"),18,138,0.27f,COLOR_MUSGO);
 
-        drawText(uiText("COLOR DE TEXTO"),18,156,0.30f,COLOR_CARBON);
-        drawText(uiText("FONDO DE TEXTO"),18,196,0.30f,COLOR_CARBON);
+        drawText(uiText("COLOR DE TEXTO"),18,151,0.38f,COLOR_CARBON);
+        drawText(uiText("FONDO DE TEXTO"),18,191,0.38f,COLOR_CARBON);
 
         // El indicador representa el formato que se aplicará al próximo carácter.
         // getCursorStyle() puede devolver el carácter anterior al cursor y ocultar
@@ -2597,26 +2597,26 @@ namespace
         for(int i=0;i<12;++i)
         {
             const float x=18.0f+i*24.0f;
-            C2D_DrawRectSolid(x,170,0.22f,20.0f,18,FORMAT_COLORS[i]);
+            C2D_DrawRectSolid(x,165,0.22f,20.0f,18,FORMAT_COLORS[i]);
             C2D_DrawRectSolid(x,170,0.23f,20.0f,1,COLOR_BORDE);
-            C2D_DrawRectSolid(x,187,0.23f,20.0f,1,COLOR_BORDE);
-            C2D_DrawRectSolid(x,210,0.22f,20.0f,18,FORMAT_COLORS[i]);
+            C2D_DrawRectSolid(x,182,0.23f,20.0f,1,COLOR_BORDE);
+            C2D_DrawRectSolid(x,205,0.22f,20.0f,18,FORMAT_COLORS[i]);
             C2D_DrawRectSolid(x,210,0.23f,20.0f,1,COLOR_BORDE);
-            C2D_DrawRectSolid(x,227,0.23f,20.0f,1,COLOR_BORDE);
+            C2D_DrawRectSolid(x,222,0.23f,20.0f,1,COLOR_BORDE);
 
             if(activeTextColor==FORMAT_COLORS[i])
             {
-                C2D_DrawRectSolid(x-2.0f,168,0.86f,24.0f,2.0f,COLOR_CARBON);
-                C2D_DrawRectSolid(x-2.0f,188,0.86f,24.0f,2.0f,COLOR_CARBON);
-                C2D_DrawRectSolid(x-2.0f,168,0.86f,2.0f,22.0f,COLOR_CARBON);
-                C2D_DrawRectSolid(x+20.0f,168,0.86f,2.0f,22.0f,COLOR_CARBON);
+                C2D_DrawRectSolid(x-2.0f,163,0.86f,24.0f,2.0f,COLOR_CARBON);
+                C2D_DrawRectSolid(x-2.0f,183,0.86f,24.0f,2.0f,COLOR_CARBON);
+                C2D_DrawRectSolid(x-2.0f,163,0.86f,2.0f,22.0f,COLOR_CARBON);
+                C2D_DrawRectSolid(x+20.0f,163,0.86f,2.0f,22.0f,COLOR_CARBON);
             }
             if(activeBackgroundColor==FORMAT_COLORS[i])
             {
-                C2D_DrawRectSolid(x-2.0f,208,0.86f,24.0f,2.0f,COLOR_CARBON);
-                C2D_DrawRectSolid(x-2.0f,228,0.86f,24.0f,2.0f,COLOR_CARBON);
-                C2D_DrawRectSolid(x-2.0f,208,0.86f,2.0f,22.0f,COLOR_CARBON);
-                C2D_DrawRectSolid(x+20.0f,208,0.86f,2.0f,22.0f,COLOR_CARBON);
+                C2D_DrawRectSolid(x-2.0f,203,0.86f,24.0f,2.0f,COLOR_CARBON);
+                C2D_DrawRectSolid(x-2.0f,223,0.86f,24.0f,2.0f,COLOR_CARBON);
+                C2D_DrawRectSolid(x-2.0f,203,0.86f,2.0f,22.0f,COLOR_CARBON);
+                C2D_DrawRectSolid(x+20.0f,203,0.86f,2.0f,22.0f,COLOR_CARBON);
             }
         }
     }
@@ -2631,12 +2631,12 @@ namespace
             if(x>=240 && x<=282) return 202;
         }
         if(y>=109 && y<=134 && x>=18 && x<=282) return 203;
-        if(y>=170 && y<=188)
+        if(y>=165 && y<=183)
         {
             const int i=static_cast<int>((x-18.0f)/24.0f);
             if(i>=0 && i<12) return 210+i;
         }
-        if(y>=210 && y<=228)
+        if(y>=205 && y<=223)
         {
             const int i=static_cast<int>((x-18.0f)/24.0f);
             if(i>=0 && i<12) return 230+i;
