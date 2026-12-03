@@ -829,3 +829,14 @@ Completar la inspección de `source/editor.cpp` y del historial de commits, iden
 - Selección: el fondo de selección continúa sustituyendo temporalmente el color de fondo del carácter seleccionado; ahora el tono de selección se elige según la luminosidad del color de texto para mejorar el contraste.
 - Selector de tamaño: se conserva la casilla central táctil ya conectada a la entrada numérica (8–48 pt). «Varios tamaños» se muestra ante una selección heterogénea y el ingreso manual aplica un tamaño uniforme a toda la selección; sin selección, modifica el tamaño de escritura futuro.
 - Rama de trabajo: `work/diagnostico-inicial`. `main` permanece intacta. La compilación automatizada y la prueba visual en Nintendo 3DS son necesarias para validar el resultado.
+
+
+## Consolidación de teclado, previsualización, búsqueda y Manual (2026-12-03)
+
+- Se elevó ligeramente el teclado táctil mediante la constante de posición existente, conservando la geometría común de las filas. SHIFT ahora dibuja su flecha con primitivas gráficas en vez de depender de un glifo Unicode potencialmente ausente; ALT GR utiliza una etiqueta ASCII legible. Los modificadores inferiores aumentan ligeramente su altura.
+- Se aumentó moderadamente el tamaño de los glifos de la barra de formato sin crear controles nuevos.
+- La palabra de la previsualización ahora se dibuja carácter por carácter con negrita, cursiva, subrayado, color de texto y color de fondo. Se conserva una escala de previsualización común, independiente del tamaño de fuente almacenado en cada carácter.
+- La comparación de búsqueda convierte a minúsculas ASCII y Latin-1, incluyendo Ñ y vocales acentuadas, sin retirar diacríticos ni cambiar la longitud UTF-8 de los caracteres; por ello las posiciones byte del documento se conservan.
+- La paleta existente se amplió de seis a doce tonos cromáticos, desde blanco hasta negro, y se actualizaron los índices de selección táctil para color de texto y fondo.
+- El Manual se amplió a cuatro párrafos/páginas por idioma. La cuarta página explica el rango admitido de 8 a 48 puntos y el ajuste aplicado al importar RTF fuera de ese rango.
+- Rama: `work/diagnostico-inicial`; `main` permanece intacta. La compilación automática de Nintendo 3DS está en curso y debe verificarse antes de considerar esta revisión lista. La validación de interacción y presentación requiere además prueba en hardware real.
