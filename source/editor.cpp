@@ -3085,7 +3085,7 @@ namespace
             if(style.underline)
             {
                 const float glyphHeight=measureTextHeightAtScale("M",scale);
-                const float underlineY=y+glyphHeight+0.5f;
+                const float underlineY=textY+glyphHeight+0.5f;
                 C2D_DrawRectSolid(x,underlineY,0.93f,std::max(1.0f,glyphWidth+italicBearing),1.1f,style.color);
             }
             x+=glyphWidth+italicBearing; offset=next;
