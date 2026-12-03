@@ -127,6 +127,8 @@ namespace
 
     bool boldEnabled = false, italicEnabled = false, underlineEnabled = false;
     bool showParagraphMarks = false, hudVisible = true;
+    bool hudFadeActive = false;
+    u64 hudFadeStart = 0;
     bool formatMenuOpen = false;
     bool formatMenuNotice = false;
     bool mainMenuOpen = false;
@@ -3060,16 +3062,16 @@ namespace
         C2D_DrawRectSolid(0,228,0.93f,1,12,COLOR_INFO_BORDE);
         C2D_DrawRectSolid(399,228,0.93f,1,12,COLOR_INFO_BORDE);
 
-        // Batería compacta negra con nivel gris claro y cifra integrada.
-        // Compilación de verificación solicitada para esta revisión.
-        const float bx=5.0f,by=3.0f,bw=17.0f,bh=9.0f;
-        C2D_DrawRectSolid(bx,by,0.97f,bw,bh,COLOR_CARBON);
-        C2D_DrawRectSolid(bx+bw,by+2.5f,0.97f,2.0f,4.0f,COLOR_CARBON);
-        C2D_DrawRectSolid(bx+1.0f,by+1.0f,0.98f,bw-2.0f,bh-2.0f,C2D_Color32(155,157,152,255));
+        // Batería con carcasa en relieve; el número queda separado del icono.
+        const float bx=5.0f,by=4.0f,bw=17.0f,bh=9.0f;
+        C2D_DrawRectSolid(bx,by,0.965f,bw,bh,COLOR_CARBON);
+        C2D_DrawRectSolid(bx+bw,by+2.5f,0.965f,2.0f,4.0f,COLOR_CARBON);
+        C2D_DrawRectSolid(bx+1.0f,by+1.0f,0.975f,bw-2.0f,bh-2.0f,C2D_Color32(155,157,152,255));
         const float levelWidth=batteryAvailable?((bw-2.0f)*std::min(100,static_cast<int>(batteryLevel)*20)/100.0f):0.0f;
-        if(levelWidth>0.0f) C2D_DrawRectSolid(bx+1.0f,by+1.0f,0.99f,levelWidth,bh-2.0f,C2D_Color32(210,212,206,255));
-        drawCenteredText(batteryText,bx+bw/2.0f,by+0.4f,0.29f,COLOR_CARBON,0.995f);
-        drawCenteredText(batteryText,bx+bw/2.0f+0.35f,by+0.4f,0.29f,COLOR_CARBON,0.996f);
+        if(levelWidth>0.0f) C2D_DrawRectSolid(bx+1.0f,by+1.0f,0.985f,levelWidth,bh-2.0f,C2D_Color32(210,212,206,255));
+        C2D_DrawRectSolid(bx+1.0f,by+1.0f,0.99f,bw-2.0f,1.0f,C2D_Color32(235,236,231,255));
+        C2D_DrawRectSolid(bx+1.0f,by+bh-2.0f,0.99f,bw-2.0f,1.0f,C2D_Color32(95,97,92,255));
+        drawText(batteryText,bx+bw+4.0f,by+0.1f,0.36f,COLOR_CARBON,0.995f);
 
         std::string documentName=uiText("Sin título");
         if(!currentFilePath.empty())
@@ -3078,26 +3080,30 @@ namespace
             documentName=currentFilePath.substr(slash==std::string::npos?0:slash+1);
             if(documentName.size()>19) documentName=documentName.substr(0,16)+"...";
         }
+        if(documentModified) documentName+=" *";
         std::tm modifiedTime{};
         std::tm* modifiedLocal=std::localtime(&lastModified);
         if(modifiedLocal) modifiedTime=*modifiedLocal;
         char modifiedStamp[24]="--/--/-- --:--";
         std::strftime(modifiedStamp,sizeof(modifiedStamp),"%d/%m/%y %H:%M",&modifiedTime);
-        char documentInfo[72];
-        std::snprintf(documentInfo,sizeof(documentInfo),"%s%s · %s",
-                      documentName.c_str(),documentModified?" *":"",modifiedStamp);
-        C2D_Text documentInfoText;
-        C2D_TextParse(&documentInfoText,textBuffer,documentInfo);
-        C2D_TextOptimize(&documentInfoText);
-        float documentInfoWidth=0.0f;
-        C2D_TextGetDimensions(&documentInfoText,0.34f,0.34f,&documentInfoWidth,nullptr);
-        C2D_DrawText(&documentInfoText,C2D_WithColor,
-                     (400.0f-documentInfoWidth)/2.0f,1.0f,0.98f,
-                     0.34f,0.34f,COLOR_CARBON);
 
-        drawText(
-            clock,360,1,0.34f,COLOR_CARBON,0.98f
-        );
+        C2D_Text documentNameText,modifiedStampText;
+        C2D_TextParse(&documentNameText,textBuffer,documentName.c_str());
+        C2D_TextOptimize(&documentNameText);
+        C2D_TextParse(&modifiedStampText,textBuffer,modifiedStamp);
+        C2D_TextOptimize(&modifiedStampText);
+        float documentNameWidth=0.0f,modifiedStampWidth=0.0f;
+        C2D_TextGetDimensions(&documentNameText,0.40f,0.40f,&documentNameWidth,nullptr);
+        C2D_TextGetDimensions(&modifiedStampText,0.30f,0.30f,&modifiedStampWidth,nullptr);
+        const float infoGap=5.0f;
+        const float infoStart=(400.0f-documentNameWidth-infoGap-modifiedStampWidth)*0.5f;
+        // Doble trazo mínimo para dar negrita al nombre, sin engrosar la fecha.
+        C2D_DrawText(&documentNameText,C2D_WithColor,infoStart,1.0f,0.98f,0.40f,0.40f,COLOR_CARBON);
+        C2D_DrawText(&documentNameText,C2D_WithColor,infoStart+0.35f,1.0f,0.981f,0.40f,0.40f,COLOR_CARBON);
+        C2D_DrawText(&modifiedStampText,C2D_WithColor,infoStart+documentNameWidth+infoGap,3.0f,0.98f,0.30f,0.30f,COLOR_CARBON);
+
+        // Reloj algo mayor y más próximo al extremo derecho.
+        drawText(clock,378.0f,4.0f,0.40f,COLOR_CARBON,0.98f);
 
         const std::size_t words=countWords();
 
@@ -4743,6 +4749,11 @@ namespace
         aboutPage=std::max(0,std::min(aboutPage,aboutTotalPages-1));
         drawPageNavigationButtons(aboutPage,aboutTotalPages,aboutPageActionSelection);
         drawCenteredText(uiText("B: volver"),160.0f,217.0f,0.40f,COLOR_MUSGO);
+
+        // El velo cubre toda la pantalla inferior, incluida la tecla circular,
+        // durante la entrada y salida para que nada permanezca visible.
+        if(fadeAlpha>0)
+            C2D_DrawRectSolid(0,0,0.999f,320,240,C2D_Color32(0,0,0,fadeAlpha));
     }
 
     void drawAboutScreen(u64 now)
@@ -4860,7 +4871,26 @@ namespace
             updateScroll();
             drawDocument();
             if(hudVisible)
+            {
                 drawInfoBars();
+                if(hudFadeActive)
+                {
+                    constexpr u64 INFO_FADE_DURATION=180;
+                    const u64 infoFadeElapsed=osGetTime()-hudFadeStart;
+                    if(infoFadeElapsed>=INFO_FADE_DURATION)
+                        hudFadeActive=false;
+                    else
+                    {
+                        const u8 coverAlpha=static_cast<u8>(
+                            255-(infoFadeElapsed*255)/INFO_FADE_DURATION
+                        );
+                        C2D_DrawRectSolid(0,0,0.999f,400,16,
+                                          C2D_Color32(0,0,0,coverAlpha));
+                        C2D_DrawRectSolid(0,228,0.999f,400,12,
+                                          C2D_Color32(0,0,0,coverAlpha));
+                    }
+                }
+            }
             drawSizeIndicator(osGetTime());
         }
 
@@ -5407,6 +5437,8 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
 
     showParagraphMarks=false;
     hudVisible=true;
+    hudFadeActive=false;
+    hudFadeStart=0;
 
     lastModified=std::time(nullptr);
 
@@ -5726,7 +5758,19 @@ void Editor_Run()
         }
 
         if((pressed&KEY_X) && !(held&KEY_L) && !searchReplaceOpen)
-            hudVisible=!hudVisible;
+        {
+            if(hudVisible)
+            {
+                hudVisible=false;
+                hudFadeActive=false;
+            }
+            else
+            {
+                hudVisible=true;
+                hudFadeActive=true;
+                hudFadeStart=now;
+            }
+        }
 
         if((pressed&KEY_L) && !(held&(KEY_UP|KEY_DOWN|KEY_LEFT|KEY_RIGHT)) && !mainMenuOpen && !formatMenuOpen)
         {
