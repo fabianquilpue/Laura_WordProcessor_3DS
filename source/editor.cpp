@@ -3046,7 +3046,7 @@ namespace
         drawKey({altGrX,modifierY,altGrWidth,modifierHeight},"ALT GR",virtualAltGr,0.33f,modifierFace);
     }
 
-    void drawFormattedPreview(const std::string& word,float centerX,float y)
+    void drawFormattedPreview(const std::string& word,float centerX)
     {
         if(word.empty()) return;
         constexpr float PREVIEW_SCALE=0.82f;
@@ -3054,6 +3054,8 @@ namespace
         const float naturalWidth=measureTextWidthAtScale(word,PREVIEW_SCALE);
         const float scale=PREVIEW_SCALE*std::min(1.0f,MAX_WIDTH/std::max(1.0f,naturalWidth));
         const float width=measureTextWidthAtScale(word,scale);
+        const float previewTextHeight=measureTextHeightAtScale("Ágj",scale);
+        const float textY=30.0f+(46.0f-previewTextHeight)*0.5f;
         std::size_t wordStart=cursorPosition;
         while(wordStart>0)
         {
@@ -3072,13 +3074,13 @@ namespace
             else { style.bold=boldEnabled; style.italic=italicEnabled; style.underline=underlineEnabled; style.color=typingTextColor; style.background=typingBackgroundColor; }
             const float glyphWidth=measureTextWidthAtScale(glyph,scale);
             const float italicBearing=style.italic?1.0f:0.0f;
-            C2D_DrawRectSolid(x-0.4f,y-2.0f,0.86f,glyphWidth+italicBearing+0.8f,15.0f,style.background);
-            if(style.italic) drawItalicText(glyph.c_str(),x+italicBearing,y,scale,style.color,0.91f);
-            else drawText(glyph.c_str(),x,y,scale,style.color,0.91f);
+            C2D_DrawRectSolid(x-0.4f,textY-2.0f,0.86f,glyphWidth+italicBearing+0.8f,previewTextHeight+4.0f,style.background);
+            if(style.italic) drawItalicText(glyph.c_str(),x+italicBearing,textY,scale,style.color,0.91f);
+            else drawText(glyph.c_str(),x,textY,scale,style.color,0.91f);
             if(style.bold)
             {
-                if(style.italic) drawItalicText(glyph.c_str(),x+italicBearing+0.35f,y,scale,style.color,0.92f);
-                else drawText(glyph.c_str(),x+0.35f,y,scale,style.color,0.92f);
+                if(style.italic) drawItalicText(glyph.c_str(),x+italicBearing+0.35f,textY,scale,style.color,0.92f);
+                else drawText(glyph.c_str(),x+0.35f,textY,scale,style.color,0.92f);
             }
             if(style.underline)
             {
@@ -3111,7 +3113,7 @@ namespace
             return;
         }
 
-        drawFormattedPreview(word,160.0f,43.0f);
+        drawFormattedPreview(word,160.0f);
     }
 
     std::size_t countWords()
@@ -5746,12 +5748,15 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
 
 void Editor_Run()
 {
+    bool suppressBUndoUntilRelease=false;
     while(aptMainLoop() && !editorExitRequested)
     {
         hidScanInput();
 
         const u32 pressed=hidKeysDown();
         const u32 held=hidKeysHeld();
+
+        if(!(held&KEY_B)) suppressBUndoUntilRelease=false;
 
         const bool shift=(held&KEY_L)!=0 || virtualShift;
         const bool alt=(held&KEY_ZL)!=0 || virtualAltGr;
@@ -5938,6 +5943,7 @@ void Editor_Run()
             mainMenuNotice=false;
             formatMenuNotice=false;
             closedMenuWithB=true;
+            suppressBUndoUntilRelease=true;
             activeTouchKey=-1;
             nextRepeatTime=0;
         }
@@ -6237,7 +6243,7 @@ void Editor_Run()
         if(!mainMenuOpen && (pressed&KEY_A))
             pasteClipboard(shift||alt);
 
-        if((pressed&KEY_B) && !closedMenuWithB && !mainMenuOpen &&
+        if((pressed&KEY_B) && !closedMenuWithB && !suppressBUndoUntilRelease && !mainMenuOpen &&
            !formatMenuOpen && !searchReplaceOpen)
         {
             if(shift || alt)
@@ -6247,7 +6253,7 @@ void Editor_Run()
 
             nextUndoRepeat=now+PHYSICAL_REPEAT_DELAY;
         }
-        else if((held&KEY_B) && !closedMenuWithB && !mainMenuOpen && now>=nextUndoRepeat)
+        else if((held&KEY_B) && !closedMenuWithB && !suppressBUndoUntilRelease && !mainMenuOpen && now>=nextUndoRepeat)
         {
             if(shift || alt)
                 redoAction();
