@@ -4889,7 +4889,7 @@ namespace
                         const u8 coverAlpha=hudFadeOut
                             ? static_cast<u8>((infoFadeElapsed*255)/INFO_FADE_DURATION)
                             : static_cast<u8>(255-(infoFadeElapsed*255)/INFO_FADE_DURATION);
-                        const u32 veil=C2D_Color32(255,255,255,coverAlpha);
+                        const u32 veil=C2D_Color32(247,245,238,coverAlpha);
                         C2D_DrawRectSolid(0,0,1.0f,400,16,veil);
                         C2D_DrawRectSolid(0,228,1.0f,400,12,veil);
                     }
