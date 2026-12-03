@@ -95,6 +95,21 @@ namespace
         );
     }
 
+    void drawWelcomeBottomFrame()
+    {
+        const u32 lightEdge=C2D_Color32(139,169,145,255);
+        const u32 darkEdge=C2D_Color32(39,73,53,255);
+        // Marco perimetral completo, sin invadir el área útil de la pantalla.
+        C2D_DrawRectSolid(0.0f,0.0f,0.10f,BOTTOM_WIDTH,4.0f,COLOR_MUSGO);
+        C2D_DrawRectSolid(0.0f,236.0f,0.10f,BOTTOM_WIDTH,4.0f,COLOR_MUSGO);
+        C2D_DrawRectSolid(0.0f,0.0f,0.10f,4.0f,SCREEN_HEIGHT,COLOR_MUSGO);
+        C2D_DrawRectSolid(316.0f,0.0f,0.10f,4.0f,SCREEN_HEIGHT,COLOR_MUSGO);
+        C2D_DrawRectSolid(4.0f,4.0f,0.11f,312.0f,1.0f,lightEdge);
+        C2D_DrawRectSolid(4.0f,235.0f,0.11f,312.0f,1.0f,darkEdge);
+        C2D_DrawRectSolid(4.0f,4.0f,0.11f,1.0f,232.0f,lightEdge);
+        C2D_DrawRectSolid(315.0f,4.0f,0.11f,1.0f,232.0f,darkEdge);
+    }
+
     void drawLogo()
     {
         if (splashSheet == nullptr)
@@ -174,6 +189,7 @@ namespace
 
         C2D_TargetClear(bottomScreen, COLOR_CREMA);
         C2D_SceneBegin(bottomScreen);
+        drawWelcomeBottomFrame();
 
         drawCenteredText(
             &instructionSpanishText,
@@ -215,6 +231,7 @@ namespace
 
         C2D_TargetClear(bottomScreen, COLOR_CREMA);
         C2D_SceneBegin(bottomScreen);
+        drawWelcomeBottomFrame();
 
         const float transitionWave=(std::sin(
             static_cast<float>((osGetTime()%BREATH_DURATION))*6.28318530718f/
