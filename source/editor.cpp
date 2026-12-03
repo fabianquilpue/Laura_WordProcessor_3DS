@@ -4254,10 +4254,10 @@ namespace
         drawRaisedButton(noX,optionY,72.0f,35.0f,uiText("No"),noFill,COLOR_BLANCO,0.50f,0.995f);
 
         const float selectedX=confirmationSelection==0?yesX:noX;
-        C2D_DrawRectSolid(selectedX-3,optionY-3,0.99f,78,2,COLOR_CARBON);
-        C2D_DrawRectSolid(selectedX-3,optionY+36,0.99f,78,2,COLOR_CARBON);
-        C2D_DrawRectSolid(selectedX-3,optionY-3,0.99f,2,41,COLOR_CARBON);
-        C2D_DrawRectSolid(selectedX+73,optionY-3,0.99f,2,41,COLOR_CARBON);
+        C2D_DrawRectSolid(selectedX-3,optionY-3,0.99985f,78,2,COLOR_CARBON);
+        C2D_DrawRectSolid(selectedX-3,optionY+36,0.99985f,78,2,COLOR_CARBON);
+        C2D_DrawRectSolid(selectedX-3,optionY-3,0.99985f,2,41,COLOR_CARBON);
+        C2D_DrawRectSolid(selectedX+73,optionY-3,0.99985f,2,41,COLOR_CARBON);
 
         drawCenteredText(uiText("A: confirmar     B: cancelar"),160,212,0.42f,COLOR_MUSGO,0.99f);
     }
@@ -4651,10 +4651,10 @@ namespace
         drawRaisedButton(yesX,buttonY,72.0f,35.0f,uiText("Sí"),yesColor,COLOR_BLANCO,0.50f,0.995f);
         drawRaisedButton(noX,buttonY,72.0f,35.0f,uiText("No"),noColor,COLOR_BLANCO,0.50f,0.995f);
         const float selectedX=saveNameSelection==0?yesX:noX;
-        C2D_DrawRectSolid(selectedX-3,buttonY-3,0.99f,78,2,COLOR_CARBON);
-        C2D_DrawRectSolid(selectedX-3,buttonY+36,0.99f,78,2,COLOR_CARBON);
-        C2D_DrawRectSolid(selectedX-3,buttonY-3,0.99f,2,41,COLOR_CARBON);
-        C2D_DrawRectSolid(selectedX+73,buttonY-3,0.99f,2,41,COLOR_CARBON);
+        C2D_DrawRectSolid(selectedX-3,buttonY-3,0.99985f,78,2,COLOR_CARBON);
+        C2D_DrawRectSolid(selectedX-3,buttonY+36,0.99985f,78,2,COLOR_CARBON);
+        C2D_DrawRectSolid(selectedX-3,buttonY-3,0.99985f,2,41,COLOR_CARBON);
+        C2D_DrawRectSolid(selectedX+73,buttonY-3,0.99985f,2,41,COLOR_CARBON);
         drawCenteredText(uiText("A: confirmar     B: cancelar"),160,212,0.42f,COLOR_MUSGO,0.99f);
     }
 
