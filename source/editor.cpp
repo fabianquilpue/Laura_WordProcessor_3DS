@@ -5749,6 +5749,7 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
 
 void Editor_Run()
 {
+    // Evita que mantener B tras cerrar un menú active Deshacer en el editor.
     bool suppressBUndoUntilRelease=false;
     while(aptMainLoop() && !editorExitRequested)
     {
