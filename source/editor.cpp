@@ -39,7 +39,7 @@ namespace
     constexpr float FONT_SIZE_STEPS[] = {8,9,10,11,12,14,16,18,20,24,28,36,48};
 
     constexpr float KEY_WIDTH = 25.0f, KEY_HEIGHT = 24.0f;
-    constexpr float KEY_GAP = 0.0f, KEY_START_X = 19.0f;
+    constexpr float KEY_GAP = 0.0f, KEY_START_X = 18.0f;
     constexpr float KEY_START_Y = 78.0f, KEY_ROW_STEP = 26.0f;
     constexpr float KEY_SPECIAL_X = KEY_START_X + 10.0f * KEY_WIDTH;
     constexpr float KEY_SPECIAL_WIDTH = 34.0f;
@@ -2628,13 +2628,13 @@ namespace
         if(y>=109 && y<=134 && x>=18 && x<=282) return 203;
         if(y>=170 && y<=188)
         {
-            const int i=static_cast<int>((x-18.0f)/43.0f);
-            if(i>=0 && i<12) return 210+i;
+            const int i=static_cast<int>((x-18.0f)/24.0f);
+            if(i>=0 && i<12 && x>=18.0f+i*24.0f && x<=38.0f+i*24.0f) return 210+i;
         }
         if(y>=210 && y<=228)
         {
-            const int i=static_cast<int>((x-18.0f)/43.0f);
-            if(i>=0 && i<12) return 230+i;
+            const int i=static_cast<int>((x-18.0f)/24.0f);
+            if(i>=0 && i<12 && x>=18.0f+i*24.0f && x<=38.0f+i*24.0f) return 230+i;
         }
         return -1;
     }
@@ -2953,14 +2953,14 @@ namespace
             }
 
             drawKey(
-                {x,3,43,20},label,active,
+                {x,3,43,21},label,active,
                 i==5?0.46f:0.45f
             );
 
             if(i==3)
-                drawAlignmentIcon(x+11.0f,6.0f);
+                drawAlignmentIcon(x+11.0f,8.0f);
             else if(i==6)
-                drawText("¶",x+15.0f,2.0f,0.56f,COLOR_CARBON,0.90f);
+                drawText("¶",x+15.0f,4.0f,0.56f,COLOR_CARBON,0.90f);
         }
     }
 
@@ -3063,7 +3063,7 @@ namespace
             if(found!=characterStyles.end()) style=found->second;
             else { style.bold=boldEnabled; style.italic=italicEnabled; style.underline=underlineEnabled; style.color=typingTextColor; style.background=typingBackgroundColor; }
             const float glyphWidth=measureTextWidthAtScale(glyph,scale);
-            const float italicBearing=style.italic?1.25f:0.0f;
+            const float italicBearing=style.italic?3.0f:0.0f;
             C2D_DrawRectSolid(x-0.4f,y-2.0f,0.86f,glyphWidth+italicBearing+0.8f,15.0f,style.background);
             if(style.italic) drawItalicText(glyph.c_str(),x+italicBearing,y,scale,style.color,0.91f);
             else drawText(glyph.c_str(),x,y,scale,style.color,0.91f);
@@ -3072,7 +3072,12 @@ namespace
                 if(style.italic) drawItalicText(glyph.c_str(),x+italicBearing+0.35f,y,scale,style.color,0.92f);
                 else drawText(glyph.c_str(),x+0.35f,y,scale,style.color,0.92f);
             }
-            if(style.underline) C2D_DrawRectSolid(x,y+14.0f,0.93f,std::max(1.0f,glyphWidth),1.1f,style.color);
+            if(style.underline)
+            {
+                const float glyphHeight=measureTextHeightAtScale("M",scale);
+                const float underlineY=y+glyphHeight+2.5f;
+                C2D_DrawRectSolid(x,underlineY,0.93f,std::max(1.0f,glyphWidth+italicBearing),1.1f,style.color);
+            }
             x+=glyphWidth+italicBearing; offset=next;
         }
     }
@@ -3080,7 +3085,7 @@ namespace
     void drawWordViewer()
     {
         C2D_DrawRectSolid(
-            5,27,0.5f,310,48,COLOR_BORDE
+            5,27,0.5f,310,48,C2D_Color32(105,105,105,255)
         );
 
         C2D_DrawRectSolid(
