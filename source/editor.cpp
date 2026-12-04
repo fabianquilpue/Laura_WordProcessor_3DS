@@ -4908,7 +4908,8 @@ namespace
 
     int drawFlowTextPage(const std::vector<std::vector<ManualRun>>& paragraphs,
                           int targetPage,int desiredPages,int& totalPages,float scale,float lineHeight,
-                          float top,float bottom,float firstParagraphExtraGap=0.0f)
+                          float top,float bottom,float firstParagraphExtraGap=0.0f,
+                          bool oneParagraphPerPage=false)
     {
         (void)desiredPages; // La cantidad de páginas se determina por el flujo real de párrafos.
         constexpr float left=20.0f,right=300.0f;
@@ -4957,21 +4958,38 @@ namespace
             paragraphHeights[p]=static_cast<float>(lines)*lineHeight;
         }
 
+        // El Manual aprobado usa exactamente tres pantallas: cada bloque
+        // de contenido ocupa su propia página. Las demás secciones conservan
+        // la paginación secuencial automática.
         std::vector<std::pair<int,int>> pageRanges;
-        int pageStart=0;
-        float pageHeight=0.0f;
-        for(int p=0;p<paragraphCount;++p)
+        if(oneParagraphPerPage)
         {
-            const float itemHeight=paragraphHeights[p]+(p>pageStart?paragraphGap:0.0f)+(p==0?firstParagraphExtraGap:0.0f);
-            if(p>pageStart && pageHeight+itemHeight>availableHeight+0.01f)
-            {
-                pageRanges.push_back({pageStart,p});
-                pageStart=p;
-                pageHeight=paragraphHeights[p];
-            }
-            else pageHeight+=itemHeight;
+            for(int p=0;p<paragraphCount;++p)
+                pageRanges.push_back({p,p+1});
         }
-        if(pageStart<paragraphCount) pageRanges.push_back({pageStart,paragraphCount});
+        else
+        {
+            // Paginación secuencial: conserva el orden original y coloca cada
+            // párrafo completo en la página actual mientras quepa.
+            int pageStart=0;
+            float pageHeight=0.0f;
+            for(int p=0;p<paragraphCount;++p)
+            {
+                const float itemHeight=paragraphHeights[p]+(p>pageStart?paragraphGap:0.0f)+(p==0?firstParagraphExtraGap:0.0f);
+                if(p>pageStart && pageHeight+itemHeight>availableHeight+0.01f)
+                {
+                    pageRanges.push_back({pageStart,p});
+                    pageStart=p;
+                    pageHeight=paragraphHeights[p];
+                }
+                else
+                {
+                    pageHeight+=itemHeight;
+                }
+            }
+            if(pageStart<paragraphCount)
+                pageRanges.push_back({pageStart,paragraphCount});
+        }
         if(pageRanges.empty())
             pageRanges.push_back({0,paragraphCount});
 
@@ -5019,52 +5037,6 @@ namespace
         }
         return totalPages;
     }
-    void drawPaginatedManual(const std::vector<std::vector<ManualRun>>& paragraphs)
-    {
-        constexpr float scale=0.44f,left=20.0f,right=300.0f,top=44.0f,lineHeight=17.0f;
-        constexpr int linesPerPage=7; // última línea: y=146, antes de botones y=178.
-        struct Token { std::string text; ManualRun run; float x; int line; };
-        std::vector<Token> tokens;
-        int line=0;
-        float x=left;
-        for(std::size_t p=0;p<paragraphs.size();++p)
-        {
-            if(p>0)
-            {
-                ++line; x=left;
-                if(line%linesPerPage!=0 && line%linesPerPage!=linesPerPage-1) ++line;
-            }
-            for(const auto& run:paragraphs[p])
-            {
-                const std::string source=run.text;
-                for(std::size_t pos=0;pos<source.size();)
-                {
-                    const auto space=source.find(' ',pos);
-                    const auto end=space==std::string::npos?source.size():space+1;
-                    std::string token=source.substr(pos,end-pos);
-                    pos=end;
-                    if(x==left && !token.empty() && token[0]==' ') token.erase(token.begin());
-                    float width=measureTextWidthAtScale(token,scale);
-                    if(x>left && x+width>right)
-                    {
-                        ++line; x=left;
-                        if(!token.empty() && token[0]==' ') token.erase(token.begin());
-                        width=measureTextWidthAtScale(token,scale);
-                    }
-                    if(!token.empty()) tokens.push_back({token,run,x,line});
-                    x+=width;
-                }
-            }
-        }
-        manualTotalPages=std::max(1,line/linesPerPage+1);
-        manualPage=std::max(0,std::min(manualPage,manualTotalPages-1));
-        for(const auto& token:tokens)
-            if(token.line/linesPerPage==manualPage)
-                drawManualToken(token.text,token.x,top+(token.line%linesPerPage)*lineHeight,scale,token.run);
-        if(manualPage==0) manualPageActionSelection=1;
-        else if(manualPage+1==manualTotalPages) manualPageActionSelection=0;
-    }
-
     void drawPageNavigationButtons(int page,int totalPages,int selection)
     {
         const float leftX=18.0f,rightX=180.0f,y=178.0f,w=122.0f,h=29.0f;
@@ -5175,21 +5147,14 @@ namespace
              };
         }
 
-        if(mainMenuEnglish)
-        {
-            paragraphs.push_back({{"Open Aa to adjust text size, text color and background. Tap the list selector to choose a marker directly: hyphens, bullets, decimal, alphabetic or Roman numerals. Choose None to remove the list format.",COLOR_CARBON,false,false,false}});
-        }
-        else
-        {
-            paragraphs.push_back({{"Abre Aa para ajustar el tamaño, color y fondo del texto. Toca Listas para elegir directamente guiones, puntos, números decimales, letras o números romanos. Elige Ninguna para quitar el formato de lista.",COLOR_CARBON,false,false,false}});
-        }
-
         C2D_TargetClear(bottomScreen,COLOR_CREMA);
         C2D_SceneBegin(bottomScreen);
         drawFullScreenPanel(0.20f);
         drawMenuBanner(mainMenuEnglish?"USER MANUAL":"MANUAL DEL USUARIO",8.0f,27.0f,0.44f);
         drawBannerCloseButton(8.0f,27.0f,0.99f);
-        drawPaginatedManual(paragraphs);
+        // Mantener el segundo párrafo (bold, italic y underline) en la primera
+        // página del User manual: usar solo la separación normal entre párrafos.
+        drawFlowTextPage(paragraphs,manualPage,4,manualTotalPages,0.44f,17.0f,57.0f,188.0f,0.0f,true);
         manualPage=std::max(0,std::min(manualPage,manualTotalPages-1));
         drawPageNavigationButtons(manualPage,manualTotalPages,manualPageActionSelection);
         drawCenteredText(uiText("B: volver"),160.0f,217.0f,0.40f,COLOR_LAURA);
@@ -6224,10 +6189,10 @@ void Editor_Run()
                     manualFadeMode=4;
                     manualFadeStart=now;
                 }
-                else if(ty>=178.0f && ty<=207.0f)
+                else if(ty>=190.0f && ty<=235.0f)
                 {
-                    if(tx>=18.0f && tx<=140.0f && manualPage>0) { --manualPage; manualPageActionSelection=0; }
-                    else if(tx>=180.0f && tx<=302.0f && manualPage+1<manualTotalPages) { ++manualPage; manualPageActionSelection=1; }
+                    if(tx>=20.0f && tx<=140.0f && manualPage>0) --manualPage;
+                    else if(tx>=182.0f && tx<=300.0f && manualPage+1<manualTotalPages) ++manualPage;
                 }
             }
             C2D_SpriteSheet activeDiagram=mainMenuEnglish?manualDiagramEN:manualDiagramES;
