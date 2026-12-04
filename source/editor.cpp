@@ -107,6 +107,7 @@ namespace
     std::map<std::size_t,int> numberedListOrdinalCache;
     std::map<int,float> listMarkerWidths;
 
+    enum FontFamily { FONT_NATIVE,FONT_LIBERATION,FONT_MONO,FONT_LORA,FONT_SPECIAL,FONT_COUNT };
     struct TextStyle
     {
         bool bold = false;
@@ -115,16 +116,15 @@ namespace
         float size = 12.0f;
         u32 color = COLOR_CARBON;
         u32 background = COLOR_BLANCO;
-        int family=0;
+        int family=FONT_LIBERATION;
     };
-    enum FontFamily { FONT_NATIVE,FONT_LIBERATION,FONT_LORA,FONT_SPECIAL,FONT_COUNT };
-    constexpr const char* FONT_NAMES[]={"Nintendo 3DS","Liberation Sans","Lora","Special Elite"};
-    constexpr const char* FONT_RTF_NAMES[]={"Arial","Liberation Sans","Lora","Special Elite"};
-    constexpr const char* FONT_FILES[]={"","LauraSans","LauraSerif","LauraTypewriter"};
+    constexpr const char* FONT_NAMES[]={"Nintendo 3DS","Liberation Sans","Liberation Mono","Lora","Special Elite"};
+    constexpr const char* FONT_RTF_NAMES[]={"Arial","Liberation Sans","Liberation Mono","Lora","Special Elite"};
+    constexpr const char* FONT_FILES[]={"","LauraSans","LauraMono","LauraSerif","LauraTypewriter"};
     constexpr const char* FONT_FACES[]={"Regular","Bold","Italic","BoldItalic"};
     C2D_Font loadedFonts[FONT_COUNT][4]={};
     bool attemptedFonts[FONT_COUNT][4]={};
-    int validFamily(int f) { return f>=0 && f<FONT_COUNT?f:FONT_NATIVE; }
+    int validFamily(int f) { return f>=0 && f<FONT_COUNT?f:FONT_LIBERATION; }
     int fontFace(const TextStyle& st) { return st.family==FONT_SPECIAL?0:(st.bold?1:0)+(st.italic?2:0); }
     C2D_Font getDocumentFont(const TextStyle& st)
     {
@@ -252,7 +252,7 @@ namespace
     std::string searchText,replaceText;
     std::size_t searchCursor=0,searchMatchStart=std::string::npos;
     float typingFontSize = 12.0f;
-    int typingFamily=FONT_NATIVE;
+    int typingFamily=FONT_LIBERATION;
     u32 typingTextColor = COLOR_CARBON;
     u32 typingBackgroundColor = COLOR_BLANCO;
 
@@ -778,6 +778,7 @@ namespace
     GlyphMetrics documentGlyphMetrics(const TextStyle& style,const std::string& glyph,float scale);
     GlyphMetrics characterGlyphMetrics(std::size_t position);
     float documentGlyphHeight(const TextStyle& style,const std::string& glyph,float scale);
+    float measureTextHeightAtScale(const std::string& s,float scale);
 
     TextStyle getCursorStyle();
     void syncTypingStyleToCursor();
@@ -817,8 +818,12 @@ namespace
     {
         if(line>=visualLines.size()) return LINE_HEIGHT;
         const auto metrics=visualLineGlyphMetrics(line);
-        return std::max(LINE_HEIGHT,metrics.ascent+metrics.descent+3.0f)*
-               getParagraphSpacing(visualLines[line].first);
+        float height=std::max(LINE_HEIGHT,metrics.ascent+metrics.descent+3.0f)*
+                     getParagraphSpacing(visualLines[line].first);
+        const auto end=visualLines[line].second;
+        if(showParagraphMarks && end<document.size() && document[end]=='\n')
+            height=std::max(height,measureTextHeightAtScale("¶",0.56f)+2.0f);
+        return height;
     }
 
     float getLineY(std::size_t line)
@@ -2157,7 +2162,7 @@ namespace
     float documentGlyphHeight(const TextStyle& st,const std::string& glyph,float scale)
     {
         const bool custom=fontForGlyph(st,glyph)!=nullptr;
-        const int key=static_cast<int>(std::round(scale*1000.0f))*16+(custom?validFamily(st.family)*4+fontFace(st):0);
+        const int key=static_cast<int>(std::round(scale*1000.0f))*32+(custom?validFamily(st.family)*4+fontFace(st):0);
         static std::map<int,float> cache;
         const auto it=cache.find(key); if(it!=cache.end()) return it->second;
         float h=0.0f; TextStyle sample=st; if(!custom) sample.family=FONT_NATIVE;
@@ -2223,7 +2228,7 @@ namespace
         const auto ch=document.substr(position,nextUTF8(document,position)-position);
         const TextStyle st=getCharacterStyleAt(position);
         const float size=std::max(MIN_FONT_SIZE,std::min(MAX_FONT_SIZE,st.size));
-        const int k=static_cast<int>(std::round(size*10.0f))*16+validFamily(st.family)*4+fontFace(st);
+        const int k=static_cast<int>(std::round(size*10.0f))*32+validFamily(st.family)*4+fontFace(st);
         static std::map<std::pair<std::string,int>,float> cache;
         const auto key=std::make_pair(ch,k); const auto it=cache.find(key);
         if(it!=cache.end()) return it->second;
@@ -2292,78 +2297,72 @@ namespace
         );
     }
 
+    void drawHighlightSpan(float left,float right,float y,float height,u32 color,float depth)
+    {
+        const float x0=std::round(left),x1=std::round(right);
+        const float y0=std::round(y),y1=std::round(y+height);
+        if(x1>x0 && y1>y0) C2D_DrawRectSolid(x0,y0,depth,x1-x0,y1-y0,color);
+    }
+
     void drawStyledLine(std::size_t start,std::size_t end,float x,float y,
                         float extraSpace,float lineHeight)
     {
-        const float baselineY=y+rangeGlyphMetrics(start,end).ascent;
-
-        std::size_t p=start;
-
-        while(p<end)
+        const auto metrics=rangeGlyphMetrics(start,end);
+        const float baselineY=y+metrics.ascent;
+        const float underlineY=std::round(baselineY+1.0f);
+        const float thickness=std::max(1.0f,std::round(metrics.ascent*0.055f));
+        struct GlyphRun { std::size_t p; float left,right; TextStyle style; };
+        std::vector<GlyphRun> glyphs;
+        float left=x;
+        for(std::size_t p=start;p<end;p=nextUTF8(document,p))
         {
-            const std::size_t q=nextUTF8(document,p);
-            const std::string ch=document.substr(p,q-p);
-
-            const auto it=characterStyles.find(p);
-            const TextStyle st=it==characterStyles.end()
-                ?TextStyle{boldEnabled,italicEnabled,underlineEnabled,
-                           typingFontSize,typingTextColor,typingBackgroundColor,typingFamily}
-                :it->second;
-
-            const float clampedSize=std::max(MIN_FONT_SIZE,
-                                      std::min(MAX_FONT_SIZE,st.size));
-            const float scale=TEXT_SCALE*(clampedSize/12.0f);
-            const float w=getCharacterWidthAt(p);
-
+            const auto ch=document.substr(p,nextUTF8(document,p)-p);
+            const float right=left+getCharacterWidthAt(p)+(ch==" "?extraSpace:0.0f);
+            glyphs.push_back({p,left,right,getCharacterStyleAt(p)});
+            left=right;
+        }
+        auto backgroundAt=[&](const GlyphRun& g)
+        {
+            if(hasSelection && g.p>=selectionStart() && g.p<selectionEnd())
+            {
+                if(searchReplaceOpen && searchMatchStart!=std::string::npos)
+                    return C2D_Color32(255,232,65,255);
+                const u32 c=g.style.color;
+                const unsigned luminance=(299u*(c&255)+587u*((c>>8)&255)+114u*((c>>16)&255))/1000u;
+                return luminance>150u?C2D_Color32(22,82,112,255):COLOR_SELECCION;
+            }
+            return g.style.background;
+        };
+        // Adjacent equal colors share integer pixel edges, including justified spaces.
+        for(std::size_t i=0;i<glyphs.size();)
+        {
+            const u32 color=backgroundAt(glyphs[i]);
+            std::size_t j=i+1;
+            while(j<glyphs.size() && backgroundAt(glyphs[j])==color) ++j;
+            if(color!=COLOR_BLANCO)
+                drawHighlightSpan(glyphs[i].left,glyphs[j-1].right,y,lineHeight,color,0.72f);
+            i=j;
+        }
+        for(const auto& g:glyphs)
+        {
+            const auto ch=document.substr(g.p,nextUTF8(document,g.p)-g.p);
             if(ch=="\t")
             {
-                if(showParagraphMarks)
-                    drawTabMark(x,y,w);
-
-                x+=w;
-                p=q;
+                if(showParagraphMarks) drawTabMark(g.left,y,g.right-g.left);
                 continue;
             }
-
-            // Delante del papel (Z=0.50) y detrás del texto (Z=0.80).
-            const bool selectedCharacter=hasSelection &&
-                p>=selectionStart() && p<selectionEnd();
-            // Mantener una línea base común, independiente del tamaño máximo
-            // presente en la línea. Los caracteres grandes ascienden desde ella.
-            // C2D posiciona el texto desde la caja de línea, no desde el
-            // contorno visible del carácter. La caja de M mantiene la misma
-            // línea base para letras estrechas, acentos y tamaños distintos.
-            const auto glyphMetrics=documentGlyphMetrics(st,ch,scale);
-            const u32 textRed=st.color&0xFFu;
-            const u32 textGreen=(st.color>>8)&0xFFu;
-            const u32 textBlue=(st.color>>16)&0xFFu;
-            const unsigned textLuminance=
-                (299u*textRed+587u*textGreen+114u*textBlue)/1000u;
-            const u32 selectionBackground=textLuminance>150u
-                ? C2D_Color32(22,82,112,255)
-                : COLOR_SELECCION;
-            const u32 visibleBackground=selectedCharacter
-                ? selectionBackground : st.background;
-            if(visibleBackground!=COLOR_BLANCO)
-                C2D_DrawRectSolid(x,y-0.5f,0.72f,std::max(1.0f,w),
-                                  std::max(1.0f,lineHeight+1.0f),visibleBackground);
-
-            drawDocumentGlyph(st,ch,x,baselineY,scale);
-
-            if(st.underline)
-            {
-                C2D_DrawRectSolid(
-                    x,baselineY+glyphMetrics.descent-1.5f*scale,0.85f,
-                    std::max(1.0f,w),std::max(1.0f,1.1f*scale),st.color
-                );
-            }
-
-            x+=w;
-
-            if(ch==" ")
-                x+=extraSpace;
-
-            p=q;
+            const float scale=TEXT_SCALE*(std::max(MIN_FONT_SIZE,std::min(MAX_FONT_SIZE,g.style.size))/12.0f);
+            drawDocumentGlyph(g.style,ch,g.left,baselineY,scale);
+        }
+        // Continuous underlines have a single position and thickness per visual line.
+        for(std::size_t i=0;i<glyphs.size();)
+        {
+            if(!glyphs[i].style.underline) { ++i; continue; }
+            const u32 color=glyphs[i].style.color;
+            std::size_t j=i+1;
+            while(j<glyphs.size() && glyphs[j].style.underline && glyphs[j].style.color==color) ++j;
+            drawHighlightSpan(glyphs[i].left,glyphs[j-1].right,underlineY,thickness,color,0.85f);
+            i=j;
         }
     }
 
@@ -2371,20 +2370,18 @@ namespace
     {
         if(separator=='\n')
         {
-            const float naturalHeight=std::max(1.0f,measureTextHeightAtScale("¶",0.48f));
-            const float scale=0.48f*std::min(1.0f,std::max(1.0f,lineHeight-2.0f)/naturalHeight);
+            constexpr float scale=0.56f;
             const float height=measureTextHeightAtScale("¶",scale);
             drawText("¶",x,y+std::max(0.0f,(lineHeight-height)*0.5f),scale,COLOR_LAURA,0.88f);
         }
         else if(separator=='\v')
         {
-            // Flecha de retorno dibujada con geometría: no depende del glifo Unicode.
             const u32 color=COLOR_LAURA;
-            C2D_DrawLine(x+1.0f,y+4.5f,color,x+12.0f,y+4.5f,color,1.6f,0.88f);
-            C2D_DrawLine(x+12.0f,y+4.5f,color,x+12.0f,y+12.0f,color,1.6f,0.88f);
-            C2D_DrawLine(x+12.0f,y+12.0f,color,x+7.0f,y+12.0f,color,1.6f,0.88f);
-            C2D_DrawLine(x+7.0f,y+12.0f,color,x+10.5f,y+8.5f,color,1.6f,0.88f);
-            C2D_DrawLine(x+7.0f,y+12.0f,color,x+10.5f,y+15.5f,color,1.6f,0.88f);
+            const float top=y+std::max(0.0f,(lineHeight-9.0f)*0.5f);
+            C2D_DrawLine(x+8.0f,top+1.0f,color,x+8.0f,top+6.0f,color,1.2f,0.88f);
+            C2D_DrawLine(x+8.0f,top+6.0f,color,x+1.5f,top+6.0f,color,1.2f,0.88f);
+            C2D_DrawLine(x+1.5f,top+6.0f,color,x+4.5f,top+3.0f,color,1.2f,0.88f);
+            C2D_DrawLine(x+1.5f,top+6.0f,color,x+4.5f,top+9.0f,color,1.2f,0.88f);
         }
         else if(separator=='\f')
         {
@@ -2533,21 +2530,6 @@ namespace
             const float lineWidth=measureStyledRangeWidth(a,b);
             const float x=getAlignedLineX(a,lineWidth);
             const float extraSpace=getJustificationExtra(a,b,lineWidth);
-
-            if(hasSelection)
-            {
-                const std::size_t sa=std::max(a,selectionStart());
-                const std::size_t sb=std::min(b,selectionEnd());
-
-                if(sa<sb)
-                {
-                    C2D_DrawRectSolid(
-                        x+measureStyledRangeWidth(a,sa),y,0.65f,
-                        std::max(1.0f,measureStyledRangeWidth(sa,sb)),
-                        lineHeight,(searchReplaceOpen && searchMatchStart!=std::string::npos?C2D_Color32(255,232,65,255):COLOR_SELECCION)
-                    );
-                }
-            }
 
             const std::size_t paragraphStart=getParagraphStart(a);
             if(a==paragraphStart && getParagraphListId(paragraphStart)>0)
@@ -2964,6 +2946,35 @@ namespace
         return uiText(paragraphStylePreset(index).label);
     }
 
+    constexpr float FONT_BUTTON_X=20.0f,FONT_BUTTON_Y=78.0f;
+    constexpr float FONT_BUTTON_W=280.0f,FONT_BUTTON_H=34.0f,FONT_BUTTON_STEP=37.0f;
+
+    void drawFontButton(int family,float y)
+    {
+        const bool active=typingFamily==family;
+        C2D_DrawRectSolid(FONT_BUTTON_X,y,0.93f,FONT_BUTTON_W,FONT_BUTTON_H,COLOR_TECLA_BORDE);
+        C2D_DrawRectSolid(FONT_BUTTON_X+1,y+1,0.94f,FONT_BUTTON_W-2,FONT_BUTTON_H-2,active?COLOR_LAURA:COLOR_TECLA);
+        TextStyle style; style.family=family; style.color=active?COLOR_BLANCO:COLOR_CARBON;
+        const std::string name=FONT_NAMES[family];
+        float scale=0.83f,width=0.0f;
+        for(std::size_t p=0;p<name.size();p=nextUTF8(name,p))
+        {
+            float w=0; measureDocumentGlyph(style,name.substr(p,nextUTF8(name,p)-p),scale,&w,nullptr); width+=w;
+        }
+        const auto metrics=documentGlyphMetrics(style,"M",scale);
+        const float fit=std::min({1.0f,(FONT_BUTTON_W-14)/std::max(1.0f,width),
+                                 (FONT_BUTTON_H-5)/std::max(1.0f,metrics.ascent+metrics.descent)});
+        scale*=fit; width*=fit;
+        const float baseline=y+(FONT_BUTTON_H-(metrics.ascent+metrics.descent)*fit)*0.5f+metrics.ascent*fit;
+        float x=FONT_BUTTON_X+(FONT_BUTTON_W-width)*0.5f;
+        for(std::size_t p=0;p<name.size();p=nextUTF8(name,p))
+        {
+            const auto ch=name.substr(p,nextUTF8(name,p)-p);
+            float w=0; measureDocumentGlyph(style,ch,scale,&w,nullptr);
+            drawDocumentGlyph(style,ch,x,baseline,scale,0.96f); x+=w;
+        }
+    }
+
     void drawFormatDropdown()
     {
         if(!formatDropdown) return;
@@ -2971,7 +2982,12 @@ namespace
         C2D_DrawRectSolid(14,55,0.92f,292,176,COLOR_PAPEL);
         const char* title=formatDropdown==1?uiText("LISTAS"):formatDropdown==2?uiText("FUENTE"):uiText("ESTILO");
         drawText(title,20,59,0.42f,COLOR_LAURA,0.96f);
-        const int count=formatDropdown==1?LIST_STYLE_COUNT:formatDropdown==2?4:PARAGRAPH_STYLE_COUNT;
+        if(formatDropdown==2)
+        {
+            for(int i=0;i<4;++i) drawFontButton(FONT_LIBERATION+i,FONT_BUTTON_Y+i*FONT_BUTTON_STEP);
+            return;
+        }
+        const int count=formatDropdown==1?LIST_STYLE_COUNT:PARAGRAPH_STYLE_COUNT;
         const int current=listStyleOf(getParagraphListId(cursorPosition));
         for(int i=0;i<count;++i)
         {
@@ -3070,7 +3086,17 @@ namespace
         if(x>=289 && x<=307 && y>=32 && y<=50) return 204;
         if(formatDropdown)
         {
-            const int count=formatDropdown==1?LIST_STYLE_COUNT:formatDropdown==2?4:PARAGRAPH_STYLE_COUNT;
+            if(formatDropdown==2)
+            {
+                for(int i=0;i<4;++i)
+                {
+                    const float top=FONT_BUTTON_Y+i*FONT_BUTTON_STEP;
+                    if(x>=FONT_BUTTON_X && x<=FONT_BUTTON_X+FONT_BUTTON_W && y>=top && y<=top+FONT_BUTTON_H)
+                        return 270+FONT_LIBERATION+i;
+                }
+                return 280;
+            }
+            const int count=formatDropdown==1?LIST_STYLE_COUNT:PARAGRAPH_STYLE_COUNT;
             for(int i=0;i<count;++i)
             {
                 const float left=20.0f+(i%2)*142.0f,top=78.0f+(i/2)*28.0f;
@@ -3406,7 +3432,7 @@ namespace
             formatDropdown=0;
             applySelectedParagraphStyle(action-260);
         }
-        else if(action>=270 && action<270+FONT_COUNT)
+        else if(action>=270+FONT_LIBERATION && action<270+FONT_COUNT)
         {
             formatDropdown=0; applySelectedFont(action-270);
         }
@@ -3579,9 +3605,9 @@ namespace
             const auto st=getCharacterStyleAt(wordStart+p);
             float w=0; measureDocumentGlyph(st,ch,scale,&w,nullptr);
             const float bearing=st.italic && st.family==FONT_NATIVE?1.0f:0.0f;
-            C2D_DrawRectSolid(x-0.4f,y-2.0f,0.86f,w+bearing+0.8f,height+4.0f,st.background);
+            drawHighlightSpan(x,x+w+bearing,y-2.0f,height+4.0f,st.background,0.86f);
             drawDocumentGlyph(st,ch,x+bearing,baseline,scale,0.91f);
-            if(st.underline) C2D_DrawRectSolid(x,baseline+metrics.descent+0.5f,0.93f,std::max(1.0f,w+bearing),1.1f,st.color);
+            if(st.underline) drawHighlightSpan(x,x+w+bearing,std::round(baseline+1.0f),1.0f,st.color,0.93f);
             x+=w+bearing;
         }
     }
@@ -3904,9 +3930,9 @@ namespace
             p=end+1;
         }
         const auto colors=collectRtfColors();
-        out="{\\rtf1\\ansi\\ansicpg1252\\deff0\\uc1\\viewkind4\n{\\fonttbl";
+        out="{\\rtf1\\ansi\\ansicpg1252\\deff1\\uc1\\viewkind4\n{\\fonttbl";
         for(int family=0;family<FONT_COUNT;++family)
-            out+="{\\f"+std::to_string(family)+(family==FONT_LORA?"\\froman ":family==FONT_SPECIAL?"\\fmodern ":"\\fswiss ")+FONT_RTF_NAMES[family]+";}";
+            out+="{\\f"+std::to_string(family)+(family==FONT_LORA?"\\froman ":(family==FONT_SPECIAL||family==FONT_MONO)?"\\fmodern ":"\\fswiss ")+FONT_RTF_NAMES[family]+";}";
         out+="}\n{\\colortbl;";
         for(u32 c:colors)
         {
@@ -3922,7 +3948,7 @@ namespace
             if(id!=0) out+="\\sbasedon0";
             out+="\\snext"+std::to_string(preset.next);
             out+=(preset.alignment==2?"\\qc":"\\ql");
-            out+="\\li"+std::to_string(preset.indent*240)+"\\fi0\\sl240\\slmult1\\f0\\fs"+
+            out+="\\li"+std::to_string(preset.indent*240)+"\\fi0\\sl240\\slmult1\\f1\\fs"+
                 std::to_string(static_cast<int>(preset.size*2.0f));
             out+=(preset.bold?"\\b":"\\b0");
             out+=(preset.italic?"\\i":"\\i0");
@@ -3962,7 +3988,7 @@ namespace
             const auto listOverride=rtfParagraphOverrides.find(p);
             const int styleId=getParagraphTextStyle(p);
             const auto& preset=paragraphStylePreset(styleId);
-            out+="\\pard\\s"+std::to_string(styleId)+"\\f0\\fs"+
+            out+="\\pard\\s"+std::to_string(styleId)+"\\f1\\fs"+
                  std::to_string(static_cast<int>(preset.size*2.0f))+
                  (preset.bold?"\\b":"\\b0")+(preset.italic?"\\i":"\\i0")+"\\ulnone ";
             out+="\\ls"+std::to_string(listOverride==rtfParagraphOverrides.end()?0:listOverride->second)+"\\ilvl0 ";
@@ -4167,7 +4193,7 @@ namespace
                 const auto end=input.find(';',p+2);
                 if(end==std::string::npos) break;
                 const std::string entry=input.substr(p,end-p);
-                int family=FONT_NATIVE;
+                int family=FONT_LIBERATION;
                 for(int i=1;i<FONT_COUNT;++i)
                     if(entry.find(FONT_RTF_NAMES[i])!=std::string::npos) family=i;
                 result[n]=family; p=end+1; continue;
@@ -4216,7 +4242,7 @@ namespace
             }
         }
         struct State { TextStyle style; int align=0; int indent=0; float spacing=1.0f; int listId=0; int paragraphStyle=-1; int uc=1; bool skip=false; };
-        int defaultFamily=FONT_NATIVE;
+        int defaultFamily=FONT_LIBERATION;
         State st; std::vector<State> stack; out.clear(); styles.clear(); indents.clear(); alignments.clear(); spacings.clear(); listIds.clear(); textStyleIds.clear();
         indents[0]=0; alignments[0]=0; spacings[0]=1.0f;
         auto recordParagraphFormat=[&]()
@@ -4287,14 +4313,14 @@ namespace
             else if(word=="deff" && hasNumber)
             {
                 const auto f=importedFontFamilies.find(number);
-                defaultFamily=f==importedFontFamilies.end()?FONT_NATIVE:f->second;
+                defaultFamily=f==importedFontFamilies.end()?FONT_LIBERATION:f->second;
                 st.style.family=defaultFamily;
             }
             else if(word=="plain") { st.style=TextStyle{}; st.style.family=defaultFamily; }
             else if(word=="f" && hasNumber)
             {
                 const auto f=importedFontFamilies.find(number);
-                st.style.family=f==importedFontFamilies.end()?FONT_NATIVE:f->second;
+                st.style.family=f==importedFontFamilies.end()?FONT_LIBERATION:f->second;
             }
             else if(word=="b") st.style.bold=!hasNumber||number!=0;
             else if(word=="i") st.style.italic=!hasNumber||number!=0;
@@ -4423,6 +4449,8 @@ namespace
 \pard\sa140\par
 \pard\sa100 Esta licencia se aplica \u250?nicamente a los elementos de Laura sobre los que su titular tenga derechos suficientes para conceder estos permisos. Los componentes, bibliotecas, herramientas, tipograf\u237?as y dem\u225?s materiales de terceros mantienen sus propias licencias y condiciones. Nada de esta licencia pretende restringir derechos que sus respectivos titulares hayan concedido bajo otras licencias.\par
 \pard\sa140\par
+\pard\sa100 Liberation Sans, Liberation Mono y Lora: SIL Open Font License 1.1. Special Elite (Brian J. Bonislawsky / Astigmatic): Apache License 2.0. Las conversiones BCFNT mantienen las licencias originales, sin quedar sujetas a las restricciones propias de Laura. Los textos originales y los avisos de autor\u237?a se reproducen al final del documento.\par
+\pard\sa140\par
 \pard\sa120\b 6. AUSENCIA DE GARANT\u205?A Y LIMITACI\u211?N DE RESPONSABILIDAD\b0\par
 \pard\sa140\par
 \pard\sa100 Laura se proporciona \u171?tal cual\u187?, sin garant\u237?as expresas ni impl\u237?citas, en la medida permitida por la legislaci\u243?n aplicable. En la medida permitida por dicha legislaci\u243?n, el titular no ser\u225? responsable por da\u241?os o perjuicios derivados del uso, imposibilidad de uso, modificaci\u243?n o redistribuci\u243?n autorizada del programa.\par
@@ -4482,6 +4510,8 @@ namespace
 \pard\sa140\par
 \pard\sa100 This license applies only to those elements of Laura for which its rights holder has sufficient rights to grant these permissions. Third-party components, libraries, tools, fonts, and other materials remain subject to their own licenses and terms. Nothing in this license is intended to restrict rights granted by their respective holders under other licenses.\par
 \pard\sa140\par
+\pard\sa100 Liberation Sans, Liberation Mono and Lora: SIL Open Font License 1.1. Special Elite (Brian J. Bonislawsky / Astigmatic): Apache License 2.0. BCFNT conversions retain their original licenses and are not subject to Laura's own restrictions. Original license texts and copyright notices appear at the end of this document.\par
+\pard\sa140\par
 \pard\sa120\b 6. DISCLAIMER OF WARRANTY AND LIMITATION OF LIABILITY\b0\par
 \pard\sa140\par
 \pard\sa100 Laura is provided "as is", without express or implied warranties, to the extent permitted by applicable law. To the extent permitted by that law, the rights holder shall not be liable for damages arising from use, inability to use, modification, or authorized redistribution of the program.\par
@@ -4504,8 +4534,36 @@ namespace
         FILE* file=std::fopen(licensePath,"wb");
         if(!file) return false;
 
-        const std::size_t size=sizeof(licenseRtf)-1;
-        const std::size_t written=std::fwrite(licenseRtf,1,size,file);
+        std::string license(licenseRtf);
+        license.pop_back();
+        struct FontLicense { const char* title; const char* filename; };
+        const FontLicense fontLicenses[]={
+            {"Liberation Sans / Liberation Mono - SIL OFL 1.1","Liberation-OFL.txt"},
+            {"Lora - SIL OFL 1.1","Lora-OFL.txt"},
+            {"Special Elite - Apache 2.0","SpecialElite-Apache.txt"}
+        };
+        license+="\\page\\pard\\sa120\\b THIRD-PARTY FONT LICENSES / LICENCIAS TIPOGRAFICAS\\b0\\par\n";
+        for(const auto& entry:fontLicenses)
+        {
+            license+="\\pard\\sa120\\b "+rtfEscapeText(entry.title)+"\\b0\\par\n";
+            if(std::strcmp(entry.filename,"SpecialElite-Apache.txt")==0)
+                license+="\\pard\\sa100 Copyright (c) 2010 by Brian J. Bonislawsky DBA Astigmatic (AOETI). All rights reserved. Available under the Apache 2.0 licence.\\par\n";
+            const std::string path=std::string("romfs:/fonts/credits/")+entry.filename;
+            FILE* source=std::fopen(path.c_str(),"rb");
+            if(source)
+            {
+                std::string contents; char buf[1024]; std::size_t n;
+                while((n=std::fread(buf,1,sizeof(buf),source))>0) contents.append(buf,n);
+                std::fclose(source);
+                contents.erase(std::remove(contents.begin(),contents.end(),'\r'),contents.end());
+                license+="\\pard\\sa40 "+rtfEscapeText(contents)+"\\par\n";
+            }
+            else license+="\\pard Original license not available in this build / Licencia original no disponible en esta compilacion.\\par\n";
+            license+="\\pard\\sa120\\par\n";
+        }
+        license+="}";
+        const std::size_t size=license.size();
+        const std::size_t written=std::fwrite(license.data(),1,size,file);
         const int closeResult=std::fclose(file);
         if(written!=size || closeResult!=0)
         {
@@ -4651,7 +4709,7 @@ namespace
         cursorPosition=firstVisibleLine=0; preferredVerticalColumn=-1;
         hasSelection=selectionMode=false; selectionAnchor=0;
         typingFontSize=12.0f;
-        typingFamily=FONT_NATIVE;
+        typingFamily=FONT_LIBERATION;
         typingTextColor=COLOR_CARBON;
         typingBackgroundColor=COLOR_BLANCO;
         boldEnabled=italicEnabled=underlineEnabled=false;
@@ -5180,7 +5238,7 @@ namespace
         selectionAnchor=0;
         boldEnabled=italicEnabled=underlineEnabled=false;
         typingFontSize=12.0f;
-        typingFamily=FONT_NATIVE;
+        typingFamily=FONT_LIBERATION;
         typingTextColor=COLOR_CARBON;
         typingBackgroundColor=COLOR_BLANCO;
         undoHistory.clear();
@@ -5576,7 +5634,7 @@ namespace
         if(!mainMenuEnglish)
         {
             paragraphs={
-                {{"«",COLOR_CARBON,false,false,false},{"Laura",COLOR_LAURA,true,false,false},{"» es un procesador de textos diseñado para Nintendo 3DS. Posee herramientas esenciales para la edición básica de texto: ",COLOR_CARBON,false,false,false},{"negrita",COLOR_CARBON,true,false,false},{", ",COLOR_CARBON,false,false,false},{"cursiva",COLOR_CARBON,false,true,false},{", ",COLOR_CARBON,false,false,false},{"subrayado",COLOR_CARBON,false,false,true},{", alineación, interlineado, color y tamaño de fuente, entre otras. Sus archivos se exportan en formato RTF (Rich Text Format).",COLOR_CARBON,false,false,false}},
+                {{"«",COLOR_CARBON,false,false,false},{"Laura",COLOR_LAURA,true,false,false},{"» es un procesador de textos diseñado para Nintendo 3DS. Posee herramientas esenciales para la edición básica de texto: ",COLOR_CARBON,false,false,false},{"negrita",COLOR_CARBON,true,false,false},{", ",COLOR_CARBON,false,false,false},{"cursiva",COLOR_CARBON,false,true,false},{", ",COLOR_CARBON,false,false,false},{"subrayado",COLOR_CARBON,false,false,true},{", alineación, interlineado, tamaño, color y tipo de fuente, entre otras. Sus archivos se exportan en formato RTF (Rich Text Format).",COLOR_CARBON,false,false,false}},
                 {{"Este software ha sido diseñado ergonómicamente en torno a la consola, contando con un teclado táctil de tres capas y funciones de acceso rápido mediante botones físicos.",COLOR_CARBON,false,false,false}},
                 {{"Los botones ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" y ",COLOR_CARBON,false,false,false},{"ZL",COLOR_NARANJA,true,false,false},{" sirven como ",COLOR_CARBON,false,false,false},{"modificadores",COLOR_NARANJA,true,false,false},{", tanto para el teclado como para los botones. El diagrama superior muestra las funciones disponibles.",COLOR_CARBON,false,false,false}},
                 {{"Laura admite tamaños de fuente entre 8 y 48 puntos. Al importar un documento RTF, los tamaños inferiores a 8 puntos se ajustan al mínimo y los superiores a 48 puntos se limitan al máximo. Por ello, la apariencia del documento importado puede variar respecto del archivo original.",COLOR_CARBON,false,false,false}},
@@ -5585,7 +5643,7 @@ namespace
         else
         {
             paragraphs={
-                {{"«",COLOR_CARBON,false,false,false},{"Laura",COLOR_LAURA,true,false,false},{"» is a word processor designed for the Nintendo 3DS. It includes essential tools for basic text editing: ",COLOR_CARBON,false,false,false},{"bold",COLOR_CARBON,true,false,false},{", ",COLOR_CARBON,false,false,false},{"italic",COLOR_CARBON,false,true,false},{", ",COLOR_CARBON,false,false,false},{"underline",COLOR_CARBON,false,false,true},{", alignment, line spacing, font color and font size, among others. Documents are exported in RTF (Rich Text Format).",COLOR_CARBON,false,false,false}},
+                {{"«",COLOR_CARBON,false,false,false},{"Laura",COLOR_LAURA,true,false,false},{"» is a word processor designed for the Nintendo 3DS. It includes essential tools for basic text editing: ",COLOR_CARBON,false,false,false},{"bold",COLOR_CARBON,true,false,false},{", ",COLOR_CARBON,false,false,false},{"italic",COLOR_CARBON,false,true,false},{", ",COLOR_CARBON,false,false,false},{"underline",COLOR_CARBON,false,false,true},{", alignment, line spacing, font size, color and typeface, among others. Documents are exported in RTF (Rich Text Format).",COLOR_CARBON,false,false,false}},
                 {{"This software has been ergonomically designed around the console. It features a three-layer touch keyboard and quick-access functions through physical buttons.",COLOR_CARBON,false,false,false}},
                 {{"The ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" and ",COLOR_CARBON,false,false,false},{"ZL",COLOR_NARANJA,true,false,false},{" buttons act as ",COLOR_CARBON,false,false,false},{"modifiers",COLOR_NARANJA,true,false,false},{" for both the keyboard and physical controls. The upper diagram shows the available functions.",COLOR_CARBON,false,false,false}},
                 {{"Laura supports font sizes from 8 to 48 points. When importing an RTF document, sizes below 8 points are raised to the minimum and sizes above 48 points are limited to the maximum. As a result, the appearance of the imported document may differ from the original file.",COLOR_CARBON,false,false,false}},
@@ -5692,7 +5750,8 @@ namespace
                 {{"Se permite descargar, utilizar y redistribuir copias íntegras de Laura, sin modificaciones y conservando los avisos de autoría y la licencia.",COLOR_CARBON,false,false,false}},
                 {{"El código puede estudiarse y modificarse exclusivamente para uso personal y privado. Las versiones modificadas no pueden compartirse ni distribuirse.",COLOR_CARBON,false,false,false}},
                 {{"Se prohíbe todo uso comercial: vender el programa, cobrar por su acceso o distribución, integrarlo en productos o servicios comerciales o explotarlo con fines de lucro.",COLOR_CARBON,false,false,false}},
-                {{"Los componentes de terceros conservan sus propias licencias. Consulta el archivo LICENSE para conocer las condiciones completas.",COLOR_CARBON,false,false,false}}
+                {{"Los componentes de terceros conservan sus propias licencias. Consulta el archivo LICENSE para conocer las condiciones completas.",COLOR_CARBON,false,false,false}},
+                {{"Tipografías: Liberation Sans y Liberation Mono (Liberation Fonts) y Lora (The Lora Project Authors), bajo SIL Open Font License 1.1. Special Elite (Brian J. Bonislawsky / Astigmatic), bajo Apache 2.0. Las conversiones BCFNT conservan estas licencias, independientes de la licencia de Laura.",COLOR_CARBON,false,false,false}}
             };
         }
         else
@@ -5707,7 +5766,8 @@ namespace
                 {{"You may download, use and redistribute complete, unmodified copies of Laura, provided that copyright and license notices are preserved.",COLOR_CARBON,false,false,false}},
                 {{"You may study and modify the source code exclusively for your own personal and private use. Modified versions may not be shared or distributed.",COLOR_CARBON,false,false,false}},
                 {{"All commercial use is prohibited: selling the program, charging for access or distribution, including it in commercial products or services, or exploiting it for profit.",COLOR_CARBON,false,false,false}},
-                {{"Third-party components remain subject to their own licenses. See the LICENSE file for the complete terms.",COLOR_CARBON,false,false,false}}
+                {{"Third-party components remain subject to their own licenses. See the LICENSE file for the complete terms.",COLOR_CARBON,false,false,false}},
+                {{"Typefaces: Liberation Sans and Liberation Mono (Liberation Fonts) and Lora (The Lora Project Authors), under the SIL Open Font License 1.1. Special Elite (Brian J. Bonislawsky / Astigmatic), under Apache 2.0. BCFNT conversions retain these licenses, independently of Laura's license.",COLOR_CARBON,false,false,false}}
             };
         }
 
@@ -6537,7 +6597,7 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
     manualFadeStart=0;
     formatDropdown=0;
     typingFontSize=12.0f;
-    typingFamily=FONT_NATIVE;
+    typingFamily=FONT_LIBERATION;
     typingTextColor=COLOR_CARBON;
     typingBackgroundColor=COLOR_BLANCO;
     sliderCalibrated=false;

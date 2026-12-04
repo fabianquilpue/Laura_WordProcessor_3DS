@@ -41,7 +41,7 @@ jobs:
           fetch "$liberation_url" /tmp/laura-fonts/liberation.tar.gz
           tar -xzf /tmp/laura-fonts/liberation.tar.gz -C /tmp/laura-fonts
           lib=/tmp/laura-fonts/liberation-fonts-ttf-2.1.5
-          for family in LiberationSans; do
+          for family in LiberationSans LiberationMono; do
             for face in Regular Bold Italic BoldItalic; do
               cp "$lib/$family-$face.ttf" fuentes/originales/
             done
@@ -60,7 +60,7 @@ jobs:
           grep -qi 'SIL OPEN FONT LICENSE' fuentes/licencias/Lora-OFL.txt
           grep -qi 'Apache License' fuentes/licencias/SpecialElite-Apache.txt
           printf 'Liberation 2.1.5: %s\nLora: %s\nSpecial Elite: %s\n' "$liberation_url" "$lora_url" "$special_url" > fuentes/ORIGENES.txt
-          test "$(find fuentes/originales -name '*.ttf' | wc -l)" -eq 9
+          test "$(find fuentes/originales -name '*.ttf' | wc -l)" -eq 13
       - name: Localizar conversor mkbcfnt
         run: |
           set -euo pipefail
@@ -95,7 +95,7 @@ jobs:
           print("All keyboard codepoints included:",keys<=glyphs)
           assert keys<=glyphs
           PY
-      - name: Convertir las nueve variantes a tres resoluciones
+      - name: Convertir las trece variantes a tres resoluciones
         run: |
           set -euo pipefail
           export PATH="$DEVKITPRO/tools/bin:$PATH"
@@ -106,6 +106,7 @@ jobs:
               base="$(basename "$src" .ttf)"
               case "$base" in
                 LiberationSans-*) dst="LauraSans-$(echo "$base" | cut -d- -f2-)" ;;
+                LiberationMono-*) dst="LauraMono-$(echo "$base" | cut -d- -f2-)" ;;
                 Lora-*) dst="LauraSerif-$(echo "$base" | cut -d- -f2-)" ;;
                 SpecialElite-*) dst="LauraTypewriter-$(echo "$base" | cut -d- -f2-)" ;;
                 *) exit 1 ;;
@@ -124,18 +125,18 @@ jobs:
           from hashlib import sha256
           root=Path("fuentes")
           originals=sorted((root/"originales").glob("*.ttf"))
-          assert len(originals)==9
+          assert len(originals)==13
           for p in originals:
               assert p.read_bytes()[:4]==b"\x00\x01\x00\x00", f"TTF invalido: {p}"
           converted=[]
-          summary=["size_pt,total_bytes,liberation_sans_bytes,lora_bytes,special_elite_bytes"]
+          summary=["size_pt,total_bytes,liberation_sans_bytes,liberation_mono_bytes,lora_bytes,special_elite_bytes"]
           for size in (20,24,30):
               files=sorted((root/"bcfnt"/str(size)).glob("*.bcfnt"))
-              assert len(files)==9
+              assert len(files)==13
               for p in files:
                   assert p.read_bytes()[:4]==b"CFNT", f"BCFNT invalido: {p}"
               converted+=files
-              totals=[sum(p.stat().st_size for p in files if p.name.startswith(prefix)) for prefix in ("LauraSans-","LauraSerif-","LauraTypewriter-")]
+              totals=[sum(p.stat().st_size for p in files if p.name.startswith(prefix)) for prefix in ("LauraSans-","LauraMono-","LauraSerif-","LauraTypewriter-")]
               row=",".join(map(str,[size,sum(totals),*totals]))
               summary.append(row)
           (root/"COMPARACION.csv").write_text("\n".join(summary)+"\n")
@@ -218,11 +219,12 @@ jobs:
           set -eu
           mkdir -p romfs/fonts/credits
           cp /tmp/laura-font-artifact/bcfnt/24/LauraSans-*.bcfnt romfs/fonts/
+          cp /tmp/laura-font-artifact/bcfnt/24/LauraMono-*.bcfnt romfs/fonts/
           cp /tmp/laura-font-artifact/bcfnt/24/LauraSerif-*.bcfnt romfs/fonts/
           cp /tmp/laura-font-artifact/bcfnt/30/LauraTypewriter-Regular.bcfnt romfs/fonts/
           cp /tmp/laura-font-artifact/licencias/* romfs/fonts/credits/
           cp /tmp/laura-font-artifact/ORIGENES.txt /tmp/laura-font-artifact/CONVERSION.txt romfs/fonts/credits/
-          test "$(find romfs/fonts -name '*.bcfnt' | wc -l)" -eq 9
+          test "$(find romfs/fonts -name '*.bcfnt' | wc -l)" -eq 13
           du -sh romfs/fonts
 
       - name: Identificar version del codigo
