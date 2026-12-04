@@ -1,0 +1,117 @@
+name: Preparar fuentes Laura (experimental)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - work/fuentes
+    paths:
+      - '.github/workflows/fonts.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  fonts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    container:
+      image: devkitpro/devkitarm:latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Descargar fuentes originales y licencias
+        env:
+          LORA_REF: 2d53b449b60e185b39f671b44fded83e0910ad30
+          GOOGLE_FONTS_REF: 4662aa00aa3cbe69de11428b65ead922c2ab9683
+        run: |
+          set -euo pipefail
+          mkdir -p fuentes/{originales,bcfnt,licencias} /tmp/laura-fonts
+          fetch() {
+            curl --fail --location --retry 3 --connect-timeout 20 --max-time 120 --silent --show-error "$1" -o "$2"
+            test -s "$2"
+          }
+          liberation_url=https://github.com/liberationfonts/liberation-fonts/files/7261482/liberation-fonts-ttf-2.1.5.tar.gz
+          fetch "$liberation_url" /tmp/laura-fonts/liberation.tar.gz
+          tar -xzf /tmp/laura-fonts/liberation.tar.gz -C /tmp/laura-fonts
+          lib=/tmp/laura-fonts/liberation-fonts-ttf-2.1.5
+          for family in LiberationSans LiberationMono; do
+            for face in Regular Bold Italic BoldItalic; do
+              cp "$lib/$family-$face.ttf" fuentes/originales/
+            done
+          done
+          cp "$lib/LICENSE" fuentes/licencias/Liberation-OFL.txt
+          lora_url="https://raw.githubusercontent.com/cyrealtype/Lora-Cyrillic/$LORA_REF"
+          for face in Regular Bold Italic BoldItalic; do
+            fetch "$lora_url/fonts/ttf/Lora-$face.ttf" "fuentes/originales/Lora-$face.ttf"
+          done
+          fetch "$lora_url/OFL.txt" fuentes/licencias/Lora-OFL.txt
+          special_url="https://raw.githubusercontent.com/google/fonts/$GOOGLE_FONTS_REF/apache/specialelite"
+          fetch "$special_url/SpecialElite-Regular.ttf" fuentes/originales/SpecialElite-Regular.ttf
+          fetch "$special_url/LICENSE.txt" fuentes/licencias/SpecialElite-Apache.txt
+          fetch "$special_url/METADATA.pb" fuentes/licencias/SpecialElite-METADATA.pb
+          grep -qi 'SIL OPEN FONT LICENSE' fuentes/licencias/Liberation-OFL.txt
+          grep -qi 'SIL OPEN FONT LICENSE' fuentes/licencias/Lora-OFL.txt
+          grep -qi 'Apache License' fuentes/licencias/SpecialElite-Apache.txt
+          printf 'Liberation 2.1.5: %s\nLora: %s\nSpecial Elite: %s\n' "$liberation_url" "$lora_url" "$special_url" > fuentes/ORIGENES.txt
+          test "$(find fuentes/originales -name '*.ttf' | wc -l)" -eq 13
+      - name: Localizar conversor mkbcfnt
+        run: |
+          set -euo pipefail
+          export PATH="$DEVKITPRO/tools/bin:$PATH"
+          if ! command -v mkbcfnt >/dev/null 2>&1; then
+            dkp-pacman -Sy --noconfirm tex3ds
+          fi
+          command -v mkbcfnt
+          mkbcfnt --version
+      - name: Convertir las 13 variantes a BCFNT
+        run: |
+          set -euo pipefail
+          export PATH="$DEVKITPRO/tools/bin:$PATH"
+          # Nombres derivados experimentales: no utilizar nombres reservados OFL
+          # para las conversiones. No implica ninguna decision sobre la interfaz.
+          printf 'Original TTF | BCFNT derivado | Rasterizacion\n' > fuentes/CONVERSION.txt
+          for src in fuentes/originales/*.ttf; do
+            base="$(basename "$src" .ttf)"
+            case "$base" in
+              LiberationSans-*) dst="LauraSans-$(echo "$base" | cut -d- -f2-)" ;;
+              LiberationMono-*) dst="LauraMono-$(echo "$base" | cut -d- -f2-)" ;;
+              Lora-*) dst="LauraSerif-$(echo "$base" | cut -d- -f2-)" ;;
+              SpecialElite-*) dst="LauraTypewriter-$(echo "$base" | cut -d- -f2-)" ;;
+              *) exit 1 ;;
+            esac
+            mkbcfnt -s 30 -o "fuentes/bcfnt/$dst.bcfnt" "$src"
+            test -s "fuentes/bcfnt/$dst.bcfnt"
+            printf '%s.ttf | %s.bcfnt | 30 pt\n' "$base" "$dst" >> fuentes/CONVERSION.txt
+          done
+          printf '\nExperimental bitmap conversion for Nintendo 3DS using mkbcfnt. Original TTFs unchanged. Derived files retain the source font license; names are provisional and do not identify the original authors as endorsing the conversion.\n' >> fuentes/CONVERSION.txt
+      - name: Verificar formatos y generar inventario
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          from hashlib import sha256
+          root=Path("fuentes")
+          originals=sorted((root/"originales").glob("*.ttf"))
+          converted=sorted((root/"bcfnt").glob("*.bcfnt"))
+          assert len(originals)==len(converted)==13
+          for p in originals:
+              assert p.read_bytes()[:4] == b"\x00\x01\x00\x00", f"TTF invalido: {p}"
+          for p in converted:
+              assert p.read_bytes()[:4] == b"CFNT", f"BCFNT invalido: {p}"
+          with (root/"SHA256SUMS.txt").open("w",encoding="utf-8") as f:
+              for p in originals+converted+sorted((root/"licencias").glob("*")):
+                  data=p.read_bytes()
+                  line=f"{sha256(data).hexdigest()}  {p.relative_to(root)}"
+                  print(line, f"({len(data)} bytes)")
+                  f.write(line+"\n")
+          PY
+          du -sh fuentes/originales fuentes/bcfnt
+      - name: Publicar fuentes y licencias
+        uses: actions/upload-artifact@v4
+        with:
+          name: Laura-Fuentes-Experimentales
+          path: fuentes/
+          if-no-files-found: error
+          retention-days: 90
