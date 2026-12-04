@@ -19,8 +19,8 @@ namespace
     constexpr u32 COLOR_CARBON =
         C2D_Color32(30, 30, 30, 255);
 
-    constexpr u32 COLOR_MUSGO =
-        C2D_Color32(78, 122, 101, 255);
+    constexpr u32 COLOR_LAURA =
+        C2D_Color32(112, 133, 115, 255);
 
     constexpr u32 COLOR_ROJO =
         C2D_Color32(170, 55, 55, 255);
@@ -97,13 +97,13 @@ namespace
 
     void drawWelcomeBottomFrame()
     {
-        const u32 lightEdge=C2D_Color32(139,169,145,255);
-        const u32 darkEdge=C2D_Color32(39,73,53,255);
+        const u32 lightEdge=C2D_Color32(151,167,153,255);
+        const u32 darkEdge=C2D_Color32(76,95,79,255);
         // Marco perimetral completo, sin invadir el área útil de la pantalla.
-        C2D_DrawRectSolid(0.0f,0.0f,0.10f,BOTTOM_WIDTH,4.0f,COLOR_MUSGO);
-        C2D_DrawRectSolid(0.0f,236.0f,0.10f,BOTTOM_WIDTH,4.0f,COLOR_MUSGO);
-        C2D_DrawRectSolid(0.0f,0.0f,0.10f,4.0f,SCREEN_HEIGHT,COLOR_MUSGO);
-        C2D_DrawRectSolid(316.0f,0.0f,0.10f,4.0f,SCREEN_HEIGHT,COLOR_MUSGO);
+        C2D_DrawRectSolid(0.0f,0.0f,0.10f,BOTTOM_WIDTH,4.0f,COLOR_LAURA);
+        C2D_DrawRectSolid(0.0f,236.0f,0.10f,BOTTOM_WIDTH,4.0f,COLOR_LAURA);
+        C2D_DrawRectSolid(0.0f,0.0f,0.10f,4.0f,SCREEN_HEIGHT,COLOR_LAURA);
+        C2D_DrawRectSolid(316.0f,0.0f,0.10f,4.0f,SCREEN_HEIGHT,COLOR_LAURA);
         C2D_DrawRectSolid(4.0f,4.0f,0.11f,312.0f,1.0f,lightEdge);
         C2D_DrawRectSolid(4.0f,235.0f,0.11f,312.0f,1.0f,darkEdge);
         C2D_DrawRectSolid(4.0f,4.0f,0.11f,1.0f,232.0f,lightEdge);
@@ -162,7 +162,7 @@ namespace
 
         const u32 breathingColor = interpolateColor(
             247, 245, 238,
-            78, 122, 101,
+            112, 133, 115,
             breathIntensity
         );
 
@@ -237,7 +237,7 @@ namespace
             static_cast<float>((osGetTime()%BREATH_DURATION))*6.28318530718f/
             static_cast<float>(BREATH_DURATION))+1.0f)*0.5f;
         const u32 transitionBreathingColor=interpolateColor(
-            247,245,238,78,122,101,0.025f+transitionWave*0.975f
+            247,245,238,112,133,115,0.025f+transitionWave*0.975f
         );
         drawCenteredText(
             &instructionSpanishText,
@@ -369,7 +369,7 @@ namespace
 
             drawCenteredText(
                 &instructionText,
-                BOTTOM_WIDTH, 110.0f, 0.38f, COLOR_MUSGO
+                BOTTOM_WIDTH, 110.0f, 0.38f, COLOR_LAURA
             );
 
             C3D_FrameEnd(0);

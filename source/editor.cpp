@@ -512,6 +512,13 @@ namespace
             else if(e.first>=b) adjusted[e.first-removed]=e.second;
         }
         paragraphListIds.swap(adjusted);
+        // Una unión de párrafos puede desplazar un marcador al interior del texto.
+        for(auto it=paragraphListIds.begin();it!=paragraphListIds.end();)
+        {
+            if(it->first>document.size() || getParagraphStart(it->first)!=it->first)
+                it=paragraphListIds.erase(it);
+            else ++it;
+        }
         const std::size_t paragraph=getParagraphStart(a);
         if(mergedListId>0) paragraphListIds[paragraph]=mergedListId;
         else paragraphListIds.erase(paragraph);
@@ -2780,7 +2787,8 @@ namespace
         {
             drawKey({x,y,w,23},"",false);
             drawCenteredTextInRect(label,x,y,w-16,23,0.38f,COLOR_CARBON,0.90f);
-            C2D_DrawTriangle(x+w-12,y+10,COLOR_CARBON,x+w-5,y+10,COLOR_CARBON,x+w-8.5f,y+14,COLOR_CARBON,0.90f);
+            for(int row=0;row<4;++row)
+                C2D_DrawRectSolid(x+w-12+row,y+10+row,0.90f,7.0f-2.0f*row,1,COLOR_CARBON);
         };
         dropdownButton(170,71,132,listOptionLabel(listStyleOf(getParagraphListId(cursorPosition))));
         drawText(uiText("FUENTE"),18,102,0.38f,COLOR_CARBON);
@@ -4900,8 +4908,7 @@ namespace
 
     int drawFlowTextPage(const std::vector<std::vector<ManualRun>>& paragraphs,
                           int targetPage,int desiredPages,int& totalPages,float scale,float lineHeight,
-                          float top,float bottom,float firstParagraphExtraGap=0.0f,
-                          bool oneParagraphPerPage=false)
+                          float top,float bottom,float firstParagraphExtraGap=0.0f)
     {
         (void)desiredPages; // La cantidad de páginas se determina por el flujo real de párrafos.
         constexpr float left=20.0f,right=300.0f;
@@ -4950,38 +4957,21 @@ namespace
             paragraphHeights[p]=static_cast<float>(lines)*lineHeight;
         }
 
-        // El Manual aprobado usa exactamente tres pantallas: cada bloque
-        // de contenido ocupa su propia página. Las demás secciones conservan
-        // la paginación secuencial automática.
         std::vector<std::pair<int,int>> pageRanges;
-        if(oneParagraphPerPage)
+        int pageStart=0;
+        float pageHeight=0.0f;
+        for(int p=0;p<paragraphCount;++p)
         {
-            for(int p=0;p<paragraphCount;++p)
-                pageRanges.push_back({p,p+1});
-        }
-        else
-        {
-            // Paginación secuencial: conserva el orden original y coloca cada
-            // párrafo completo en la página actual mientras quepa.
-            int pageStart=0;
-            float pageHeight=0.0f;
-            for(int p=0;p<paragraphCount;++p)
+            const float itemHeight=paragraphHeights[p]+(p>pageStart?paragraphGap:0.0f)+(p==0?firstParagraphExtraGap:0.0f);
+            if(p>pageStart && pageHeight+itemHeight>availableHeight+0.01f)
             {
-                const float itemHeight=paragraphHeights[p]+(p>pageStart?paragraphGap:0.0f)+(p==0?firstParagraphExtraGap:0.0f);
-                if(p>pageStart && pageHeight+itemHeight>availableHeight+0.01f)
-                {
-                    pageRanges.push_back({pageStart,p});
-                    pageStart=p;
-                    pageHeight=paragraphHeights[p];
-                }
-                else
-                {
-                    pageHeight+=itemHeight;
-                }
+                pageRanges.push_back({pageStart,p});
+                pageStart=p;
+                pageHeight=paragraphHeights[p];
             }
-            if(pageStart<paragraphCount)
-                pageRanges.push_back({pageStart,paragraphCount});
+            else pageHeight+=itemHeight;
         }
+        if(pageStart<paragraphCount) pageRanges.push_back({pageStart,paragraphCount});
         if(pageRanges.empty())
             pageRanges.push_back({0,paragraphCount});
 
@@ -5203,8 +5193,6 @@ namespace
         drawFullScreenPanel(0.20f);
         drawMenuBanner(mainMenuEnglish?"USER MANUAL":"MANUAL DEL USUARIO",8.0f,27.0f,0.44f);
         drawBannerCloseButton(8.0f,27.0f,0.99f);
-        // Mantener el segundo párrafo (bold, italic y underline) en la primera
-        // página del User manual: usar solo la separación normal entre párrafos.
         drawPaginatedManual(paragraphs);
         manualPage=std::max(0,std::min(manualPage,manualTotalPages-1));
         drawPageNavigationButtons(manualPage,manualTotalPages,manualPageActionSelection);
