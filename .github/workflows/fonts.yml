@@ -7,6 +7,9 @@ on:
       - work/fuentes
     paths:
       - '.github/workflows/fonts.yml'
+      - 'source/**'
+      - 'include/**'
+      - 'Makefile'
 
 permissions:
   contents: read
@@ -150,3 +153,194 @@ jobs:
           path: fuentes/
           if-no-files-found: error
           retention-days: 90
+
+  build:
+    needs: fonts
+    name: Compilacion experimental con fuentes
+
+    runs-on: ubuntu-latest
+
+    container:
+      image: devkitpro/devkitarm:latest
+
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+
+      - name: Recuperar fuentes optimizadas de esta ejecucion
+        uses: actions/download-artifact@v4
+        with:
+          name: Laura-Fuentes-Optimizadas
+          path: /tmp/laura-font-artifact
+      - name: Preparar recursos tipograficos
+        run: |
+          set -eu
+          mkdir -p romfs/fonts/credits
+          cp /tmp/laura-font-artifact/bcfnt/24/LauraSans-*.bcfnt romfs/fonts/
+          cp /tmp/laura-font-artifact/bcfnt/24/LauraSerif-*.bcfnt romfs/fonts/
+          cp /tmp/laura-font-artifact/bcfnt/30/LauraTypewriter-Regular.bcfnt romfs/fonts/
+          cp /tmp/laura-font-artifact/licencias/* romfs/fonts/credits/
+          cp /tmp/laura-font-artifact/ORIGENES.txt /tmp/laura-font-artifact/CONVERSION.txt romfs/fonts/credits/
+          test "$(find romfs/fonts -name '*.bcfnt' | wc -l)" -eq 9
+          du -sh romfs/fonts
+
+      - name: Identificar version del codigo
+        run: |
+          echo "======================================"
+          echo "COMMIT COMPILADO"
+          echo "======================================"
+
+          echo "Commit: $GITHUB_SHA"
+          echo "Rama: $GITHUB_REF_NAME"
+          echo "Run: $GITHUB_RUN_NUMBER"
+
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git log -1 --oneline
+
+          echo "======================================"
+          echo "HUELLAS DEL CODIGO FUENTE"
+          echo "======================================"
+
+          sha256sum \
+            source/main.cpp \
+            source/editor.cpp \
+            include/editor.hpp \
+            Makefile
+
+      - name: Comprobar entorno devkitPro
+        run: |
+          echo "DEVKITPRO=$DEVKITPRO"
+          echo "DEVKITARM=$DEVKITARM"
+
+          test -f "$DEVKITARM/3ds_rules"
+          test -x "$DEVKITARM/bin/arm-none-eabi-g++"
+          test -f "$DEVKITPRO/libctru/include/3ds.h"
+
+          "$DEVKITARM/bin/arm-none-eabi-g++" --version
+          make --version
+
+          if ! command -v magick >/dev/null 2>&1 && ! command -v convert >/dev/null 2>&1; then
+            apt-get update && apt-get install -y imagemagick
+          fi
+          command -v magick || command -v convert
+
+      - name: Comprobar estructura
+        run: |
+          test -f Makefile
+          test -f source/main.cpp
+          test -f source/editor.cpp
+          test -f include/editor.hpp
+          test -f assets/icon.png
+          test -f assets/splash.png
+          test -f assets/ui/close_red.png
+          test -f assets/manual/diagram_es.png
+          test -f assets/manual/diagram_en.png
+          test -f assets/manual/manual_controls_es.png
+          test -f assets/manual/manual_controls_en.png
+          test -f assets/flags/flag_es.png
+          test -f assets/flags/flag_en.png
+          python3 - <<'PY'
+          import struct
+          from pathlib import Path
+          for filename in ("assets/flags/flag_es.png", "assets/flags/flag_en.png"):
+              data = Path(filename).read_bytes()
+              if data[:8] != bytes((137, 80, 78, 71, 13, 10, 26, 10)) or data[12:16] != b"IHDR":
+                  raise SystemExit(f"PNG inválido: {filename}")
+              width, height = struct.unpack(">II", data[16:24])
+              print(f"{filename}: {width} x {height}")
+              if (width, height) != (96, 64):
+                  raise SystemExit(f"Resolución esperada 96x64: {filename}")
+          PY
+          test -d romfs
+
+      - name: Diagnosticar hidKeysDown
+        run: |
+          export PATH="$DEVKITARM/bin:$DEVKITPRO/tools/bin:$PATH"
+
+          printf '#include <3ds.h>\\n' | \
+            arm-none-eabi-g++ \
+              -x c++ \
+              -std=gnu++17 \
+              -D__3DS__ \
+              -I"$DEVKITPRO/libctru/include" \
+              -dM -E - | grep -n 'hidKeysDown' || true
+
+          arm-none-eabi-g++ \
+            -std=gnu++17 \
+            -D__3DS__ \
+            -I"$DEVKITPRO/libctru/include" \
+            -Iinclude \
+            -E source/main.cpp \
+            -o /tmp/laura_preprocessed.cpp
+
+          grep -n -C 3 'hidKeysDown' \
+            /tmp/laura_preprocessed.cpp || true
+
+      - name: Compilar Laura
+        run: |
+          export PATH="$DEVKITARM/bin:$DEVKITPRO/tools/bin:$PATH"
+
+          make clean
+          make V=1 -j1
+
+      - name: Comprobar archivos compilados
+        run: |
+          test -f Laura.3dsx
+          test -f Laura.smdh
+          test -f Laura.elf
+
+          echo "Comprobando metadatos SMDH..."
+          python3 - <<'PY'
+          from pathlib import Path
+          data = Path("Laura.smdh").read_bytes()
+          if data[:4] != b"SMDH":
+              raise SystemExit("El archivo no contiene una cabecera SMDH válida")
+          title = data[8:8 + 0x80].decode("utf-16le").rstrip(chr(0))
+          description = data[8 + 0x80:8 + 2 * 0x80].decode("utf-16le").rstrip(chr(0))
+          expected_title = "Laura"
+          expected_description = "Procesador de textos para Nintendo 3DS"
+          print(f"Título SMDH: {title}")
+          print(f"Descripción SMDH: {description}")
+          if title != expected_title:
+              raise SystemExit(f"Título incorrecto: se esperaba {expected_title!r}")
+          if description != expected_description:
+              raise SystemExit(f"Descripción incorrecta: se esperaba {expected_description!r}")
+          PY
+
+          echo "Archivos y metadatos generados correctamente."
+
+      - name: Generar identificacion de compilacion
+        run: |
+          {
+            echo "LAURA - IDENTIFICACION DE COMPILACION"
+            echo "Commit: $GITHUB_SHA"
+            echo "Rama: $GITHUB_REF_NAME"
+            echo "Run: $GITHUB_RUN_NUMBER"
+            echo "Fecha UTC: $(date -u)"
+            echo ""
+            echo "HUELLAS DEL CODIGO FUENTE"
+            sha256sum \
+              source/main.cpp \
+              source/editor.cpp \
+              include/editor.hpp \
+              Makefile
+            echo ""
+            echo "HUELLAS DE LOS EJECUTABLES"
+            sha256sum \
+              Laura.3dsx \
+              Laura.smdh \
+              Laura.elf
+          } > LAURA_BUILD_INFO.txt
+
+          cat LAURA_BUILD_INFO.txt
+
+      - name: Publicar archivos compilados
+        uses: actions/upload-artifact@v4
+        with:
+          name: Laura-Fuentes-3DS-${{ github.run_number }}-${{ github.sha }}
+          path: |
+            Laura.3dsx
+            Laura.smdh
+            Laura.elf
+            LAURA_BUILD_INFO.txt
+          if-no-files-found: error
