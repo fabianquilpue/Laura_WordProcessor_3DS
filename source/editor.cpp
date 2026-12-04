@@ -73,6 +73,7 @@ namespace
     C3D_RenderTarget* topScreen = nullptr;
     C3D_RenderTarget* bottomScreen = nullptr;
     C2D_TextBuf textBuffer = nullptr;
+    C2D_TextBuf fontMeasureBuffer = nullptr;
     bool ptmuAvailable = false;
     C2D_SpriteSheet closeIconSheet = nullptr;
     C2D_SpriteSheet aboutLogoSheet = nullptr;
@@ -114,7 +115,58 @@ namespace
         float size = 12.0f;
         u32 color = COLOR_CARBON;
         u32 background = COLOR_BLANCO;
+        int family=0;
     };
+    enum FontFamily { FONT_NATIVE,FONT_LIBERATION,FONT_LORA,FONT_SPECIAL,FONT_COUNT };
+    constexpr const char* FONT_NAMES[]={"Nintendo 3DS","Liberation Sans","Lora","Special Elite"};
+    constexpr const char* FONT_RTF_NAMES[]={"Arial","Liberation Sans","Lora","Special Elite"};
+    constexpr const char* FONT_FILES[]={"","LauraSans","LauraSerif","LauraTypewriter"};
+    constexpr const char* FONT_FACES[]={"Regular","Bold","Italic","BoldItalic"};
+    C2D_Font loadedFonts[FONT_COUNT][4]={};
+    bool attemptedFonts[FONT_COUNT][4]={};
+    int validFamily(int f) { return f>=0 && f<FONT_COUNT?f:FONT_NATIVE; }
+    int fontFace(const TextStyle& st) { return st.family==FONT_SPECIAL?0:(st.bold?1:0)+(st.italic?2:0); }
+    C2D_Font getDocumentFont(const TextStyle& st)
+    {
+        const int family=validFamily(st.family),face=fontFace(st);
+        if(family==FONT_NATIVE) return nullptr;
+        if(!attemptedFonts[family][face])
+        {
+            attemptedFonts[family][face]=true;
+            const std::string path=std::string("romfs:/fonts/")+FONT_FILES[family]+"-"+FONT_FACES[face]+".bcfnt";
+            loadedFonts[family][face]=C2D_FontLoad(path.c_str());
+            if(loadedFonts[family][face]) C2D_FontSetFilter(loadedFonts[family][face],GPU_LINEAR,GPU_LINEAR);
+        }
+        return loadedFonts[family][face];
+    }
+    u32 glyphCodepoint(const std::string& glyph)
+    {
+        if(glyph.empty()) return 0;
+        const unsigned char c=static_cast<unsigned char>(glyph[0]);
+        if(c<0x80) return c;
+        u32 cp=c&((c&0xf8)==0xf0?7:(c&0xf0)==0xe0?15:31);
+        for(std::size_t i=1;i<glyph.size();++i) cp=(cp<<6)|(static_cast<unsigned char>(glyph[i])&63);
+        return cp;
+    }
+    C2D_Font fontForGlyph(const TextStyle& style,const std::string& glyph)
+    {
+        C2D_Font f=getDocumentFont(style);
+        if(f)
+        {
+            const auto* info=C2D_FontGetInfo(f);
+            if(!info || C2D_FontGlyphIndexFromCodePoint(f,glyphCodepoint(glyph))==info->alterCharIndex) return nullptr;
+        }
+        return f;
+    }
+    void releaseDocumentFonts()
+    {
+        for(int f=1;f<FONT_COUNT;++f)
+            for(int v=0;v<4;++v)
+            {
+                if(loadedFonts[f][v]) C2D_FontFree(loadedFonts[f][v]);
+                loadedFonts[f][v]=nullptr; attemptedFonts[f][v]=false;
+            }
+    }
 
     std::map<std::size_t,TextStyle> characterStyles;
 
@@ -200,6 +252,7 @@ namespace
     std::string searchText,replaceText;
     std::size_t searchCursor=0,searchMatchStart=std::string::npos;
     float typingFontSize = 12.0f;
+    int typingFamily=FONT_NATIVE;
     u32 typingTextColor = COLOR_CARBON;
     u32 typingBackgroundColor = COLOR_BLANCO;
 
@@ -280,6 +333,7 @@ namespace
         bool bold, italic, underline;
         float typingSize;
         u32 typingColor,typingBackground;
+        int typingFamily;
     };
 
     std::vector<EditorSnapshot> undoHistory, redoHistory;
@@ -453,7 +507,7 @@ namespace
         const auto& preset=paragraphStylePreset(id);
         typingFontSize=preset.size;
         boldEnabled=preset.bold;
-        italicEnabled=preset.italic;
+        italicEnabled=preset.italic && typingFamily!=FONT_SPECIAL;
         underlineEnabled=false;
     }
 
@@ -618,7 +672,7 @@ namespace
             document,cursorPosition,selectionAnchor,hasSelection,selectionMode,
             paragraphIndents,paragraphAlignments,paragraphLineSpacing,
             paragraphListIds,paragraphTextStyles,characterStyles,boldEnabled,italicEnabled,underlineEnabled,
-            typingFontSize,typingTextColor,typingBackgroundColor
+            typingFontSize,typingTextColor,typingBackgroundColor,typingFamily
         };
     }
 
@@ -721,7 +775,7 @@ namespace
 
     float measureTextHeightAtScale(const std::string& s,float scale);
     float getCharacterGlyphHeightAt(std::size_t position);
-    float getGlyphHeightForSize(float size);
+    float documentGlyphHeight(const TextStyle& style,const std::string& glyph,float scale);
 
     TextStyle getCursorStyle();
     void syncTypingStyleToCursor();
@@ -735,7 +789,10 @@ namespace
             const auto& preset=paragraphStylePreset(getParagraphTextStyle(range.first));
             const float size=getParagraphStart(cursorPosition)==getParagraphStart(range.first)
                 ?typingFontSize:preset.size;
-            return getGlyphHeightForSize(size);
+            TextStyle style; style.size=size;
+            if(getParagraphStart(cursorPosition)==getParagraphStart(range.first))
+                style={boldEnabled,italicEnabled,underlineEnabled,size,typingTextColor,typingBackgroundColor,typingFamily};
+            return documentGlyphHeight(style,"M",TEXT_SCALE*(size/12.0f));
         }
         float maxHeight=0.0f;
         for(std::size_t p=range.first;p<range.second;)
@@ -892,6 +949,7 @@ namespace
         typingFontSize=s.typingSize;
         typingTextColor=s.typingColor;
         typingBackgroundColor=s.typingBackground;
+        typingFamily=s.typingFamily;
 
         pendingDeadKey.clear();
         preferredVerticalColumn=-1;
@@ -989,7 +1047,7 @@ namespace
             const std::size_t next=nextUTF8(value,i);
 
             styles[p+i]={boldEnabled,italicEnabled,underlineEnabled,
-                         typingFontSize,typingTextColor,typingBackgroundColor};
+                         typingFontSize,typingTextColor,typingBackgroundColor,typingFamily};
 
             i=next;
         }
@@ -1854,42 +1912,31 @@ namespace
         markModified();
     }
 
+    TextStyle getCharacterStyleAt(std::size_t position);
     void toggleStyle(bool TextStyle::*member,bool& enabled)
     {
-        if(!hasSelection)
+        const bool italic=member==&TextStyle::italic;
+        if(!hasSelection) { if(italic && typingFamily==FONT_SPECIAL) enabled=false; else enabled=!enabled; return; }
+        const auto a=selectionStart(),b=selectionEnd();
+        bool all=true,any=false;
+        for(std::size_t p=a;p<b;p=nextUTF8(document,p))
         {
-            enabled=!enabled;
-            return;
+            if(isSeparator(document[p])) continue;
+            const TextStyle st=getCharacterStyleAt(p);
+            if(italic && st.family==FONT_SPECIAL) continue;
+            any=true; if(!(st.*member)) all=false;
         }
-
-        const std::size_t a=selectionStart();
-        const std::size_t b=selectionEnd();
-
-        bool all=true;
-
-        for(std::size_t p=a;p<b;)
-        {
-            auto it=characterStyles.find(p);
-
-            if(it==characterStyles.end() || !(it->second.*member))
-            {
-                all=false;
-                break;
-            }
-
-            p=nextUTF8(document,p);
-        }
-
+        if(!any) return;
         pushUndo();
-
-        for(std::size_t p=a;p<b;)
+        for(std::size_t p=a;p<b;p=nextUTF8(document,p))
         {
-            (characterStyles[p].*member)=!all;
-            p=nextUTF8(document,p);
+            if(isSeparator(document[p])) continue;
+            TextStyle st=getCharacterStyleAt(p);
+            st.*member=!(italic && st.family==FONT_SPECIAL) && !all;
+            characterStyles[p]=st;
         }
-
-        enabled=!all;
-        markModified();
+        enabled=!all && (!italic || typingFamily!=FONT_SPECIAL);
+        buildVisualLines(); updateScroll(); markModified();
     }
 
     TextStyle getCharacterStyleAt(std::size_t position)
@@ -1899,7 +1946,7 @@ namespace
             return it->second;
 
         return {boldEnabled,italicEnabled,underlineEnabled,
-                typingFontSize,typingTextColor,typingBackgroundColor};
+                typingFontSize,typingTextColor,typingBackgroundColor,typingFamily};
     }
 
     TextStyle getCursorStyle()
@@ -1907,7 +1954,7 @@ namespace
         const std::size_t paragraph=getParagraphStart(cursorPosition);
         if(explicitParagraphStyle(paragraph)>=0 && getParagraphEnd(paragraph)==paragraph)
         {
-            return {boldEnabled,italicEnabled,underlineEnabled,typingFontSize,typingTextColor,typingBackgroundColor};
+            return {boldEnabled,italicEnabled,underlineEnabled,typingFontSize,typingTextColor,typingBackgroundColor,typingFamily};
         }
         auto it=characterStyles.find(cursorPosition);
         if(cursorPosition<document.size())
@@ -1941,6 +1988,8 @@ namespace
         const TextStyle style=getCursorStyle();
         boldEnabled=style.bold; italicEnabled=style.italic; underlineEnabled=style.underline;
         typingFontSize=style.size; typingTextColor=style.color; typingBackgroundColor=style.background;
+        typingFamily=validFamily(style.family);
+        if(typingFamily==FONT_SPECIAL) italicEnabled=false;
     }
 
     bool selectionHasMixedFontSizes(float& commonSize)
@@ -2086,50 +2135,75 @@ namespace
         return height;
     }
 
+    void measureDocumentGlyph(const TextStyle& st,const std::string& glyph,float scale,float* width,float* height)
+    {
+        const std::string ch=glyph=="\t"?" ":glyph;
+        C2D_TextBufClear(fontMeasureBuffer);
+        C2D_Text text;
+        C2D_TextFontParse(&text,fontForGlyph(st,ch),fontMeasureBuffer,ch.c_str());
+        C2D_TextGetDimensions(&text,scale,scale,width,height);
+        if(width && glyph=="\t") *width*=4.0f;
+    }
+
+    float documentGlyphHeight(const TextStyle& st,const std::string& glyph,float scale)
+    {
+        const bool custom=fontForGlyph(st,glyph)!=nullptr;
+        const int key=static_cast<int>(std::round(scale*1000.0f))*16+(custom?validFamily(st.family)*4+fontFace(st):0);
+        static std::map<int,float> cache;
+        const auto it=cache.find(key); if(it!=cache.end()) return it->second;
+        float h=0.0f; TextStyle sample=st; if(!custom) sample.family=FONT_NATIVE;
+        measureDocumentGlyph(sample,"M",scale,nullptr,&h);
+        if(cache.size()>512) cache.clear();
+        cache[key]=h; return h;
+    }
+
+    void drawDocumentGlyph(const TextStyle& st,const std::string& glyph,float x,float baseline,float scale,float depth=0.80f)
+    {
+        C2D_Font font=fontForGlyph(st,glyph);
+        if(font)
+        {
+            C2D_Text text;
+            C2D_TextFontParse(&text,font,textBuffer,glyph.c_str());
+            C2D_TextOptimize(&text);
+            C2D_DrawText(&text,C2D_WithColor|C2D_AtBaseline,x,baseline,depth,scale,scale,st.color);
+            if(st.family==FONT_SPECIAL && st.bold)
+                C2D_DrawText(&text,C2D_WithColor|C2D_AtBaseline,x+0.45f,baseline,depth+0.001f,scale,scale,st.color);
+        }
+        else
+        {
+            const float y=baseline-documentGlyphHeight(st,glyph,scale)*0.80f;
+            const bool italic=st.italic && st.family!=FONT_SPECIAL;
+            if(italic) drawItalicText(glyph.c_str(),x,y,scale,st.color,depth);
+            else drawText(glyph.c_str(),x,y,scale,st.color,depth);
+            if(st.bold)
+            {
+                if(italic) drawItalicText(glyph.c_str(),x+0.45f,y,scale,st.color,depth+0.001f);
+                else drawText(glyph.c_str(),x+0.45f,y,scale,st.color,depth+0.001f);
+            }
+        }
+    }
+
     float getCharacterGlyphHeightAt(std::size_t position)
     {
         if(position>=document.size() || isSeparator(document[position])) return 0.0f;
-        const auto it=characterStyles.find(position);
-        return getGlyphHeightForSize(it==characterStyles.end()?typingFontSize:it->second.size);
-    }
-
-    float getGlyphHeightForSize(float requestedSize)
-    {
-        const float size=std::max(MIN_FONT_SIZE,std::min(MAX_FONT_SIZE,requestedSize));
-        const int sizeKey=static_cast<int>(std::round(size*10.0f));
-        // Usar siempre la caja tipográfica de una M, no la altura visible
-        // particular de cada glifo. Así todos comparten una misma línea base.
-        static std::map<int,float> heightCache;
-        const auto cached=heightCache.find(sizeKey);
-        if(cached!=heightCache.end()) return cached->second;
-        const float height=measureTextHeightAtScale(
-            "M",TEXT_SCALE*(size/12.0f));
-        if(heightCache.size()>128) heightCache.clear();
-        heightCache[sizeKey]=height;
-        return height;
+        const TextStyle st=getCharacterStyleAt(position);
+        return documentGlyphHeight(st,document.substr(position,nextUTF8(document,position)-position),
+                    TEXT_SCALE*(std::max(MIN_FONT_SIZE,std::min(MAX_FONT_SIZE,st.size))/12.0f));
     }
 
     float getCharacterWidthAt(std::size_t position)
     {
         if(position>=document.size()) return 0.0f;
-        const std::size_t next=nextUTF8(document,position);
-        const std::string ch=document.substr(position,next-position);
-        auto it=characterStyles.find(position);
-        const float size=std::max(MIN_FONT_SIZE,std::min(MAX_FONT_SIZE,
-            it==characterStyles.end()?typingFontSize:it->second.size));
-        const float scale=TEXT_SCALE*(size/12.0f);
-        const int sizeKey=static_cast<int>(std::round(size*10.0f));
-        static std::map<std::pair<std::string,int>,float> widthCache;
-        const auto key=std::make_pair(ch,sizeKey);
-        auto cached=widthCache.find(key);
-        if(cached!=widthCache.end()) return cached->second;
-
-        const float width=ch=="\t"
-            ?measureTextWidthAtScale(" ",scale)*4.0f
-            :measureTextWidthAtScale(ch,scale);
-        if(widthCache.size()>4096) widthCache.clear();
-        widthCache[key]=width;
-        return width;
+        const auto ch=document.substr(position,nextUTF8(document,position)-position);
+        const TextStyle st=getCharacterStyleAt(position);
+        const float size=std::max(MIN_FONT_SIZE,std::min(MAX_FONT_SIZE,st.size));
+        const int k=static_cast<int>(std::round(size*10.0f))*16+validFamily(st.family)*4+fontFace(st);
+        static std::map<std::pair<std::string,int>,float> cache;
+        const auto key=std::make_pair(ch,k); const auto it=cache.find(key);
+        if(it!=cache.end()) return it->second;
+        float w=0.0f; measureDocumentGlyph(st,ch,TEXT_SCALE*(size/12.0f),&w,nullptr);
+        if(cache.size()>8192) cache.clear();
+        cache[key]=w; return w;
     }
 
     float measureStyledRangeWidth(std::size_t start,std::size_t end)
@@ -2214,15 +2288,13 @@ namespace
             const auto it=characterStyles.find(p);
             const TextStyle st=it==characterStyles.end()
                 ?TextStyle{boldEnabled,italicEnabled,underlineEnabled,
-                           typingFontSize,typingTextColor,typingBackgroundColor}
+                           typingFontSize,typingTextColor,typingBackgroundColor,typingFamily}
                 :it->second;
 
             const float clampedSize=std::max(MIN_FONT_SIZE,
                                       std::min(MAX_FONT_SIZE,st.size));
             const float scale=TEXT_SCALE*(clampedSize/12.0f);
-            const float w=ch=="\t"
-                ?measureTextWidthAtScale(" ",scale)*4.0f
-                :measureTextWidthAtScale(ch,scale);
+            const float w=getCharacterWidthAt(p);
 
             if(ch=="\t")
             {
@@ -2242,9 +2314,7 @@ namespace
             // C2D posiciona el texto desde la caja de línea, no desde el
             // contorno visible del carácter. La caja de M mantiene la misma
             // línea base para letras estrechas, acentos y tamaños distintos.
-            const float glyphHeight=measureTextHeightAtScale("M",scale);
-            const float glyphAscent=glyphHeight*0.80f;
-            const float glyphY=baselineY-glyphAscent;
+            const float glyphHeight=documentGlyphHeight(st,ch,scale);
             const u32 textRed=st.color&0xFFu;
             const u32 textGreen=(st.color>>8)&0xFFu;
             const u32 textBlue=(st.color>>16)&0xFFu;
@@ -2259,22 +2329,7 @@ namespace
                 C2D_DrawRectSolid(x,y-0.5f,0.72f,std::max(1.0f,w),
                                   std::max(1.0f,lineHeight+1.0f),visibleBackground);
 
-            if(st.italic)
-                drawItalicText(ch.c_str(),x,glyphY,scale,st.color);
-            else
-                drawText(ch.c_str(),x,glyphY,scale,st.color);
-
-            if(st.bold)
-            {
-                if(st.italic)
-                    drawItalicText(
-                        ch.c_str(),x+0.45f,glyphY,scale,st.color
-                    );
-                else
-                    drawText(
-                        ch.c_str(),x+0.45f,glyphY,scale,st.color
-                    );
-            }
+            drawDocumentGlyph(st,ch,x,baselineY,scale);
 
             if(st.underline)
             {
@@ -2504,7 +2559,7 @@ namespace
                 std::min(MAX_FONT_SIZE,cursorStyle.size));
             const float cursorScale=TEXT_SCALE*(cursorSize/12.0f);
             const float cursorHeight=std::max(
-                10.0f,measureTextHeightAtScale("M",cursorScale)
+                10.0f,documentGlyphHeight(cursorStyle,"M",cursorScale)
             );
             const float baselineY=y+std::max(getVisualLineGlyphHeight(line),cursorHeight)*0.80f;
             const float cursorY=baselineY-cursorHeight*0.80f;
@@ -2882,8 +2937,7 @@ namespace
 
     const char* fontOptionLabel(int index)
     {
-        static const char* labels[]={"Fuente actual","Serif","Sans serif","Monospace"};
-        return uiText(labels[index]);
+        return FONT_NAMES[validFamily(index)];
     }
 
     const char* styleOptionLabel(int index)
@@ -2903,7 +2957,7 @@ namespace
         for(int i=0;i<count;++i)
         {
             const float x=20.0f+(i%2)*142.0f,y=78.0f+(i/2)*28.0f;
-            const bool active=formatDropdown==1?i==current:formatDropdown==3?i==getParagraphTextStyle(cursorPosition):i==0;
+            const bool active=formatDropdown==1?i==current:formatDropdown==3?i==getParagraphTextStyle(cursorPosition):i==typingFamily;
             C2D_DrawRectSolid(x,y,0.93f,138,25,COLOR_TECLA_BORDE);
             C2D_DrawRectSolid(x+1,y+1,0.94f,136,23,active?COLOR_LAURA:COLOR_TECLA);
             const char* label=formatDropdown==1?listOptionLabel(i):formatDropdown==2?fontOptionLabel(i):styleOptionLabel(i);
@@ -2921,8 +2975,6 @@ namespace
             }
             else drawCenteredTextInRect(label,x,y,138,25,0.38f,color,0.96f);
         }
-        if(formatDropdown==2)
-            drawCenteredText(uiText("Sin cambios"),160,216,0.35f,COLOR_LAURA,0.96f);
     }
 
     void drawFormatMenu()
@@ -2955,7 +3007,7 @@ namespace
         dropdownButton(170,71,132,listOptionLabel(listStyleOf(getParagraphListId(cursorPosition))));
         drawText(uiText("FUENTE"),18,102,0.38f,COLOR_CARBON);
         drawText(uiText("ESTILO"),170,102,0.38f,COLOR_CARBON);
-        dropdownButton(18,118,140,fontOptionLabel(0));
+        dropdownButton(18,118,140,fontOptionLabel(typingFamily));
         dropdownButton(170,118,132,styleOptionLabel(getParagraphTextStyle(cursorPosition)));
 
         drawText(uiText("COLOR DE TEXTO"),18,151,0.38f,COLOR_CARBON);
@@ -3110,7 +3162,7 @@ namespace
             {
                 TextStyle inherited{
                     boldEnabled,italicEnabled,underlineEnabled,
-                    typingFontSize,typingTextColor,typingBackgroundColor
+                    typingFontSize,typingTextColor,typingBackgroundColor,typingFamily
                 };
                 it=characterStyles.emplace(p,inherited).first;
             }
@@ -3132,6 +3184,28 @@ namespace
         markModified();
     }
 
+    void applySelectedFont(int family)
+    {
+        family=validFamily(family);
+        pushUndo();
+        if(hasSelection)
+        {
+            for(std::size_t p=selectionStart();p<selectionEnd();p=nextUTF8(document,p))
+            {
+                if(isSeparator(document[p])) continue;
+                TextStyle st=getCharacterStyleAt(p); st.family=family;
+                if(family==FONT_SPECIAL) st.italic=false;
+                characterStyles[p]=st;
+            }
+            markModified();
+        }
+        typingFamily=family;
+        if(family==FONT_SPECIAL) italicEnabled=false;
+        preferredVerticalColumn=-1;
+        buildVisualLines(); updateScroll();
+        cursorLastMoved=osGetTime();
+    }
+
     void applySelectedParagraphStyle(int id)
     {
         if(id<0 || id>=PARAGRAPH_STYLE_COUNT) return;
@@ -3151,7 +3225,7 @@ namespace
                 TextStyle style=getCharacterStyleAt(c);
                 style.size=preset.size;
                 style.bold=preset.bold;
-                style.italic=preset.italic;
+                style.italic=preset.italic && style.family!=FONT_SPECIAL;
                 style.underline=false;
                 characterStyles[c]=style;
             }
@@ -3313,7 +3387,11 @@ namespace
             formatDropdown=0;
             applySelectedParagraphStyle(action-260);
         }
-        else if(action>=270 && action<=280) formatDropdown=0;
+        else if(action>=270 && action<270+FONT_COUNT)
+        {
+            formatDropdown=0; applySelectedFont(action-270);
+        }
+        else if(action==280) formatDropdown=0;
         else if(action>=210 && action<222)
             changeSelectedColor(FORMAT_COLORS[action-210],false);
         else if(action>=230 && action<242)
@@ -3328,7 +3406,7 @@ namespace
 
             const bool active=
                 i==0?boldEnabled:
-                i==1?italicEnabled:
+                i==1?italicEnabled && typingFamily!=FONT_SPECIAL:
                 i==2?underlineEnabled:
                 i==5?formatMenuOpen:
                 i==6?showParagraphMarks:false;
@@ -3360,6 +3438,8 @@ namespace
                 i==5?0.46f:0.45f
             );
 
+            if(i==1 && typingFamily==FONT_SPECIAL && !hasSelection)
+                C2D_DrawRectSolid(x+1,4,0.90f,41,19,C2D_Color32(220,218,208,130));
             if(i==3)
                 drawAlignmentIcon(x+11.0f,8.75f);
             else if(i==6)
@@ -3447,46 +3527,40 @@ namespace
     {
         if(word.empty()) return;
         constexpr float PREVIEW_SCALE=0.82f;
-        constexpr float MAX_WIDTH=300.0f;
-        const float naturalWidth=measureTextWidthAtScale(word,PREVIEW_SCALE);
-        const float scale=PREVIEW_SCALE*std::min(1.0f,MAX_WIDTH/std::max(1.0f,naturalWidth));
-        const float width=measureTextWidthAtScale(word,scale);
-        const float previewTextHeight=measureTextHeightAtScale("Ágj",scale);
-        // Centrar la caja tipográfica completa evita recortar acentos y descendentes.
-        const float textY=30.0f+(46.0f-previewTextHeight)*0.5f;
         std::size_t wordStart=cursorPosition;
         while(wordStart>0)
         {
-            const std::size_t previous=previousUTF8(document,wordStart);
-            if(isWhitespace(document.substr(previous,wordStart-previous))) break;
-            wordStart=previous;
+            const auto prev=previousUTF8(document,wordStart);
+            if(isWhitespace(document.substr(prev,wordStart-prev))) break;
+            wordStart=prev;
         }
-        float x=centerX-width*0.5f;
-        for(std::size_t offset=0;offset<word.size();)
+        auto dimensions=[&](float scale,float& width,float& height)
         {
-            const std::size_t next=nextUTF8(word,offset);
-            const std::string glyph=word.substr(offset,next-offset);
-            TextStyle style;
-            const auto found=characterStyles.find(wordStart+offset);
-            if(found!=characterStyles.end()) style=found->second;
-            else { style.bold=boldEnabled; style.italic=italicEnabled; style.underline=underlineEnabled; style.color=typingTextColor; style.background=typingBackgroundColor; }
-            const float glyphWidth=measureTextWidthAtScale(glyph,scale);
-            const float italicBearing=style.italic?1.0f:0.0f;
-            C2D_DrawRectSolid(x-0.4f,textY-2.0f,0.86f,glyphWidth+italicBearing+0.8f,previewTextHeight+4.0f,style.background);
-            if(style.italic) drawItalicText(glyph.c_str(),x+italicBearing,textY,scale,style.color,0.91f);
-            else drawText(glyph.c_str(),x,textY,scale,style.color,0.91f);
-            if(style.bold)
+            width=height=0;
+            for(std::size_t p=0;p<word.size();p=nextUTF8(word,p))
             {
-                if(style.italic) drawItalicText(glyph.c_str(),x+italicBearing+0.35f,textY,scale,style.color,0.92f);
-                else drawText(glyph.c_str(),x+0.35f,textY,scale,style.color,0.92f);
+                const auto ch=word.substr(p,nextUTF8(word,p)-p);
+                const auto st=getCharacterStyleAt(wordStart+p);
+                float w=0; measureDocumentGlyph(st,ch,scale,&w,nullptr);
+                width+=w+(st.italic && st.family==FONT_NATIVE?1.0f:0.0f);
+                height=std::max(height,documentGlyphHeight(st,ch,scale));
             }
-            if(style.underline)
-            {
-                const float glyphHeight=measureTextHeightAtScale("M",scale);
-                const float underlineY=textY+glyphHeight+0.5f;
-                C2D_DrawRectSolid(x,underlineY,0.93f,std::max(1.0f,glyphWidth+italicBearing),1.1f,style.color);
-            }
-            x+=glyphWidth+italicBearing; offset=next;
+        };
+        float width=0,height=0; dimensions(PREVIEW_SCALE,width,height);
+        const float scale=PREVIEW_SCALE*std::min({1.0f,300.0f/std::max(1.0f,width),38.0f/std::max(1.0f,height)});
+        dimensions(scale,width,height);
+        const float y=30.0f+(46.0f-height)*0.5f,baseline=y+height*0.80f;
+        float x=centerX-width*0.5f;
+        for(std::size_t p=0;p<word.size();p=nextUTF8(word,p))
+        {
+            const auto ch=word.substr(p,nextUTF8(word,p)-p);
+            const auto st=getCharacterStyleAt(wordStart+p);
+            float w=0; measureDocumentGlyph(st,ch,scale,&w,nullptr);
+            const float bearing=st.italic && st.family==FONT_NATIVE?1.0f:0.0f;
+            C2D_DrawRectSolid(x-0.4f,y-2.0f,0.86f,w+bearing+0.8f,height+4.0f,st.background);
+            drawDocumentGlyph(st,ch,x+bearing,baseline,scale,0.91f);
+            if(st.underline) C2D_DrawRectSolid(x,baseline+height*0.20f+0.5f,0.93f,std::max(1.0f,w+bearing),1.1f,st.color);
+            x+=w+bearing;
         }
     }
 
@@ -3808,7 +3882,10 @@ namespace
             p=end+1;
         }
         const auto colors=collectRtfColors();
-        out="{\\rtf1\\ansi\\ansicpg1252\\deff0\\uc1\\viewkind4\n{\\fonttbl{\\f0\\fswiss Arial;}}\n{\\colortbl;";
+        out="{\\rtf1\\ansi\\ansicpg1252\\deff0\\uc1\\viewkind4\n{\\fonttbl";
+        for(int family=0;family<FONT_COUNT;++family)
+            out+="{\\f"+std::to_string(family)+(family==FONT_LORA?"\\froman ":family==FONT_SPECIAL?"\\fmodern ":"\\fswiss ")+FONT_RTF_NAMES[family]+";}";
+        out+="}\n{\\colortbl;";
         for(u32 c:colors)
         {
             out+="\\red"+std::to_string(c&255);
@@ -3888,10 +3965,10 @@ namespace
             TextStyle st;
             auto it=characterStyles.find(p);
             if(it!=characterStyles.end()) st=it->second;
-            else { st.bold=boldEnabled; st.italic=italicEnabled; st.underline=underlineEnabled; st.size=typingFontSize; st.color=typingTextColor; st.background=typingBackgroundColor; }
-            out+="{";
+            else { st.bold=boldEnabled; st.italic=italicEnabled; st.underline=underlineEnabled; st.size=typingFontSize; st.color=typingTextColor; st.background=typingBackgroundColor; st.family=typingFamily; }
+            out+="{\\f"+std::to_string(validFamily(st.family))+" ";
             out+=(st.bold?"\\b ":"\\b0 ");
-            out+=(st.italic?"\\i ":"\\i0 ");
+            out+=(st.italic && st.family!=FONT_SPECIAL?"\\i ":"\\i0 ");
             out+=(st.underline?"\\ul ":"\\ulnone ");
             out+="\\fs"+std::to_string(std::max(
                 static_cast<int>(MIN_FONT_SIZE*2.0f),
@@ -4052,6 +4129,32 @@ namespace
         return result;
     }
 
+    std::map<int,int> readRtfFontFamilies(const std::string& input)
+    {
+        std::map<int,int> result;
+        const auto begin=input.find("{\\fonttbl");
+        if(begin==std::string::npos) return result;
+        int depth=1;
+        for(std::size_t p=begin+9;p<input.size() && depth>0;)
+        {
+            if(input[p]=='{') { ++depth; ++p; continue; }
+            if(input[p]=='}') { --depth; ++p; continue; }
+            if(input.compare(p,2,"\\f")==0 && p+2<input.size() && std::isdigit(static_cast<unsigned char>(input[p+2])))
+            {
+                const int n=std::atoi(input.c_str()+p+2);
+                const auto end=input.find(';',p+2);
+                if(end==std::string::npos) break;
+                const std::string entry=input.substr(p,end-p);
+                int family=FONT_NATIVE;
+                for(int i=1;i<FONT_COUNT;++i)
+                    if(entry.find(FONT_RTF_NAMES[i])!=std::string::npos) family=i;
+                result[n]=family; p=end+1; continue;
+            }
+            ++p;
+        }
+        return result;
+    }
+
     bool parseRtfDocument(const std::string& input,std::string& out,
                           std::map<std::size_t,TextStyle>& styles,
                           std::map<std::size_t,int>& indents,
@@ -4063,6 +4166,7 @@ namespace
         if(input.find("{\\rtf") == std::string::npos) return false;
         const auto importedListStyles=readRtfListStyles(input);
         const auto importedTextStyles=readRtfParagraphStyleIds(input);
+        const auto importedFontFamilies=readRtfFontFamilies(input);
         // Los RTF de Laura anteriores a los estilos invertían qc/qr al escribir.
         // Reconocer su cabecera propia para conservar la apariencia al reabrirlos.
         const bool legacyLauraAlignment=input.compare(0,
@@ -4158,6 +4262,11 @@ namespace
                 recordParagraphFormat();
             }
             else if(word=="plain") st.style=TextStyle{};
+            else if(word=="f" && hasNumber)
+            {
+                const auto f=importedFontFamilies.find(number);
+                st.style.family=f==importedFontFamilies.end()?FONT_NATIVE:f->second;
+            }
             else if(word=="b") st.style.bold=!hasNumber||number!=0;
             else if(word=="i") st.style.italic=!hasNumber||number!=0;
             else if(word=="ul") st.style.underline=true;
@@ -4225,6 +4334,8 @@ namespace
             }
             if(fallback>0 && i<input.size() && input[i]!='\\') { ++i; --fallback; }
         }
+        for(auto& e:styles)
+            if(e.second.family==FONT_SPECIAL) e.second.italic=false;
         return true;
     }
 
@@ -4511,6 +4622,7 @@ namespace
         cursorPosition=firstVisibleLine=0; preferredVerticalColumn=-1;
         hasSelection=selectionMode=false; selectionAnchor=0;
         typingFontSize=12.0f;
+        typingFamily=FONT_NATIVE;
         typingTextColor=COLOR_CARBON;
         typingBackgroundColor=COLOR_BLANCO;
         boldEnabled=italicEnabled=underlineEnabled=false;
@@ -4521,6 +4633,7 @@ namespace
         italicEnabled=initialStyle.italic;
         underlineEnabled=initialStyle.underline;
         typingFontSize=initialStyle.size;
+        typingFamily=validFamily(initialStyle.family);
         typingTextColor=initialStyle.color;
         typingBackgroundColor=initialStyle.background;
         undoHistory.clear(); redoHistory.clear(); pendingDeadKey.clear();
@@ -5038,6 +5151,7 @@ namespace
         selectionAnchor=0;
         boldEnabled=italicEnabled=underlineEnabled=false;
         typingFontSize=12.0f;
+        typingFamily=FONT_NATIVE;
         typingTextColor=COLOR_CARBON;
         typingBackgroundColor=COLOR_BLANCO;
         undoHistory.clear();
@@ -6214,9 +6328,13 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
     languageFlagEN=C2D_SpriteSheetLoad("romfs:/flag_en.t3x");
 
     textBuffer=C2D_TextBufNew(32768);
+    fontMeasureBuffer=C2D_TextBufNew(64);
 
-    if(!textBuffer)
+    if(!textBuffer || !fontMeasureBuffer)
     {
+        if(textBuffer) C2D_TextBufDelete(textBuffer);
+        if(fontMeasureBuffer) C2D_TextBufDelete(fontMeasureBuffer);
+        textBuffer=fontMeasureBuffer=nullptr;
         if(closeIconSheet)
         {
             C2D_SpriteSheetFree(closeIconSheet);
@@ -6390,6 +6508,7 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
     manualFadeStart=0;
     formatDropdown=0;
     typingFontSize=12.0f;
+        typingFamily=FONT_NATIVE;
     typingTextColor=COLOR_CARBON;
     typingBackgroundColor=COLOR_BLANCO;
     sliderCalibrated=false;
@@ -7012,6 +7131,9 @@ void Editor_Run()
 void Editor_Fini()
 {
     std::remove("sdmc:/3ds/Laura/LICENSE.RTF");
+    releaseDocumentFonts();
+    if(fontMeasureBuffer) C2D_TextBufDelete(fontMeasureBuffer);
+    fontMeasureBuffer=nullptr;
     if(textBuffer)
     {
         C2D_TextBufDelete(textBuffer);
