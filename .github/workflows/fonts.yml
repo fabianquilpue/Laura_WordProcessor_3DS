@@ -145,6 +145,47 @@ jobs:
                   data=p.read_bytes()
                   f.write(f"{sha256(data).hexdigest()}  {p.relative_to(root)}\n")
           print("Verified",len(originals),"TTF and",len(converted),"BCFNT files")
+          # Walk the actual generated CMAP tables (rather than assuming every
+          # requested codepoint existed in the original font).
+          import struct
+          wanted={int(x) for x in (root/"GLIFOS.txt").read_text().split()}
+          required=set(map(ord,"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 ñÑáéíóúÁÉÍÓÚüÜ¿¡"))
+          def mapped_codes(p):
+              data=p.read_bytes()
+              u16=lambda i:struct.unpack_from("<H",data,i)[0]
+              u32=lambda i:struct.unpack_from("<I",data,i)[0]
+              assert u16(4)==0xfeff and u32(12)==len(data)
+              finf=u16(6)
+              assert data[finf:finf+4]==b"FINF"
+              off=u32(finf+24)
+              found=set()
+              seen=set()
+              while off:
+                  assert off not in seen
+                  seen.add(off)
+                  assert data[off-8:off-4]==b"CMAP"
+                  first,last,method=u16(off),u16(off+2),u16(off+4)
+                  table=off+12
+                  if method==0:
+                      found.update(range(first,last+1))
+                  elif method==1:
+                      found.update(c for c in range(first,last+1) if u16(table+2*(c-first))!=0xffff)
+                  elif method==2:
+                      found.update(u16(table+2+4*j) for j in range(u16(table)) if u16(table+4+4*j)!=0xffff)
+                  else:
+                      raise ValueError("Unknown CMAP method")
+                  off=u32(off+8)
+              return found
+          lines=[]
+          for p in converted:
+              codes=mapped_codes(p)
+              missing=required-codes
+              line=f"{p.relative_to(root)}: {len(codes & wanted)}/{len(wanted)} requested; essential missing: {''.join(chr(c) for c in sorted(missing)) or 'none'}"
+              print(line)
+              lines.append(line)
+              assert not missing, f"Missing essential glyphs in {p}"
+          (root/"COBERTURA.txt").write_text("\n".join(lines)+"\n")
+
           PY
       - name: Publicar fuentes y licencias
         uses: actions/upload-artifact@v4

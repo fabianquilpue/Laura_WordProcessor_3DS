@@ -774,41 +774,50 @@ namespace
     }
 
     float measureTextHeightAtScale(const std::string& s,float scale);
-    float getCharacterGlyphHeightAt(std::size_t position);
+    struct GlyphMetrics { float ascent,descent; };
+    GlyphMetrics documentGlyphMetrics(const TextStyle& style,const std::string& glyph,float scale);
+    GlyphMetrics characterGlyphMetrics(std::size_t position);
     float documentGlyphHeight(const TextStyle& style,const std::string& glyph,float scale);
 
     TextStyle getCursorStyle();
     void syncTypingStyleToCursor();
 
-    float getVisualLineGlyphHeight(std::size_t line)
+    GlyphMetrics rangeGlyphMetrics(std::size_t start,std::size_t end)
     {
-        if(line>=visualLines.size()) return 0.0f;
+        GlyphMetrics m{0,0};
+        for(std::size_t p=start;p<end;p=nextUTF8(document,p))
+        {
+            if(isSeparator(document[p])) continue;
+            const auto g=characterGlyphMetrics(p);
+            m.ascent=std::max(m.ascent,g.ascent);
+            m.descent=std::max(m.descent,g.descent);
+        }
+        return m;
+    }
+
+    GlyphMetrics visualLineGlyphMetrics(std::size_t line)
+    {
+        if(line>=visualLines.size()) return {0,0};
         const auto range=visualLines[line];
-        if(range.first==range.second && explicitParagraphStyle(range.first)>=0)
+        if(range.first==range.second)
         {
-            const auto& preset=paragraphStylePreset(getParagraphTextStyle(range.first));
-            const float size=getParagraphStart(cursorPosition)==getParagraphStart(range.first)
-                ?typingFontSize:preset.size;
-            TextStyle style; style.size=size;
-            if(getParagraphStart(cursorPosition)==getParagraphStart(range.first))
-                style={boldEnabled,italicEnabled,underlineEnabled,size,typingTextColor,typingBackgroundColor,typingFamily};
-            return documentGlyphHeight(style,"M",TEXT_SCALE*(size/12.0f));
+            const bool current=getParagraphStart(cursorPosition)==getParagraphStart(range.first);
+            if(current || explicitParagraphStyle(range.first)>=0)
+            {
+                const auto& preset=paragraphStylePreset(getParagraphTextStyle(range.first));
+                TextStyle st; st.size=preset.size;
+                if(current) st={boldEnabled,italicEnabled,underlineEnabled,typingFontSize,typingTextColor,typingBackgroundColor,typingFamily};
+                return documentGlyphMetrics(st,"M",TEXT_SCALE*(st.size/12.0f));
+            }
         }
-        float maxHeight=0.0f;
-        for(std::size_t p=range.first;p<range.second;)
-        {
-            if(!isSeparator(document[p]))
-                maxHeight=std::max(maxHeight,getCharacterGlyphHeightAt(p));
-            p=nextUTF8(document,p);
-        }
-        return maxHeight;
+        return rangeGlyphMetrics(range.first,range.second);
     }
 
     float getVisualLineHeight(std::size_t line)
     {
         if(line>=visualLines.size()) return LINE_HEIGHT;
-        const float glyphHeight=getVisualLineGlyphHeight(line);
-        return std::max(LINE_HEIGHT,glyphHeight+3.0f)*
+        const auto metrics=visualLineGlyphMetrics(line);
+        return std::max(LINE_HEIGHT,metrics.ascent+metrics.descent+3.0f)*
                getParagraphSpacing(visualLines[line].first);
     }
 
@@ -2157,6 +2166,23 @@ namespace
         cache[key]=h; return h;
     }
 
+    GlyphMetrics documentGlyphMetrics(const TextStyle& st,const std::string& glyph,float scale)
+    {
+        const float h=documentGlyphHeight(st,glyph,scale);
+        C2D_Font font=fontForGlyph(st,glyph);
+        if(font)
+        {
+            const auto* info=C2D_FontGetInfo(font);
+            if(info && info->tglp && info->tglp->cellHeight)
+            {
+                const float factor=30.0f*scale/info->tglp->cellHeight;
+                const float ascent=factor*info->tglp->baselinePos;
+                return {ascent,std::max(0.0f,std::max(h,factor*info->tglp->cellHeight)-ascent)};
+            }
+        }
+        return {h*0.80f,h*0.20f};
+    }
+
     void drawDocumentGlyph(const TextStyle& st,const std::string& glyph,float x,float baseline,float scale,float depth=0.80f)
     {
         C2D_Font font=fontForGlyph(st,glyph);
@@ -2183,11 +2209,11 @@ namespace
         }
     }
 
-    float getCharacterGlyphHeightAt(std::size_t position)
+    GlyphMetrics characterGlyphMetrics(std::size_t position)
     {
-        if(position>=document.size() || isSeparator(document[position])) return 0.0f;
+        if(position>=document.size() || isSeparator(document[position])) return {0,0};
         const TextStyle st=getCharacterStyleAt(position);
-        return documentGlyphHeight(st,document.substr(position,nextUTF8(document,position)-position),
+        return documentGlyphMetrics(st,document.substr(position,nextUTF8(document,position)-position),
                     TEXT_SCALE*(std::max(MIN_FONT_SIZE,std::min(MAX_FONT_SIZE,st.size))/12.0f));
     }
 
@@ -2269,14 +2295,7 @@ namespace
     void drawStyledLine(std::size_t start,std::size_t end,float x,float y,
                         float extraSpace,float lineHeight)
     {
-        float maxGlyphHeight=0.0f;
-        for(std::size_t scan=start;scan<end;)
-        {
-            if(!isSeparator(document[scan]))
-                maxGlyphHeight=std::max(maxGlyphHeight,getCharacterGlyphHeightAt(scan));
-            scan=nextUTF8(document,scan);
-        }
-        const float baselineY=y+maxGlyphHeight*0.80f;
+        const float baselineY=y+rangeGlyphMetrics(start,end).ascent;
 
         std::size_t p=start;
 
@@ -2314,7 +2333,7 @@ namespace
             // C2D posiciona el texto desde la caja de línea, no desde el
             // contorno visible del carácter. La caja de M mantiene la misma
             // línea base para letras estrechas, acentos y tamaños distintos.
-            const float glyphHeight=documentGlyphHeight(st,ch,scale);
+            const auto glyphMetrics=documentGlyphMetrics(st,ch,scale);
             const u32 textRed=st.color&0xFFu;
             const u32 textGreen=(st.color>>8)&0xFFu;
             const u32 textBlue=(st.color>>16)&0xFFu;
@@ -2334,7 +2353,7 @@ namespace
             if(st.underline)
             {
                 C2D_DrawRectSolid(
-                    x,baselineY+glyphHeight*0.20f-1.5f*scale,0.85f,
+                    x,baselineY+glyphMetrics.descent-1.5f*scale,0.85f,
                     std::max(1.0f,w),std::max(1.0f,1.1f*scale),st.color
                 );
             }
@@ -2558,11 +2577,11 @@ namespace
             const float cursorSize=std::max(MIN_FONT_SIZE,
                 std::min(MAX_FONT_SIZE,cursorStyle.size));
             const float cursorScale=TEXT_SCALE*(cursorSize/12.0f);
-            const float cursorHeight=std::max(
-                10.0f,documentGlyphHeight(cursorStyle,"M",cursorScale)
-            );
-            const float baselineY=y+std::max(getVisualLineGlyphHeight(line),cursorHeight)*0.80f;
-            const float cursorY=baselineY-cursorHeight*0.80f;
+            const auto cursorMetrics=documentGlyphMetrics(cursorStyle,"M",cursorScale);
+            const float cursorHeight=std::max(10.0f,cursorMetrics.ascent+cursorMetrics.descent);
+            const auto lineMetrics=visualLineGlyphMetrics(line);
+            const float baselineY=y+std::max(lineMetrics.ascent,cursorMetrics.ascent);
+            const float cursorY=baselineY-cursorMetrics.ascent;
             const u64 blinkNow=osGetTime();
             const bool recentlyMoved=blinkNow-cursorLastMoved<700;
             const bool cursorVisible=recentlyMoved ||
@@ -3534,22 +3553,25 @@ namespace
             if(isWhitespace(document.substr(prev,wordStart-prev))) break;
             wordStart=prev;
         }
-        auto dimensions=[&](float scale,float& width,float& height)
+        auto dimensions=[&](float scale,float& width,GlyphMetrics& metrics)
         {
-            width=height=0;
+            width=0; metrics={0,0};
             for(std::size_t p=0;p<word.size();p=nextUTF8(word,p))
             {
                 const auto ch=word.substr(p,nextUTF8(word,p)-p);
                 const auto st=getCharacterStyleAt(wordStart+p);
                 float w=0; measureDocumentGlyph(st,ch,scale,&w,nullptr);
                 width+=w+(st.italic && st.family==FONT_NATIVE?1.0f:0.0f);
-                height=std::max(height,documentGlyphHeight(st,ch,scale));
+                const auto g=documentGlyphMetrics(st,ch,scale);
+                metrics.ascent=std::max(metrics.ascent,g.ascent);
+                metrics.descent=std::max(metrics.descent,g.descent);
             }
         };
-        float width=0,height=0; dimensions(PREVIEW_SCALE,width,height);
-        const float scale=PREVIEW_SCALE*std::min({1.0f,300.0f/std::max(1.0f,width),38.0f/std::max(1.0f,height)});
-        dimensions(scale,width,height);
-        const float y=30.0f+(46.0f-height)*0.5f,baseline=y+height*0.80f;
+        float width=0; GlyphMetrics metrics{0,0}; dimensions(PREVIEW_SCALE,width,metrics);
+        const float scale=PREVIEW_SCALE*std::min({1.0f,300.0f/std::max(1.0f,width),38.0f/std::max(1.0f,metrics.ascent+metrics.descent)});
+        dimensions(scale,width,metrics);
+        const float height=metrics.ascent+metrics.descent;
+        const float y=30.0f+(46.0f-height)*0.5f,baseline=y+metrics.ascent;
         float x=centerX-width*0.5f;
         for(std::size_t p=0;p<word.size();p=nextUTF8(word,p))
         {
@@ -3559,7 +3581,7 @@ namespace
             const float bearing=st.italic && st.family==FONT_NATIVE?1.0f:0.0f;
             C2D_DrawRectSolid(x-0.4f,y-2.0f,0.86f,w+bearing+0.8f,height+4.0f,st.background);
             drawDocumentGlyph(st,ch,x+bearing,baseline,scale,0.91f);
-            if(st.underline) C2D_DrawRectSolid(x,baseline+height*0.20f+0.5f,0.93f,std::max(1.0f,w+bearing),1.1f,st.color);
+            if(st.underline) C2D_DrawRectSolid(x,baseline+metrics.descent+0.5f,0.93f,std::max(1.0f,w+bearing),1.1f,st.color);
             x+=w+bearing;
         }
     }
@@ -4194,6 +4216,7 @@ namespace
             }
         }
         struct State { TextStyle style; int align=0; int indent=0; float spacing=1.0f; int listId=0; int paragraphStyle=-1; int uc=1; bool skip=false; };
+        int defaultFamily=FONT_NATIVE;
         State st; std::vector<State> stack; out.clear(); styles.clear(); indents.clear(); alignments.clear(); spacings.clear(); listIds.clear(); textStyleIds.clear();
         indents[0]=0; alignments[0]=0; spacings[0]=1.0f;
         auto recordParagraphFormat=[&]()
@@ -4261,7 +4284,13 @@ namespace
                 }
                 recordParagraphFormat();
             }
-            else if(word=="plain") st.style=TextStyle{};
+            else if(word=="deff" && hasNumber)
+            {
+                const auto f=importedFontFamilies.find(number);
+                defaultFamily=f==importedFontFamilies.end()?FONT_NATIVE:f->second;
+                st.style.family=defaultFamily;
+            }
+            else if(word=="plain") { st.style=TextStyle{}; st.style.family=defaultFamily; }
             else if(word=="f" && hasNumber)
             {
                 const auto f=importedFontFamilies.find(number);
@@ -6508,7 +6537,7 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
     manualFadeStart=0;
     formatDropdown=0;
     typingFontSize=12.0f;
-        typingFamily=FONT_NATIVE;
+    typingFamily=FONT_NATIVE;
     typingTextColor=COLOR_CARBON;
     typingBackgroundColor=COLOR_BLANCO;
     sliderCalibrated=false;
