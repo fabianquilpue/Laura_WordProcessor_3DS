@@ -3554,7 +3554,7 @@ namespace
         if(!rtfListOverrides.empty())
         {
             // Lista decimal RTF estándar; el marcador no forma parte del texto.
-            out+="{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\fi-240\\li360}\\listid1}}\n";
+            out+="{\\*\\listtable{\\list\\listtemplateid1\\listsimple1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\fi-240\\li360}\\listrestarthdn0\\listid1}}\n";
             out+="{\\*\\listoverridetable";
             for(const auto& e:rtfListOverrides)
                 out+="{\\listoverride\\listid1\\listoverridecount0\\ls"+std::to_string(e.second)+"}";
