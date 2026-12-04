@@ -721,13 +721,22 @@ namespace
 
     float measureTextHeightAtScale(const std::string& s,float scale);
     float getCharacterGlyphHeightAt(std::size_t position);
+    float getGlyphHeightForSize(float size);
 
     TextStyle getCursorStyle();
+    void syncTypingStyleToCursor();
 
     float getVisualLineGlyphHeight(std::size_t line)
     {
         if(line>=visualLines.size()) return 0.0f;
         const auto range=visualLines[line];
+        if(range.first==range.second && explicitParagraphStyle(range.first)>=0)
+        {
+            const auto& preset=paragraphStylePreset(getParagraphTextStyle(range.first));
+            const float size=getParagraphStart(cursorPosition)==getParagraphStart(range.first)
+                ?typingFontSize:preset.size;
+            return getGlyphHeightForSize(size);
+        }
         float maxHeight=0.0f;
         for(std::size_t p=range.first;p<range.second;)
         {
@@ -1102,6 +1111,7 @@ namespace
         }
 
         cursorPosition+=clipboard.text.size();
+        if(!plain && !clipboard.paragraphStyles.empty()) syncTypingStyleToCursor();
 
         clearSelection();
         preferredVerticalColumn=-1;
@@ -1551,8 +1561,6 @@ namespace
         }
     }
 
-    void syncTypingStyleToCursor();
-
     void finishCursorMovement()
     {
         syncTypingStyleToCursor();
@@ -1899,8 +1907,7 @@ namespace
         const std::size_t paragraph=getParagraphStart(cursorPosition);
         if(explicitParagraphStyle(paragraph)>=0 && getParagraphEnd(paragraph)==paragraph)
         {
-            const auto& preset=paragraphStylePreset(getParagraphTextStyle(paragraph));
-            return {preset.bold,preset.italic,false,preset.size,typingTextColor,typingBackgroundColor};
+            return {boldEnabled,italicEnabled,underlineEnabled,typingFontSize,typingTextColor,typingBackgroundColor};
         }
         auto it=characterStyles.find(cursorPosition);
         if(cursorPosition<document.size())
@@ -1925,6 +1932,12 @@ namespace
 
     void syncTypingStyleToCursor()
     {
+        const std::size_t paragraph=getParagraphStart(cursorPosition);
+        if(explicitParagraphStyle(paragraph)>=0 && getParagraphEnd(paragraph)==paragraph)
+        {
+            setTypingParagraphStyle(getParagraphTextStyle(paragraph));
+            return;
+        }
         const TextStyle style=getCursorStyle();
         boldEnabled=style.bold; italicEnabled=style.italic; underlineEnabled=style.underline;
         typingFontSize=style.size; typingTextColor=style.color; typingBackgroundColor=style.background;
@@ -2077,8 +2090,12 @@ namespace
     {
         if(position>=document.size() || isSeparator(document[position])) return 0.0f;
         const auto it=characterStyles.find(position);
-        const float size=std::max(MIN_FONT_SIZE,std::min(MAX_FONT_SIZE,
-            it==characterStyles.end()?typingFontSize:it->second.size));
+        return getGlyphHeightForSize(it==characterStyles.end()?typingFontSize:it->second.size);
+    }
+
+    float getGlyphHeightForSize(float requestedSize)
+    {
+        const float size=std::max(MIN_FONT_SIZE,std::min(MAX_FONT_SIZE,requestedSize));
         const int sizeKey=static_cast<int>(std::round(size*10.0f));
         // Usar siempre la caja tipográfica de una M, no la altura visible
         // particular de cada glifo. Así todos comparten una misma línea base.
@@ -4047,6 +4064,12 @@ namespace
         if(input.find("{\\rtf") == std::string::npos) return false;
         const auto importedListStyles=readRtfListStyles(input);
         const auto importedTextStyles=readRtfParagraphStyleIds(input);
+        // Los RTF de Laura anteriores a los estilos invertían qc/qr al escribir.
+        // Reconocer su cabecera propia para conservar la apariencia al reabrirlos.
+        const bool legacyLauraAlignment=input.compare(0,
+            sizeof("{\\rtf1\\ansi\\ansicpg1252\\deff0\\uc1\\viewkind4\n{\\colortbl;")-1,
+            "{\\rtf1\\ansi\\ansicpg1252\\deff0\\uc1\\viewkind4\n{\\colortbl;")==0 &&
+            importedTextStyles.empty();
         std::map<int,int> importedListIds;
         std::vector<u32> colors;
         const std::size_t ct=input.find("{\\colortbl");
@@ -4144,8 +4167,8 @@ namespace
             else if(word=="cf"&&hasNumber) st.style.color=(number>0&&static_cast<std::size_t>(number)<=colors.size())?colors[number-1]:COLOR_CARBON;
             else if(word=="highlight"&&hasNumber) st.style.background=(number>0&&static_cast<std::size_t>(number)<=colors.size())?colors[number-1]:COLOR_BLANCO;
             else if(word=="ql") { st.align=0; recordParagraphFormat(); }
-            else if(word=="qc") { st.align=2; recordParagraphFormat(); }
-            else if(word=="qr") { st.align=1; recordParagraphFormat(); }
+            else if(word=="qc") { st.align=legacyLauraAlignment?1:2; recordParagraphFormat(); }
+            else if(word=="qr") { st.align=legacyLauraAlignment?2:1; recordParagraphFormat(); }
             else if(word=="qj") { st.align=3; recordParagraphFormat(); }
             else if(word=="li"&&hasNumber) { const int manualIndent=number-(st.listId>0?360:0); st.indent=std::max(0,std::min(MAX_INDENT_LEVEL,manualIndent/240)); recordParagraphFormat(); }
             else if(word=="ls"&&hasNumber)
@@ -4492,6 +4515,8 @@ namespace
         typingTextColor=COLOR_CARBON;
         typingBackgroundColor=COLOR_BLANCO;
         boldEnabled=italicEnabled=underlineEnabled=false;
+        if(explicitParagraphStyle(0)>=0 && getParagraphEnd(0)==0)
+            setTypingParagraphStyle(getParagraphTextStyle(0));
         const TextStyle initialStyle=getCursorStyle();
         boldEnabled=initialStyle.bold;
         italicEnabled=initialStyle.italic;
@@ -5004,7 +5029,7 @@ namespace
         paragraphIndents.clear();
         paragraphIndents[0]=0;
         paragraphListIds.clear();
-    paragraphTextStyles.clear();
+        paragraphTextStyles.clear();
         paragraphAlignments.clear();
         paragraphAlignments[0]=0;
         paragraphLineSpacing.clear();
@@ -7040,7 +7065,7 @@ void Editor_Fini()
     clipboard.text.clear();
     clipboard.styles.clear();
     clipboard.listIds.clear();
-        clipboard.paragraphStyles.clear();
+    clipboard.paragraphStyles.clear();
 
     pendingDeadKey.clear();
 
