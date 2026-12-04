@@ -3563,20 +3563,21 @@ namespace
         out+="\\pard\\ql\\f0\\fs24 ";
         std::size_t paragraph=0;
         int lastAlign=-1,lastIndent=-1,lastListId=-1; float lastSpacing=-1.0f;
+        auto appendParagraphFormat=[&](std::size_t p)
+        {
+            const int align=getParagraphAlignment(p);
+            const int indent=getParagraphIndent(p);
+            const float spacing=getParagraphSpacing(p);
+            const int internalListId=getParagraphListId(p);
+            const auto listOverride=rtfListOverrides.find(internalListId);
+            out+="\\ls"+std::to_string(listOverride==rtfListOverrides.end()?0:listOverride->second)+"\\ilvl0 ";
+            if(align!=lastAlign) { out+=(align==1?"\\qc ":align==2?"\\qr ":align==3?"\\qj ":"\\ql "); lastAlign=align; }
+            if(indent!=lastIndent || internalListId!=lastListId) { out+="\\li"+std::to_string(indent*240+(internalListId>0?360:0))+" "; lastIndent=indent; lastListId=internalListId; }
+            if(std::fabs(spacing-lastSpacing)>0.001f) { out+="\\sl"+std::to_string(static_cast<int>(spacing*240.0f))+"\\slmult0 "; lastSpacing=spacing; }
+        };
         for(std::size_t p=0;p<document.size();)
         {
-            if(p==paragraph)
-            {
-                const int align=getParagraphAlignment(p);
-                const int indent=getParagraphIndent(p);
-                const float spacing=getParagraphSpacing(p);
-                const int internalListId=getParagraphListId(p);
-                const auto listOverride=rtfListOverrides.find(internalListId);
-                out+="\\ls"+std::to_string(listOverride==rtfListOverrides.end()?0:listOverride->second)+"\\ilvl0 ";
-                if(align!=lastAlign) { out+=(align==1?"\\qc ":align==2?"\\qr ":align==3?"\\qj ":"\\ql "); lastAlign=align; }
-                if(indent!=lastIndent || internalListId!=lastListId) { out+="\\li"+std::to_string(indent*240+(internalListId>0?360:0))+" "; lastIndent=indent; lastListId=internalListId; }
-                if(std::fabs(spacing-lastSpacing)>0.001f) { out+="\\sl"+std::to_string(static_cast<int>(spacing*240.0f))+"\\slmult0 "; lastSpacing=spacing; }
-            }
+            if(p==paragraph) appendParagraphFormat(p);
             if(document[p]=='\n')
             {
                 out+="\\par\n"; ++p; paragraph=p; lastAlign=-1; lastIndent=-1; lastListId=-1; lastSpacing=-1.0f; continue;
@@ -3601,6 +3602,19 @@ namespace
             const std::string one=document.substr(p-(next<0x80?1:next<=0x7FF?2:next<=0xFFFF?3:4), (next<0x80?1:next<=0x7FF?2:next<=0xFFFF?3:4));
             out+=rtfEscapeText(one);
             out+="}";
+        }
+        if(document.empty())
+        {
+            if(getParagraphListId(0)>0)
+            {
+                appendParagraphFormat(0);
+                out+="\\par\n";
+            }
+        }
+        else if(document.back()=='\n' || document.back()=='\f')
+        {
+            appendParagraphFormat(document.size());
+            out+="\\par\n";
         }
         out+="}";
         return true;
