@@ -119,6 +119,7 @@ namespace
     {
         std::string text;
         std::map<std::size_t,TextStyle> styles;
+        std::map<std::size_t,int> listIds;
     };
 
     ClipboardData clipboard;
@@ -869,6 +870,15 @@ namespace
 
         clipboard.text=document.substr(a,b-a);
         clipboard.styles.clear();
+        clipboard.listIds.clear();
+        const std::size_t firstParagraph=getParagraphStart(a);
+        for(std::size_t paragraph=firstParagraph;paragraph<b;)
+        {
+            clipboard.listIds[paragraph<=a?0:paragraph-a]=getParagraphListId(paragraph);
+            const std::size_t end=getParagraphEnd(paragraph);
+            if(end>=b || end>=document.size()) break;
+            paragraph=end+1;
+        }
 
         for(const auto& e:characterStyles)
         {
@@ -894,6 +904,23 @@ namespace
         {
             for(const auto& e:clipboard.styles)
                 characterStyles[start+e.first]=e.second;
+            std::map<int,int> remappedIds;
+            int nextListId=0;
+            for(const auto& e:paragraphListIds) nextListId=std::max(nextListId,e.second);
+            for(const auto& e:clipboard.listIds)
+            {
+                int destinationId=0;
+                if(e.second>0)
+                {
+                    auto mapped=remappedIds.find(e.second);
+                    if(mapped==remappedIds.end())
+                        mapped=remappedIds.emplace(e.second,++nextListId).first;
+                    destinationId=mapped->second;
+                }
+                const std::size_t destination=getParagraphStart(start+e.first);
+                if(destinationId>0) paragraphListIds[destination]=destinationId;
+                else paragraphListIds.erase(destination);
+            }
         }
 
         cursorPosition+=clipboard.text.size();
@@ -1278,7 +1305,13 @@ namespace
     void insertParagraphBreak(bool continueList=true)
     {
         // L+Enter crea un párrafo nuevo y termina el elemento de lista actual.
-        if(!continueList) { insertCharacter("\n"); return; }
+        if(!continueList)
+        {
+            const int currentListId=getParagraphListId(cursorPosition);
+            insertCharacter("\n");
+            if(currentListId>0) paragraphListIds.erase(getParagraphStart(cursorPosition));
+            return;
+        }
         if(hasSelection) { insertCharacter("\n"); return; }
         const std::size_t start=getParagraphStart(cursorPosition);
         const int numberedListId=getParagraphListId(start);
@@ -1972,7 +2005,7 @@ namespace
     }
 
     void drawStyledLine(std::size_t start,std::size_t end,float x,float y,
-                        float extraSpace=0.0f)
+                        float extraSpace,float lineHeight)
     {
         float maxGlyphHeight=0.0f;
         for(std::size_t scan=start;scan<end;)
@@ -2035,8 +2068,8 @@ namespace
             const u32 visibleBackground=selectedCharacter
                 ? selectionBackground : st.background;
             if(visibleBackground!=COLOR_BLANCO)
-                C2D_DrawRectSolid(x,glyphY,0.72f,std::max(1.0f,w),
-                                  std::max(1.0f,glyphHeight+1.0f),visibleBackground);
+                C2D_DrawRectSolid(x,y-0.5f,0.72f,std::max(1.0f,w),
+                                  std::max(1.0f,lineHeight+1.0f),visibleBackground);
 
             if(st.italic)
                 drawItalicText(ch.c_str(),x,glyphY,scale,st.color);
@@ -2256,7 +2289,7 @@ namespace
                 const float markerX=TEXT_X+getParagraphIndent(paragraphStart)*INDENT_WIDTH;
                 drawText(marker.c_str(),markerX,y+0.5f,0.48f,COLOR_CARBON,0.80f);
             }
-            drawStyledLine(a,b,x,y,extraSpace);
+            drawStyledLine(a,b,x,y,extraSpace,lineHeight);
 
             if(showParagraphMarks && b<document.size() &&
                (document[b]=='\n' || document[b]=='\v' || document[b]=='\f'))
@@ -3500,7 +3533,7 @@ namespace
             out+="\\green"+std::to_string((c>>8)&255);
             out+="\\blue"+std::to_string((c>>16)&255)+";";
         }
-        out+="}\\n";
+        out+="}\n";
         if(!rtfListOverrides.empty())
         {
             // Lista decimal RTF estándar; el marcador no forma parte del texto.
@@ -3508,7 +3541,7 @@ namespace
             out+="{\\*\\listoverridetable";
             for(const auto& e:rtfListOverrides)
                 out+="{\\listoverride\\listid1\\listoverridecount0\\ls"+std::to_string(e.second)+"}";
-            out+="}\\n";
+            out+="}\n";
         }
         out+="\\pard\\ql\\f0\\fs24 ";
         std::size_t paragraph=0;
@@ -6527,6 +6560,7 @@ void Editor_Fini()
 
     clipboard.text.clear();
     clipboard.styles.clear();
+    clipboard.listIds.clear();
 
     pendingDeadKey.clear();
 
