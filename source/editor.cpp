@@ -817,7 +817,7 @@ namespace
 
         for(std::size_t i=0;i<value.size();)
         {
-            if(value[i]=='\n')
+            if(value[i]=='\n' || value[i]=='\f')
             {
                 indents[p+i+1]=inheritedIndent;
                 alignments[p+i+1]=inheritedAlignment;
@@ -3582,7 +3582,7 @@ namespace
                 out+="\\par\n"; ++p; paragraph=p; lastAlign=-1; lastIndent=-1; lastListId=-1; lastSpacing=-1.0f; continue;
             }
             if(document[p]=='\v') { out+="\\line "; ++p; continue; }
-            if(document[p]=='\f') { out+="\\page "; ++p; continue; }
+            if(document[p]=='\f') { out+="\\page "; ++p; paragraph=p; lastAlign=-1; lastIndent=-1; lastListId=-1; lastSpacing=-1.0f; continue; }
             TextStyle st;
             auto it=characterStyles.find(p);
             if(it!=characterStyles.end()) st=it->second;
@@ -3739,7 +3739,7 @@ namespace
                 const std::size_t pos=out.size();
                 if(word=="par") { out.push_back('\n'); indents[pos+1]=st.indent; alignments[pos+1]=st.align; spacings[pos+1]=st.spacing; if(st.listId>0) listIds[pos+1]=st.listId; else listIds.erase(pos+1); }
                 else if(word=="line") out.push_back('\v');
-                else if(word=="page") out.push_back('\f');
+                else if(word=="page") { out.push_back('\f'); indents[pos+1]=st.indent; alignments[pos+1]=st.align; spacings[pos+1]=st.spacing; if(st.listId>0) listIds[pos+1]=st.listId; else listIds.erase(pos+1); }
                 else out.push_back('\t');
             }
             if(fallback>0 && i<input.size() && input[i]!='\\') { ++i; --fallback; }
