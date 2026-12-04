@@ -3545,7 +3545,7 @@ namespace
         }
         out+="\\pard\\ql\\f0\\fs24 ";
         std::size_t paragraph=0;
-        int lastAlign=-1,lastIndent=-1; float lastSpacing=-1.0f;
+        int lastAlign=-1,lastIndent=-1,lastListId=-1; float lastSpacing=-1.0f;
         for(std::size_t p=0;p<document.size();)
         {
             if(p==paragraph)
@@ -3557,12 +3557,12 @@ namespace
                 const auto listOverride=rtfListOverrides.find(internalListId);
                 out+="\\ls"+std::to_string(listOverride==rtfListOverrides.end()?0:listOverride->second)+"\\ilvl0 ";
                 if(align!=lastAlign) { out+=(align==1?"\\qc ":align==2?"\\qr ":align==3?"\\qj ":"\\ql "); lastAlign=align; }
-                if(indent!=lastIndent) { out+="\\li"+std::to_string(indent*240)+" "; lastIndent=indent; }
+                if(indent!=lastIndent || internalListId!=lastListId) { out+="\\li"+std::to_string(indent*240+(internalListId>0?360:0))+" "; lastIndent=indent; lastListId=internalListId; }
                 if(std::fabs(spacing-lastSpacing)>0.001f) { out+="\\sl"+std::to_string(static_cast<int>(spacing*240.0f))+"\\slmult0 "; lastSpacing=spacing; }
             }
             if(document[p]=='\n')
             {
-                out+="\\par\n"; ++p; paragraph=p; lastAlign=-1; lastIndent=-1; lastSpacing=-1.0f; continue;
+                out+="\\par\n"; ++p; paragraph=p; lastAlign=-1; lastIndent=-1; lastListId=-1; lastSpacing=-1.0f; continue;
             }
             if(document[p]=='\v') { out+="\\line "; ++p; continue; }
             if(document[p]=='\f') { out+="\\page "; ++p; continue; }
@@ -3687,7 +3687,7 @@ namespace
             else if(word=="qc") { st.align=1; recordParagraphFormat(); }
             else if(word=="qr") { st.align=2; recordParagraphFormat(); }
             else if(word=="qj") { st.align=3; recordParagraphFormat(); }
-            else if(word=="li"&&hasNumber) { st.indent=std::max(0,std::min(MAX_INDENT_LEVEL,number/240)); recordParagraphFormat(); }
+            else if(word=="li"&&hasNumber) { const int manualIndent=number-(st.listId>0?360:0); st.indent=std::max(0,std::min(MAX_INDENT_LEVEL,manualIndent/240)); recordParagraphFormat(); }
             else if(word=="ls"&&hasNumber) { st.listId=std::max(0,number); recordParagraphFormat(); }
             else if(word=="sl"&&hasNumber) { st.spacing=std::max(0.5f,std::min(3.0f,std::fabs(number/240.0f))); recordParagraphFormat(); }
             else if(word=="uc"&&hasNumber) st.uc=std::max(0,std::min(8,number));
