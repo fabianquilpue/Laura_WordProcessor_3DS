@@ -5178,14 +5178,10 @@ namespace
         if(mainMenuEnglish)
         {
             paragraphs.push_back({{"Open Aa to adjust text size, text color and background. Tap the list selector to choose a marker directly: hyphens, bullets, decimal, alphabetic or Roman numerals. Choose None to remove the list format.",COLOR_CARBON,false,false,false}});
-            paragraphs.push_back({{"In a list, Enter creates the next item. Enter on an empty item ends the list. L + Enter creates a normal paragraph; ZL + Enter continues on the next page. Markers and wrapped lines are aligned automatically.",COLOR_CARBON,false,false,false}});
-            paragraphs.push_back({{"Use the D-pad to move through the text even when Format is open. The C Stick no longer navigates the document. Font and Style menus are previews only; selecting an option does not change the text yet.",COLOR_CARBON,false,false,false}});
         }
         else
         {
             paragraphs.push_back({{"Abre Aa para ajustar el tamaño, color y fondo del texto. Toca Listas para elegir directamente guiones, puntos, números decimales, letras o números romanos. Elige Ninguna para quitar el formato de lista.",COLOR_CARBON,false,false,false}});
-            paragraphs.push_back({{"En una lista, ENTER crea el siguiente elemento. ENTER sobre un elemento vacío termina la lista. L + ENTER crea un párrafo normal; ZL + ENTER continúa en la siguiente página. Los marcadores y las líneas se alinean automáticamente.",COLOR_CARBON,false,false,false}});
-            paragraphs.push_back({{"Usa la cruceta para navegar el texto incluso con Formato abierto. El C Stick ya no navega el documento. Fuente y Estilo son vistas de demostración: elegir una opción todavía no modifica el texto.",COLOR_CARBON,false,false,false}});
         }
 
         C2D_TargetClear(bottomScreen,COLOR_CREMA);
