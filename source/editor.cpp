@@ -101,6 +101,7 @@ namespace
     std::map<std::size_t,int> paragraphIndents;
     std::map<std::size_t,int> paragraphAlignments;
     std::map<std::size_t,float> paragraphLineSpacing;
+    std::map<std::size_t,int> paragraphListIds;
 
     struct TextStyle
     {
@@ -198,7 +199,7 @@ namespace
         struct Translation { const char* es; const char* en; };
         static const Translation translations[]={
             {"FORMATO","FORMAT"},{"Varios tamaños","Mixed"},{"LISTAS","LISTS"},
-            {"• Puntos","• Bullets"},{"– Guiones","– Hyphens"},{"Ninguna","None"},
+            {"• Puntos","• Bullets"},{"– Guiones","– Hyphens"},{"1. Numeradas","1. Numbered"},{"Ninguna","None"},
             {"Selecciona texto primero","Select text first"},
             {"COLOR DE TEXTO","TEXT COLOR"},{"FONDO DE TEXTO","TEXT BACKGROUND"},{"Sin título","Untitled"},
             {"No se pudo acceder a la SD","Could not access the SD card"},{"No se pudo abrir la carpeta","Could not open the folder"},
@@ -243,6 +244,7 @@ namespace
         std::map<std::size_t,int> paragraphIndents;
         std::map<std::size_t,int> paragraphAlignments;
         std::map<std::size_t,float> paragraphLineSpacing;
+        std::map<std::size_t,int> paragraphListIds;
         std::map<std::size_t,TextStyle> characterStyles;
         bool bold, italic, underline;
     };
@@ -403,10 +405,58 @@ namespace
     float getParagraphSpacing(std::size_t p)
     {
         auto it=paragraphLineSpacing.upper_bound(getParagraphStart(p));
-
         if(it==paragraphLineSpacing.begin()) return 1.0f;
-
         return (--it)->second;
+    }
+
+    int getParagraphListId(std::size_t p)
+    {
+        const auto it=paragraphListIds.find(getParagraphStart(p));
+        return it==paragraphListIds.end()?0:it->second;
+    }
+
+    int getNumberedListOrdinal(std::size_t p)
+    {
+        std::size_t current=getParagraphStart(p);
+        const int id=getParagraphListId(current);
+        if(!id) return 0;
+        int ordinal=1;
+        while(current>0)
+        {
+            const std::size_t previous=getParagraphStart(current-1);
+            if(getParagraphListId(previous)!=id) break;
+            ++ordinal;
+            current=previous;
+        }
+        return ordinal;
+    }
+
+    std::string getNumberedListMarker(std::size_t p)
+    {
+        const int ordinal=getNumberedListOrdinal(p);
+        return ordinal>0?std::to_string(ordinal)+".":std::string();
+    }
+
+    float getNumberedListMarkerWidth(std::size_t p)
+    {
+        const int ordinal=getNumberedListOrdinal(p);
+        return ordinal>0?7.0f+static_cast<float>(std::to_string(ordinal).size())*6.2f:0.0f;
+    }
+
+    void adjustListMetadataAfterDeletion(std::size_t a,std::size_t b,int mergedListId)
+    {
+        if(b<=a) return;
+        const std::size_t removed=b-a;
+        std::map<std::size_t,int> adjusted;
+        for(const auto& e:paragraphListIds)
+        {
+            if(e.first<a) adjusted[e.first]=e.second;
+            else if(e.first>=b) adjusted[e.first-removed]=e.second;
+        }
+        paragraphListIds.swap(adjusted);
+        const std::size_t paragraph=getParagraphStart(a);
+        if(mergedListId>0) paragraphListIds[paragraph]=mergedListId;
+        else paragraphListIds.erase(paragraph);
     }
 
     void markModified()
@@ -420,7 +470,7 @@ namespace
         return {
             document,cursorPosition,selectionAnchor,hasSelection,selectionMode,
             paragraphIndents,paragraphAlignments,paragraphLineSpacing,
-            characterStyles,boldEnabled,italicEnabled,underlineEnabled
+            paragraphListIds,characterStyles,boldEnabled,italicEnabled,underlineEnabled
         };
     }
 
@@ -456,9 +506,10 @@ namespace
                 continue;
             }
 
-            const float availableWidth=std::max(
-                40.0f,TEXT_WIDTH-getParagraphIndent(start)*INDENT_WIDTH
-            );
+            const std::size_t paragraphStart=getParagraphStart(start);
+            const float availableWidth=std::max(40.0f,
+                TEXT_WIDTH-getParagraphIndent(start)*INDENT_WIDTH-
+                getNumberedListMarkerWidth(paragraphStart));
             const float charWidth=getCharacterWidthAt(p);
 
             if(p>start && lineWidth+charWidth>availableWidth)
@@ -598,6 +649,7 @@ namespace
         const int indent=getParagraphIndent(a);
         const int alignment=getParagraphAlignment(a);
         const float spacing=getParagraphSpacing(a);
+        const int listId=getParagraphListId(a);
 
         std::map<std::size_t,TextStyle> styles;
 
@@ -640,6 +692,7 @@ namespace
         }
 
         document.erase(a,removed);
+        adjustListMetadataAfterDeletion(a,b,listId);
 
         characterStyles.swap(styles);
         paragraphIndents.swap(indents);
@@ -669,6 +722,7 @@ namespace
         paragraphIndents=s.paragraphIndents;
         paragraphAlignments=s.paragraphAlignments;
         paragraphLineSpacing=s.paragraphLineSpacing;
+        paragraphListIds=s.paragraphListIds;
         characterStyles=s.characterStyles;
 
         boldEnabled=s.bold;
@@ -717,6 +771,7 @@ namespace
         const int inheritedIndent=getParagraphIndent(p);
         const int inheritedAlignment=getParagraphAlignment(p);
         const float inheritedSpacing=getParagraphSpacing(p);
+        const int inheritedListId=getParagraphListId(p);
 
         std::map<std::size_t,int> indents;
 
@@ -733,8 +788,11 @@ namespace
         for(const auto& e:paragraphLineSpacing)
             spacings[e.first>=p?e.first+value.size():e.first]=e.second;
 
-        std::map<std::size_t,TextStyle> styles;
+        std::map<std::size_t,int> listIds;
+        for(const auto& e:paragraphListIds)
+            listIds[e.first>p?e.first+value.size():e.first]=e.second;
 
+        std::map<std::size_t,TextStyle> styles;
         for(const auto& e:characterStyles)
             styles[e.first>=p?e.first+value.size():e.first]=e.second;
 
@@ -747,6 +805,8 @@ namespace
                 indents[p+i+1]=inheritedIndent;
                 alignments[p+i+1]=inheritedAlignment;
                 spacings[p+i+1]=inheritedSpacing;
+                if(inheritedListId>0) listIds[p+i+1]=inheritedListId;
+                else listIds.erase(p+i+1);
             }
 
             if(isSeparator(value[i]))
@@ -766,6 +826,7 @@ namespace
         paragraphIndents.swap(indents);
         paragraphAlignments.swap(alignments);
         paragraphLineSpacing.swap(spacings);
+        paragraphListIds.swap(listIds);
         characterStyles.swap(styles);
 
         if(paragraphIndents.find(0)==paragraphIndents.end())
@@ -918,6 +979,7 @@ namespace
         if(!cursorPosition) return;
 
         const std::size_t p=previousUTF8(document,cursorPosition);
+        const int listId=getParagraphListId(p);
 
         pushUndo();
 
@@ -959,6 +1021,7 @@ namespace
         }
 
         document.erase(p,len);
+        adjustListMetadataAfterDeletion(p,cursorPosition,listId);
 
         characterStyles.swap(styles);
         paragraphIndents.swap(indents);
@@ -1061,6 +1124,7 @@ namespace
             pushUndo();
 
             const std::size_t len=cursorPosition-p;
+            const int listId=getParagraphListId(p);
 
             std::map<std::size_t,TextStyle> styles;
 
@@ -1100,6 +1164,7 @@ namespace
             }
 
             document.erase(p,len);
+            adjustListMetadataAfterDeletion(p,cursorPosition,listId);
 
             paragraphIndents.swap(indents);
             paragraphAlignments.swap(alignments);
@@ -1146,6 +1211,7 @@ namespace
             pushUndo();
 
             const std::size_t len=b-a;
+            const int listId=getParagraphListId(a);
 
             std::map<std::size_t,TextStyle> styles;
 
@@ -1185,6 +1251,7 @@ namespace
             }
 
             document.erase(a,len);
+            adjustListMetadataAfterDeletion(a,b,listId);
 
             paragraphIndents.swap(indents);
             paragraphAlignments.swap(alignments);
@@ -1214,6 +1281,24 @@ namespace
         if(!continueList) { insertCharacter("\n"); return; }
         if(hasSelection) { insertCharacter("\n"); return; }
         const std::size_t start=getParagraphStart(cursorPosition);
+        const int numberedListId=getParagraphListId(start);
+        if(numberedListId>0)
+        {
+            const std::size_t end=getParagraphEnd(start);
+            pushUndo();
+            if(end==start) paragraphListIds.erase(start);
+            else
+            {
+                insertDocumentText(cursorPosition,"\n");
+                ++cursorPosition;
+            }
+            clearSelection();
+            preferredVerticalColumn=-1;
+            buildVisualLines();
+            updateScroll();
+            markModified();
+            return;
+        }
         const std::size_t prefix=getListPrefixLength(start);
         if(!prefix) { insertCharacter("\n"); return; }
         const std::size_t end=getParagraphEnd(start); pushUndo();
@@ -2011,15 +2096,13 @@ namespace
     float getAlignedLineX(std::size_t a,float lineWidth)
     {
         const float baseX=TEXT_X+getParagraphIndent(a)*INDENT_WIDTH;
+        const float markerWidth=getNumberedListMarkerWidth(a);
+        const float contentX=baseX+markerWidth;
+        const float contentWidth=std::max(40.0f,TEXT_WIDTH-markerWidth);
         const int alignment=getParagraphAlignment(a);
-
-        if(alignment==1)
-            return baseX+std::max(0.0f,TEXT_WIDTH-lineWidth);
-
-        if(alignment==2)
-            return baseX+std::max(0.0f,(TEXT_WIDTH-lineWidth)*0.5f);
-
-        return baseX;
+        if(alignment==1) return contentX+std::max(0.0f,contentWidth-lineWidth);
+        if(alignment==2) return contentX+std::max(0.0f,(contentWidth-lineWidth)*0.5f);
+        return contentX;
     }
 
     float getJustificationExtra(std::size_t a,std::size_t b,float lineWidth)
@@ -2044,10 +2127,9 @@ namespace
             p=q;
         }
 
-        if(!spaces || lineWidth>=TEXT_WIDTH)
-            return 0.0f;
-
-        return (TEXT_WIDTH-lineWidth)/spaces;
+        const float availableWidth=std::max(40.0f,TEXT_WIDTH-getNumberedListMarkerWidth(a));
+        if(!spaces || lineWidth>=availableWidth) return 0.0f;
+        return (availableWidth-lineWidth)/spaces;
     }
 
     float getCursorX(std::size_t line)
@@ -2167,6 +2249,13 @@ namespace
                 }
             }
 
+            const std::size_t paragraphStart=getParagraphStart(a);
+            if(a==paragraphStart && getParagraphListId(paragraphStart)>0)
+            {
+                const std::string marker=getNumberedListMarker(paragraphStart);
+                const float markerX=TEXT_X+getParagraphIndent(paragraphStart)*INDENT_WIDTH;
+                drawText(marker.c_str(),markerX,y+0.5f,0.48f,COLOR_CARBON,0.80f);
+            }
             drawStyledLine(a,b,x,y,extraSpace);
 
             if(showParagraphMarks && b<document.size() &&
@@ -2581,7 +2670,8 @@ namespace
 
         drawText(uiText("LISTAS"),18,92,0.38f,COLOR_CARBON);
         const char* listLabel=listStyleIndex==0?uiText("• Puntos"):
-                              listStyleIndex==1?uiText("– Guiones"):uiText("Ninguna");
+                              listStyleIndex==1?uiText("– Guiones"):
+                              listStyleIndex==3?uiText("1. Numeradas"):uiText("Ninguna");
         drawKey({18,109,264,25},listLabel,false,0.40f);
         if(formatMenuNotice)
             drawText(uiText("Selecciona texto primero"),18,138,0.27f,COLOR_MUSGO);
@@ -2773,6 +2863,12 @@ namespace
         if(starts.empty()) return;
 
         pushUndo();
+        int newListId=0;
+        if(listStyleIndex==3)
+        {
+            for(const auto& e:paragraphListIds) newListId=std::max(newListId,e.second);
+            ++newListId;
+        }
         std::ptrdiff_t anchorDelta=0,cursorDelta=0;
         for(std::size_t index=starts.size();index>0;--index)
         {
@@ -2789,6 +2885,8 @@ namespace
                 deleteSelection();
             }
             insertDocumentText(p,prefix);
+            if(newListId>0) paragraphListIds[p]=newListId;
+            else paragraphListIds.erase(p);
             const std::ptrdiff_t delta=static_cast<std::ptrdiff_t>(prefix.size())-
                                        static_cast<std::ptrdiff_t>(oldLength);
             if(p<=originalAnchor) anchorDelta+=delta;
@@ -2913,7 +3011,7 @@ namespace
         else if(action==205) editFontSizeManually();
         else if(action==203)
         {
-            listStyleIndex=(listStyleIndex+1)%3;
+            listStyleIndex=(listStyleIndex+1)%4;
             applySelectedListStyle();
             formatMenuNotice=false;
         }
@@ -3390,6 +3488,10 @@ namespace
 
     bool buildRtfDocument(std::string& out)
     {
+        std::map<int,int> rtfListOverrides;
+        for(const auto& e:paragraphListIds)
+            if(e.second>0 && rtfListOverrides.find(e.second)==rtfListOverrides.end())
+                rtfListOverrides[e.second]=static_cast<int>(rtfListOverrides.size())+1;
         const auto colors=collectRtfColors();
         out="{\\rtf1\\ansi\\ansicpg1252\\deff0\\uc1\\viewkind4\n{\\colortbl;";
         for(u32 c:colors)
@@ -3398,7 +3500,17 @@ namespace
             out+="\\green"+std::to_string((c>>8)&255);
             out+="\\blue"+std::to_string((c>>16)&255)+";";
         }
-        out+="}\n\\pard\\ql\\f0\\fs24 ";
+        out+="}\\n";
+        if(!rtfListOverrides.empty())
+        {
+            // Lista decimal RTF estándar; el marcador no forma parte del texto.
+            out+="{\\*\\listtable{\\list\\listtemplateid1{\\listlevel\\levelnfc0\\leveljc0\\levelfollow0\\levelstartat1{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}\\fi-240\\li360}\\listid1}}\\n";
+            out+="{\\*\\listoverridetable";
+            for(const auto& e:rtfListOverrides)
+                out+="{\\listoverride\\listid1\\listoverridecount0\\ls"+std::to_string(e.second)+"}";
+            out+="}\\n";
+        }
+        out+="\\pard\\ql\\f0\\fs24 ";
         std::size_t paragraph=0;
         int lastAlign=-1,lastIndent=-1; float lastSpacing=-1.0f;
         for(std::size_t p=0;p<document.size();)
@@ -3408,6 +3520,9 @@ namespace
                 const int align=getParagraphAlignment(p);
                 const int indent=getParagraphIndent(p);
                 const float spacing=getParagraphSpacing(p);
+                const int internalListId=getParagraphListId(p);
+                const auto listOverride=rtfListOverrides.find(internalListId);
+                out+="\\ls"+std::to_string(listOverride==rtfListOverrides.end()?0:listOverride->second)+"\\ilvl0 ";
                 if(align!=lastAlign) { out+=(align==1?"\\qc ":align==2?"\\qr ":align==3?"\\qj ":"\\ql "); lastAlign=align; }
                 if(indent!=lastIndent) { out+="\\li"+std::to_string(indent*240)+" "; lastIndent=indent; }
                 if(std::fabs(spacing-lastSpacing)>0.001f) { out+="\\sl"+std::to_string(static_cast<int>(spacing*240.0f))+"\\slmult0 "; lastSpacing=spacing; }
@@ -3457,7 +3572,8 @@ namespace
                           std::map<std::size_t,TextStyle>& styles,
                           std::map<std::size_t,int>& indents,
                           std::map<std::size_t,int>& alignments,
-                          std::map<std::size_t,float>& spacings)
+                          std::map<std::size_t,float>& spacings,
+                          std::map<std::size_t,int>& listIds)
     {
         if(input.find("{\\rtf") == std::string::npos) return false;
         std::vector<u32> colors;
@@ -3479,14 +3595,16 @@ namespace
                 }
             }
         }
-        struct State { TextStyle style; int align=0; int indent=0; float spacing=1.0f; int uc=1; bool skip=false; };
-        State st; std::vector<State> stack; out.clear(); styles.clear(); indents.clear(); alignments.clear(); spacings.clear();
+        struct State { TextStyle style; int align=0; int indent=0; float spacing=1.0f; int listId=0; int uc=1; bool skip=false; };
+        State st; std::vector<State> stack; out.clear(); styles.clear(); indents.clear(); alignments.clear(); spacings.clear(); listIds.clear();
         indents[0]=0; alignments[0]=0; spacings[0]=1.0f;
         auto recordParagraphFormat=[&]()
         {
             indents[out.size()]=st.indent;
             alignments[out.size()]=st.align;
             spacings[out.size()]=st.spacing;
+            if(st.listId>0) listIds[out.size()]=st.listId;
+            else listIds.erase(out.size());
         };
         int fallback=0;
         for(std::size_t i=0;i<input.size();)
@@ -3522,8 +3640,8 @@ namespace
             while(i<input.size()&&std::isdigit(static_cast<unsigned char>(input[i]))) { hasNumber=true; number=number*10+(input[i++]-'0'); }
             if(negative) number=-number;
             if(i<input.size()&&input[i]==' ') ++i;
-            if(word=="fonttbl"||word=="stylesheet"||word=="info"||word=="generator"||word=="colortbl"||word=="pict"||word=="object"||word=="header"||word=="footer") { st.skip=true; continue; }
-            if(word=="pard") { st.align=0; st.indent=0; st.spacing=1.0f; recordParagraphFormat(); }
+            if(word=="fonttbl"||word=="stylesheet"||word=="info"||word=="generator"||word=="colortbl"||word=="listtable"||word=="listoverridetable"||word=="pict"||word=="object"||word=="header"||word=="footer") { st.skip=true; continue; }
+            if(word=="pard") { st.align=0; st.indent=0; st.spacing=1.0f; st.listId=0; recordParagraphFormat(); }
             else if(word=="plain") st.style=TextStyle{};
             else if(word=="b") st.style.bold=!hasNumber||number!=0;
             else if(word=="i") st.style.italic=!hasNumber||number!=0;
@@ -3537,6 +3655,7 @@ namespace
             else if(word=="qr") { st.align=2; recordParagraphFormat(); }
             else if(word=="qj") { st.align=3; recordParagraphFormat(); }
             else if(word=="li"&&hasNumber) { st.indent=std::max(0,std::min(MAX_INDENT_LEVEL,number/240)); recordParagraphFormat(); }
+            else if(word=="ls"&&hasNumber) { st.listId=std::max(0,number); recordParagraphFormat(); }
             else if(word=="sl"&&hasNumber) { st.spacing=std::max(0.5f,std::min(3.0f,std::fabs(number/240.0f))); recordParagraphFormat(); }
             else if(word=="uc"&&hasNumber) st.uc=std::max(0,std::min(8,number));
             else if(word=="u"&&hasNumber)
@@ -3568,7 +3687,7 @@ namespace
             else if(word=="par"||word=="line"||word=="page"||word=="tab")
             {
                 const std::size_t pos=out.size();
-                if(word=="par") { out.push_back('\n'); indents[pos+1]=st.indent; alignments[pos+1]=st.align; spacings[pos+1]=st.spacing; }
+                if(word=="par") { out.push_back('\n'); indents[pos+1]=st.indent; alignments[pos+1]=st.align; spacings[pos+1]=st.spacing; if(st.listId>0) listIds[pos+1]=st.listId; else listIds.erase(pos+1); }
                 else if(word=="line") out.push_back('\v');
                 else if(word=="page") out.push_back('\f');
                 else out.push_back('\t');
@@ -3850,10 +3969,11 @@ namespace
         std::map<std::size_t,TextStyle> styles;
         std::map<std::size_t,int> indents,alignments;
         std::map<std::size_t,float> spacings;
-        if(!parseRtfDocument(data,loaded,styles,indents,alignments,spacings))
+        std::map<std::size_t,int> listIds;
+        if(!parseRtfDocument(data,loaded,styles,indents,alignments,spacings,listIds))
         { fileBrowserMessage="El archivo no parece ser RTF válido"; return false; }
         document.swap(loaded); characterStyles.swap(styles);
-        paragraphIndents.swap(indents); paragraphAlignments.swap(alignments); paragraphLineSpacing.swap(spacings);
+        paragraphIndents.swap(indents); paragraphAlignments.swap(alignments); paragraphLineSpacing.swap(spacings); paragraphListIds.swap(listIds);
         if(paragraphIndents.empty()) paragraphIndents[0]=0;
         if(paragraphAlignments.empty()) paragraphAlignments[0]=0;
         if(paragraphLineSpacing.empty()) paragraphLineSpacing[0]=1.0f;
@@ -4374,6 +4494,7 @@ namespace
         preferredVerticalColumn=-1;
         paragraphIndents.clear();
         paragraphIndents[0]=0;
+        paragraphListIds.clear();
         paragraphAlignments.clear();
         paragraphAlignments[0]=0;
         paragraphLineSpacing.clear();
@@ -5600,6 +5721,7 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
 
     paragraphIndents.clear();
     paragraphIndents[0]=0;
+    paragraphListIds.clear();
 
     paragraphAlignments.clear();
     paragraphAlignments[0]=0;
@@ -6395,6 +6517,7 @@ void Editor_Fini()
     preferredVerticalColumn=-1;
 
     paragraphIndents.clear();
+    paragraphListIds.clear();
     paragraphAlignments.clear();
     paragraphLineSpacing.clear();
     characterStyles.clear();
