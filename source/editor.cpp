@@ -3875,7 +3875,6 @@ namespace
                 lastIndent=indent; lastListId=internalListId;
             }
             if(std::fabs(spacing-lastSpacing)>0.001f) { out+="\\sl"+std::to_string(static_cast<int>(spacing*240.0f))+"\\slmult1 "; lastSpacing=spacing; }
-            if(internalListId>0) out+="{\\listtext "+rtfEscapeText(getNumberedListMarker(p))+"\\tab}";
         };
         for(std::size_t p=0;p<document.size();)
         {
