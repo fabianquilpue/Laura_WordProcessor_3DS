@@ -102,6 +102,7 @@ namespace
     std::map<std::size_t,int> paragraphAlignments;
     std::map<std::size_t,float> paragraphLineSpacing;
     std::map<std::size_t,int> paragraphListIds;
+    std::map<std::size_t,int> numberedListOrdinalCache;
 
     struct TextStyle
     {
@@ -416,20 +417,35 @@ namespace
         return it==paragraphListIds.end()?0:it->second;
     }
 
+    void rebuildNumberedListOrdinalCache()
+    {
+        numberedListOrdinalCache.clear();
+        int previousListId=0;
+        int ordinal=0;
+        for(std::size_t paragraph=0;paragraph<=document.size();)
+        {
+            const int listId=getParagraphListId(paragraph);
+            if(listId>0)
+            {
+                ordinal=(listId==previousListId)?ordinal+1:1;
+                numberedListOrdinalCache[paragraph]=ordinal;
+                previousListId=listId;
+            }
+            else
+            {
+                previousListId=0;
+                ordinal=0;
+            }
+            const std::size_t end=getParagraphEnd(paragraph);
+            if(end>=document.size()) break;
+            paragraph=end+1;
+        }
+    }
+
     int getNumberedListOrdinal(std::size_t p)
     {
-        std::size_t current=getParagraphStart(p);
-        const int id=getParagraphListId(current);
-        if(!id) return 0;
-        int ordinal=1;
-        while(current>0)
-        {
-            const std::size_t previous=getParagraphStart(current-1);
-            if(getParagraphListId(previous)!=id) break;
-            ++ordinal;
-            current=previous;
-        }
-        return ordinal;
+        const auto it=numberedListOrdinalCache.find(getParagraphStart(p));
+        return it==numberedListOrdinalCache.end()?0:it->second;
     }
 
     std::string getNumberedListMarker(std::size_t p)
@@ -489,6 +505,7 @@ namespace
 
     void buildVisualLines()
     {
+        rebuildNumberedListOrdinalCache();
         visualLines.clear();
 
         std::size_t start=0,p=0,lastBreak=std::string::npos;
