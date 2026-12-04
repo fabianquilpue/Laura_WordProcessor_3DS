@@ -21,6 +21,8 @@ jobs:
       run:
         shell: bash
     steps:
+      - name: Obtener codigo del teclado
+        uses: actions/checkout@v4
       - name: Descargar fuentes originales y licencias
         env:
           LORA_REF: 2d53b449b60e185b39f671b44fded83e0910ad30
@@ -36,7 +38,7 @@ jobs:
           fetch "$liberation_url" /tmp/laura-fonts/liberation.tar.gz
           tar -xzf /tmp/laura-fonts/liberation.tar.gz -C /tmp/laura-fonts
           lib=/tmp/laura-fonts/liberation-fonts-ttf-2.1.5
-          for family in LiberationSans LiberationMono; do
+          for family in LiberationSans; do
             for face in Regular Bold Italic BoldItalic; do
               cp "$lib/$family-$face.ttf" fuentes/originales/
             done
@@ -55,7 +57,7 @@ jobs:
           grep -qi 'SIL OPEN FONT LICENSE' fuentes/licencias/Lora-OFL.txt
           grep -qi 'Apache License' fuentes/licencias/SpecialElite-Apache.txt
           printf 'Liberation 2.1.5: %s\nLora: %s\nSpecial Elite: %s\n' "$liberation_url" "$lora_url" "$special_url" > fuentes/ORIGENES.txt
-          test "$(find fuentes/originales -name '*.ttf' | wc -l)" -eq 13
+          test "$(find fuentes/originales -name '*.ttf' | wc -l)" -eq 9
       - name: Localizar conversor mkbcfnt
         run: |
           set -euo pipefail
@@ -65,28 +67,53 @@ jobs:
           fi
           command -v mkbcfnt
           mkbcfnt --version
-      - name: Convertir las 13 variantes a BCFNT
+      - name: Preparar repertorio latino y comprobar teclado
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import re, json
+          editor=Path("source/editor.cpp").read_text(encoding="utf-8")
+          keyboard=editor.split("keyboard = {{",1)[1].split("}};",1)[0]
+          keys=set()
+          for m in re.finditer(r'"(?:\\.|[^"\\])*"', keyboard):
+              keys.update(map(ord,json.loads(m.group())))
+          # Basic Latin, Latin-1, Extended-A, common combining marks,
+          # punctuation, currency, math and list symbols.
+          ranges=[(0x20,0x7e),(0xa0,0xff),(0x100,0x17f),(0x300,0x36f),
+                  (0x2000,0x206f),(0x20a0,0x20bf)]
+          glyphs={c for a,b in ranges for c in range(a,b+1)}
+          glyphs.update(map(ord,"•◦▪▫‣⁃−×÷±≤≥≠≈∞√∑∏∫∂∆Ωπµ‰№™✓©®¶§↵→←↑↓…€£¥¢"))
+          glyphs.update(keys)
+          glyphs.add(0xfffd)
+          Path("fuentes/GLIFOS.txt").write_text("\n".join(str(c) for c in sorted(glyphs))+"\n")
+          print("Requested codepoints:",len(glyphs))
+          print("Keyboard:", "".join(chr(c) for c in sorted(keys)))
+          print("All keyboard codepoints included:",keys<=glyphs)
+          assert keys<=glyphs
+          PY
+      - name: Convertir las nueve variantes a tres resoluciones
         run: |
           set -euo pipefail
           export PATH="$DEVKITPRO/tools/bin:$PATH"
-          # Nombres derivados experimentales: no utilizar nombres reservados OFL
-          # para las conversiones. No implica ninguna decision sobre la interfaz.
           printf 'Original TTF | BCFNT derivado | Rasterizacion\n' > fuentes/CONVERSION.txt
-          for src in fuentes/originales/*.ttf; do
-            base="$(basename "$src" .ttf)"
-            case "$base" in
-              LiberationSans-*) dst="LauraSans-$(echo "$base" | cut -d- -f2-)" ;;
-              LiberationMono-*) dst="LauraMono-$(echo "$base" | cut -d- -f2-)" ;;
-              Lora-*) dst="LauraSerif-$(echo "$base" | cut -d- -f2-)" ;;
-              SpecialElite-*) dst="LauraTypewriter-$(echo "$base" | cut -d- -f2-)" ;;
-              *) exit 1 ;;
-            esac
-            mkbcfnt -s 30 -o "fuentes/bcfnt/$dst.bcfnt" "$src"
-            test -s "fuentes/bcfnt/$dst.bcfnt"
-            printf '%s.ttf | %s.bcfnt | 30 pt\n' "$base" "$dst" >> fuentes/CONVERSION.txt
+          for size in 20 24 30; do
+            mkdir -p "fuentes/bcfnt/$size"
+            for src in fuentes/originales/*.ttf; do
+              base="$(basename "$src" .ttf)"
+              case "$base" in
+                LiberationSans-*) dst="LauraSans-$(echo "$base" | cut -d- -f2-)" ;;
+                Lora-*) dst="LauraSerif-$(echo "$base" | cut -d- -f2-)" ;;
+                SpecialElite-*) dst="LauraTypewriter-$(echo "$base" | cut -d- -f2-)" ;;
+                *) exit 1 ;;
+              esac
+              mkbcfnt -s "$size" -w fuentes/GLIFOS.txt -o "fuentes/bcfnt/$size/$dst.bcfnt" "$src"
+              test -s "fuentes/bcfnt/$size/$dst.bcfnt"
+              printf '%s.ttf | %s.bcfnt | %s pt\n' "$base" "$dst" "$size" >> fuentes/CONVERSION.txt
+            done
           done
-          printf '\nExperimental bitmap conversion for Nintendo 3DS using mkbcfnt. Original TTFs unchanged. Derived files retain the source font license; names are provisional and do not identify the original authors as endorsing the conversion.\n' >> fuentes/CONVERSION.txt
-      - name: Verificar formatos y generar inventario
+          printf '\nExperimental subset bitmap conversion using mkbcfnt. Original TTFs unchanged. Derived files retain source licenses; technical names are provisional.\nSpecial Elite: regular bitmap; simulated bold and underline permitted; italic disabled in future editor integration.\n' >> fuentes/CONVERSION.txt
+      - name: Verificar formatos y generar comparacion
         run: |
           set -euo pipefail
           python3 - <<'PY'
@@ -94,24 +121,32 @@ jobs:
           from hashlib import sha256
           root=Path("fuentes")
           originals=sorted((root/"originales").glob("*.ttf"))
-          converted=sorted((root/"bcfnt").glob("*.bcfnt"))
-          assert len(originals)==len(converted)==13
+          assert len(originals)==9
           for p in originals:
-              assert p.read_bytes()[:4] == b"\x00\x01\x00\x00", f"TTF invalido: {p}"
-          for p in converted:
-              assert p.read_bytes()[:4] == b"CFNT", f"BCFNT invalido: {p}"
+              assert p.read_bytes()[:4]==b"\x00\x01\x00\x00", f"TTF invalido: {p}"
+          converted=[]
+          summary=["size_pt,total_bytes,liberation_sans_bytes,lora_bytes,special_elite_bytes"]
+          for size in (20,24,30):
+              files=sorted((root/"bcfnt"/str(size)).glob("*.bcfnt"))
+              assert len(files)==9
+              for p in files:
+                  assert p.read_bytes()[:4]==b"CFNT", f"BCFNT invalido: {p}"
+              converted+=files
+              totals=[sum(p.stat().st_size for p in files if p.name.startswith(prefix)) for prefix in ("LauraSans-","LauraSerif-","LauraTypewriter-")]
+              row=",".join(map(str,[size,sum(totals),*totals]))
+              summary.append(row)
+          (root/"COMPARACION.csv").write_text("\n".join(summary)+"\n")
+          print("\n".join(summary))
           with (root/"SHA256SUMS.txt").open("w",encoding="utf-8") as f:
               for p in originals+converted+sorted((root/"licencias").glob("*")):
                   data=p.read_bytes()
-                  line=f"{sha256(data).hexdigest()}  {p.relative_to(root)}"
-                  print(line, f"({len(data)} bytes)")
-                  f.write(line+"\n")
+                  f.write(f"{sha256(data).hexdigest()}  {p.relative_to(root)}\n")
+          print("Verified",len(originals),"TTF and",len(converted),"BCFNT files")
           PY
-          du -sh fuentes/originales fuentes/bcfnt
       - name: Publicar fuentes y licencias
         uses: actions/upload-artifact@v4
         with:
-          name: Laura-Fuentes-Experimentales
+          name: Laura-Fuentes-Optimizadas
           path: fuentes/
           if-no-files-found: error
           retention-days: 90
