@@ -440,8 +440,7 @@ namespace
 
     float getNumberedListMarkerWidth(std::size_t p)
     {
-        const int ordinal=getNumberedListOrdinal(p);
-        return ordinal>0?7.0f+static_cast<float>(std::to_string(ordinal).size())*6.2f:0.0f;
+        return getParagraphListId(p)>0?24.0f:0.0f;
     }
 
     void adjustListMetadataAfterDeletion(std::size_t a,std::size_t b,int mergedListId)
@@ -2287,7 +2286,8 @@ namespace
             {
                 const std::string marker=getNumberedListMarker(paragraphStart);
                 const float markerX=TEXT_X+getParagraphIndent(paragraphStart)*INDENT_WIDTH;
-                drawText(marker.c_str(),markerX,y+0.5f,0.48f,COLOR_CARBON,0.80f);
+                const float markerTextWidth=measureTextWidthAtScale(marker,0.48f);
+                drawText(marker.c_str(),markerX+24.0f-markerTextWidth,y+0.5f,0.48f,COLOR_CARBON,0.80f);
             }
             drawStyledLine(a,b,x,y,extraSpace,lineHeight);
 
