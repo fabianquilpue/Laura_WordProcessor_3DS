@@ -3012,10 +3012,10 @@ namespace
             replaceText.empty() || !searchFieldActive?COLOR_LAURA:COLOR_CARBON,7.0f
         );
 
-        drawRaisedButton(18.0f,153.0f,137.0f,29.0f,uiText("Anterior"),COLOR_TECLA,COLOR_CARBON,0.38f,0.74f);
-        drawRaisedButton(165.0f,153.0f,137.0f,29.0f,uiText("Siguiente"),COLOR_TECLA,COLOR_CARBON,0.38f,0.74f);
-        drawRaisedButton(18.0f,188.0f,137.0f,29.0f,uiText("Reemplazar"),COLOR_TECLA,COLOR_CARBON,0.37f,0.74f);
-        drawRaisedButton(165.0f,188.0f,137.0f,29.0f,uiText("Reemplazar todos"),COLOR_TECLA,COLOR_CARBON,0.32f,0.74f);
+        drawRaisedButton(18.0f,153.0f,137.0f,29.0f,uiText("Anterior"),COLOR_TECLA,COLOR_CARBON,0.44f,0.74f);
+        drawRaisedButton(165.0f,153.0f,137.0f,29.0f,uiText("Siguiente"),COLOR_TECLA,COLOR_CARBON,0.44f,0.74f);
+        drawRaisedButton(18.0f,188.0f,137.0f,29.0f,uiText("Reemplazar"),COLOR_TECLA,COLOR_CARBON,0.43f,0.74f);
+        drawRaisedButton(165.0f,188.0f,137.0f,29.0f,uiText("Reemplazar todos"),COLOR_TECLA,COLOR_CARBON,0.37f,0.74f);
         drawCenteredText(uiText("B: cerrar"),160.0f,222.0f,0.36f,COLOR_LAURA);
     }
 
