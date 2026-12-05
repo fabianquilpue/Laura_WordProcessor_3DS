@@ -7,6 +7,7 @@ on:
       - 'assets/banner3d/Laura_banner_build_inputs.zip'
       - '.github/workflows/laura-banner-test.yml'
       - 'assets/banner3d/prepare_v05.py'
+      - 'assets/banner3d/prepare_v10.py'
 permissions:
   contents: read
 jobs:
@@ -33,6 +34,9 @@ jobs:
           unzip -q assets/banner3d/Laura_banner_build_inputs.zip -d "$RUNNER_TEMP/laura-banner"
           python assets/banner3d/prepare_v05.py "$RUNNER_TEMP/laura-banner" "$RUNNER_TEMP/pycgfx"
           PYCGFX_DIR="$RUNNER_TEMP/pycgfx" BANNERTOOL="$RUNNER_TEMP/banner-tools/bannertool" PYTHON=python bash "$RUNNER_TEMP/laura-banner/build_banner.sh"
+          python assets/banner3d/prepare_v10.py prepare "$RUNNER_TEMP/laura-banner" "$RUNNER_TEMP/pycgfx"
+          PYCGFX_DIR="$RUNNER_TEMP/pycgfx" BANNERTOOL="$RUNNER_TEMP/banner-tools/bannertool" PYTHON=python bash "$RUNNER_TEMP/laura-banner/build_banner.sh"
+          python assets/banner3d/prepare_v10.py verify "$RUNNER_TEMP/laura-banner" "$RUNNER_TEMP/pycgfx"
       - name: Build isolated test application
         run: |
           set -eu
@@ -85,17 +89,18 @@ jobs:
             SaveDataSize: 0KB
             StackSize: 0x40000
           EOF
-          "$RUNNER_TEMP/banner-tools/bannertool" makesmdh -s "Laura Banner Recovery" -l "Prueba experimental del banner animado" -p "Laura Dev" -i probe-icon.png -f "visible,allow3d,extendedbanner" -o probe.smdh
-          "$RUNNER_TEMP/banner-tools/makerom" -f cia -target t -desc app:4 -exefslogo -o build/Laura_Banner_Recovery_v09.cia -elf probe.elf -rsf probe.rsf -icon probe.smdh -banner build/banner.bin
-          test -s build/Laura_Banner_Recovery_v09.cia
-          ls -l build/Laura_Banner_Recovery_v09.cia
+          "$RUNNER_TEMP/banner-tools/bannertool" makesmdh -s "Laura Banner v10" -l "Prueba experimental del banner animado" -p "Laura Dev" -i probe-icon.png -f "visible,allow3d,extendedbanner" -o probe.smdh
+          "$RUNNER_TEMP/banner-tools/makerom" -f cia -target t -desc app:4 -exefslogo -o build/Laura_Banner_Test_v10.cia -elf probe.elf -rsf probe.rsf -icon probe.smdh -banner build/banner.bin
+          test -s build/Laura_Banner_Test_v10.cia
+          ls -l build/Laura_Banner_Test_v10.cia
       - uses: actions/upload-artifact@v4
         with:
-          name: Laura-banner-recovery-v09
+          name: Laura-banner-v10
           path: |
             ${{ runner.temp }}/laura-banner/cues.json
             ${{ runner.temp }}/laura-banner/banner.wav
+            ${{ runner.temp }}/laura-banner/build/validation.json
             ${{ runner.temp }}/laura-banner/build/banner.cgfx
             ${{ runner.temp }}/laura-banner/build/banner.bin
-            ${{ runner.temp }}/laura-banner/build/Laura_Banner_Recovery_v09.cia
+            ${{ runner.temp }}/laura-banner/build/Laura_Banner_Test_v10.cia
           if-no-files-found: error
