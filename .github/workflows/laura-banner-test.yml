@@ -119,3 +119,5 @@ jobs:
             ${{ runner.temp }}/laura-banner/build/banner.bin
             ${{ runner.temp }}/laura-banner/build/Laura_Banner_Test_v13.cia
           if-no-files-found: error
+
+# v13 build authorized.
