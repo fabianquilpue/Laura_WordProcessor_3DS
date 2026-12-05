@@ -7261,6 +7261,31 @@ namespace
             nextNavigationRepeat=now+PHYSICAL_REPEAT_INTERVAL;
         }
     }
+
+    // Shared teardown for normal exit and partial initialization failure.
+    void releaseEditorResources()
+    {
+        releaseDocumentFonts();
+        if(fontMeasureBuffer) C2D_TextBufDelete(fontMeasureBuffer);
+        if(textBuffer) C2D_TextBufDelete(textBuffer);
+        textBuffer=fontMeasureBuffer=nullptr;
+
+        C2D_SpriteSheet* const sheets[]={
+            &closeIconSheet,&aboutLogoSheet,&manualDiagramES,&manualDiagramEN,
+            &manualControlsES,&manualControlsEN,&languageFlagES,&languageFlagEN
+        };
+        for(auto* sheet:sheets)
+        {
+            if(*sheet) C2D_SpriteSheetFree(*sheet);
+            *sheet=nullptr;
+        }
+
+        if(ptmuAvailable)
+        {
+            ptmuExit();
+            ptmuAvailable=false;
+        }
+    }
 }
 
 bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
@@ -7289,35 +7314,7 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
 
     if(!textBuffer || !fontMeasureBuffer)
     {
-        if(textBuffer) C2D_TextBufDelete(textBuffer);
-        if(fontMeasureBuffer) C2D_TextBufDelete(fontMeasureBuffer);
-        textBuffer=fontMeasureBuffer=nullptr;
-        if(closeIconSheet)
-        {
-            C2D_SpriteSheetFree(closeIconSheet);
-            closeIconSheet=nullptr;
-        }
-        if(aboutLogoSheet) C2D_SpriteSheetFree(aboutLogoSheet);
-        aboutLogoSheet=nullptr;
-
-        if(manualDiagramES) C2D_SpriteSheetFree(manualDiagramES);
-        manualDiagramES=nullptr;
-        if(manualDiagramEN) C2D_SpriteSheetFree(manualDiagramEN);
-        manualDiagramEN=nullptr;
-        if(manualControlsES) C2D_SpriteSheetFree(manualControlsES);
-        manualControlsES=nullptr;
-        if(manualControlsEN) C2D_SpriteSheetFree(manualControlsEN);
-        manualControlsEN=nullptr;
-        if(languageFlagES) C2D_SpriteSheetFree(languageFlagES);
-        languageFlagES=nullptr;
-        if(languageFlagEN) C2D_SpriteSheetFree(languageFlagEN);
-        languageFlagEN=nullptr;
-
-        if(ptmuAvailable)
-        {
-            ptmuExit();
-            ptmuAvailable=false;
-        }
+        releaseEditorResources();
 
         return false;
     }
@@ -7856,8 +7853,6 @@ void Editor_Run()
                     fileBrowserTouchArmed=-1;
                     nextMenuNavigationRepeat=now+PHYSICAL_REPEAT_INTERVAL;
                 }
-                if(fileBrowserSelection<fileBrowserFirstVisible) fileBrowserFirstVisible=fileBrowserSelection;
-                if(fileBrowserSelection>=fileBrowserFirstVisible+5) fileBrowserFirstVisible=fileBrowserSelection-4;
                 if(fileOpenConfirmationOpen)
                 {
                     if(pressed&(KEY_UP|KEY_DOWN|KEY_LEFT|KEY_RIGHT)) fileOpenConfirmationSelection=1-fileOpenConfirmationSelection;
@@ -8167,40 +8162,7 @@ void Editor_Run()
 void Editor_Fini()
 {
     std::remove("sdmc:/3ds/Laura/LICENSE.RTF");
-    releaseDocumentFonts();
-    if(fontMeasureBuffer) C2D_TextBufDelete(fontMeasureBuffer);
-    fontMeasureBuffer=nullptr;
-    if(textBuffer)
-    {
-        C2D_TextBufDelete(textBuffer);
-        textBuffer=nullptr;
-    }
-
-    if(closeIconSheet)
-    {
-        C2D_SpriteSheetFree(closeIconSheet);
-        closeIconSheet=nullptr;
-    }
-    if(aboutLogoSheet) C2D_SpriteSheetFree(aboutLogoSheet);
-    aboutLogoSheet=nullptr;
-    if(manualDiagramES) C2D_SpriteSheetFree(manualDiagramES);
-    manualDiagramES=nullptr;
-    if(manualDiagramEN) C2D_SpriteSheetFree(manualDiagramEN);
-    manualDiagramEN=nullptr;
-    if(manualControlsES) C2D_SpriteSheetFree(manualControlsES);
-    manualControlsES=nullptr;
-    if(manualControlsEN) C2D_SpriteSheetFree(manualControlsEN);
-    manualControlsEN=nullptr;
-    if(languageFlagES) C2D_SpriteSheetFree(languageFlagES);
-    languageFlagES=nullptr;
-    if(languageFlagEN) C2D_SpriteSheetFree(languageFlagEN);
-    languageFlagEN=nullptr;
-
-    if(ptmuAvailable)
-    {
-        ptmuExit();
-        ptmuAvailable=false;
-    }
+    releaseEditorResources();
 
     topScreen=bottomScreen=nullptr;
 
