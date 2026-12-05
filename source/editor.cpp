@@ -3677,14 +3677,29 @@ namespace
             if(i<3)
             {
                 constexpr float scale=0.45f;
-                const float w=measureTextWidthAtScale(label,scale),h=measureTextHeightAtScale(label,scale);
-                const float tx=x+(43.0f-w)*0.5f,ty=3.0f+(21.0f-h)*0.5f;
-                if(i==0) drawBoldText(label,tx-0.275f,ty,scale,COLOR_CARBON,0.80f);
-                else if(i==1) drawItalicText(label,tx,ty,scale,COLOR_CARBON,0.80f);
+                // Center the capital glyph, not the line-feed box or underline.
+                // All three labels share the native font's baseline and ascent.
+                const auto* info=fontGetGlyphInfo(nullptr);
+                const float factor=30.0f*scale/info->cellHeight;
+                const float ascent=info->baselinePos*factor;
+                const float ty=3.0f+(21.0f-ascent)*0.5f;
+                const float baseline=ty+ascent;
+                fontGlyphPos_s glyph{};
+                fontCalcGlyphPos(&glyph,nullptr,
+                    fontGlyphIndexFromCodePoint(nullptr,static_cast<unsigned char>(label[0])),
+                    0,factor,factor);
+                const float left=x+(43.0f-glyph.width)*0.5f;
+                const float tx=left-glyph.xOffset;
+                if(i==0)
+                    drawBoldText(label,tx-0.275f,ty,scale,COLOR_CARBON,0.80f);
+                else if(i==1)
+                    // Existing italic renderer shears x by -0.22*y about its origin.
+                    drawItalicText(label,tx+0.22f*ascent*0.5f,ty,scale,COLOR_CARBON,0.80f);
                 else
                 {
                     drawText(label,tx,ty,scale,COLOR_CARBON,0.80f);
-                    C2D_DrawRectSolid(tx,20.0f,0.81f,w,1.0f,COLOR_CARBON);
+                    C2D_DrawRectSolid(left,std::round(baseline+1.5f),0.81f,
+                                      glyph.width,1.0f,COLOR_CARBON);
                 }
             }
             if(i==1 && typingFamily==FONT_SPECIAL && !hasSelection)
