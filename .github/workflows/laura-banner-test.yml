@@ -13,6 +13,7 @@ on:
       - 'assets/banner3d/prepare_v16.py'
       - 'assets/banner3d/prepare_v17.py'
       - 'assets/banner3d/orient_v17.py'
+      - 'assets/banner3d/orient_v18.py'
 permissions:
   contents: read
   actions: read
@@ -117,9 +118,9 @@ jobs:
           python assets/banner3d/prepare_v17.py prepare "$RUNNER_TEMP/laura-banner"
           PYCGFX_DIR="$RUNNER_TEMP/pycgfx" BANNERTOOL="$RUNNER_TEMP/banner-tools/bannertool" PYTHON=python bash "$RUNNER_TEMP/laura-banner/build_banner.sh"
           python assets/banner3d/prepare_v17.py verify "$RUNNER_TEMP/laura-banner"
-          python assets/banner3d/orient_v17.py prepare "$RUNNER_TEMP/laura-banner"
+          python assets/banner3d/orient_v18.py prepare "$RUNNER_TEMP/laura-banner"
           PYCGFX_DIR="$RUNNER_TEMP/pycgfx" BANNERTOOL="$RUNNER_TEMP/banner-tools/bannertool" PYTHON=python bash "$RUNNER_TEMP/laura-banner/build_banner.sh"
-          python assets/banner3d/orient_v17.py verify "$RUNNER_TEMP/laura-banner"
+          python assets/banner3d/orient_v18.py verify "$RUNNER_TEMP/laura-banner"
       - name: Build isolated test application
         run: |
           set -eu
@@ -172,13 +173,13 @@ jobs:
             SaveDataSize: 0KB
             StackSize: 0x40000
           EOF
-          "$RUNNER_TEMP/banner-tools/bannertool" makesmdh -s "Laura Banner v17" -l "Prueba experimental del banner animado" -p "Laura Dev" -i probe-icon.png -f "visible,allow3d,extendedbanner" -o probe.smdh
-          "$RUNNER_TEMP/banner-tools/makerom" -f cia -target t -desc app:4 -exefslogo -o build/Laura_Banner_Test_v17.cia -elf probe.elf -rsf probe.rsf -icon probe.smdh -banner build/banner.bin
-          test -s build/Laura_Banner_Test_v17.cia
-          ls -l build/Laura_Banner_Test_v17.cia
+          "$RUNNER_TEMP/banner-tools/bannertool" makesmdh -s "Laura Banner v18" -l "Prueba experimental del banner animado" -p "Laura Dev" -i probe-icon.png -f "visible,allow3d,extendedbanner" -o probe.smdh
+          "$RUNNER_TEMP/banner-tools/makerom" -f cia -target t -desc app:4 -exefslogo -o build/Laura_Banner_Test_v18.cia -elf probe.elf -rsf probe.rsf -icon probe.smdh -banner build/banner.bin
+          test -s build/Laura_Banner_Test_v18.cia
+          ls -l build/Laura_Banner_Test_v18.cia
       - uses: actions/upload-artifact@v4
         with:
-          name: Laura-banner-v17
+          name: Laura-banner-v18
           path: |
             ${{ runner.temp }}/laura-banner/cues.json
             ${{ runner.temp }}/laura-banner/banner.wav
@@ -187,10 +188,10 @@ jobs:
             ${{ runner.temp }}/laura-banner/build/validation_v15.json
             ${{ runner.temp }}/laura-banner/build/validation_v16.json
             ${{ runner.temp }}/laura-banner/build/validation_v17.json
-            ${{ runner.temp }}/laura-banner/build/validation_v17_angle.json
+            ${{ runner.temp }}/laura-banner/build/validation_v18_angle.json
             ${{ runner.temp }}/laura-banner/build/banner.cgfx
             ${{ runner.temp }}/laura-banner/build/banner.bin
-            ${{ runner.temp }}/laura-banner/build/Laura_Banner_Test_v17.cia
+            ${{ runner.temp }}/laura-banner/build/Laura_Banner_Test_v18.cia
           if-no-files-found: error
 
-# v17 perceptual one-frame delay and static side-on starting angle authorized.
+# v18 opposite initial angle (+90 degrees); v17 timing retained.
