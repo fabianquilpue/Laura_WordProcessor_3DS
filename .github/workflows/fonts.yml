@@ -1,3 +1,4 @@
+# Compilación de validación tras la depuración del editor.
 name: Preparar fuentes Laura (experimental)
 
 on:
