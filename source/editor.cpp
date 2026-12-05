@@ -352,9 +352,25 @@ namespace
             formatDropdown=dropdownFadeFrom=dropdownFadeTo=0;
     }
     bool searchReplaceOpen=false,searchFieldActive=false;
+    int searchFocus=0; // Search field, replacement field, previous, next, replace, replace all.
+    int searchActionForFocus()
+    {
+        constexpr int actions[]={320,321,322,323,324,326};
+        return actions[searchFocus];
+    }
+    void moveSearchFocus(u32 directions)
+    {
+        if(directions&KEY_UP)
+            searchFocus=searchFocus>=4?searchFocus-2:searchFocus>=2?1:0;
+        else if(directions&KEY_DOWN)
+            searchFocus=searchFocus<2?searchFocus+1:searchFocus<4?searchFocus+2:searchFocus;
+        else if((directions&KEY_LEFT) && searchFocus>=2 && searchFocus%2==1) --searchFocus;
+        else if((directions&KEY_RIGHT) && searchFocus>=2 && searchFocus%2==0) ++searchFocus;
+    }
     void setSearchMenu(bool open)
     {
         searchReplaceOpen=open;
+        if(open) searchFocus=0;
         searchSlide.set(open,osGetTime(),open?240:200);
         menuTouchLatch=(hidKeysHeld()&KEY_TOUCH)!=0;
     }
@@ -2875,6 +2891,25 @@ namespace
                                scale,textColor,std::min(0.9999f,depth+layer));
     }
 
+    // Shared document-action style: integrated bevel, no projected shadow.
+    void drawActionButton(float x,float y,float w,float h,const char* label,
+                          bool focused,bool enabled=true,float depth=0.74f)
+    {
+        const float pulse=0.5f+0.5f*std::sin(static_cast<float>(osGetTime()%1200)*6.2831853f/1200.0f);
+        const u32 face=enabled && focused?C2D_Color32(155+static_cast<int>(40*pulse),
+            190+static_cast<int>(25*pulse),160+static_cast<int>(35*pulse),255):COLOR_TECLA;
+        drawRaisedButton(x,y,w,h,label,face,enabled?COLOR_CARBON:COLOR_SECUNDARIO,0.40f,depth);
+        if(enabled && focused)
+        {
+            const u32 border=C2D_Color32(67,90,70,255);
+            const float z=std::min(0.9998f,depth+0.0098f);
+            C2D_DrawRectSolid(x-1,y-1,z,w+2,1.5f,border);
+            C2D_DrawRectSolid(x-1,y+h-0.5f,z,w+2,1.5f,border);
+            C2D_DrawRectSolid(x-1,y+0.5f,z,1.5f,h-1,border);
+            C2D_DrawRectSolid(x+w-0.5f,y+0.5f,z,1.5f,h-1,border);
+        }
+    }
+
     std::string foldSearchText(const std::string& value)
     {
         std::string folded=value;
@@ -2979,38 +3014,29 @@ namespace
         drawMenuBanner(uiText("BUSCAR Y REEMPLAZAR"),12.0f,25.0f,STANDARD_BANNER_SCALE);
         drawBannerCloseButton(12.0f,25.0f,0.99f);
 
-        const float fieldBorder=1.8f;
-        const float fieldTextScale=0.46f;
-
-        drawBoldText(uiText("BUSCAR"),20.0f,46.0f,0.42f,COLOR_CARBON);
-        C2D_DrawRectSolid(18.0f,61.0f,0.70f,284.0f,30.0f,COLOR_BLANCO);
-        C2D_DrawRectSolid(18.0f,61.0f,0.71f,284.0f,fieldBorder,COLOR_INFO_BORDE);
-        C2D_DrawRectSolid(18.0f,91.0f-fieldBorder,0.71f,284.0f,fieldBorder,COLOR_INFO_BORDE);
-        C2D_DrawRectSolid(18.0f,61.0f,0.71f,fieldBorder,30.0f,COLOR_INFO_BORDE);
-        C2D_DrawRectSolid(302.0f-fieldBorder,61.0f,0.71f,fieldBorder,30.0f,COLOR_INFO_BORDE);
-        drawLeftCenteredTextInRect(
-            searchText.empty()?uiText("Toca para escribir el texto que buscas"):searchText.c_str(),
-            18.0f,61.0f,284.0f,30.0f,fieldTextScale,
-            searchText.empty() || searchFieldActive?COLOR_LAURA:COLOR_CARBON,7.0f
-        );
-
-        drawBoldText(uiText("REEMPLAZAR POR"),20.0f,95.0f,0.42f,COLOR_CARBON);
-        C2D_DrawRectSolid(18.0f,110.0f,0.70f,284.0f,30.0f,COLOR_BLANCO);
-        C2D_DrawRectSolid(18.0f,110.0f,0.71f,284.0f,fieldBorder,COLOR_INFO_BORDE);
-        C2D_DrawRectSolid(18.0f,140.0f-fieldBorder,0.71f,284.0f,fieldBorder,COLOR_INFO_BORDE);
-        C2D_DrawRectSolid(18.0f,110.0f,0.71f,fieldBorder,30.0f,COLOR_INFO_BORDE);
-        C2D_DrawRectSolid(302.0f-fieldBorder,110.0f,0.71f,fieldBorder,30.0f,COLOR_INFO_BORDE);
-        drawLeftCenteredTextInRect(
-            replaceText.empty()?uiText("Toca para escribir el reemplazo"):replaceText.c_str(),
-            18.0f,110.0f,284.0f,30.0f,fieldTextScale,
-            replaceText.empty() || !searchFieldActive?COLOR_LAURA:COLOR_CARBON,7.0f
-        );
-
-        drawRaisedButton(18.0f,153.0f,137.0f,29.0f,uiText("Anterior"),COLOR_TECLA,COLOR_CARBON,0.49f,0.74f);
-        drawRaisedButton(165.0f,153.0f,137.0f,29.0f,uiText("Siguiente"),COLOR_TECLA,COLOR_CARBON,0.49f,0.74f);
-        drawRaisedButton(18.0f,188.0f,137.0f,29.0f,uiText("Reemplazar"),COLOR_TECLA,COLOR_CARBON,0.48f,0.74f);
-        drawRaisedButton(165.0f,188.0f,137.0f,29.0f,uiText("Reemplazar todos"),COLOR_TECLA,COLOR_CARBON,0.41f,0.74f);
-        drawCenteredText(uiText("B: cerrar"),160.0f,222.0f,NAVIGATION_HINT_SCALE,COLOR_LAURA);
+        const auto drawField=[&](int index,float y,const char* title,const std::string& value,const char* hint)
+        {
+            const bool focused=searchFocus==index;
+            const float edge=focused?2.0f:1.8f;
+            const float pulse=0.5f+0.5f*std::sin(static_cast<float>(osGetTime()%1200)*6.2831853f/1200.0f);
+            const u32 border=focused?C2D_Color32(67+static_cast<int>(15*pulse),
+                90+static_cast<int>(35*pulse),70+static_cast<int>(15*pulse),255):COLOR_INFO_BORDE;
+            drawBoldText(title,20.0f,y-15.0f,0.42f,COLOR_CARBON);
+            C2D_DrawRectSolid(18,y,0.70f,284,30,COLOR_BLANCO);
+            C2D_DrawRectSolid(18,y,0.71f,284,edge,border);
+            C2D_DrawRectSolid(18,y+30-edge,0.71f,284,edge,border);
+            C2D_DrawRectSolid(18,y+edge,0.71f,edge,30-2*edge,border);
+            C2D_DrawRectSolid(302-edge,y+edge,0.71f,edge,30-2*edge,border);
+            drawLeftCenteredTextInRect(value.empty()?hint:value.c_str(),18,y,284,30,0.46f,
+                value.empty()?COLOR_LAURA:COLOR_CARBON,7.0f);
+        };
+        drawField(0,61,uiText("BUSCAR"),searchText,uiText("Toca para escribir el texto que buscas"));
+        drawField(1,110,uiText("REEMPLAZAR POR"),replaceText,uiText("Toca para escribir el reemplazo"));
+        const char* labels[]={mainMenuEnglish?"PREVIOUS":"ANTERIOR",mainMenuEnglish?"NEXT":"SIGUIENTE",
+            mainMenuEnglish?"REPLACE":"REEMPLAZAR",mainMenuEnglish?"REPLACE ALL":"REEMPLAZAR TODOS"};
+        for(int i=0;i<4;++i)
+            drawActionButton(18.0f+(i%2)*147.0f,153.0f+(i/2)*35.0f,137,29,labels[i],searchFocus==i+2);
+        drawCenteredText(uiText("A: seleccionar   B: volver"),160.0f,222.0f,NAVIGATION_HINT_SCALE,COLOR_LAURA);
     }
 
     const char* listOptionLabel(int style)
@@ -5474,23 +5500,12 @@ namespace
         if(fileBrowserMode==0)
         {
             const char* labels[]={mainMenuEnglish?"OPEN":"ABRIR",mainMenuEnglish?"DUPLICATE":"DUPLICAR",mainMenuEnglish?"DELETE":"ELIMINAR"};
-            const float pulse=0.5f+0.5f*std::sin(static_cast<float>(osGetTime()%1200)*6.2831853f/1200.0f);
             const bool valid=count>0 && fileBrowserSelection>=0 && fileBrowserSelection<count;
             const bool protectedFile=valid && isProtectedLicensePath(fileBrowserEntries[fileBrowserSelection]);
             for(int i=0;i<3;++i)
             {
                 const bool enabled=valid && (i==0 || !protectedFile);
-                const u32 face=enabled && fileBrowserAction==i?C2D_Color32(155+static_cast<int>(40*pulse),190+static_cast<int>(25*pulse),160+static_cast<int>(35*pulse),255):COLOR_TECLA;
-                const float x=22.0f+i*93.0f;
-                drawRaisedButton(x,184,90,26,labels[i],face,enabled?COLOR_CARBON:COLOR_SECUNDARIO,0.40f,0.99f);
-                if(enabled && fileBrowserAction==i)
-                {
-                    const u32 border=C2D_Color32(67,90,70,255);
-                    C2D_DrawRectSolid(x-1,183,0.9998f,92,1.5f,border);
-                    C2D_DrawRectSolid(x-1,209.5f,0.9998f,92,1.5f,border);
-                    C2D_DrawRectSolid(x-1,184.5f,0.9998f,1.5f,25,border);
-                    C2D_DrawRectSolid(x+89.5f,184.5f,0.9998f,1.5f,25,border);
-                }
+                drawActionButton(22.0f+i*93.0f,184,90,26,labels[i],fileBrowserAction==i,enabled,0.99f);
             }
         }
         drawCenteredText(uiText("A: seleccionar   B: volver"),160,215,NAVIGATION_HINT_SCALE,COLOR_LAURA,0.99f);
@@ -6135,6 +6150,14 @@ namespace
         const float leftX=18.0f,rightX=180.0f,y=178.0f,w=122.0f,h=29.0f;
         const bool hasPrevious=page>0;
         const bool hasNext=page+1<totalPages;
+        if(!special)
+        {
+            if(hasPrevious)
+                drawActionButton(leftX,y,w,h,mainMenuEnglish?"PREVIOUS":"ANTERIOR",selection==0);
+            if(hasNext)
+                drawActionButton(rightX,y,w,h,mainMenuEnglish?"NEXT":"SIGUIENTE",selection==1);
+            return;
+        }
         const float pulse=0.5f+0.5f*std::sin(
             static_cast<float>(osGetTime()%1200)*6.2831853f/1200.0f
         );
@@ -6150,8 +6173,7 @@ namespace
                     static_cast<u8>(115+glow/8),255);
                 C2D_DrawRectSolid(x+2.0f,y+2.0f,0.85f,w-4.0f,h-4.0f,green);
             }
-            if(special) drawSpecialTextInRect(label,x,y,w,h,0.54f,COLOR_CARBON);
-            else drawCenteredTextInRect(label,x,y,w,h,0.43f,COLOR_CARBON,0.90f);
+            drawSpecialTextInRect(label,x,y,w,h,0.54f,COLOR_CARBON);
         };
         if(hasPrevious)
             drawNavigationButton(leftX,mainMenuEnglish?"Previous":"Anterior",selection==0);
@@ -6253,8 +6275,10 @@ namespace
         // página del User manual: usar solo la separación normal entre párrafos.
         drawFlowTextPage(paragraphs,manualPage,4,manualTotalPages,0.44f,17.0f,57.0f,188.0f,0.0f,true);
         manualPage=std::max(0,std::min(manualPage,manualTotalPages-1));
+        if(manualPage==0) manualPageActionSelection=1;
+        else if(manualPage+1>=manualTotalPages) manualPageActionSelection=0;
         drawPageNavigationButtons(manualPage,manualTotalPages,manualPageActionSelection);
-        drawCenteredText(uiText("B: volver"),160.0f,217.0f,NAVIGATION_HINT_SCALE,COLOR_LAURA);
+        drawCenteredText(uiText("A: seleccionar   B: volver"),160.0f,217.0f,NAVIGATION_HINT_SCALE,COLOR_LAURA);
 
         if(fadeAlpha>0) C2D_DrawRectSolid(0,0,1.0f,320,240,C2D_Color32(0,0,0,fadeAlpha));
     }
@@ -7006,6 +7030,7 @@ namespace
         }
         if(searchReplaceOpen && key>=320 && key<=326)
         {
+            if(key!=325) searchFocus=key==326?5:key-320;
             if(key==320) { searchFieldActive=true; editSearchField(true); }
             else if(key==321) { searchFieldActive=false; editSearchField(false); }
             else if(key==322) findPreviousSearchMatch();
@@ -7652,13 +7677,13 @@ void Editor_Run()
                 navigationKey=0;
                 nextNavigationRepeat=0;
             }
-            else if((pressed&KEY_LEFT) && manualFadeMode==0)
+            else if((pressed&(KEY_LEFT|KEY_UP)) && manualFadeMode==0)
             {
-                manualPageActionSelection=0;
+                if(manualPage>0) manualPageActionSelection=0;
             }
-            else if((pressed&KEY_RIGHT) && manualFadeMode==0)
+            else if((pressed&(KEY_RIGHT|KEY_DOWN)) && manualFadeMode==0)
             {
-                manualPageActionSelection=1;
+                if(manualPage+1<manualTotalPages) manualPageActionSelection=1;
             }
             else if((pressed&KEY_A) && manualFadeMode==0)
             {
@@ -7674,10 +7699,12 @@ void Editor_Run()
                     manualFadeMode=4;
                     manualFadeStart=now;
                 }
-                else if(ty>=190.0f && ty<=235.0f)
+                else if(ty>=178.0f && ty<=207.0f)
                 {
-                    if(tx>=20.0f && tx<=140.0f && manualPage>0) --manualPage;
-                    else if(tx>=182.0f && tx<=300.0f && manualPage+1<manualTotalPages) ++manualPage;
+                    if(tx>=18.0f && tx<=140.0f && manualPage>0)
+                    { manualPageActionSelection=0; --manualPage; }
+                    else if(tx>=180.0f && tx<=302.0f && manualPage+1<manualTotalPages)
+                    { manualPageActionSelection=1; ++manualPage; }
                 }
             }
             C2D_SpriteSheet activeDiagram=mainMenuEnglish?manualDiagramEN:manualDiagramES;
@@ -7733,11 +7760,13 @@ void Editor_Run()
         {
             if((pressed&KEY_B) && searchReplaceOpen) { setSearchMenu(false); searchMatchStart=std::string::npos; clearSelection(); suppressBUndoUntilRelease=true; }
             if(!searchReplaceOpen || searchSlide.moving(osGetTime())) { drawEditor(shift,alt); continue; }
-            if(pressed&KEY_A) searchFieldActive=!searchFieldActive;
-            else if(pressed&KEY_R) { findNextSearchMatch(); }
-            else if(pressed&KEY_ZR) replaceCurrentSearchMatch();
-            else if(pressed&KEY_Y) replaceAllSearchMatches();
-            processTouch(shift,alt);
+            if(pressed&(KEY_UP|KEY_DOWN|KEY_LEFT|KEY_RIGHT))
+                moveSearchFocus(pressed);
+            else if(pressed&KEY_A) activateKeyboardKey(searchActionForFocus(),shift,alt);
+            else if(pressed&KEY_R) { searchFocus=3; findNextSearchMatch(); }
+            else if(pressed&KEY_ZR) { searchFocus=4; replaceCurrentSearchMatch(); }
+            else if(pressed&KEY_Y) { searchFocus=5; replaceAllSearchMatches(); }
+            else processTouch(shift,alt);
             drawEditor(shift,alt);
             continue;
         }
