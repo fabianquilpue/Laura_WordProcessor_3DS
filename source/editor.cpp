@@ -268,7 +268,8 @@ namespace
         }
         void snap(bool open) { from=to=open?1.0f:0.0f; start=0; duration=1; }
     };
-    MenuSlide startSlide,formatSlide;
+    MenuSlide startSlide,formatSlide,searchSlide;
+    int fontMenuSelection=FONT_LIBERATION,fontMenuTouchArmed=-1;
     bool menuTouchLatch=false;
     int dropdownFadeFrom=0,dropdownFadeTo=0;
     u64 dropdownFadeStart=0;
@@ -315,6 +316,12 @@ namespace
             formatDropdown=dropdownFadeFrom=dropdownFadeTo=0;
     }
     bool searchReplaceOpen=false,searchFieldActive=false;
+    void setSearchMenu(bool open)
+    {
+        searchReplaceOpen=open;
+        searchSlide.set(open,osGetTime(),open?240:200);
+        menuTouchLatch=(hidKeysHeld()&KEY_TOUCH)!=0;
+    }
     std::string searchText,replaceText;
     std::size_t searchCursor=0,searchMatchStart=std::string::npos;
     float typingFontSize = 12.0f;
@@ -862,7 +869,7 @@ namespace
         return m;
     }
 
-    GlyphMetrics visualLineGlyphMetrics(std::size_t line)
+    GlyphMetrics rawVisualLineGlyphMetrics(std::size_t line)
     {
         if(line>=visualLines.size()) return {0,0};
         const auto range=visualLines[line];
@@ -880,6 +887,23 @@ namespace
         return rangeGlyphMetrics(range.first,range.second);
     }
 
+    GlyphMetrics visualLineGlyphMetrics(std::size_t line)
+    {
+        auto metrics=rawVisualLineGlyphMetrics(line);
+        if(showParagraphMarks && line<visualLines.size())
+        {
+            const auto end=visualLines[line].second;
+            if(end<document.size() && document[end]=='\n')
+            {
+                TextStyle mark; mark.family=FONT_NATIVE;
+                const auto m=documentGlyphMetrics(mark,"¶",0.56f);
+                metrics.ascent=std::max(metrics.ascent,m.ascent);
+                metrics.descent=std::max(metrics.descent,m.descent);
+            }
+        }
+        return metrics;
+    }
+
     float getVisualLineHeight(std::size_t line)
     {
         if(line>=visualLines.size()) return LINE_HEIGHT;
@@ -888,7 +912,7 @@ namespace
                      getParagraphSpacing(visualLines[line].first);
         const auto end=visualLines[line].second;
         if(showParagraphMarks && end<document.size() && document[end]=='\n')
-            height=std::max(height,measureTextHeightAtScale("¶",0.56f)+2.0f);
+            height=std::max(height,metrics.ascent+metrics.descent+2.0f);
         return height;
     }
 
@@ -2241,15 +2265,12 @@ namespace
     {
         const float h=documentGlyphHeight(st,glyph,scale);
         C2D_Font font=fontForGlyph(st,glyph);
-        if(font)
+        const auto* info=C2D_FontGetInfo(font);
+        if(info && info->tglp && info->tglp->cellHeight)
         {
-            const auto* info=C2D_FontGetInfo(font);
-            if(info && info->tglp && info->tglp->cellHeight)
-            {
-                const float factor=30.0f*scale/info->tglp->cellHeight;
-                const float ascent=factor*info->tglp->baselinePos;
-                return {ascent,std::max(0.0f,std::max(h,factor*info->tglp->cellHeight)-ascent)};
-            }
+            const float factor=30.0f*scale/info->tglp->cellHeight;
+            const float ascent=factor*info->tglp->baselinePos;
+            return {ascent,std::max(0.0f,std::max(h,factor*info->tglp->cellHeight)-ascent)};
         }
         return {h*0.80f,h*0.20f};
     }
@@ -2268,7 +2289,7 @@ namespace
         }
         else
         {
-            const float y=baseline-documentGlyphHeight(st,glyph,scale)*0.80f;
+            const float y=baseline-documentGlyphMetrics(st,glyph,scale).ascent;
             const bool italic=st.italic && st.family!=FONT_SPECIAL;
             if(italic) drawItalicText(glyph.c_str(),x,y,scale,st.color,depth);
             else drawText(glyph.c_str(),x,y,scale,st.color,depth);
@@ -2371,9 +2392,8 @@ namespace
     }
 
     void drawStyledLine(std::size_t start,std::size_t end,float x,float y,
-                        float extraSpace,float lineHeight)
+                        float extraSpace,float lineHeight,const GlyphMetrics& metrics)
     {
-        const auto metrics=rangeGlyphMetrics(start,end);
         const float baselineY=y+metrics.ascent;
         const float underlineY=std::round(baselineY+1.0f);
         const float thickness=std::max(1.0f,std::round(metrics.ascent*0.055f));
@@ -2432,13 +2452,15 @@ namespace
         }
     }
 
-    void drawParagraphMark(char separator,float x,float y,float lineHeight)
+    void drawParagraphMark(char separator,float x,float y,float lineHeight,float baseline)
     {
         if(separator=='\n')
         {
             constexpr float scale=0.56f;
-            const float height=measureTextHeightAtScale("¶",scale);
-            drawText("¶",x,y+std::max(0.0f,(lineHeight-height)*0.5f),scale,COLOR_LAURA,0.88f);
+            C2D_Text mark;
+            C2D_TextParse(&mark,textBuffer,"¶");
+            C2D_TextOptimize(&mark);
+            C2D_DrawText(&mark,C2D_WithColor|C2D_AtBaseline,x,baseline,0.88f,scale,scale,COLOR_LAURA);
         }
         else if(separator=='\v')
         {
@@ -2605,11 +2627,12 @@ namespace
                 const float markerTextWidth=measureTextWidthAtScale(marker,0.48f);
                 drawText(marker.c_str(),markerX+getNumberedListMarkerWidth(a)-6.0f-markerTextWidth,y+0.5f,0.48f,COLOR_CARBON,0.80f);
             }
-            drawStyledLine(a,b,x,y,extraSpace,lineHeight);
+            const auto lineMetrics=visualLineGlyphMetrics(li);
+            drawStyledLine(a,b,x,y,extraSpace,lineHeight,lineMetrics);
 
             if(showParagraphMarks && b<document.size() &&
                (document[b]=='\n' || document[b]=='\v' || document[b]=='\f'))
-                drawParagraphMark(document[b],x+lineWidth+2.0f,y,lineHeight);
+                drawParagraphMark(document[b],x+lineWidth+2.0f,y,lineHeight,y+lineMetrics.ascent);
 
         }
 
@@ -3018,8 +3041,14 @@ namespace
     void drawFontButton(int family,float y)
     {
         const bool active=typingFamily==family;
-        C2D_DrawRectSolid(FONT_BUTTON_X,y,0.93f,FONT_BUTTON_W,FONT_BUTTON_H,COLOR_TECLA_BORDE);
-        C2D_DrawRectSolid(FONT_BUTTON_X+1,y+1,0.94f,FONT_BUTTON_W-2,FONT_BUTTON_H-2,active?COLOR_LAURA:COLOR_TECLA);
+        const bool focused=fontMenuSelection==family;
+        const float pulse=0.5f+0.5f*std::sin(static_cast<float>(osGetTime()%1200)*6.2831853f/1200.0f);
+        const u8 glow=static_cast<u8>(35.0f+70.0f*pulse);
+        const u32 border=focused?C2D_Color32(35+glow/5,105+glow/3,55+glow/5,255):COLOR_TECLA_BORDE;
+        const u32 fill=active?COLOR_LAURA:focused?C2D_Color32(190-glow/5,218+glow/5,194-glow/7,255):COLOR_TECLA;
+        const float edge=focused?2.0f:1.0f;
+        C2D_DrawRectSolid(FONT_BUTTON_X,y,0.93f,FONT_BUTTON_W,FONT_BUTTON_H,border);
+        C2D_DrawRectSolid(FONT_BUTTON_X+edge,y+edge,0.94f,FONT_BUTTON_W-2*edge,FONT_BUTTON_H-2*edge,fill);
         TextStyle style; style.family=family; style.color=active?COLOR_BLANCO:COLOR_CARBON;
         const std::string name=FONT_NAMES[family];
         float scale=0.83f,width=0.0f;
@@ -3049,10 +3078,11 @@ namespace
         C2D_DrawRectSolid(14,55,0.92f,292,176,COLOR_PAPEL);
         const char* title=formatDropdown==1?uiText("LISTAS"):formatDropdown==2?uiText("FUENTE"):uiText("ESTILO");
         drawText(title,20,59,0.42f,COLOR_LAURA,0.96f);
+        drawText(title,20.45f,59,0.42f,COLOR_LAURA,0.97f);
         if(formatDropdown==2)
         {
             for(int i=0;i<4;++i) drawFontButton(FONT_LIBERATION+i,FONT_BUTTON_Y+i*FONT_BUTTON_STEP);
-            drawCenteredText(uiText("B: volver"),160,217,0.40f,COLOR_LAURA,0.98f);
+            drawCenteredText(uiText("A: seleccionar   B: volver"),160,217,0.40f,COLOR_LAURA,0.98f);
             return;
         }
         const int count=formatDropdown==1?LIST_STYLE_COUNT:PARAGRAPH_STYLE_COUNT;
@@ -3496,7 +3526,12 @@ namespace
         else if(action==202) changeSelectedSize(1.0f);
         else if(action==205) editFontSizeManually();
         else if(action==203) setDropdown(1);
-        else if(action==206) setDropdown(2);
+        else if(action==206)
+        {
+            fontMenuSelection=std::max(static_cast<int>(FONT_LIBERATION),std::min(static_cast<int>(FONT_SPECIAL),typingFamily));
+            fontMenuTouchArmed=-1;
+            setDropdown(2);
+        }
         else if(action==207) setDropdown(3);
         else if(action>=250 && action<260)
         {
@@ -3510,7 +3545,13 @@ namespace
         }
         else if(action>=270+FONT_LIBERATION && action<270+FONT_COUNT)
         {
-            setDropdown(0); applySelectedFont(action-270);
+            const int family=action-270;
+            if(fontMenuTouchArmed==family)
+            {
+                fontMenuTouchArmed=-1;
+                setDropdown(0); applySelectedFont(family);
+            }
+            else { fontMenuSelection=family; fontMenuTouchArmed=family; }
         }
         else if(action>=210 && action<222)
             changeSelectedColor(FORMAT_COLORS[action-210],false);
@@ -5807,6 +5848,104 @@ namespace
     }
 
 
+    float aboutTextWidth(const std::string& text,const TextStyle& style,float scale)
+    {
+        float width=0;
+        for(std::size_t p=0;p<text.size();p=nextUTF8(text,p))
+        {
+            float w=0; measureDocumentGlyph(style,text.substr(p,nextUTF8(text,p)-p),scale,&w,nullptr);
+            width+=w;
+        }
+        return width;
+    }
+
+    void drawAboutText(const std::string& text,float x,float baseline,float scale,const TextStyle& style)
+    {
+        for(std::size_t p=0;p<text.size();p=nextUTF8(text,p))
+        {
+            const auto glyph=text.substr(p,nextUTF8(text,p)-p);
+            float w=0; measureDocumentGlyph(style,glyph,scale,&w,nullptr);
+            drawDocumentGlyph(style,glyph,x,baseline,scale,0.88f);
+            x+=w;
+        }
+    }
+
+    void drawAboutCentered(const std::string& text,float center,float y,float scale)
+    {
+        TextStyle style; style.family=FONT_SPECIAL;
+        const float width=aboutTextWidth(text,style,scale);
+        scale*=std::min(1.0f,376.0f/std::max(1.0f,width));
+        const auto metrics=documentGlyphMetrics(style,"M",scale);
+        drawAboutText(text,center-aboutTextWidth(text,style,scale)*0.5f,y+metrics.ascent,scale,style);
+    }
+
+    void drawAboutFlow(const std::vector<std::vector<ManualRun>>& paragraphs)
+    {
+        constexpr float left=20,right=300,top=58,bottom=174,scale=0.50f;
+        TextStyle style; style.family=FONT_SPECIAL;
+        struct Line { std::string text; float ascent,descent; bool paragraphStart; };
+        std::vector<Line> lines;
+        for(const auto& paragraph:paragraphs)
+        {
+            std::string content;
+            for(const auto& run:paragraph) content+=run.text;
+            std::string line; float width=0; bool first=true;
+            auto finish=[&]()
+            {
+                if(line.empty()) return;
+                GlyphMetrics metrics{0,0};
+                for(std::size_t p=0;p<line.size();p=nextUTF8(line,p))
+                {
+                    const auto m=documentGlyphMetrics(style,line.substr(p,nextUTF8(line,p)-p),scale);
+                    metrics.ascent=std::max(metrics.ascent,m.ascent);
+                    metrics.descent=std::max(metrics.descent,m.descent);
+                }
+                lines.push_back({line,metrics.ascent,metrics.descent,first});
+                line.clear(); width=0; first=false;
+            };
+            for(std::size_t p=0;p<content.size();)
+            {
+                if(content[p]==' ') { ++p; continue; }
+                const auto end=content.find(' ',p);
+                const auto stop=end==std::string::npos?content.size():end;
+                const auto word=content.substr(p,stop-p);
+                const float wordWidth=aboutTextWidth(word,style,scale);
+                const float spaceWidth=line.empty()?0:aboutTextWidth(" ",style,scale);
+                if(!line.empty() && width+spaceWidth+wordWidth>right-left) finish();
+                if(!line.empty()) { line+=" "; width+=aboutTextWidth(" ",style,scale); }
+                for(std::size_t q=0;q<word.size();q=nextUTF8(word,q))
+                {
+                    const auto glyph=word.substr(q,nextUTF8(word,q)-q);
+                    const float w=aboutTextWidth(glyph,style,scale);
+                    if(!line.empty() && width+w>right-left) finish();
+                    line+=glyph; width+=w;
+                }
+                p=stop;
+            }
+            finish();
+        }
+        struct PlacedLine { std::size_t index; float baseline; };
+        std::vector<std::vector<PlacedLine>> pages(1);
+        float y=top;
+        for(std::size_t i=0;i<lines.size();++i)
+        {
+            const auto& line=lines[i];
+            float gap=(!pages.back().empty() && line.paragraphStart)?7.0f:0.0f;
+            const float height=std::max(20.5f,line.ascent+line.descent+2.0f);
+            if(!pages.back().empty() && y+gap+height>bottom)
+            {
+                pages.emplace_back(); y=top; gap=0;
+            }
+            y+=gap;
+            pages.back().push_back({i,y+line.ascent});
+            y+=height;
+        }
+        aboutTotalPages=static_cast<int>(pages.size());
+        aboutPage=std::max(0,std::min(aboutPage,aboutTotalPages-1));
+        for(const auto& line:pages[aboutPage])
+            drawAboutText(lines[line.index].text,left,line.baseline,scale,style);
+    }
+
     void drawAboutPage(u8 fadeAlpha)
     {
         C2D_TargetClear(topScreen,COLOR_CREMA);
@@ -5825,9 +5964,9 @@ namespace
                 C2D_DrawImageAt(logo,(400.0f-width)/2.0f,28.0f,0.0f,nullptr,scale,scale);
             }
         }
-        drawCenteredText("Laura v1.0",200.0f,126.0f,0.82f,COLOR_CARBON,0.90f);
-        drawCenteredText("Procesador de texto minimalista para Nintendo 3DS",200.0f,166.0f,0.43f,COLOR_CARBON,0.90f);
-        drawCenteredText("Minimalist word processor for the Nintendo 3DS",200.0f,190.0f,0.38f,COLOR_CARBON,0.90f);
+        drawAboutCentered("Laura v1.0",200.0f,126.0f,0.82f);
+        drawAboutCentered("Procesador de texto minimalista para Nintendo 3DS",200.0f,166.0f,0.43f);
+        drawAboutCentered("Minimalist word processor for the Nintendo 3DS",200.0f,190.0f,0.38f);
         if(fadeAlpha>0) C2D_DrawRectSolid(0,0,0.99f,400,240,C2D_Color32(0,0,0,fadeAlpha));
 
         std::vector<std::vector<ManualRun>> paragraphs;
@@ -5869,7 +6008,7 @@ namespace
         drawFullScreenPanel(0.20f);
         drawMenuBanner(mainMenuEnglish?"ABOUT LAURA":"ACERCA DE LAURA",8.0f,27.0f,0.44f);
         drawBannerCloseButton(8.0f,27.0f,0.99f);
-        drawFlowTextPage(paragraphs,aboutPage,0,aboutTotalPages,0.50f,20.5f,58.0f,187.0f);
+        drawAboutFlow(paragraphs);
         aboutPage=std::max(0,std::min(aboutPage,aboutTotalPages-1));
         drawPageNavigationButtons(aboutPage,aboutTotalPages,aboutPageActionSelection);
         drawCenteredText(uiText("B: volver"),160.0f,217.0f,0.40f,COLOR_LAURA);
@@ -5938,6 +6077,11 @@ namespace
         C2D_Flush();
         C3D_SetScissor(GPU_SCISSOR_DISABLE,0,0,0,0);
     }
+    void clipBottomRegion(int left,int top,int right,int bottom)
+    {
+        C2D_Flush();
+        C3D_SetScissor(GPU_SCISSOR_NORMAL,240-bottom,left,240-top,right);
+    }
     void drawBottomScreen(bool shift,bool alt)
     {
         const u64 now=osGetTime();
@@ -5948,30 +6092,38 @@ namespace
         const int formatTop=29;
         if(mainTop>0)
         {
-            if(searchReplaceOpen)
-            {
-                clipBottomRows(0,mainTop); drawSearchReplace();
-            }
-            else
+            const int searchLeft=static_cast<int>(std::round(320.0f*(1.0f-searchSlide.value(now))));
+            if(searchLeft>0)
             {
                 // Paint the exposed regions of the editor only.
-                clipBottomRows(0,std::min(mainTop,formatTop)); drawToolbar();
+                clipBottomRegion(0,0,searchLeft,std::min(mainTop,formatTop)); drawToolbar();
                 if(mainTop>formatTop)
                 {
                     if(formatBottom>formatTop)
                     {
-                        clipBottomRows(formatTop,std::min(mainTop,formatBottom));
+                        clipBottomRegion(0,formatTop,searchLeft,std::min(mainTop,formatBottom));
                         C3D_Mtx saved; C2D_ViewSave(&saved);
                         C2D_ViewTranslate(0.0f,static_cast<float>(formatOffset));
                         drawFormatMenu(); C2D_Flush(); C2D_ViewRestore(&saved);
                     }
                     if(mainTop>formatBottom)
                     {
-                        clipBottomRows(formatBottom,mainTop);
+                        clipBottomRegion(0,formatBottom,searchLeft,mainTop);
                         drawWordViewer(); drawKeyboard(shift,alt);
                         if(capsLock) drawText(uiText("MAY"),283,64,0.30f,COLOR_LAURA);
                     }
                 }
+            }
+        }
+        if(mainTop>0)
+        {
+            const int searchLeft=static_cast<int>(std::round(320.0f*(1.0f-searchSlide.value(now))));
+            if(searchLeft<320)
+            {
+                clipBottomRegion(searchLeft,0,320,mainTop);
+                C3D_Mtx saved; C2D_ViewSave(&saved);
+                C2D_ViewTranslate(static_cast<float>(searchLeft),0.0f);
+                drawSearchReplace(); C2D_Flush(); C2D_ViewRestore(&saved);
             }
         }
         if(mainTop<240)
@@ -6084,7 +6236,7 @@ namespace
     int getTouchedKey(float x,float y)
     {
         const u64 now=osGetTime();
-        if(startSlide.moving(now)) return -1;
+        if(startSlide.moving(now) || searchSlide.moving(now)) return -1;
         if(mainMenuOpen)
         {
             if(fileBrowserOpen)
@@ -6286,7 +6438,7 @@ namespace
             else if(key==323) findNextSearchMatch();
             else if(key==324) replaceCurrentSearchMatch();
             else if(key==326) replaceAllSearchMatches();
-            else { searchReplaceOpen=false; searchMatchStart=std::string::npos; clearSelection(); }
+            else { setSearchMenu(false); searchMatchStart=std::string::npos; clearSelection(); }
             return;
         }
         if(searchReplaceOpen)
@@ -6639,7 +6791,7 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
     activeTouchKey=-1;
     formatMenuOpen=false;
     mainMenuOpen=false;
-    startSlide.snap(false); formatSlide.snap(false); menuTouchLatch=false;
+    startSlide.snap(false); formatSlide.snap(false); searchSlide.snap(false); searchReplaceOpen=false; menuTouchLatch=false;
     dropdownFadeFrom=dropdownFadeTo=0;
     aboutOpen=false;
     aboutPage=0;
@@ -6881,20 +7033,21 @@ void Editor_Run()
 
         if((held&KEY_L) && (pressed&KEY_X) && !mainMenuOpen && !startSlide.moving(now) && !formatMenuOpen && !manualOpen && !aboutOpen)
         {
-            searchReplaceOpen=!searchReplaceOpen;
+            setSearchMenu(!searchReplaceOpen);
             searchFieldActive=true;
             searchCursor=cursorPosition;
             searchMatchStart=std::string::npos;
             activeTouchKey=-1; nextRepeatTime=0; lastLPress=0;
         }
-        if(searchReplaceOpen)
+        if(searchReplaceOpen || searchSlide.moving(now))
         {
-            if(pressed&KEY_B) { searchReplaceOpen=false; searchMatchStart=std::string::npos; clearSelection(); closedMenuWithB=true; }
+            if((pressed&KEY_B) && searchReplaceOpen) { setSearchMenu(false); searchMatchStart=std::string::npos; clearSelection(); suppressBUndoUntilRelease=true; }
+            if(!searchReplaceOpen || searchSlide.moving(osGetTime())) { drawEditor(shift,alt); continue; }
+            if(pressed&KEY_B) {}
             else if(pressed&KEY_A) searchFieldActive=!searchFieldActive;
             else if(pressed&KEY_R) { findNextSearchMatch(); }
             else if(pressed&KEY_ZR) replaceCurrentSearchMatch();
             else if(pressed&KEY_Y) replaceAllSearchMatches();
-            if(!searchReplaceOpen) { drawEditor(false,false); continue; }
             processTouch(shift,alt);
             drawEditor(shift,alt);
             continue;
@@ -7212,6 +7365,35 @@ void Editor_Run()
         {
             saveNameJustOpened=false;
             drawEditor(false,false); continue;
+        }
+        if(!mainMenuOpen && formatMenuOpen && (formatDropdown==2 || (dropdownFading(now) && displayedDropdown(now)==2)))
+        {
+            // The font chooser owns A and vertical D-pad while visible.
+            // No paste, undo or cursor movement may use the same key press.
+            if(pressed&KEY_B)
+            {
+                if(formatDropdown) setDropdown(0);
+                suppressBUndoUntilRelease=true;
+                fontMenuTouchArmed=-1;
+            }
+            else if(formatDropdown==2 && !dropdownFading(now) && !formatSlide.moving(now))
+            {
+                if(pressed&(KEY_UP|KEY_DOWN))
+                {
+                    const int step=(pressed&KEY_UP)?-1:1;
+                    fontMenuSelection=std::max(static_cast<int>(FONT_LIBERATION),std::min(static_cast<int>(FONT_SPECIAL),fontMenuSelection+step));
+                    fontMenuTouchArmed=-1;
+                }
+                else if(pressed&KEY_A)
+                {
+                    fontMenuTouchArmed=-1;
+                    setDropdown(0);
+                    applySelectedFont(fontMenuSelection);
+                }
+            }
+            processTouch(shift,alt);
+            drawEditor(shift,alt);
+            continue;
         }
         const bool selecting=(held&KEY_SELECT)!=0;
         if(!mainMenuOpen)
