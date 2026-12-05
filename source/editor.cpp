@@ -356,7 +356,6 @@ namespace
     }
     bool searchReplaceOpen=false;
     int searchFocus=0; // Search field, replacement field, previous, next, replace, replace all.
-    int searchTouchArmed=-1;
     int searchActionForFocus()
     {
         constexpr int actions[]={320,321,322,323,324,326};
@@ -364,7 +363,6 @@ namespace
     }
     void moveSearchFocus(u32 directions)
     {
-        searchTouchArmed=-1;
         if(directions&KEY_UP)
             searchFocus=searchFocus>=4?searchFocus-2:searchFocus>=2?1:0;
         else if(directions&KEY_DOWN)
@@ -376,7 +374,6 @@ namespace
     {
         searchReplaceOpen=open;
         if(open) searchFocus=0;
-        searchTouchArmed=-1;
         searchSlide.set(open,osGetTime(),open?240:200);
         menuTouchLatch=(hidKeysHeld()&KEY_TOUCH)!=0;
     }
@@ -5613,7 +5610,7 @@ namespace
     void drawClipboardFeedback(u64 now)
     {
         if(clipboardFeedback==ClipboardFeedback::None) return;
-        constexpr u64 duration=650;
+        const u64 duration=clipboardFeedback==ClipboardFeedback::DocumentSaved?1300:650;
         if(clipboardFeedbackFirstFrame)
         {
             clipboardFeedbackStart=now;
@@ -7063,7 +7060,6 @@ namespace
         }
         if(searchReplaceOpen && key>=320 && key<=326)
         {
-            searchTouchArmed=-1;
             if(key!=325) searchFocus=key==326?5:key-320;
             if(key==320) editSearchField(true);
             else if(key==321) editSearchField(false);
@@ -7211,7 +7207,6 @@ namespace
 
         if(key<0)
         {
-            if(searchReplaceOpen && (hidKeysDown()&KEY_TOUCH)) searchTouchArmed=-1;
             activeTouchKey=-1;
             nextRepeatTime=0;
             return;
@@ -7224,10 +7219,9 @@ namespace
             if(((key>=201 && key<=280) || key>=300) && !(hidKeysDown()&KEY_TOUCH)) return;
             activeTouchKey=key;
 
-            if(searchReplaceOpen && (key==320 || key==321) && searchTouchArmed!=key)
+            if(searchReplaceOpen && (key==320 || key==321) && searchFocus!=key-320)
             {
                 searchFocus=key-320;
-                searchTouchArmed=key;
                 return;
             }
             activateKeyboardKey(key,shift,alt);
@@ -7508,7 +7502,6 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
     manualPanX=manualPanY=0.0f;
     saveNameConfirmationOpen=false;
     emptySaveNotice=false; emptySaveNoticeStart=0;
-    searchTouchArmed=-1;
     saveNameJustOpened=false;
     pendingSaveName.clear();
     saveNameSelection=1;
@@ -7790,9 +7783,9 @@ void Editor_Run()
             if(pressed&(KEY_UP|KEY_DOWN|KEY_LEFT|KEY_RIGHT))
                 moveSearchFocus(pressed);
             else if(pressed&KEY_A) activateKeyboardKey(searchActionForFocus(),shift,alt);
-            else if(pressed&KEY_R) { searchTouchArmed=-1; searchFocus=3; findNextSearchMatch(); }
-            else if(pressed&KEY_ZR) { searchTouchArmed=-1; searchFocus=4; replaceCurrentSearchMatch(); }
-            else if(pressed&KEY_Y) { searchTouchArmed=-1; searchFocus=5; replaceAllSearchMatches(); }
+            else if(pressed&KEY_R) { searchFocus=3; findNextSearchMatch(); }
+            else if(pressed&KEY_ZR) { searchFocus=4; replaceCurrentSearchMatch(); }
+            else if(pressed&KEY_Y) { searchFocus=5; replaceAllSearchMatches(); }
             else processTouch(shift,alt);
             drawEditor(shift,alt);
             continue;
