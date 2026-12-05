@@ -353,7 +353,7 @@ jobs:
 
       - name: Generar CIA con banner nativo
         run: |
-          set -euo pipefail
+          set -eu
           curl --fail --location --retry 3 --connect-timeout 20 --max-time 120 --silent --show-error \
             https://github.com/3DSGuy/Project_CTR/releases/download/makerom-v0.18.4/makerom-v0.18.4-ubuntu_x86_64.zip \
             -o /tmp/laura-makerom.zip
@@ -380,7 +380,7 @@ jobs:
 
       - name: Verificar el CIA y sus recursos
         run: |
-          set -euo pipefail
+          set -eu
           python3 - <<'PY'
           import struct
           from pathlib import Path

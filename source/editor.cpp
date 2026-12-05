@@ -5673,8 +5673,8 @@ namespace
                         };
                         bool mark=false;
                         if(type==0)
-                            mark=line(-3,-5,-3,-11)||line(-3,-11,-11,-11)||
-                                 line(-11,-11,-11,5)||line(-11,5,-5,5)||rect(-5,-5,16,16);
+                            mark=line(2,-7,2,-11)||line(2,-11,-11,-11)||
+                                 line(-11,-11,-11,7)||line(-11,7,-2,7)||rect(-2,-7,13,18);
                         else if(type==1)
                         {
                             for(int sign=-1;sign<=1;sign+=2)
