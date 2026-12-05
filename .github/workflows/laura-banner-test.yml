@@ -1,0 +1,39 @@
+name: Laura - native banner (experimental)
+on:
+  workflow_dispatch:
+  push:
+    branches: ['work/banner-3d']
+    paths:
+      - 'assets/banner3d/Laura_banner_build_inputs.zip'
+permissions:
+  contents: read
+jobs:
+  convert-banner:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install converter
+        run: |
+          git clone https://github.com/skyfloogle/pycgfx.git "$RUNNER_TEMP/pycgfx"
+          git -C "$RUNNER_TEMP/pycgfx" checkout 1f78850086f3a77c41e07162e842f97a5bf3c18a
+          python -m pip install gltflib Pillow
+      - name: Install bannertool
+        run: |
+          curl --fail --location --retry 3 https://github.com/Epicpkmn11/bannertool/releases/download/v1.2.2/bannertool.zip -o "$RUNNER_TEMP/bannertool.zip"
+          unzip -j "$RUNNER_TEMP/bannertool.zip" 'linux-x86_64/bannertool' -d "$RUNNER_TEMP/banner-tools"
+          chmod +x "$RUNNER_TEMP/banner-tools/bannertool"
+      - name: Unpack inputs and convert
+        run: |
+          mkdir -p "$RUNNER_TEMP/laura-banner"
+          unzip -q assets/banner3d/Laura_banner_build_inputs.zip -d "$RUNNER_TEMP/laura-banner"
+          PYCGFX_DIR="$RUNNER_TEMP/pycgfx" BANNERTOOL="$RUNNER_TEMP/banner-tools/bannertool" PYTHON=python bash "$RUNNER_TEMP/laura-banner/build_banner.sh" --experimental-audio
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Laura-banner-native-experimental
+          path: |
+            ${{ runner.temp }}/laura-banner/build/banner.cgfx
+            ${{ runner.temp }}/laura-banner/build/banner.bin
+          if-no-files-found: error
