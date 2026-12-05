@@ -8,6 +8,7 @@ on:
       - '.github/workflows/laura-banner-test.yml'
       - 'assets/banner3d/prepare_v05.py'
       - 'assets/banner3d/prepare_v13.py'
+      - 'assets/banner3d/prepare_v14.py'
 permissions:
   contents: read
   actions: read
@@ -52,6 +53,21 @@ jobs:
           python assets/banner3d/prepare_v13.py prepare "$RUNNER_TEMP/laura-banner"
           PYCGFX_DIR="$RUNNER_TEMP/pycgfx" BANNERTOOL="$RUNNER_TEMP/banner-tools/bannertool" PYTHON=python bash "$RUNNER_TEMP/laura-banner/build_banner.sh"
           python assets/banner3d/prepare_v13.py verify "$RUNNER_TEMP/laura-banner"
+          curl --fail --location --retry 3 -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/15951730889/zip" -o "$RUNNER_TEMP/v13-original.zip"
+          echo "97b1549ad1ea1df3ed4157b61c8ac8b6f137f6029b54057aaca1b1928c573fd3  $RUNNER_TEMP/v13-original.zip" | sha256sum -c -
+          python - "$RUNNER_TEMP" <<'PY'
+          import pathlib, sys, zipfile
+          p=pathlib.Path(sys.argv[1])
+          with zipfile.ZipFile(p/"v13-original.zip") as z:
+              for name in ("banner.cgfx","banner.bin"):
+                  names=[n for n in z.namelist() if pathlib.PurePosixPath(n).name==name]
+                  assert len(names)==1
+                  assert z.read(names[0])==(p/"laura-banner"/"build"/name).read_bytes()
+          print("v13 baseline confirmed byte for byte")
+          PY
+          python assets/banner3d/prepare_v14.py prepare "$RUNNER_TEMP/laura-banner"
+          PYCGFX_DIR="$RUNNER_TEMP/pycgfx" BANNERTOOL="$RUNNER_TEMP/banner-tools/bannertool" PYTHON=python bash "$RUNNER_TEMP/laura-banner/build_banner.sh"
+          python assets/banner3d/prepare_v14.py verify "$RUNNER_TEMP/laura-banner"
       - name: Build isolated test application
         run: |
           set -eu
@@ -104,20 +120,21 @@ jobs:
             SaveDataSize: 0KB
             StackSize: 0x40000
           EOF
-          "$RUNNER_TEMP/banner-tools/bannertool" makesmdh -s "Laura Banner v13" -l "Prueba experimental del banner animado" -p "Laura Dev" -i probe-icon.png -f "visible,allow3d,extendedbanner" -o probe.smdh
-          "$RUNNER_TEMP/banner-tools/makerom" -f cia -target t -desc app:4 -exefslogo -o build/Laura_Banner_Test_v13.cia -elf probe.elf -rsf probe.rsf -icon probe.smdh -banner build/banner.bin
-          test -s build/Laura_Banner_Test_v13.cia
-          ls -l build/Laura_Banner_Test_v13.cia
+          "$RUNNER_TEMP/banner-tools/bannertool" makesmdh -s "Laura Banner v14" -l "Prueba experimental del banner animado" -p "Laura Dev" -i probe-icon.png -f "visible,allow3d,extendedbanner" -o probe.smdh
+          "$RUNNER_TEMP/banner-tools/makerom" -f cia -target t -desc app:4 -exefslogo -o build/Laura_Banner_Test_v14.cia -elf probe.elf -rsf probe.rsf -icon probe.smdh -banner build/banner.bin
+          test -s build/Laura_Banner_Test_v14.cia
+          ls -l build/Laura_Banner_Test_v14.cia
       - uses: actions/upload-artifact@v4
         with:
-          name: Laura-banner-v13
+          name: Laura-banner-v14
           path: |
             ${{ runner.temp }}/laura-banner/cues.json
             ${{ runner.temp }}/laura-banner/banner.wav
             ${{ runner.temp }}/laura-banner/build/validation_v13.json
+            ${{ runner.temp }}/laura-banner/build/validation_v14.json
             ${{ runner.temp }}/laura-banner/build/banner.cgfx
             ${{ runner.temp }}/laura-banner/build/banner.bin
-            ${{ runner.temp }}/laura-banner/build/Laura_Banner_Test_v13.cia
+            ${{ runner.temp }}/laura-banner/build/Laura_Banner_Test_v14.cia
           if-no-files-found: error
 
-# v13 build authorized.
+# v14 exact Waveform timing build authorized.
