@@ -1,0 +1,23 @@
+BasicInfo:
+  Title: "Laura"
+  CompanyCode: "00"
+  ProductCode: "CTR-P-LAUR"
+  ContentType: Application
+  Logo: Homebrew
+TitleInfo:
+  UniqueId: 0xF17A6
+  Category: Application
+Option:
+  UseOnSD: true
+  FreeProductCode: true
+  EnableCrypt: false
+  EnableCompress: true
+RomFs:
+  RootPath: "romfs"
+AccessControlInfo:
+  FileSystemAccess:
+    - DirectSdmc
+    - DirectSdmcWrite
+SystemControlInfo:
+  SaveDataSize: 0KB
+  StackSize: 0x40000

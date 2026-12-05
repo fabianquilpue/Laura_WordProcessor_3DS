@@ -351,6 +351,68 @@ jobs:
 
           echo "Archivos y metadatos generados correctamente."
 
+      - name: Generar CIA con banner nativo
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 --connect-timeout 20 --max-time 120 --silent --show-error \
+            https://github.com/3DSGuy/Project_CTR/releases/download/makerom-v0.18.4/makerom-v0.18.4-ubuntu_x86_64.zip \
+            -o /tmp/laura-makerom.zip
+          python3 - <<'PY'
+          import struct, zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("/tmp/laura-makerom.zip") as archive:
+              matches = [name for name in archive.namelist() if Path(name).name == "makerom"]
+              assert len(matches) == 1, "makerom no encontrado"
+              tool = Path("/tmp/laura-makerom")
+              tool.write_bytes(archive.read(matches[0]))
+              tool.chmod(0o755)
+          banner = Path("assets/banner.bin").read_bytes()
+          assert banner[:4] == b"CBMD", "Banner nativo invalido"
+          icon = bytearray(Path("Laura.smdh").read_bytes())
+          assert icon[:4] == b"SMDH" and len(icon) == 0x36c0
+          flags = struct.unpack_from("<I", icon, 0x2028)[0]
+          struct.pack_into("<I", icon, 0x2028, flags | 0x25)
+          Path("build/Laura-cia.smdh").write_bytes(icon)
+          PY
+          /tmp/laura-makerom -f cia -target t -desc app:4 -exefslogo \
+            -major 1 -minor 0 -micro 0 -o Laura.cia -elf Laura.elf \
+            -rsf assets/laura.rsf -icon build/Laura-cia.smdh -banner assets/banner.bin
+
+      - name: Verificar el CIA y sus recursos
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import struct
+          from pathlib import Path
+          cia = Path("Laura.cia").read_bytes()
+          align = lambda value: (value + 63) & ~63
+          hdr, _, _, cert, ticket, tmd, meta, size = struct.unpack_from("<IHHIIIIQ", cia)
+          start = align(align(align(align(hdr) + cert) + ticket) + tmd)
+          ncch = cia[start:start + size]
+          assert ncch[0x100:0x104] == b"NCCH", "CIA sin aplicacion NCCH"
+          assert struct.unpack_from("<Q", ncch, 0x118)[0] == 0x000400000F17A600, "Title ID incorrecto"
+          exefs_start, exefs_size = struct.unpack_from("<II", ncch, 0x1a0)
+          romfs_start, romfs_size = struct.unpack_from("<II", ncch, 0x1b0)
+          assert exefs_start and exefs_size and romfs_start and romfs_size, "ExeFS o RomFS ausente"
+          exefs = ncch[exefs_start * 512:(exefs_start + exefs_size) * 512]
+          entries = {}
+          for i in range(10):
+              name, offset, length = struct.unpack_from("<8sII", exefs, 16 * i)
+              name = name.rstrip(b"\0")
+              if name:
+                  entries[name] = exefs[512 + offset:512 + offset + length]
+          assert entries[b"banner"] == Path("assets/banner.bin").read_bytes(), "Banner distinto del original"
+          assert entries[b"icon"] == Path("build/Laura-cia.smdh").read_bytes(), "Icono distinto del original"
+          assert entries[b".code"], "Ejecutable ausente"
+          romfs = ncch[romfs_start * 512:(romfs_start + romfs_size) * 512]
+          resources = sorted(Path("romfs/fonts").glob("*.bcfnt")) + sorted(Path("romfs").glob("*.t3x"))
+          assert len(resources) == 21, "Recursos incompletos"
+          for path in resources:
+              data = path.read_bytes()
+              assert data and data in romfs, f"Recurso ausente del CIA: {path}"
+          print(f"Laura.cia: {len(cia)} bytes; banner y 21 recursos verificados")
+          PY
+
       - name: Generar identificacion de compilacion
         run: |
           {
@@ -371,7 +433,8 @@ jobs:
             sha256sum \
               Laura.3dsx \
               Laura.smdh \
-              Laura.elf
+              Laura.elf \
+              Laura.cia
           } > LAURA_BUILD_INFO.txt
 
           cat LAURA_BUILD_INFO.txt
@@ -385,6 +448,7 @@ jobs:
             Laura.3dsx
             Laura.smdh
             Laura.elf
+            Laura.cia
             LAURA_BUILD_INFO.txt
           if-no-files-found: error
 
@@ -397,6 +461,7 @@ jobs:
             echo "Rama: $GITHUB_REF_NAME"
             echo "Commit: $GITHUB_SHA"
             echo "Tamaño de Laura.3dsx: $(wc -c < Laura.3dsx) bytes"
-            echo "Fuentes y diagramas verificados dentro del ejecutable."
+            echo "Tamaño de Laura.cia: $(wc -c < Laura.cia) bytes"
+            echo "Banner, fuentes y diagramas verificados dentro del CIA."
             echo "[Descargar paquete de Laura para la consola]($ARTIFACT_URL)"
           } >> "$GITHUB_STEP_SUMMARY"
