@@ -33,7 +33,6 @@ namespace
 
     C2D_SpriteSheet splashSheet = nullptr;
     C2D_TextBuf textBuffer = nullptr;
-    C2D_Font welcomeFont = nullptr;
     constexpr float WELCOME_TITLE_SCALE = 1.02f;
     float welcomeSubtitleScale = 0.49f;
     constexpr float WELCOME_INSTRUCTION_SCALE = 0.54f;
@@ -59,8 +58,7 @@ namespace
 
     void prepareText(C2D_Text* text, const char* content)
     {
-        if(welcomeFont) C2D_TextFontParse(text, welcomeFont, textBuffer, content);
-        else C2D_TextParse(text, textBuffer, content);
+        C2D_TextParse(text, textBuffer, content);
         C2D_TextOptimize(text);
     }
 
@@ -395,8 +393,6 @@ int main(int argc, char* argv[])
         return 1;
     }
 
-    welcomeFont=C2D_FontLoad("romfs:/fonts/LauraSans-Regular.bcfnt");
-    if(welcomeFont) C2D_FontSetFilter(welcomeFont,GPU_LINEAR,GPU_LINEAR);
     prepareText(&titleText, "Laura v1.0");
 
     splashSheet = C2D_SpriteSheetLoad(
@@ -431,7 +427,6 @@ int main(int argc, char* argv[])
         C2D_SpriteSheetFree(splashSheet);
 
     C2D_TextBufDelete(textBuffer);
-    if(welcomeFont) C2D_FontFree(welcomeFont);
 
     C2D_Fini();
     C3D_Fini();
