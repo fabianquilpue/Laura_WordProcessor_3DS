@@ -370,6 +370,11 @@ jobs:
           assert banner[:4] == b"CBMD", "Banner nativo invalido"
           icon = bytearray(Path("Laura.smdh").read_bytes())
           assert icon[:4] == b"SMDH" and len(icon) == 0x36c0
+          for language in range(16):
+              offset = 8 + language * 0x200
+              icon[offset:offset + 0x80] = "Laura".encode("utf-16le").ljust(0x80, b"\0")
+              icon[offset + 0x80:offset + 0x180] = "Laura".encode("utf-16le").ljust(0x100, b"\0")
+              icon[offset + 0x180:offset + 0x200] = "Fabián Contreras".encode("utf-16le").ljust(0x80, b"\0")
           flags = struct.unpack_from("<I", icon, 0x2028)[0]
           struct.pack_into("<I", icon, 0x2028, flags | 0x25)
           Path("build/Laura-cia.smdh").write_bytes(icon)
@@ -403,6 +408,11 @@ jobs:
                   entries[name] = exefs[512 + offset:512 + offset + length]
           assert entries[b"banner"] == Path("assets/banner.bin").read_bytes(), "Banner distinto del original"
           assert entries[b"icon"] == Path("build/Laura-cia.smdh").read_bytes(), "Icono distinto del original"
+          for language in range(16):
+              offset = 8 + language * 0x200
+              for start, end, expected in ((0, 0x80, "Laura"), (0x80, 0x180, "Laura"), (0x180, 0x200, "Fabián Contreras")):
+                  value = entries[b"icon"][offset + start:offset + end].decode("utf-16le").rstrip(chr(0))
+                  assert value == expected, f"Metadatos CIA incorrectos: {value!r}"
           assert entries[b".code"], "Ejecutable ausente"
           romfs = ncch[romfs_start * 512:(romfs_start + romfs_size) * 512]
           resources = sorted(Path("romfs/fonts").glob("*.bcfnt")) + sorted(Path("romfs").glob("*.t3x"))
