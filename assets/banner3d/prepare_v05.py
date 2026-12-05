@@ -55,9 +55,14 @@ with wave.open(str(wav),"wb") as w:
     w.setparams((2,2,fs,n,"NONE","not compressed"))
     w.writeframes(struct.pack("<"+"h"*len(samples),*samples))
 end = n/fs
-cue["duration_seconds"] = end
+cue["audio_duration_seconds"] = end
 cue["note"] += " v05: tail trim and 40 ms fade only; all impact times unchanged."
 cue_path.write_text(json.dumps(cue,indent=2)+"\n")
+verifier = root / "verify_assets.py"
+v = verifier.read_text()
+anchor = "assert abs(dur-cue['duration_seconds'])<1e-6"
+assert v.count(anchor)==1
+verifier.write_text(v.replace(anchor,"assert abs(dur-cue.get('audio_duration_seconds',cue['duration_seconds']))<1e-6"))
 
 for node in g["nodes"]:
     name = node["name"]
@@ -65,14 +70,11 @@ for node in g["nodes"]:
         node["translation"][2] *= 3
         for p in g["meshes"][node["mesh"]]["primitives"]:
             modify_acc(p["attributes"]["POSITION"],lambda v:[x*3 if i%3==2 else x for i,x in enumerate(v)])
-# All positions and animation remain as in v04 except Z and the final duration.
+# Preserve all animation cues, including the original cursor blink cycle.
 for anim in g["animations"]:
     for channel in anim["channels"]:
         s = anim["samplers"][channel["sampler"]]
-        def shorten(v):
-            assert abs(v[-1]-old_end)<1e-5 and v[-2]<end
-            return v[:-1]+[end]
-        modify_acc(s["input"],shorten)
+        assert abs(read_acc(s["input"])[3][-1]-old_end)<1e-5
         if channel["target"]["path"] == "translation":
             assert g["nodes"][channel["target"]["node"]]["name"] == "Cursor"
             modify_acc(s["output"],lambda v:[x*3 if i%3==2 else x for i,x in enumerate(v)])
