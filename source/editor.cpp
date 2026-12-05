@@ -222,6 +222,7 @@ namespace
     u64 hudFadeStart = 0;
     bool formatMenuOpen = false;
     bool mainMenuOpen = false;
+    bool saveNameExists=false;
     bool mainMenuEnglish = false;
     int mainMenuSelection = 0;
     bool mainMenuNotice = false;
@@ -248,6 +249,67 @@ namespace
     int manualFadeMode = 0; // 1: entrada, 4: salida
     u64 manualFadeStart = 0;
     int formatDropdown = 0; // 1: listas, 2: fuente, 3: estilo
+    // Time-based reversible transitions; logical state is independent of drawing.
+    struct MenuSlide
+    {
+        float from=0.0f,to=0.0f;
+        u64 start=0,duration=1;
+        float value(u64 now) const
+        {
+            const float t=std::min(1.0f,static_cast<float>(now-start)/static_cast<float>(duration));
+            const float eased=t*t*(3.0f-2.0f*t);
+            return from+(to-from)*eased;
+        }
+        bool moving(u64 now) const { return from!=to && now-start<duration; }
+        void set(bool open,u64 now,u64 ms)
+        {
+            from=value(now); to=open?1.0f:0.0f; start=now;
+            duration=std::max<u64>(1,static_cast<u64>(ms*std::fabs(to-from)));
+        }
+        void snap(bool open) { from=to=open?1.0f:0.0f; start=0; duration=1; }
+    };
+    MenuSlide startSlide,formatSlide;
+    int dropdownFadeFrom=0,dropdownFadeTo=0;
+    u64 dropdownFadeStart=0;
+    constexpr u64 DROPDOWN_FADE_MS=120;
+    bool dropdownFading(u64 now) { return dropdownFadeFrom!=dropdownFadeTo && now-dropdownFadeStart<DROPDOWN_FADE_MS; }
+    int displayedDropdown(u64 now)
+    {
+        if(!dropdownFading(now)) return formatDropdown;
+        return now-dropdownFadeStart<DROPDOWN_FADE_MS/2?dropdownFadeFrom:dropdownFadeTo;
+    }
+    void setDropdown(int next)
+    {
+        const u64 now=osGetTime();
+        dropdownFadeFrom=displayedDropdown(now);
+        dropdownFadeTo=next; dropdownFadeStart=now; formatDropdown=next;
+    }
+    void setStartMenu(bool open)
+    {
+        mainMenuOpen=open;
+        startSlide.set(open,osGetTime(),open?240:200);
+    }
+    void setFormatMenu(bool open)
+    {
+        const u64 now=osGetTime();
+        if(!open)
+        {
+            // Preserve the visible selector while the whole panel retracts.
+            formatDropdown=displayedDropdown(now);
+            dropdownFadeFrom=dropdownFadeTo=formatDropdown;
+        }
+        else if(formatSlide.value(now)<=0.0f)
+            formatDropdown=dropdownFadeFrom=dropdownFadeTo=0;
+        formatMenuOpen=open;
+        formatSlide.set(open,now,open?190:170);
+    }
+    void syncMenuTransitions(u64 now)
+    {
+        // Existing modal/manual paths keep their own established transitions.
+        if(startSlide.to!=(mainMenuOpen?1.0f:0.0f)) startSlide.snap(mainMenuOpen);
+        if(!formatMenuOpen && !formatSlide.moving(now))
+            formatDropdown=dropdownFadeFrom=dropdownFadeTo=0;
+    }
     bool searchReplaceOpen=false,searchFieldActive=false;
     std::string searchText,replaceText;
     std::size_t searchCursor=0,searchMatchStart=std::string::npos;
@@ -2946,8 +3008,8 @@ namespace
         return uiText(paragraphStylePreset(index).label);
     }
 
-    constexpr float FONT_BUTTON_X=20.0f,FONT_BUTTON_Y=78.0f;
-    constexpr float FONT_BUTTON_W=280.0f,FONT_BUTTON_H=34.0f,FONT_BUTTON_STEP=37.0f;
+    constexpr float FONT_BUTTON_X=20.0f,FONT_BUTTON_Y=75.0f;
+    constexpr float FONT_BUTTON_W=280.0f,FONT_BUTTON_H=31.0f,FONT_BUTTON_STEP=34.0f;
 
     void drawFontButton(int family,float y)
     {
@@ -2975,9 +3037,10 @@ namespace
         }
     }
 
-    void drawFormatDropdown()
+    void drawFormatDropdown(int visibleDropdown)
     {
-        if(!formatDropdown) return;
+        if(!visibleDropdown) return;
+        const int formatDropdown=visibleDropdown;
         C2D_DrawRectSolid(12,53,0.91f,296,180,COLOR_LAURA);
         C2D_DrawRectSolid(14,55,0.92f,292,176,COLOR_PAPEL);
         const char* title=formatDropdown==1?uiText("LISTAS"):formatDropdown==2?uiText("FUENTE"):uiText("ESTILO");
@@ -2985,13 +3048,14 @@ namespace
         if(formatDropdown==2)
         {
             for(int i=0;i<4;++i) drawFontButton(FONT_LIBERATION+i,FONT_BUTTON_Y+i*FONT_BUTTON_STEP);
+            drawCenteredText(uiText("B: volver"),160,217,0.40f,COLOR_LAURA,0.98f);
             return;
         }
         const int count=formatDropdown==1?LIST_STYLE_COUNT:PARAGRAPH_STYLE_COUNT;
         const int current=listStyleOf(getParagraphListId(cursorPosition));
         for(int i=0;i<count;++i)
         {
-            const float x=20.0f+(i%2)*142.0f,y=78.0f+(i/2)*28.0f;
+            const float x=20.0f+(i%2)*142.0f,y=75.0f+(i/2)*27.0f;
             const bool active=formatDropdown==1?i==current:formatDropdown==3?i==getParagraphTextStyle(cursorPosition):i==typingFamily;
             C2D_DrawRectSolid(x,y,0.93f,138,25,COLOR_TECLA_BORDE);
             C2D_DrawRectSolid(x+1,y+1,0.94f,136,23,active?COLOR_LAURA:COLOR_TECLA);
@@ -3010,6 +3074,7 @@ namespace
             }
             else drawCenteredTextInRect(label,x,y,138,25,0.38f,color,0.96f);
         }
+        drawCenteredText(uiText("B: volver"),160,217,0.40f,COLOR_LAURA,0.98f);
     }
 
     void drawFormatMenu()
@@ -3078,12 +3143,20 @@ namespace
                 C2D_DrawRectSolid(x+20.0f,203,0.86f,2.0f,22.0f,COLOR_CARBON);
             }
         }
-        drawFormatDropdown();
+        const u64 now=osGetTime();
+        drawFormatDropdown(displayedDropdown(now));
+        if(dropdownFading(now))
+        {
+            const float t=static_cast<float>(now-dropdownFadeStart)/DROPDOWN_FADE_MS;
+            const u8 alpha=static_cast<u8>(255.0f*(1.0f-std::fabs(2.0f*t-1.0f)));
+            C2D_DrawRectSolid(12,53,0.999f,296,180,C2D_Color32(252,251,247,alpha));
+        }
     }
 
     int getFormatMenuAction(float x,float y)
     {
         if(x>=289 && x<=307 && y>=32 && y<=50) return 204;
+        if(dropdownFading(osGetTime())) return -1;
         if(formatDropdown)
         {
             if(formatDropdown==2)
@@ -3094,16 +3167,16 @@ namespace
                     if(x>=FONT_BUTTON_X && x<=FONT_BUTTON_X+FONT_BUTTON_W && y>=top && y<=top+FONT_BUTTON_H)
                         return 270+FONT_LIBERATION+i;
                 }
-                return 280;
+                return -1;
             }
             const int count=formatDropdown==1?LIST_STYLE_COUNT:PARAGRAPH_STYLE_COUNT;
             for(int i=0;i<count;++i)
             {
-                const float left=20.0f+(i%2)*142.0f,top=78.0f+(i/2)*28.0f;
+                const float left=20.0f+(i%2)*142.0f,top=75.0f+(i/2)*27.0f;
                 if(x>=left && x<=left+138 && y>=top && y<=top+25)
                     return (formatDropdown==1?250:formatDropdown==2?270:260)+i;
             }
-            return 280;
+            return -1;
         }
         if(y>=71 && y<=94)
         {
@@ -3412,31 +3485,29 @@ namespace
     {
         if(action==204)
         {
-            formatMenuOpen=false;
-            formatDropdown=0;
+            setFormatMenu(false);
             return;
         }
         if(action==201) changeSelectedSize(-1.0f);
         else if(action==202) changeSelectedSize(1.0f);
         else if(action==205) editFontSizeManually();
-        else if(action==203) formatDropdown=1;
-        else if(action==206) formatDropdown=2;
-        else if(action==207) formatDropdown=3;
+        else if(action==203) setDropdown(1);
+        else if(action==206) setDropdown(2);
+        else if(action==207) setDropdown(3);
         else if(action>=250 && action<260)
         {
-            formatDropdown=0;
+            setDropdown(0);
             applySelectedListStyle(action-250);
         }
         else if(action>=260 && action<260+PARAGRAPH_STYLE_COUNT)
         {
-            formatDropdown=0;
+            setDropdown(0);
             applySelectedParagraphStyle(action-260);
         }
         else if(action>=270+FONT_LIBERATION && action<270+FONT_COUNT)
         {
-            formatDropdown=0; applySelectedFont(action-270);
+            setDropdown(0); applySelectedFont(action-270);
         }
-        else if(action==280) formatDropdown=0;
         else if(action>=210 && action<222)
             changeSelectedColor(FORMAT_COLORS[action-210],false);
         else if(action>=230 && action<242)
@@ -4918,6 +4989,8 @@ namespace
         if(lower.size()>=4 && lower.substr(lower.size()-4)==".rtf") name=name.substr(0,name.size()-4)+".rtf";
         else name+=".rtf";
         pendingSaveName=name;
+        const std::string path=std::string(DOCUMENT_DIRECTORY)+"/"+name;
+        saveNameExists=(access(path.c_str(),F_OK)==0);
         saveNameSelection=1;
         saveNameTouchArmed=-1;
         saveNameConfirmationOpen=true;
@@ -4933,16 +5006,24 @@ namespace
             saveNameConfirmationOpen=false;
             pendingSaveName.clear();
             saveNameTouchArmed=-1;
-            beginSaveAs();
+            saveNameJustOpened=false; saveNameExists=false;
+            mainMenuOpen=true;
             return;
         }
         const std::string path=std::string(DOCUMENT_DIRECTORY)+"/"+pendingSaveName;
+        if(!saveNameExists && access(path.c_str(),F_OK)==0)
+        {
+            saveNameExists=true; saveNameSelection=1; return;
+        }
         const bool saved=saveDocumentToPath(path);
         saveNameConfirmationOpen=false;
         pendingSaveName.clear();
         saveNameTouchArmed=-1;
         saveNameJustOpened=false;
+        saveNameExists=false;
+        mainMenuOpen=true;
         mainMenuNotice=!saved;
+        if(saved && fileBrowserOpen) closeFileBrowser();
     }
 
     void performConfirmedAction(int action)
@@ -5676,7 +5757,13 @@ namespace
         C2D_TargetClear(bottomScreen,COLOR_CREMA); C2D_SceneBegin(bottomScreen);
         // La confirmación usa el panel opaco habitual, sin conservar el panel previo.
         drawFullScreenPanel(0.96f);
-        drawCenteredText(uiText("¿ESTÁ CORRECTO?"),160,23,0.58f,COLOR_LAURA,0.99f);
+        drawCenteredText(saveNameExists?(mainMenuEnglish?"REPLACE FILE?":"¿REEMPLAZAR ARCHIVO?"):uiText("¿ESTÁ CORRECTO?"),160,23,0.52f,COLOR_LAURA,0.99f);
+        if(saveNameExists)
+        {
+            drawCenteredText(mainMenuEnglish?"A file with this name already exists.":"Ya existe un archivo con este nombre.",160,68,0.43f,COLOR_CARBON,0.99f);
+            drawCenteredText(mainMenuEnglish?"Its previous contents will be replaced.":"Su contenido anterior será reemplazado.",160,89,0.43f,COLOR_CARBON,0.99f);
+            drawCenteredText(mainMenuEnglish?"Do you want to continue?":"¿Deseas continuar?",160,110,0.43f,COLOR_CARBON,0.99f);
+        }
         const float yesX=57.0f,noX=191.0f,buttonY=142.5f;
         const u32 yesColor=saveNameSelection==0?C2D_Color32(70+glow/5,150+glow/3,91+glow/4,255):C2D_Color32(78,145,94,255);
         const u32 noColor=saveNameSelection==1?C2D_Color32(190+glow/4,68+glow/6,68+glow/6,255):C2D_Color32(190,82,82,255);
@@ -5832,33 +5919,63 @@ namespace
         }
     }
 
+    // C2D's tilted screen projection maps logical Y to 240-Y on the GPU X axis.
+    // Flush before changing scissor or the view matrix, so queued objects use
+    // the correct clip. Draw disjoint regions to avoid depth conflicts.
+    void clipBottomRows(int top,int bottom)
+    {
+        C2D_Flush();
+        C3D_SetScissor(GPU_SCISSOR_NORMAL,240-bottom,0,240-top,320);
+    }
+    void clearBottomClip()
+    {
+        C2D_Flush();
+        C3D_SetScissor(GPU_SCISSOR_DISABLE,0,0,0,0);
+    }
     void drawBottomScreen(bool shift,bool alt)
     {
-        if(mainMenuOpen)
+        const u64 now=osGetTime();
+        syncMenuTransitions(now);
+        const int mainTop=static_cast<int>(std::round(240.0f*(1.0f-startSlide.value(now))));
+        const int formatOffset=-static_cast<int>(std::round(208.0f*(1.0f-formatSlide.value(now))));
+        const int formatBottom=std::max(29,std::min(237,237+formatOffset));
+        const int formatTop=29;
+        if(mainTop>0)
         {
-            drawMainMenu();
-            return;
+            if(searchReplaceOpen)
+            {
+                clipBottomRows(0,mainTop); drawSearchReplace();
+            }
+            else
+            {
+                // Paint the exposed regions of the editor only.
+                clipBottomRows(0,std::min(mainTop,formatTop)); drawToolbar();
+                if(mainTop>formatTop)
+                {
+                    if(formatBottom>formatTop)
+                    {
+                        clipBottomRows(formatTop,std::min(mainTop,formatBottom));
+                        C3D_Mtx saved; C2D_ViewSave(&saved);
+                        C2D_ViewTranslate(0.0f,static_cast<float>(formatOffset));
+                        drawFormatMenu(); C2D_Flush(); C2D_ViewRestore(&saved);
+                    }
+                    if(mainTop>formatBottom)
+                    {
+                        clipBottomRows(formatBottom,mainTop);
+                        drawWordViewer(); drawKeyboard(shift,alt);
+                        if(capsLock) drawText(uiText("MAY"),283,64,0.30f,COLOR_LAURA);
+                    }
+                }
+            }
         }
-        if(searchReplaceOpen)
+        if(mainTop<240)
         {
-            drawSearchReplace();
-            return;
+            clipBottomRows(mainTop,240);
+            C3D_Mtx saved; C2D_ViewSave(&saved);
+            C2D_ViewTranslate(0.0f,static_cast<float>(mainTop));
+            drawMainMenu(); C2D_Flush(); C2D_ViewRestore(&saved);
         }
-
-        // La barra permanece visible y operativa sobre el panel Aa.
-        drawToolbar();
-
-        if(formatMenuOpen)
-        {
-            drawFormatMenu();
-        }
-        else
-        {
-            drawWordViewer();
-            drawKeyboard(shift,alt);
-            if(capsLock)
-                drawText(uiText("MAY"),283,64,0.30f,COLOR_LAURA);
-        }
+        clearBottomClip();
     }
 
     void drawEditor(bool shift,bool alt)
@@ -5960,6 +6077,8 @@ namespace
 
     int getTouchedKey(float x,float y)
     {
+        const u64 now=osGetTime();
+        if(startSlide.moving(now)) return -1;
         if(mainMenuOpen)
         {
             if(fileBrowserOpen)
@@ -6003,6 +6122,7 @@ namespace
             return -1;
         }
 
+        if(formatSlide.moving(now)) return -1;
         if(formatMenuOpen)
         {
             // Sólo las áreas del propio panel reciben toques mientras Aa
@@ -6070,8 +6190,7 @@ namespace
                 break;
 
             case 115:
-                formatMenuOpen=!formatMenuOpen;
-                formatDropdown=0;
+                setFormatMenu(!formatMenuOpen);
                 break;
 
             case 116:
@@ -6148,7 +6267,7 @@ namespace
         if(mainMenuOpen && key==310)
         {
             if(fileBrowserOpen) { closeFileBrowser(); return; }
-            mainMenuOpen=false;
+            setStartMenu(false);
             mainMenuTouchArmed=-1;
             mainMenuNotice=false;
             return;
@@ -6324,7 +6443,7 @@ namespace
 
         if(key!=activeTouchKey)
         {
-            if(key>=201 && key<=280 && !(hidKeysDown()&KEY_TOUCH)) return;
+            if((key>=201 && key<=280 || key>=300) && !(hidKeysDown()&KEY_TOUCH)) return;
             activeTouchKey=key;
 
             activateKeyboardKey(key,shift,alt);
@@ -6508,6 +6627,8 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
     activeTouchKey=-1;
     formatMenuOpen=false;
     mainMenuOpen=false;
+    startSlide.snap(false); formatSlide.snap(false);
+    dropdownFadeFrom=dropdownFadeTo=0;
     aboutOpen=false;
     aboutPage=0;
     mainMenuSelection=0;
@@ -6746,7 +6867,7 @@ void Editor_Run()
 
         bool closedMenuWithB=false;
 
-        if((held&KEY_L) && (pressed&KEY_X) && !mainMenuOpen && !formatMenuOpen && !manualOpen && !aboutOpen)
+        if((held&KEY_L) && (pressed&KEY_X) && !mainMenuOpen && !startSlide.moving(now) && !formatMenuOpen && !manualOpen && !aboutOpen)
         {
             searchReplaceOpen=!searchReplaceOpen;
             searchFieldActive=true;
@@ -6767,18 +6888,40 @@ void Editor_Run()
             continue;
         }
 
+        if(saveNameConfirmationOpen)
+        {
+            if(saveNameJustOpened) saveNameJustOpened=false;
+            else
+            {
+                if(pressed&(KEY_LEFT|KEY_RIGHT|KEY_UP|KEY_DOWN)) saveNameSelection=1-saveNameSelection;
+                if(pressed&KEY_B)
+                finishSaveName(false);
+                else if(pressed&KEY_A) finishSaveName(saveNameSelection==0);
+                else if(pressed&KEY_TOUCH)
+                {
+                    touchPosition touch; hidTouchRead(&touch);
+                    if(touch.py>=139 && touch.py<=181 && touch.px>=54 && touch.px<=132)
+                    { saveNameSelection=0; finishSaveName(true); }
+                    else if(touch.py>=139 && touch.py<=181 && touch.px>=188 && touch.px<=266)
+                    { saveNameSelection=1; finishSaveName(false); }
+                }
+            }
+            drawEditor(false,false);
+            continue;
+        }
+
         if(pressed&KEY_START)
         {
             if(mainMenuOpen && !fileBrowserOpen && confirmationAction==0)
             {
-                mainMenuOpen=false;
+                setStartMenu(false);
                 mainMenuTouchArmed=-1;
                 mainMenuNotice=false;
             }
             else if(!mainMenuOpen && !searchReplaceOpen)
             {
                 // El menú de formato permanece abierto detrás del menú de inicio.
-                mainMenuOpen=true;
+                setStartMenu(true);
                 mainMenuTouchArmed=-1;
                 mainMenuNotice=false;
             }
@@ -6789,6 +6932,11 @@ void Editor_Run()
         // B sólo tiene efecto de cierre en superficies que muestran una
         // glosa explícita de volver/cerrar/cancelar. Se consume aquí para
         // impedir que el mismo pulso llegue también a Deshacer.
+        if(startSlide.moving(now))
+        {
+            activeTouchKey=-1; nextRepeatTime=0;
+            drawEditor(shift,alt); continue;
+        }
         if((pressed&KEY_B) && mainMenuOpen && confirmationAction==0)
         {
             if(fileBrowserOpen)
@@ -6803,7 +6951,7 @@ void Editor_Run()
             }
             else
             {
-                mainMenuOpen=false; // El menú muestra «B: cerrar».
+                setStartMenu(false); // El menú muestra «B: cerrar».
                 mainMenuTouchArmed=-1;
             }
             mainMenuNotice=false;
@@ -7050,24 +7198,8 @@ void Editor_Run()
         }
         if(saveNameConfirmationOpen)
         {
-            if(saveNameJustOpened) saveNameJustOpened=false;
-            else
-            {
-                if(pressed&(KEY_LEFT|KEY_RIGHT|KEY_UP|KEY_DOWN)) saveNameSelection=1-saveNameSelection;
-                if(pressed&KEY_B)
-                { saveNameConfirmationOpen=false; pendingSaveName.clear(); saveNameTouchArmed=-1; }
-                else if(pressed&KEY_A) finishSaveName(saveNameSelection==0);
-                else if(pressed&KEY_TOUCH)
-                {
-                    touchPosition touch; hidTouchRead(&touch);
-                    if(touch.py>=139 && touch.py<=181 && touch.px>=54 && touch.px<=132)
-                    { saveNameSelection=0; finishSaveName(true); }
-                    else if(touch.py>=139 && touch.py<=181 && touch.px>=188 && touch.px<=266)
-                    { saveNameSelection=1; finishSaveName(false); }
-                }
-            }
-            drawEditor(false,false);
-            continue;
+            saveNameJustOpened=false;
+            drawEditor(false,false); continue;
         }
         const bool selecting=(held&KEY_SELECT)!=0;
         if(!mainMenuOpen)
@@ -7110,7 +7242,7 @@ void Editor_Run()
 
         if((pressed&KEY_B) && formatMenuOpen && formatDropdown && !mainMenuOpen)
         {
-            formatDropdown=0; closedMenuWithB=true; suppressBUndoUntilRelease=true;
+            setDropdown(0); closedMenuWithB=true; suppressBUndoUntilRelease=true;
         }
 
         if((pressed&KEY_B) && !closedMenuWithB && !suppressBUndoUntilRelease && !mainMenuOpen &&
