@@ -185,6 +185,7 @@ namespace
         );
 
         drawFadeOverlay(TOP_WIDTH, blackAlpha);
+        Editor_DrawCaptureFeedback();
 
         C2D_TargetClear(bottomScreen, COLOR_CREMA);
         C2D_SceneBegin(bottomScreen);
@@ -219,6 +220,7 @@ namespace
         );
 
         drawFadeOverlay(TOP_WIDTH, blackAlpha);
+        Editor_DrawCaptureFeedback();
 
         C2D_TargetClear(bottomScreen, COLOR_CREMA);
         C2D_SceneBegin(bottomScreen);
@@ -249,6 +251,7 @@ namespace
         while (aptMainLoop())
         {
             hidScanInput();
+            if((hidKeysDown()&KEY_START) && (hidKeysHeld()&KEY_L)) Editor_RejectCapture();
 
             const u64 elapsed = osGetTime() - fadeStart;
 
@@ -276,7 +279,9 @@ namespace
         {
             hidScanInput();
 
-            if (!leaving && hidKeysDown() != 0)
+            const bool captureChord=(hidKeysDown()&KEY_START) && (hidKeysHeld()&KEY_L);
+            if(captureChord) Editor_RejectCapture();
+            if (!leaving && !captureChord && hidKeysDown() != 0)
             {
                 leaving = true;
                 transitionStart = osGetTime();
