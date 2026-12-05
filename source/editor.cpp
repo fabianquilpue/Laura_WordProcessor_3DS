@@ -933,21 +933,12 @@ namespace
         bool measured=false;
     };
     std::vector<LineGeometry> lineGeometry;
-    std::vector<std::size_t> emptyLineParagraphs;
-    bool documentCountsDirty=true,documentHeightDirty=true;
+    bool documentCountsDirty=true,documentPagesDirty=true;
 
     void resetLineGeometryCache()
     {
         lineGeometry.assign(visualLines.size(),LineGeometry{});
-        emptyLineParagraphs.clear();
-        for(const auto& line:visualLines)
-        {
-            if(line.first!=line.second) continue;
-            const auto paragraph=getParagraphStart(line.first);
-            if(emptyLineParagraphs.empty() || emptyLineParagraphs.back()!=paragraph)
-                emptyLineParagraphs.push_back(paragraph);
-        }
-        documentCountsDirty=documentHeightDirty=true;
+        documentCountsDirty=documentPagesDirty=true;
     }
 
     float cachedLineWidth(std::size_t line)
@@ -1905,20 +1896,17 @@ namespace
 
         prepareCursorMovement(selecting);
 
-        std::size_t targetLine=currentLine;
-
-        if(direction<0)
+        if((direction<0 && currentLine==0) ||
+           (direction>0 && currentLine+1==visualLines.size()))
         {
-            if(targetLine>0)
-                --targetLine;
+            cursorPosition=visualLines[currentLine].first;
+            preferredVerticalColumn=-1;
         }
         else
         {
-            if(targetLine+1<visualLines.size())
-                ++targetLine;
+            const std::size_t targetLine=direction<0?currentLine-1:currentLine+1;
+            cursorPosition=getPositionAtColumn(targetLine,preferredVerticalColumn);
         }
-
-        cursorPosition=getPositionAtColumn(targetLine,preferredVerticalColumn);
 
         finishCursorMovement();
     }
@@ -3964,6 +3952,115 @@ namespace
         return count;
     }
 
+    struct PrintGlyphMetrics { float advance,lineHeight; };
+
+    PrintGlyphMetrics printGlyphMetrics(const TextStyle& style,const std::string& glyph)
+    {
+        static std::map<std::pair<std::string,int>,PrintGlyphMetrics> cache;
+        const auto key=std::make_pair(glyph,validFamily(style.family)*4+fontFace(style));
+        auto it=cache.find(key);
+        if(it==cache.end())
+        {
+            const auto sample=glyph=="\t"?std::string(" "):glyph;
+            const auto font=fontForGlyph(style,sample);
+            float width=0.0f;
+            measureDocumentGlyph(style,glyph,1.0f,&width,nullptr);
+            const auto* info=C2D_FontGetInfo(font);
+            float cellToEm=1.0f;
+            if(font && info && info->tglp && info->tglp->cellHeight)
+            {
+                // mkbcfnt convierte 24/30 pt a 32/40 px a 96 dpi.
+                const float rasterEm=style.family==FONT_SPECIAL?40.0f:32.0f;
+                cellToEm=info->tglp->cellHeight/rasterEm;
+            }
+            if(cache.size()>8192) cache.clear();
+            it=cache.emplace(key,PrintGlyphMetrics{width*cellToEm/30.0f,
+                std::max(1.2f,cellToEm)}).first;
+        }
+        const float size=std::max(MIN_FONT_SIZE,std::min(MAX_FONT_SIZE,style.size));
+        return {it->second.advance*size,it->second.lineHeight*size};
+    }
+
+    std::size_t countA4Pages()
+    {
+        static std::size_t pages=1;
+        if(!documentPagesDirty) return pages;
+        constexpr float pointsPerMm=72.0f/25.4f;
+        constexpr float usableWidth=210.0f*pointsPerMm-144.0f;
+        constexpr float usableHeight=297.0f*pointsPerMm-144.0f;
+        pages=1;
+        float usedHeight=0.0f;
+        auto addLine=[&](float height)
+        {
+            if(usedHeight>0.0f && usedHeight+height>usableHeight)
+            {
+                ++pages;
+                usedHeight=0.0f;
+            }
+            usedHeight+=height;
+        };
+        for(std::size_t paragraph=0;paragraph<=document.size();)
+        {
+            const auto end=getParagraphEnd(paragraph);
+            const float spacing=getParagraphSpacing(paragraph);
+            const float width=std::max(40.0f,usableWidth-12.0f*getParagraphIndent(paragraph)-
+                (getParagraphListId(paragraph)>0?18.0f:0.0f));
+            TextStyle defaultStyle;
+            defaultStyle.size=paragraphStylePreset(getParagraphTextStyle(paragraph)).size;
+            if(paragraph<end) defaultStyle=getCharacterStyleAt(paragraph);
+            const float emptyHeight=printGlyphMetrics(defaultStyle,"M").lineHeight;
+            std::size_t p=paragraph;
+            bool needsEmptyLine=true;
+            while(p<end)
+            {
+                const std::size_t start=p;
+                std::size_t lastBreak=std::string::npos;
+                float lineWidth=0.0f,lineHeight=0.0f,breakHeight=0.0f;
+                while(p<end && document[p]!='\v')
+                {
+                    const auto next=nextUTF8(document,p);
+                    const auto glyph=document.substr(p,next-p);
+                    const auto metrics=printGlyphMetrics(getCharacterStyleAt(p),glyph);
+                    if(p>start && lineWidth+metrics.advance>width)
+                    {
+                        if(lastBreak!=std::string::npos)
+                        {
+                            p=lastBreak;
+                            lineHeight=breakHeight;
+                        }
+                        break;
+                    }
+                    lineWidth+=metrics.advance;
+                    lineHeight=std::max(lineHeight,metrics.lineHeight);
+                    p=next;
+                    if(glyph==" " || glyph=="\t")
+                    {
+                        lastBreak=p;
+                        breakHeight=lineHeight;
+                    }
+                }
+                addLine((lineHeight>0.0f?lineHeight:emptyHeight)*spacing);
+                needsEmptyLine=false;
+                if(p<end && document[p]=='\v')
+                {
+                    ++p;
+                    needsEmptyLine=true;
+                }
+            }
+            if(needsEmptyLine && !(paragraph==end && end<document.size() && document[end]=='\f'))
+                addLine(emptyHeight*spacing);
+            if(end>=document.size()) break;
+            if(document[end]=='\f')
+            {
+                ++pages;
+                usedHeight=0.0f;
+            }
+            paragraph=end+1;
+        }
+        documentPagesDirty=false;
+        return pages;
+    }
+
     void drawInfoBars()
     {
         const std::time_t now=std::time(nullptr);
@@ -4098,33 +4195,7 @@ namespace
             documentCountsDirty=false;
         }
 
-        static float documentHeight=0.0f;
-        static bool heightMarks=false;
-        static std::size_t heightParagraph=std::string::npos;
-        static LayoutTypingStyle heightStyle{};
-        std::size_t emptyParagraph=std::string::npos;
-        if(!emptyLineParagraphs.empty())
-        {
-            const auto current=getParagraphStart(cursorPosition);
-            if(std::binary_search(emptyLineParagraphs.begin(),emptyLineParagraphs.end(),current))
-                emptyParagraph=current;
-        }
-        const auto typingStyle=layoutTypingStyle();
-        if(documentHeightDirty || heightMarks!=showParagraphMarks || heightParagraph!=emptyParagraph ||
-           (emptyParagraph!=std::string::npos && !(heightStyle==typingStyle)))
-        {
-            documentHeight=0.0f;
-            for(std::size_t i=0;i<visualLines.size();++i)
-                documentHeight+=getVisualLineHeight(i);
-            documentHeightDirty=false;
-            heightMarks=showParagraphMarks;
-            heightParagraph=emptyParagraph;
-            heightStyle=typingStyle;
-        }
-        const float usablePageHeight=std::max(1.0f,TEXT_BOTTOM-TEXT_Y);
-        const std::size_t pages=std::max<std::size_t>(
-            1,static_cast<std::size_t>(std::ceil(documentHeight/usablePageHeight))
-        );
+        const std::size_t pages=countA4Pages();
 
         char wordText[32];
         char characterText[32];
@@ -8314,7 +8385,6 @@ void Editor_Fini()
     document.clear();
     visualLines.clear();
     lineGeometry.clear();
-    emptyLineParagraphs.clear();
 
     preferredVerticalColumn=-1;
 
