@@ -268,7 +268,13 @@ namespace
         }
         void snap(bool open) { from=to=open?1.0f:0.0f; start=0; duration=1; }
     };
-    MenuSlide startSlide,formatSlide,searchSlide;
+    MenuSlide startSlide,formatSlide,searchSlide,confirmSlide;
+    int pendingConfirmationChoice=-2; // -2: none, -1: cancel, 0: yes, 1: no
+    void beginConfirmationClose(int choice)
+    {
+        pendingConfirmationChoice=choice;
+        confirmSlide.set(false,osGetTime(),200);
+    }
     int fontMenuSelection=FONT_LIBERATION,fontMenuTouchArmed=-1;
     bool menuTouchLatch=false;
     int dropdownFadeFrom=0,dropdownFadeTo=0;
@@ -5215,11 +5221,6 @@ namespace
             if(index==fileBrowserSelection) C2D_DrawRectSolid(22,y,0.98f,276,21,C2D_Color32(218,231,220,255));
             drawText(fileBrowserEntries[index].c_str(),29,y+1,0.46f,COLOR_CARBON,0.99f);
         }
-        if(fileOpenConfirmationOpen)
-        {
-            drawFileOpenConfirmation();
-            return;
-        }
         drawCenteredText(uiText("A: seleccionar   B: volver"),160,215,0.40f,COLOR_LAURA,0.99f);
     }
 
@@ -5513,8 +5514,6 @@ namespace
             drawText(uiText(fileBrowserMessage.empty()?"Accion no disponible":fileBrowserMessage.c_str()),18.0f,225.0f,0.25f,COLOR_LAURA);
         if(fileBrowserOpen)
             drawFileBrowser();
-        if(confirmationAction!=0)
-            drawConfirmationDialog();
     }
 
 
@@ -5792,16 +5791,18 @@ namespace
         if(fadeAlpha>0) C2D_DrawRectSolid(0,0,1.0f,320,240,C2D_Color32(0,0,0,fadeAlpha));
     }
 
-    void drawSaveNameConfirmation()
+    void drawSaveNameConfirmationTop()
     {
-        const float pulse=0.5f+0.5f*std::sin(static_cast<float>(osGetTime()%1200)*6.2831853f/1200.0f);
-        const u8 glow=static_cast<u8>(35.0f+70.0f*pulse);
         C2D_TargetClear(topScreen,COLOR_BLANCO); C2D_SceneBegin(topScreen);
         drawRoundedBanner(uiText("NOMBRE DEL ARCHIVO"),28.0f,58.0f,344.0f,28.0f,0.44f,0.24f);
         const float nameScale=std::min(0.56f,330.0f/std::max(1.0f,measureTextWidthAtScale(pendingSaveName,0.56f)));
         drawCenteredText(pendingSaveName.c_str(),200,119,nameScale,COLOR_CARBON);
-        C2D_TargetClear(bottomScreen,COLOR_CREMA); C2D_SceneBegin(bottomScreen);
-        // La confirmación usa el panel opaco habitual, sin conservar el panel previo.
+    }
+
+    void drawSaveNameConfirmation()
+    {
+        const float pulse=0.5f+0.5f*std::sin(static_cast<float>(osGetTime()%1200)*6.2831853f/1200.0f);
+        const u8 glow=static_cast<u8>(35.0f+70.0f*pulse);
         drawFullScreenPanel(0.96f);
         drawCenteredText(saveNameExists?(mainMenuEnglish?"REPLACE FILE?":"¿REEMPLAZAR ARCHIVO?"):uiText("¿ESTÁ CORRECTO?"),160,23,0.52f,COLOR_LAURA,0.99f);
         if(saveNameExists)
@@ -6081,10 +6082,30 @@ namespace
         C2D_Flush();
         C3D_SetScissor(GPU_SCISSOR_NORMAL,240-bottom,left,240-top,right);
     }
+    // One rigid translated panel, with the same easing and flush discipline as Start.
+    void drawSlidingPanel(void (*draw)(),int x,int y)
+    {
+        C3D_Mtx saved; C2D_ViewSave(&saved);
+        C2D_ViewTranslate(static_cast<float>(x),static_cast<float>(y));
+        draw(); C2D_Flush(); C2D_ViewRestore(&saved);
+    }
+    bool confirmationVisible()
+    {
+        return saveNameConfirmationOpen || fileOpenConfirmationOpen || confirmationAction!=0;
+    }
+    void syncConfirmationSlide(u64 now)
+    {
+        if(confirmationVisible() && pendingConfirmationChoice==-2 && confirmSlide.to==0.0f)
+            confirmSlide.set(true,now,240);
+        else if(!confirmationVisible() && pendingConfirmationChoice==-2)
+            confirmSlide.snap(false);
+    }
     void drawBottomScreen(bool shift,bool alt)
     {
         const u64 now=osGetTime();
         syncMenuTransitions(now);
+        syncConfirmationSlide(now);
+        const int confirmRight=static_cast<int>(std::round(320.0f*confirmSlide.value(now)));
         const int mainTop=static_cast<int>(std::round(240.0f*(1.0f-startSlide.value(now))));
         const int formatOffset=-static_cast<int>(std::round(208.0f*(1.0f-formatSlide.value(now))));
         const int formatBottom=std::max(29,std::min(237,237+formatOffset));
@@ -6092,22 +6113,22 @@ namespace
         const int searchLeft=static_cast<int>(std::round(320.0f*(1.0f-searchSlide.value(now))));
         if(mainTop>0)
         {
-            if(searchLeft>0)
+            if(searchLeft>confirmRight)
             {
                 // Paint the exposed regions of the editor only.
-                clipBottomRegion(0,0,searchLeft,std::min(mainTop,formatTop)); drawToolbar();
+                clipBottomRegion(confirmRight,0,searchLeft,std::min(mainTop,formatTop)); drawToolbar();
                 if(mainTop>formatTop)
                 {
                     if(formatBottom>formatTop)
                     {
-                        clipBottomRegion(0,formatTop,searchLeft,std::min(mainTop,formatBottom));
+                        clipBottomRegion(confirmRight,formatTop,searchLeft,std::min(mainTop,formatBottom));
                         C3D_Mtx saved; C2D_ViewSave(&saved);
                         C2D_ViewTranslate(0.0f,static_cast<float>(formatOffset));
                         drawFormatMenu(); C2D_Flush(); C2D_ViewRestore(&saved);
                     }
                     if(mainTop>formatBottom)
                     {
-                        clipBottomRegion(0,formatBottom,searchLeft,mainTop);
+                        clipBottomRegion(confirmRight,formatBottom,searchLeft,mainTop);
                         drawWordViewer(); drawKeyboard(shift,alt);
                         if(capsLock) drawText(uiText("MAY"),283,64,0.30f,COLOR_LAURA);
                     }
@@ -6116,20 +6137,23 @@ namespace
         }
         if(mainTop>0)
         {
-            if(searchLeft<320)
+            if(searchLeft<320 && confirmRight<320)
             {
-                clipBottomRegion(searchLeft,0,320,mainTop);
-                C3D_Mtx saved; C2D_ViewSave(&saved);
-                C2D_ViewTranslate(static_cast<float>(searchLeft),0.0f);
-                drawSearchReplace(); C2D_Flush(); C2D_ViewRestore(&saved);
+                clipBottomRegion(std::max(searchLeft,confirmRight),0,320,mainTop);
+                drawSlidingPanel(drawSearchReplace,searchLeft,0);
             }
         }
-        if(mainTop<240)
+        if(mainTop<240 && confirmRight<320)
         {
-            clipBottomRows(mainTop,240);
-            C3D_Mtx saved; C2D_ViewSave(&saved);
-            C2D_ViewTranslate(0.0f,static_cast<float>(mainTop));
-            drawMainMenu(); C2D_Flush(); C2D_ViewRestore(&saved);
+            clipBottomRegion(confirmRight,mainTop,320,240);
+            drawSlidingPanel(drawMainMenu,0,mainTop);
+        }
+        if(confirmRight>0 && confirmationVisible())
+        {
+            clipBottomRegion(0,0,confirmRight,240);
+            drawSlidingPanel(saveNameConfirmationOpen?drawSaveNameConfirmation:
+                fileOpenConfirmationOpen?drawFileOpenConfirmation:drawConfirmationDialog,
+                confirmRight-320,0);
         }
         clearBottomClip();
     }
@@ -6155,7 +6179,9 @@ namespace
 
         if(saveNameConfirmationOpen)
         {
-            drawSaveNameConfirmation();
+            drawSaveNameConfirmationTop();
+            C2D_TargetClear(bottomScreen,COLOR_CREMA); C2D_SceneBegin(bottomScreen);
+            drawBottomScreen(shift,alt);
             C3D_FrameEnd(0);
             return;
         }
@@ -6789,7 +6815,7 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
     activeTouchKey=-1;
     formatMenuOpen=false;
     mainMenuOpen=false;
-    startSlide.snap(false); formatSlide.snap(false); searchSlide.snap(false); searchReplaceOpen=false; menuTouchLatch=false;
+    startSlide.snap(false); formatSlide.snap(false); searchSlide.snap(false); confirmSlide.snap(false); pendingConfirmationChoice=-2; searchReplaceOpen=false; menuTouchLatch=false;
     dropdownFadeFrom=dropdownFadeTo=0;
     aboutOpen=false;
     aboutPage=0;
@@ -6912,6 +6938,44 @@ void Editor_Run()
         const bool alt=(held&KEY_ZL)!=0 || virtualAltGr;
 
         const u64 now=osGetTime();
+
+        syncConfirmationSlide(now);
+        if(pendingConfirmationChoice!=-2)
+        {
+            if(confirmSlide.moving(now)) { drawEditor(shift,alt); continue; }
+            const int choice=pendingConfirmationChoice;
+            pendingConfirmationChoice=-2;
+            if(saveNameConfirmationOpen)
+                finishSaveName(choice==0);
+            else if(fileOpenConfirmationOpen)
+            {
+                fileOpenConfirmationOpen=false; fileOpenConfirmationTouchArmed=-1;
+                if(choice==0 && fileBrowserSelection>=0 && fileBrowserSelection<static_cast<int>(fileBrowserEntries.size()))
+                {
+                    const std::string path=std::string(DOCUMENT_DIRECTORY)+"/"+fileBrowserEntries[fileBrowserSelection];
+                    if(loadDocumentFromPath(path)) { closeFileBrowser(); mainMenuNotice=false; }
+                }
+            }
+            else if(confirmationAction!=0)
+            {
+                const int action=confirmationAction;
+                confirmationAction=0; confirmationTouchArmed=-1;
+                if(choice>=0 && (choice==0 || action==4))
+                {
+                    confirmationSelection=choice;
+                    performConfirmedAction(action);
+                }
+                else if(choice<0) mainMenuNotice=false;
+            }
+            suppressBUndoUntilRelease=(held&KEY_B)!=0;
+            menuTouchLatch=(held&KEY_TOUCH)!=0;
+            if(editorExitRequested) break;
+            drawEditor(shift,alt); continue;
+        }
+        if(confirmationVisible() && confirmSlide.moving(now))
+        {
+            drawEditor(shift,alt); continue;
+        }
 
         if(now-lastAutoSaveTime>=30000)
         {
@@ -7058,15 +7122,15 @@ void Editor_Run()
             {
                 if(pressed&(KEY_LEFT|KEY_RIGHT|KEY_UP|KEY_DOWN)) saveNameSelection=1-saveNameSelection;
                 if(pressed&KEY_B)
-                finishSaveName(false);
-                else if(pressed&KEY_A) finishSaveName(saveNameSelection==0);
+                beginConfirmationClose(-1);
+                else if(pressed&KEY_A) beginConfirmationClose(saveNameSelection);
                 else if(pressed&KEY_TOUCH)
                 {
                     touchPosition touch; hidTouchRead(&touch);
                     if(touch.py>=139 && touch.py<=181 && touch.px>=54 && touch.px<=132)
-                    { saveNameSelection=0; finishSaveName(true); }
+                    { saveNameSelection=0; beginConfirmationClose(0); }
                     else if(touch.py>=139 && touch.py<=181 && touch.px>=188 && touch.px<=266)
-                    { saveNameSelection=1; finishSaveName(false); }
+                    { saveNameSelection=1; beginConfirmationClose(1); }
                 }
             }
             drawEditor(false,false);
@@ -7100,17 +7164,11 @@ void Editor_Run()
             activeTouchKey=-1; nextRepeatTime=0;
             drawEditor(shift,alt); continue;
         }
-        if((pressed&KEY_B) && mainMenuOpen && confirmationAction==0)
+        if((pressed&KEY_B) && mainMenuOpen && confirmationAction==0 && !fileOpenConfirmationOpen)
         {
             if(fileBrowserOpen)
             {
-                if(fileOpenConfirmationOpen)
-                {
-                    fileOpenConfirmationOpen=false;
-                    fileOpenConfirmationTouchArmed=-1;
-                }
-                else
-                    closeFileBrowser(); // La pantalla muestra «B: volver».
+                closeFileBrowser(); // La pantalla muestra «B: volver».
             }
             else
             {
@@ -7177,16 +7235,8 @@ void Editor_Run()
                 if(fileOpenConfirmationOpen)
                 {
                     if(pressed&(KEY_UP|KEY_DOWN|KEY_LEFT|KEY_RIGHT)) fileOpenConfirmationSelection=1-fileOpenConfirmationSelection;
-                    if(pressed&KEY_B) { fileOpenConfirmationOpen=false; fileOpenConfirmationTouchArmed=-1; }
-                    else if(pressed&KEY_A)
-                    {
-                        if(fileOpenConfirmationSelection==0 && fileBrowserSelection>=0 && fileBrowserSelection<static_cast<int>(fileBrowserEntries.size()))
-                        {
-                            const std::string path=std::string(DOCUMENT_DIRECTORY)+"/"+fileBrowserEntries[fileBrowserSelection];
-                            if(loadDocumentFromPath(path)) { closeFileBrowser(); mainMenuNotice=false; }
-                        }
-                        else { fileOpenConfirmationOpen=false; fileOpenConfirmationTouchArmed=-1; }
-                    }
+                    if(pressed&KEY_B) beginConfirmationClose(-1);
+                    else if(pressed&KEY_A) beginConfirmationClose(fileOpenConfirmationSelection);
                     if(pressed&KEY_TOUCH)
                     {
                         touchPosition touch; hidTouchRead(&touch);
@@ -7196,9 +7246,7 @@ void Editor_Run()
                             if(fileOpenConfirmationTouchArmed==target)
                             {
                                 fileOpenConfirmationSelection=target;
-                                if(target==0 && fileBrowserSelection>=0 && fileBrowserSelection<static_cast<int>(fileBrowserEntries.size()))
-                                { const std::string path=std::string(DOCUMENT_DIRECTORY)+"/"+fileBrowserEntries[fileBrowserSelection]; if(loadDocumentFromPath(path)) { closeFileBrowser(); mainMenuNotice=false; } }
-                                else fileOpenConfirmationOpen=false;
+                                beginConfirmationClose(target);
                                 fileOpenConfirmationTouchArmed=-1;
                             }
                             else { fileOpenConfirmationSelection=target; fileOpenConfirmationTouchArmed=target; }
@@ -7232,20 +7280,11 @@ void Editor_Run()
 
                 if(pressed&KEY_B)
                 {
-                    confirmationAction=0;
-                    confirmationTouchArmed=-1;
-                    mainMenuNotice=false;
+                    beginConfirmationClose(-1);
                 }
                 else if(pressed&KEY_A)
                 {
-                    const int action=confirmationAction;
-                    const int choice=confirmationSelection;
-                    confirmationAction=0;
-                    confirmationTouchArmed=-1;
-                    if(choice==0 || action==4)
-                    {
-                        performConfirmedAction(action);
-                    }
+                    beginConfirmationClose(confirmationSelection);
                 }
                 if(pressed&KEY_TOUCH)
                 {
@@ -7258,13 +7297,7 @@ void Editor_Run()
                         if(confirmationTouchArmed==target)
                         {
                             confirmationSelection=target;
-                            const int action=confirmationAction;
-                            confirmationAction=0;
-                            confirmationTouchArmed=-1;
-                            if(target==0 || action==4)
-                            {
-                                performConfirmedAction(action);
-                            }
+                            beginConfirmationClose(target);
                         }
                         else
                         {
@@ -7350,6 +7383,11 @@ void Editor_Run()
                         mainMenuNotice=true;
                 }
             }
+        }
+
+        if(pendingConfirmationChoice!=-2)
+        {
+            drawEditor(shift,alt); continue;
         }
 
         // La apertura del manual ocurre en este mismo ciclo de entrada:
