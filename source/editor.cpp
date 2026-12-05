@@ -15,6 +15,8 @@
 #include <dirent.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <fcntl.h>
+#include <cerrno>
 #include <utime.h>
 #include <ctime>
 #include <map>
@@ -284,7 +286,7 @@ namespace
         }
         void snap(bool open) { from=to=open?1.0f:0.0f; start=0; duration=1; }
     };
-    MenuSlide startSlide,formatSlide,searchSlide,confirmSlide;
+    MenuSlide startSlide,formatSlide,searchSlide,confirmSlide,browserSlide;
     int pendingConfirmationChoice=-2; // -2: none, -1: cancel, 0: yes, 1: no
     void beginConfirmationClose(int choice)
     {
@@ -371,6 +373,10 @@ namespace
     int fileOpenConfirmationTouchArmed = -1;
     int mainMenuTouchArmed = -1;
     int fileBrowserTouchArmed = -1;
+    int fileBrowserAction=-1; // -1 list focus; 0 open, 1 duplicate, 2 delete
+    int fileOperation=0; // 0 open, 1 duplicate, 2 delete, 3 final delete
+    std::string pendingBrowserName;
+    bool browserReturnToEditor=false;
     std::string fileBrowserMessage;
 
     // Traducciones de la interfaz; el idioma no modifica el texto del documento.
@@ -407,7 +413,10 @@ namespace
             {"Toca para escribir el texto que buscas","Tap to enter the text to find"},{"Toca para escribir el reemplazo","Tap to enter replacement text"},
             {"Anterior","Previous"},{"Siguiente","Next"},{"Reemplazar","Replace"},{"Reemplazar todos","Replace all"},{"B: cerrar","B: close"},{"B: volver","B: back"},
             {"Texto que deseas buscar","Text to find"},{"Texto de reemplazo","Replacement text"},
-            {"LICENSE.RTF es un documento protegido","LICENSE.RTF is a protected document"}
+            {"LICENSE.RTF es un documento protegido","LICENSE.RTF is a protected document"},
+            {"Documento duplicado","Document duplicated"},{"Documento eliminado","Document deleted"},
+            {"No se pudo duplicar el documento","Could not duplicate the document"},{"No se pudo eliminar el documento","Could not delete the document"},
+            {"Documento no disponible","Document unavailable"}
         };
         for(const Translation& item:translations)
             if(std::string(spanish)==item.es) return item.en;
@@ -4759,6 +4768,24 @@ namespace
         return true;
     }
 
+    // Only regular RTF files directly inside Laura are eligible. FAT has no symlinks.
+    bool safeBrowserName(const std::string& name)
+    {
+        if(name.size()<=4 || name.size()>255 || name.front()=='.') return false;
+        for(unsigned char ch:name)
+            if(ch<32 || ch==127 || ch=='/' || ch=='\\' || ch==':' ||
+               ch=='*' || ch=='?' || ch=='"' || ch=='<' || ch=='>' || ch=='|') return false;
+        std::string ext=name.substr(name.size()-4);
+        std::transform(ext.begin(),ext.end(),ext.begin(),[](unsigned char c){return static_cast<char>(std::tolower(c));});
+        return ext==".rtf";
+    }
+    bool browserPath(const std::string& name,std::string& path)
+    {
+        if(!safeBrowserName(name)) return false;
+        path=std::string(DOCUMENT_DIRECTORY)+"/"+name;
+        struct stat info{};
+        return stat(path.c_str(),&info)==0 && S_ISREG(info.st_mode);
+    }
     void refreshFileBrowser()
     {
         fileBrowserEntries.clear(); fileBrowserSelection=0; fileBrowserFirstVisible=0; fileBrowserTouchArmed=-1;
@@ -4769,13 +4796,8 @@ namespace
         while((ent=readdir(dir))!=nullptr)
         {
             const std::string name=ent->d_name;
-            if(name.size()>4)
-            {
-                std::string extension=name.substr(name.size()-4);
-                std::transform(extension.begin(),extension.end(),extension.begin(),
-                    [](unsigned char c){ return static_cast<char>(std::tolower(c)); });
-                if(extension==".rtf") fileBrowserEntries.push_back(name);
-            }
+            std::string path;
+            if(browserPath(name,path)) fileBrowserEntries.push_back(name);
         }
         closedir(dir);
         std::sort(fileBrowserEntries.begin(),fileBrowserEntries.end());
@@ -5051,26 +5073,135 @@ namespace
     void openFileBrowser(int mode)
     {
         fileBrowserMode=mode; fileBrowserOpen=true; refreshFileBrowser();
+        fileBrowserAction=-1; fileOperation=0; pendingBrowserName.clear();
+        browserReturnToEditor=false;
+        browserSlide.set(true,osGetTime(),240);
+        menuTouchLatch=(hidKeysHeld()&KEY_TOUCH)!=0;
     }
 
     void closeFileBrowser()
     {
         fileBrowserOpen=false; fileBrowserTouchArmed=-1;
         fileOpenConfirmationOpen=false; fileOpenConfirmationTouchArmed=-1;
+        pendingBrowserName.clear();
+        browserSlide.set(false,osGetTime(),200);
+        menuTouchLatch=(hidKeysHeld()&KEY_TOUCH)!=0;
+    }
+
+    void selectBrowserEntry(int row)
+    {
+        if(row<0 || row>=static_cast<int>(fileBrowserEntries.size())) return;
+        fileBrowserSelection=row;
+        if(row<fileBrowserFirstVisible) fileBrowserFirstVisible=row;
+        if(row>=fileBrowserFirstVisible+5) fileBrowserFirstVisible=row-4;
+    }
+    void beginBrowserAction(int action)
+    {
+        if(action<0 || action>2 || fileBrowserSelection<0 ||
+           fileBrowserSelection>=static_cast<int>(fileBrowserEntries.size())) return;
+        std::string path;
+        if(!browserPath(fileBrowserEntries[fileBrowserSelection],path))
+        { fileBrowserMessage="Documento no disponible"; return; }
+        if(action!=0 && isProtectedLicensePath(path))
+        { fileBrowserMessage="LICENSE.RTF es un documento protegido"; return; }
+        pendingBrowserName=fileBrowserEntries[fileBrowserSelection];
+        fileOperation=action; fileOpenConfirmationOpen=true;
+        fileOpenConfirmationSelection=1; fileOpenConfirmationTouchArmed=-1;
+        menuTouchLatch=(hidKeysHeld()&KEY_TOUCH)!=0;
+    }
+    bool duplicateBrowserDocument(const std::string& name,const std::string& sourcePath,std::string& newName)
+    {
+        // O_EXCL ensures no existing document can ever be overwritten.
+        FILE* input=std::fopen(sourcePath.c_str(),"rb");
+        if(!input) return false;
+        std::string base=name.substr(0,name.size()-4);
+        int fd=-1; std::string destination;
+        for(int i=1;i<=9999;++i)
+        {
+            newName=base+" ("+std::to_string(i)+").rtf";
+            if(!safeBrowserName(newName)) break;
+            destination=std::string(DOCUMENT_DIRECTORY)+"/"+newName;
+            fd=open(destination.c_str(),O_WRONLY|O_CREAT|O_EXCL,0666);
+            if(fd>=0 || errno!=EEXIST) break;
+        }
+        if(fd<0) { std::fclose(input); return false; }
+        FILE* output=fdopen(fd,"wb");
+        if(!output) { close(fd); std::fclose(input); std::remove(destination.c_str()); return false; }
+        char buffer[4096]; std::size_t count; bool ok=true;
+        while((count=std::fread(buffer,1,sizeof(buffer),input))>0)
+            if(std::fwrite(buffer,1,count,output)!=count) { ok=false; break; }
+        if(std::ferror(input)) ok=false;
+        std::fclose(input);
+        if(std::fclose(output)!=0) ok=false;
+        if(!ok) { std::remove(destination.c_str()); return false; }
+        writeDocumentTimestamp(destination,std::time(nullptr));
+        return true;
+    }
+    void finishBrowserAction(int choice)
+    {
+        fileOpenConfirmationOpen=false; fileOpenConfirmationTouchArmed=-1;
+        if(choice!=0) { pendingBrowserName.clear(); return; }
+        std::string path;
+        if(!browserPath(pendingBrowserName,path))
+        { fileBrowserMessage="Documento no disponible"; pendingBrowserName.clear(); return; }
+        if(fileOperation!=0 && isProtectedLicensePath(path))
+        { fileBrowserMessage="LICENSE.RTF es un documento protegido"; pendingBrowserName.clear(); return; }
+        if(fileOperation==2)
+        {
+            fileOperation=3; fileOpenConfirmationOpen=true;
+            fileOpenConfirmationSelection=1; fileOpenConfirmationTouchArmed=-1;
+            return;
+        }
+        if(fileOperation==0)
+        {
+            if(loadDocumentFromPath(path))
+            {
+                removeRecoveryFiles(); browserReturnToEditor=true;
+                closeFileBrowser(); mainMenuNotice=false;
+            }
+        }
+        else if(fileOperation==1)
+        {
+            std::string name;
+            if(duplicateBrowserDocument(pendingBrowserName,path,name))
+            {
+                refreshFileBrowser();
+                const auto it=std::find(fileBrowserEntries.begin(),fileBrowserEntries.end(),name);
+                if(it!=fileBrowserEntries.end()) selectBrowserEntry(static_cast<int>(it-fileBrowserEntries.begin()));
+                fileBrowserMessage="Documento duplicado";
+            }
+            else fileBrowserMessage="No se pudo duplicar el documento";
+        }
+        else if(fileOperation==3)
+        {
+            const int previous=fileBrowserSelection;
+            if(std::remove(path.c_str())==0)
+            {
+                std::remove((path+".laura-meta").c_str());
+                auto folded=[](std::string value){std::transform(value.begin(),value.end(),value.begin(),[](unsigned char c){return static_cast<char>(std::tolower(c));});return value;};
+                if(folded(currentFilePath)==folded(path))
+                {
+                    resetDocumentForNewFile(); documentModified=false; lastModified=0;
+                    removeRecoveryFiles();
+                }
+                refreshFileBrowser();
+                selectBrowserEntry(std::min(previous,static_cast<int>(fileBrowserEntries.size())-1));
+                fileBrowserMessage="Documento eliminado";
+            }
+            else fileBrowserMessage="No se pudo eliminar el documento";
+        }
+        pendingBrowserName.clear();
     }
 
     void activateFileBrowserRow(int row)
     {
         if(row<0||row>=static_cast<int>(fileBrowserEntries.size())) return;
-        if(fileBrowserMode==0)
-        {
-            fileBrowserSelection=row; fileOpenConfirmationOpen=true;
-            fileOpenConfirmationSelection=1; fileOpenConfirmationTouchArmed=-1;
-        }
+        selectBrowserEntry(row);
+        if(fileBrowserMode==0) fileBrowserAction=0;
         else
         {
-            const std::string path=std::string(DOCUMENT_DIRECTORY)+"/"+fileBrowserEntries[row];
-            if(saveDocumentToPath(path)) closeFileBrowser();
+            std::string path;
+            if(browserPath(fileBrowserEntries[row],path) && saveDocumentToPath(path)) closeFileBrowser();
         }
     }
 
@@ -5152,7 +5283,6 @@ namespace
             documentModified=false;
             removeRecoveryFiles();
         }
-        else if(action==2) openFileBrowser(0);
         else if(action==3) editorExitRequested=true;
         else if(action==4)
         {
@@ -5192,9 +5322,16 @@ namespace
         C2D_DrawRectSolid(3,3,0.9996f,314,234,COLOR_PAPEL);
         C2D_DrawRectSolid(3,3,0.9997f,314,2,C2D_Color32(143,161,145,255));
         drawCenteredText(uiText("CONFIRMAR"),160,23,0.58f,COLOR_LAURA,0.9999f);
-        const std::string question=mainMenuEnglish?"Open "+fileBrowserEntries[fileBrowserSelection]+"?":"¿Abrir "+fileBrowserEntries[fileBrowserSelection]+"?";
+        const char* question=fileOperation==0?(mainMenuEnglish?"Open the document?":"¿Abrir el documento?"):
+            fileOperation==1?(mainMenuEnglish?"Duplicate the document?":"¿Duplicar el documento?"):
+            fileOperation==2?(mainMenuEnglish?"Delete the document?":"¿Eliminar el documento?"):
+            (mainMenuEnglish?"This process cannot be undone.":"Este proceso no se puede deshacer.");
+        const char* warning=fileOperation==0?(mainMenuEnglish?"Unsaved changes will be lost.":"Se perderán los cambios no guardados."):
+            fileOperation==2?(mainMenuEnglish?"All information will be lost.":"Se perderá toda la información."):
+            fileOperation==3?(mainMenuEnglish?"Do you wish to continue?":"¿Deseas continuar?"):"";
         const float scale=std::min(0.50f,278.0f/std::max(1.0f,measureTextWidthAtScale(question,0.50f)));
-        drawCenteredText(question.c_str(),160,78,scale,COLOR_CARBON,0.9999f);
+        drawCenteredText(question,160,fileOperation==1?87:65,scale,COLOR_CARBON,0.9999f);
+        if(warning[0]) drawCenteredText(warning,160,96,std::min(0.46f,290.0f/std::max(1.0f,measureTextWidthAtScale(warning,0.46f))),COLOR_CARBON,0.9999f);
         const float yesX=57.0f,noX=191.0f,buttonY=142.5f;
         const u32 yesColor=fileOpenConfirmationSelection==0?C2D_Color32(70+glow/5,150+glow/3,91+glow/4,255):C2D_Color32(78,145,94,255);
         const u32 noColor=fileOpenConfirmationSelection==1?C2D_Color32(190+glow/4,68+glow/6,68+glow/6,255):C2D_Color32(190,82,82,255);
@@ -5220,7 +5357,7 @@ namespace
             const std::string& selectedName=fileBrowserEntries[fileBrowserSelection];
             const bool openingConfirmation=fileOpenConfirmationOpen && fileBrowserMode==0;
             if(openingConfirmation)
-                drawRoundedBanner(uiText("ABRIR DOCUMENTO"),28.0f,48.0f,344.0f,28.0f,0.44f,0.975f);
+                drawRoundedBanner(fileOperation==0?uiText("ABRIR DOCUMENTO"):fileOperation==1?(mainMenuEnglish?"DUPLICATE DOCUMENT":"DUPLICAR DOCUMENTO"):(mainMenuEnglish?"DELETE DOCUMENT":"ELIMINAR DOCUMENTO"),28.0f,48.0f,344.0f,28.0f,0.44f,0.975f);
             const float nameWidth=measureTextWidthAtScale(selectedName,0.66f);
             const float nameScale=std::min(0.66f,360.0f/std::max(1.0f,nameWidth));
             drawCenteredText(selectedName.c_str(),200,openingConfirmation?108.0f:91.0f,nameScale,COLOR_CARBON,0.99f);
@@ -5274,17 +5411,35 @@ namespace
         const char* instruction=(fileBrowserMode==0 && !fileBrowserEntries.empty())
             ? (mainMenuEnglish?"Select a document from the list":"Selecciona un documento de la lista")
             : uiText(fileBrowserMessage.c_str());
-        if(fileBrowserMode==0 && !fileBrowserEntries.empty())
-            drawText(instruction,22.0f,55.0f,0.52f,COLOR_LAURA,0.99f);
+        if(fileBrowserMode==0 && !fileBrowserEntries.empty() && fileBrowserMessage=="Selecciona un documento")
+            drawText(instruction,22.0f,48.0f,0.46f,COLOR_LAURA,0.99f);
         else
-            drawCenteredText(instruction,160,55,0.43f,COLOR_CARBON,0.99f);
+            drawCenteredText(uiText(fileBrowserMessage.c_str()),160,48,0.43f,COLOR_LAURA,0.99f);
         const int count=static_cast<int>(fileBrowserEntries.size());
         for(int i=0;i<5 && fileBrowserFirstVisible+i<count;++i)
         {
             const int index=fileBrowserFirstVisible+i;
-            const float y=87.0f+i*23.0f;
-            if(index==fileBrowserSelection) C2D_DrawRectSolid(22,y,0.98f,276,21,C2D_Color32(218,231,220,255));
-            drawText(fileBrowserEntries[index].c_str(),29,y+1,0.46f,COLOR_CARBON,0.99f);
+            const float y=(fileBrowserMode==0?67.0f:87.0f)+i*23.0f;
+            const bool selected=index==fileBrowserSelection;
+            if(selected || fileBrowserMode==0)
+                C2D_DrawRectSolid(22,y,0.98f,276,21,selected?C2D_Color32(218,231,220,255):
+                    index%2?C2D_Color32(232,232,232,255):COLOR_BLANCO);
+            const auto& name=fileBrowserEntries[index];
+            const float scale=std::min(0.46f,262.0f/std::max(1.0f,measureTextWidthAtScale(name,0.46f)));
+            drawText(name.c_str(),29,centeredLabelY(y,21,scale),scale,COLOR_CARBON,0.99f);
+        }
+        if(fileBrowserMode==0)
+        {
+            const char* labels[]={mainMenuEnglish?"OPEN":"ABRIR",mainMenuEnglish?"DUPLICATE":"DUPLICAR",mainMenuEnglish?"DELETE":"ELIMINAR"};
+            const float pulse=0.5f+0.5f*std::sin(static_cast<float>(osGetTime()%1200)*6.2831853f/1200.0f);
+            const bool valid=count>0 && fileBrowserSelection>=0 && fileBrowserSelection<count;
+            const bool protectedFile=valid && isProtectedLicensePath(fileBrowserEntries[fileBrowserSelection]);
+            for(int i=0;i<3;++i)
+            {
+                const bool enabled=valid && (i==0 || !protectedFile);
+                const u32 face=enabled && fileBrowserAction==i?C2D_Color32(155+static_cast<int>(40*pulse),190+static_cast<int>(25*pulse),160+static_cast<int>(35*pulse),255):COLOR_TECLA;
+                drawRaisedButton(22+i*93,184,90,26,labels[i],face,enabled?COLOR_CARBON:COLOR_SECUNDARIO,0.40f,0.99f);
+            }
         }
         drawCenteredText(uiText("A: seleccionar   B: volver"),160,215,NAVIGATION_HINT_SCALE,COLOR_LAURA,0.99f);
     }
@@ -6264,6 +6419,7 @@ namespace
         const int formatBottom=std::max(29,std::min(237,237+formatOffset));
         const int formatTop=29;
         const int searchLeft=static_cast<int>(std::round(320.0f*(1.0f-searchSlide.value(now))));
+        const int browserLeft=static_cast<int>(std::round(320.0f*(1.0f-browserSlide.value(now))));
         if(mainTop>0)
         {
             if(searchLeft>confirmRight)
@@ -6296,8 +6452,16 @@ namespace
         }
         if(mainTop<240 && confirmRight<320)
         {
-            clipBottomRegion(confirmRight,mainTop,320,240);
-            drawSlidingPanel(drawMainMenu,0,mainTop);
+            if(browserLeft>confirmRight)
+            {
+                clipBottomRegion(confirmRight,mainTop,browserLeft,240);
+                drawSlidingPanel(drawMainMenu,0,mainTop);
+            }
+        }
+        if(browserLeft<320 && confirmRight<320)
+        {
+            clipBottomRegion(std::max(browserLeft,confirmRight),0,320,240);
+            drawSlidingPanel(drawFileBrowser,browserLeft,0);
         }
         if(confirmRight>0 && confirmationVisible())
         {
@@ -6340,7 +6504,7 @@ namespace
         C2D_TargetClear(topScreen,fileBrowserOpen?COLOR_PAPEL:COLOR_CREMA);
         C2D_SceneBegin(topScreen);
 
-        if(fileBrowserOpen)
+        if(fileBrowserOpen || browserSlide.value(osGetTime())>0.0f)
         {
             // El explorador sustituye la vista del documento en la pantalla superior.
             drawFileBrowserTop();
@@ -6412,15 +6576,25 @@ namespace
     int getTouchedKey(float x,float y)
     {
         const u64 now=osGetTime();
-        if(startSlide.moving(now) || searchSlide.moving(now)) return -1;
+        if(startSlide.moving(now) || searchSlide.moving(now) || browserSlide.moving(now)) return -1;
         if(mainMenuOpen)
         {
             if(fileBrowserOpen)
             {
                 if(!fileOpenConfirmationOpen && x>=284.0f && x<=310.0f && y>=13.0f && y<=39.0f)
                     return 310;
-                if(!fileOpenConfirmationOpen && x>=22.0f && x<=298.0f && y>=86.0f && y<=204.0f)
-                    return 400+fileBrowserFirstVisible+std::min(4,static_cast<int>((y-87.0f)/23.0f));
+                if(!fileOpenConfirmationOpen && fileBrowserMode==0 && y>=184 && y<=210 && x>=22 && x<298)
+                {
+                    const int action=static_cast<int>((x-22)/93);
+                    if(action<3 && x<22+action*93+90) return 330+action;
+                }
+                const float rowTop=fileBrowserMode==0?67.0f:87.0f;
+                if(!fileOpenConfirmationOpen && x>=22.0f && x<=298.0f && y>=rowTop && y<rowTop+115)
+                {
+                    const int row=static_cast<int>((y-rowTop)/23);
+                    if(y<rowTop+row*23+21 && fileBrowserFirstVisible+row<static_cast<int>(fileBrowserEntries.size()))
+                        return 400+fileBrowserFirstVisible+row;
+                }
                 return -1;
             }
             if(confirmationAction!=0) return -1;
@@ -6535,11 +6709,23 @@ namespace
 
     void activateKeyboardKey(int key,bool shift,bool alt)
     {
+        if(mainMenuOpen && fileBrowserOpen && !fileOpenConfirmationOpen && key>=330 && key<=332)
+        {
+            const int action=key-330;
+            if(fileBrowserAction==action && fileBrowserTouchArmed==key) beginBrowserAction(action);
+            else { fileBrowserAction=action; fileBrowserTouchArmed=key; }
+            return;
+        }
         if(mainMenuOpen && fileBrowserOpen && !fileOpenConfirmationOpen && key>=400 && key<400+static_cast<int>(fileBrowserEntries.size()))
         {
             const int row=key-400;
-            if(fileBrowserTouchArmed==row) activateFileBrowserRow(row);
-            else { fileBrowserSelection=row; fileBrowserTouchArmed=row; if(row<fileBrowserFirstVisible) fileBrowserFirstVisible=row; if(row>=fileBrowserFirstVisible+5) fileBrowserFirstVisible=row-4; }
+            if(fileBrowserMode==0)
+            {
+                selectBrowserEntry(row); fileBrowserAction=-1; fileBrowserTouchArmed=-1;
+                fileBrowserMessage="Selecciona un documento";
+            }
+            else if(fileBrowserTouchArmed==row) activateFileBrowserRow(row);
+            else { selectBrowserEntry(row); fileBrowserTouchArmed=row; }
             return;
         }
         if(mainMenuOpen && key>=300 && key<=307)
@@ -6549,9 +6735,10 @@ namespace
             {
                 mainMenuSelection=selected;
                 mainMenuTouchArmed=-1;
-                if(selected==0 || selected==1 || selected==7)
+                if(selected==1) openFileBrowser(0);
+                else if(selected==0 || selected==7)
                 {
-                    confirmationAction=selected==0?1:selected==1?2:3;
+                    confirmationAction=selected==0?1:3;
                     confirmationSelection=1;
                     confirmationTouchArmed=-1;
                     mainMenuNotice=false;
@@ -6989,7 +7176,7 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
     activeTouchKey=-1;
     formatMenuOpen=false;
     mainMenuOpen=false;
-    startSlide.snap(false); formatSlide.snap(false); searchSlide.snap(false); confirmSlide.snap(false); pendingConfirmationChoice=-2; searchReplaceOpen=false; menuTouchLatch=false;
+    startSlide.snap(false); formatSlide.snap(false); searchSlide.snap(false); confirmSlide.snap(false); browserSlide.snap(false); pendingConfirmationChoice=-2; searchReplaceOpen=false; menuTouchLatch=false;
     dropdownFadeFrom=dropdownFadeTo=0;
     aboutOpen=false;
     aboutPage=0;
@@ -7128,12 +7315,7 @@ void Editor_Run()
                 finishSaveName(choice==0);
             else if(fileOpenConfirmationOpen)
             {
-                fileOpenConfirmationOpen=false; fileOpenConfirmationTouchArmed=-1;
-                if(choice==0 && fileBrowserSelection>=0 && fileBrowserSelection<static_cast<int>(fileBrowserEntries.size()))
-                {
-                    const std::string path=std::string(DOCUMENT_DIRECTORY)+"/"+fileBrowserEntries[fileBrowserSelection];
-                    if(loadDocumentFromPath(path)) { closeFileBrowser(); mainMenuNotice=false; }
-                }
+                finishBrowserAction(choice);
             }
             else if(confirmationAction!=0)
             {
@@ -7156,7 +7338,17 @@ void Editor_Run()
             drawEditor(shift,alt); continue;
         }
 
-        if(now-lastAutoSaveTime>=30000)
+        if(browserSlide.moving(now))
+        {
+            drawEditor(shift,alt); continue;
+        }
+        if(browserReturnToEditor)
+        {
+            browserReturnToEditor=false; setStartMenu(false);
+            drawEditor(shift,alt); continue;
+        }
+
+        if(!fileBrowserOpen && now-lastAutoSaveTime>=30000)
         {
             performAutomaticSave();
             lastAutoSaveTime=now;
@@ -7395,18 +7587,22 @@ void Editor_Run()
         {
             if(fileBrowserOpen)
             {
-                    if(!fileOpenConfirmationOpen && (pressed&(KEY_UP|KEY_DOWN)))
+                if(!fileOpenConfirmationOpen && (pressed&(KEY_LEFT|KEY_RIGHT)) && fileBrowserMode==0)
                 {
-                    fileBrowserSelection=std::max(0,std::min(
-                        std::max(0,static_cast<int>(fileBrowserEntries.size())-1),
-                        fileBrowserSelection+((pressed&KEY_UP)?-1:1)));
+                    fileBrowserAction=fileBrowserAction<0?0:(fileBrowserAction+((pressed&KEY_LEFT)?2:1))%3;
+                    fileBrowserTouchArmed=-1;
+                }
+                if(!fileOpenConfirmationOpen && (pressed&(KEY_UP|KEY_DOWN)))
+                {
+                    if(fileBrowserAction>=0) fileBrowserAction=-1;
+                    else selectBrowserEntry(fileBrowserSelection+((pressed&KEY_UP)?-1:1));
+                    fileBrowserTouchArmed=-1; fileBrowserMessage="Selecciona un documento";
                     nextMenuNavigationRepeat=now+PHYSICAL_REPEAT_DELAY;
                 }
                 else if(!fileOpenConfirmationOpen && (held&(KEY_UP|KEY_DOWN)) && now>=nextMenuNavigationRepeat)
                 {
-                    fileBrowserSelection=std::max(0,std::min(
-                        std::max(0,static_cast<int>(fileBrowserEntries.size())-1),
-                        fileBrowserSelection+((held&KEY_UP)?-1:1)));
+                    if(fileBrowserAction<0) selectBrowserEntry(fileBrowserSelection+((held&KEY_UP)?-1:1));
+                    fileBrowserTouchArmed=-1;
                     nextMenuNavigationRepeat=now+PHYSICAL_REPEAT_INTERVAL;
                 }
                 if(fileBrowserSelection<fileBrowserFirstVisible) fileBrowserFirstVisible=fileBrowserSelection;
@@ -7436,12 +7632,12 @@ void Editor_Run()
                 else if((pressed&KEY_B) && !closedMenuWithB) closeFileBrowser();
                 else if(pressed&KEY_A)
                 {
-                    if(fileBrowserMode==0) activateFileBrowserRow(fileBrowserSelection);
-                    else
+                    if(fileBrowserMode==0)
                     {
-                        const std::string path=std::string(DOCUMENT_DIRECTORY)+"/"+fileBrowserEntries[fileBrowserSelection];
-                        if(saveDocumentToPath(path)) closeFileBrowser();
+                        if(fileBrowserAction<0) activateFileBrowserRow(fileBrowserSelection);
+                        else beginBrowserAction(fileBrowserAction);
                     }
+                    else activateFileBrowserRow(fileBrowserSelection);
                 }
             }
             else if(confirmationAction!=0)
@@ -7507,9 +7703,10 @@ void Editor_Run()
                 if(pressed&KEY_A)
                 {
                     mainMenuTouchArmed=-1;
-                    if(mainMenuSelection==0 || mainMenuSelection==1 || mainMenuSelection==7)
+                    if(mainMenuSelection==1) openFileBrowser(0);
+                    else if(mainMenuSelection==0 || mainMenuSelection==7)
                     {
-                        confirmationAction=mainMenuSelection==0 ? 1 : mainMenuSelection==1 ? 2 : 3;
+                        confirmationAction=mainMenuSelection==0 ? 1 : 3;
                         confirmationSelection=1;
                         confirmationTouchArmed=-1;
                         mainMenuNotice=false;
