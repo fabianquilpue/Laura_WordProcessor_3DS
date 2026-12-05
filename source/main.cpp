@@ -19,8 +19,8 @@ namespace
     constexpr u32 COLOR_CARBON =
         C2D_Color32(30, 30, 30, 255);
 
-    constexpr u32 COLOR_MUSGO =
-        C2D_Color32(78, 122, 101, 255);
+    constexpr u32 COLOR_LAURA =
+        C2D_Color32(112, 133, 115, 255);
 
     constexpr u32 COLOR_ROJO =
         C2D_Color32(170, 55, 55, 255);
@@ -33,12 +33,13 @@ namespace
 
     C2D_SpriteSheet splashSheet = nullptr;
     C2D_TextBuf textBuffer = nullptr;
+    constexpr float WELCOME_TITLE_SCALE = 1.02f;
+    float welcomeSubtitleScale = 0.49f;
+    constexpr float WELCOME_INSTRUCTION_SCALE = 0.54f;
 
     C2D_Text titleText;
-    C2D_Text spanishText;
-    C2D_Text englishText;
-    C2D_Text instructionLine1;
-    C2D_Text instructionLine2;
+    C2D_Text subtitleText;
+    C2D_Text instructionText;
 
     u32 interpolateColor(
         u8 r1, u8 g1, u8 b1,
@@ -95,6 +96,21 @@ namespace
         );
     }
 
+    void drawWelcomeBottomFrame()
+    {
+        const u32 lightEdge=C2D_Color32(151,167,153,255);
+        const u32 darkEdge=C2D_Color32(76,95,79,255);
+        // Marco perimetral completo, sin invadir el área útil de la pantalla.
+        C2D_DrawRectSolid(0.0f,0.0f,0.10f,BOTTOM_WIDTH,4.0f,COLOR_LAURA);
+        C2D_DrawRectSolid(0.0f,236.0f,0.10f,BOTTOM_WIDTH,4.0f,COLOR_LAURA);
+        C2D_DrawRectSolid(0.0f,0.0f,0.10f,4.0f,SCREEN_HEIGHT,COLOR_LAURA);
+        C2D_DrawRectSolid(316.0f,0.0f,0.10f,4.0f,SCREEN_HEIGHT,COLOR_LAURA);
+        C2D_DrawRectSolid(4.0f,4.0f,0.11f,312.0f,1.0f,lightEdge);
+        C2D_DrawRectSolid(4.0f,235.0f,0.11f,312.0f,1.0f,darkEdge);
+        C2D_DrawRectSolid(4.0f,4.0f,0.11f,1.0f,232.0f,lightEdge);
+        C2D_DrawRectSolid(315.0f,4.0f,0.11f,1.0f,232.0f,darkEdge);
+    }
+
     void drawLogo()
     {
         if (splashSheet == nullptr)
@@ -147,7 +163,7 @@ namespace
 
         const u32 breathingColor = interpolateColor(
             247, 245, 238,
-            78, 122, 101,
+            112, 133, 115,
             breathIntensity
         );
 
@@ -159,30 +175,24 @@ namespace
         drawLogo();
 
         drawCenteredText(
-            &titleText, TOP_WIDTH, 126.0f, 0.82f, COLOR_CARBON
+            &titleText, TOP_WIDTH, 120.0f, WELCOME_TITLE_SCALE, COLOR_CARBON
         );
 
         drawCenteredText(
-            &spanishText, TOP_WIDTH, 166.0f, 0.43f, COLOR_CARBON
-        );
-
-        drawCenteredText(
-            &englishText, TOP_WIDTH, 190.0f, 0.38f, COLOR_CARBON
+            &subtitleText, TOP_WIDTH, 171.0f, welcomeSubtitleScale, COLOR_CARBON
         );
 
         drawFadeOverlay(TOP_WIDTH, blackAlpha);
+        Editor_DrawCaptureFeedback();
 
         C2D_TargetClear(bottomScreen, COLOR_CREMA);
         C2D_SceneBegin(bottomScreen);
+        drawWelcomeBottomFrame();
 
         drawCenteredText(
-            &instructionLine1,
-            BOTTOM_WIDTH, 98.0f, 0.43f, breathingColor
-        );
-
-        drawCenteredText(
-            &instructionLine2,
-            BOTTOM_WIDTH, 124.0f, 0.43f, breathingColor
+            &instructionText, BOTTOM_WIDTH,
+            (SCREEN_HEIGHT-30.0f*WELCOME_INSTRUCTION_SCALE)*0.5f,
+            WELCOME_INSTRUCTION_SCALE, breathingColor
         );
 
         drawFadeOverlay(BOTTOM_WIDTH, blackAlpha);
@@ -200,30 +210,30 @@ namespace
         drawLogo();
 
         drawCenteredText(
-            &titleText, TOP_WIDTH, 126.0f, 0.82f, COLOR_CARBON
+            &titleText, TOP_WIDTH, 120.0f, WELCOME_TITLE_SCALE, COLOR_CARBON
         );
 
         drawCenteredText(
-            &spanishText, TOP_WIDTH, 166.0f, 0.43f, COLOR_CARBON
-        );
-
-        drawCenteredText(
-            &englishText, TOP_WIDTH, 190.0f, 0.38f, COLOR_CARBON
+            &subtitleText, TOP_WIDTH, 171.0f, welcomeSubtitleScale, COLOR_CARBON
         );
 
         drawFadeOverlay(TOP_WIDTH, blackAlpha);
+        Editor_DrawCaptureFeedback();
 
         C2D_TargetClear(bottomScreen, COLOR_CREMA);
         C2D_SceneBegin(bottomScreen);
+        drawWelcomeBottomFrame();
 
-        drawCenteredText(
-            &instructionLine1,
-            BOTTOM_WIDTH, 98.0f, 0.43f, COLOR_MUSGO
+        const float transitionWave=(std::sin(
+            static_cast<float>((osGetTime()%BREATH_DURATION))*6.28318530718f/
+            static_cast<float>(BREATH_DURATION))+1.0f)*0.5f;
+        const u32 transitionBreathingColor=interpolateColor(
+            247,245,238,112,133,115,0.025f+transitionWave*0.975f
         );
-
         drawCenteredText(
-            &instructionLine2,
-            BOTTOM_WIDTH, 124.0f, 0.43f, COLOR_MUSGO
+            &instructionText, BOTTOM_WIDTH,
+            (SCREEN_HEIGHT-30.0f*WELCOME_INSTRUCTION_SCALE)*0.5f,
+            WELCOME_INSTRUCTION_SCALE, transitionBreathingColor
         );
 
         drawFadeOverlay(BOTTOM_WIDTH, blackAlpha);
@@ -239,6 +249,7 @@ namespace
         while (aptMainLoop())
         {
             hidScanInput();
+            if((hidKeysDown()&KEY_START) && (hidKeysHeld()&KEY_L)) Editor_RejectCapture();
 
             const u64 elapsed = osGetTime() - fadeStart;
 
@@ -266,7 +277,9 @@ namespace
         {
             hidScanInput();
 
-            if (!leaving && hidKeysDown() != 0)
+            const bool captureChord=(hidKeysDown()&KEY_START) && (hidKeysHeld()&KEY_L);
+            if(captureChord) Editor_RejectCapture();
+            if (!leaving && !captureChord && hidKeysDown() != 0)
             {
                 leaving = true;
                 transitionStart = osGetTime();
@@ -346,7 +359,7 @@ namespace
 
             drawCenteredText(
                 &instructionText,
-                BOTTOM_WIDTH, 110.0f, 0.38f, COLOR_MUSGO
+                BOTTOM_WIDTH, 110.0f, 0.38f, COLOR_LAURA
             );
 
             C3D_FrameEnd(0);
@@ -382,26 +395,6 @@ int main(int argc, char* argv[])
 
     prepareText(&titleText, "Laura v1.0");
 
-    prepareText(
-        &spanishText,
-        "Procesador de texto minimalista para Nintendo 3DS"
-    );
-
-    prepareText(
-        &englishText,
-        "Minimalist word processor for the Nintendo 3DS"
-    );
-
-    prepareText(
-        &instructionLine1,
-        "Toca la pantalla o presiona"
-    );
-
-    prepareText(
-        &instructionLine2,
-        "cualquier boton para continuar."
-    );
-
     splashSheet = C2D_SpriteSheetLoad(
         "romfs:/splash.t3x"
     );
@@ -416,6 +409,15 @@ int main(int argc, char* argv[])
     }
     else
     {
+        // Editor_Init already resolves first-install defaults and the persisted language.
+        const bool english=Editor_IsEnglish();
+        prepareText(&subtitleText,english?
+            "Minimalist word processor for the Nintendo 3DS":
+            "Procesador de texto minimalista para Nintendo 3DS");
+        prepareText(&instructionText,english?"Touch to continue":"Toca para continuar");
+        float subtitleWidth=0.0f;
+        C2D_TextGetDimensions(&subtitleText,welcomeSubtitleScale,welcomeSubtitleScale,&subtitleWidth,nullptr);
+        if(subtitleWidth>376.0f) welcomeSubtitleScale*=376.0f/subtitleWidth;
         runWelcome();
         Editor_Run();
         Editor_Fini();

@@ -28,8 +28,11 @@ ROMFS := romfs
 # --------------------------------------------------
 
 APP_TITLE := Laura
-APP_DESCRIPTION := Procesador de texto minimalista para Nintendo 3DS
-APP_AUTHOR := Laura Dev / Fabian Contreras
+APP_DESCRIPTION := Procesador de textos para Nintendo 3DS
+APP_AUTHOR := Fabian Contreras
+
+# Exportar los metadatos al sub-make que genera el SMDH de Homebrew Launcher.
+export APP_TITLE APP_DESCRIPTION APP_AUTHOR
 
 ICON := assets/icon.png
 
@@ -164,11 +167,13 @@ all: $(BUILD) $(GFXBUILD) $(DEPSDIR) \
      $(ROMFS)/splash.t3x \
      $(ROMFS)/close_red.t3x \
      $(ROMFS)/diagram_es.t3x \
-     $(ROMFS)/manual_es.t3x \
      $(ROMFS)/diagram_en.t3x \
-     $(ROMFS)/manual_en.t3x \
+     $(ROMFS)/manual_controls_es.t3x \
+     $(ROMFS)/manual_controls_en.t3x \
+     $(ROMFS)/flag_es.t3x \
+     $(ROMFS)/flag_en.t3x \
      $(ROMFS_T3XFILES) $(T3XHFILES)
-	@$(MAKE) --no-print-directory -C $(BUILD) -f $(CURDIR)/Makefile
+	@$(MAKE) --no-print-directory -C $(BUILD) -f $(CURDIR)/Makefile APP_TITLE="$(APP_TITLE)" APP_DESCRIPTION="$(APP_DESCRIPTION)" APP_AUTHOR="$(APP_AUTHOR)"
 
 $(BUILD):
 	@mkdir -p $@
@@ -197,25 +202,65 @@ $(ROMFS)/close_red.t3x: assets/ui/close_red.png
 	@mkdir -p $(ROMFS)
 	@tex3ds -o $@ $<
 
-$(ROMFS)/diagram_es.t3x: assets/manual/diagram_es.png
-	@echo "Convirtiendo diagrama del manual en español..."
+$(ROMFS)/diagram_es_resized.png: assets/manual/diagram_es.png
+	@mkdir -p $(ROMFS)
+	@if command -v magick >/dev/null 2>&1; then \
+		magick $< -resize '1024x1024>' $@; \
+	else \
+		convert $< -resize '1024x1024>' $@; \
+	fi
+
+$(ROMFS)/diagram_es.t3x: $(ROMFS)/diagram_es_resized.png
+	@echo "Convirtiendo diagrama del manual en español (máximo 1024 px)..."
+	@tex3ds -o $@ $<
+
+$(ROMFS)/diagram_en_resized.png: assets/manual/diagram_en.png
+	@mkdir -p $(ROMFS)
+	@if command -v magick >/dev/null 2>&1; then \
+		magick $< -resize '1024x1024>' $@; \
+	else \
+		convert $< -resize '1024x1024>' $@; \
+	fi
+
+$(ROMFS)/diagram_en.t3x: $(ROMFS)/diagram_en_resized.png
+	@echo "Convirtiendo diagrama del manual en inglés (máximo 1024 px)..."
+	@tex3ds -o $@ $<
+
+
+$(ROMFS)/manual_controls_es_resized.png: assets/manual/manual_controls_es.png
+	@mkdir -p $(ROMFS)
+	@if command -v magick >/dev/null 2>&1; then \
+		magick $< -resize '1024x1024>' $@; \
+	else \
+		convert $< -resize '1024x1024>' $@; \
+	fi
+
+$(ROMFS)/manual_controls_es.t3x: $(ROMFS)/manual_controls_es_resized.png
+	@echo "Convirtiendo indicación de controles del manual en español (máximo 1024 px)..."
+	@tex3ds -o $@ $<
+
+$(ROMFS)/manual_controls_en_resized.png: assets/manual/manual_controls_en.png
+	@mkdir -p $(ROMFS)
+	@if command -v magick >/dev/null 2>&1; then \
+		magick $< -resize '1024x1024>' $@; \
+	else \
+		convert $< -resize '1024x1024>' $@; \
+	fi
+
+$(ROMFS)/manual_controls_en.t3x: $(ROMFS)/manual_controls_en_resized.png
+	@echo "Convirtiendo indicación de controles del manual en inglés (máximo 1024 px)..."
+	@tex3ds -o $@ $<
+
+$(ROMFS)/flag_es.t3x: assets/flags/flag_es.png
+	@echo "Convirtiendo bandera española..."
 	@mkdir -p $(ROMFS)
 	@tex3ds -o $@ $<
 
-$(ROMFS)/manual_es.t3x: assets/manual/manual_es.png
-	@echo "Convirtiendo página del manual en español..."
+$(ROMFS)/flag_en.t3x: assets/flags/flag_en.png
+	@echo "Convirtiendo bandera inglesa..."
 	@mkdir -p $(ROMFS)
 	@tex3ds -o $@ $<
 
-$(ROMFS)/diagram_en.t3x: assets/manual/diagram_en.png
-	@echo "Convirtiendo diagrama del manual en inglés..."
-	@mkdir -p $(ROMFS)
-	@tex3ds -o $@ $<
-
-$(ROMFS)/manual_en.t3x: assets/manual/manual_en.png
-	@echo "Convirtiendo página del manual en inglés..."
-	@mkdir -p $(ROMFS)
-	@tex3ds -o $@ $<
 
 # --------------------------------------------------
 # Limpiar
@@ -226,8 +271,11 @@ clean:
 	@rm -fr $(BUILD) $(TARGET).3dsx \
 	        $(TARGET).smdh $(TARGET).elf \
 	        $(ROMFS)/splash.t3x $(ROMFS)/close_red.t3x \
-	        $(ROMFS)/diagram_es.t3x $(ROMFS)/manual_es.t3x \
-	        $(ROMFS)/diagram_en.t3x $(ROMFS)/manual_en.t3x
+	        $(ROMFS)/diagram_es.t3x $(ROMFS)/diagram_es_resized.png \
+	        $(ROMFS)/diagram_en.t3x $(ROMFS)/diagram_en_resized.png \
+	        $(ROMFS)/manual_controls_es.t3x $(ROMFS)/manual_controls_en.t3x \
+	        $(ROMFS)/manual_controls_es_resized.png $(ROMFS)/manual_controls_en_resized.png \
+	        $(ROMFS)/flag_es.t3x $(ROMFS)/flag_en.t3x
 
 # --------------------------------------------------
 # Conversion de graficos adicionales

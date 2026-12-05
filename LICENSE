@@ -1,121 +1,117 @@
-Creative Commons Legal Code
+LICENCIA LAURA
+LICENCIA DE USO NO COMERCIAL Y REDISTRIBUCIÓN SIN MODIFICACIONES
 
-CC0 1.0 Universal
+Copyright (c) 2026 Fabián Contreras. Todos los derechos reservados, salvo los permisos expresamente concedidos en esta licencia.
 
-    CREATIVE COMMONS CORPORATION IS NOT A LAW FIRM AND DOES NOT PROVIDE
-    LEGAL SERVICES. DISTRIBUTION OF THIS DOCUMENT DOES NOT CREATE AN
-    ATTORNEY-CLIENT RELATIONSHIP. CREATIVE COMMONS PROVIDES THIS
-    INFORMATION ON AN "AS-IS" BASIS. CREATIVE COMMONS MAKES NO WARRANTIES
-    REGARDING THE USE OF THIS DOCUMENT OR THE INFORMATION OR WORKS
-    PROVIDED HEREUNDER, AND DISCLAIMS LIABILITY FOR DAMAGES RESULTING FROM
-    THE USE OF THIS DOCUMENT OR THE INFORMATION OR WORKS PROVIDED
-    HEREUNDER.
+1. PERMISOS
 
-Statement of Purpose
+Se permite descargar, instalar, utilizar, copiar y redistribuir Laura, tanto en su código fuente como en sus versiones compiladas, siempre que cada copia redistribuida se mantenga íntegra y sin modificaciones y conserve los avisos de autoría y el texto de esta licencia.
 
-The laws of most jurisdictions throughout the world automatically confer
-exclusive Copyright and Related Rights (defined below) upon the creator
-and subsequent owner(s) (each and all, an "owner") of an original work of
-authorship and/or a database (each, a "Work").
+Se permite examinar, estudiar y modificar el código fuente de Laura exclusivamente para uso personal y privado. Las modificaciones realizadas bajo este permiso deberán permanecer en el ámbito privado de quien las efectúe.
 
-Certain owners wish to permanently relinquish those rights to a Work for
-the purpose of contributing to a commons of creative, cultural and
-scientific works ("Commons") that the public can reliably and without fear
-of later claims of infringement build upon, modify, incorporate in other
-works, reuse and redistribute as freely as possible in any form whatsoever
-and for any purposes, including without limitation commercial purposes.
-These owners may contribute to the Commons to promote the ideal of a free
-culture and the further production of creative, cultural and scientific
-works, or to gain reputation or greater distribution for their Work in
-part through the use and efforts of others.
+2. RESTRICCIONES DE MODIFICACIÓN Y DISTRIBUCIÓN
 
-For these and/or other purposes and motivations, and without any
-expectation of additional consideration or compensation, the person
-associating CC0 with a Work (the "Affirmer"), to the extent that he or she
-is an owner of Copyright and Related Rights in the Work, voluntarily
-elects to apply CC0 to the Work and publicly distribute the Work under its
-terms, with knowledge of his or her Copyright and Related Rights in the
-Work and the meaning and intended legal effect of CC0 on those rights.
+No se permite publicar, distribuir, sublicenciar, compartir ni poner a disposición de terceros versiones modificadas de Laura, ya sea en forma de código fuente, archivos compilados, adaptaciones o trabajos derivados.
 
-1. Copyright and Related Rights. A Work made available under CC0 may be
-protected by copyright and related or neighboring rights ("Copyright and
-Related Rights"). Copyright and Related Rights include, but are not
-limited to, the following:
+La autorización para modificar el programa no incluye autorización para distribuir las modificaciones ni para permitir que terceros accedan a ellas.
 
-  i. the right to reproduce, adapt, distribute, perform, display,
-     communicate, and translate a Work;
- ii. moral rights retained by the original author(s) and/or performer(s);
-iii. publicity and privacy rights pertaining to a person's image or
-     likeness depicted in a Work;
- iv. rights protecting against unfair competition in regards to a Work,
-     subject to the limitations in paragraph 4(a), below;
-  v. rights protecting the extraction, dissemination, use and reuse of data
-     in a Work;
- vi. database rights (such as those arising under Directive 96/9/EC of the
-     European Parliament and of the Council of 11 March 1996 on the legal
-     protection of databases, and under any national implementation
-     thereof, including any amended or successor version of such
-     directive); and
-vii. other similar, equivalent or corresponding rights throughout the
-     world based on applicable law or treaty, and any national
-     implementations thereof.
+3. PROHIBICIÓN DE USO COMERCIAL
 
-2. Waiver. To the greatest extent permitted by, but not in contravention
-of, applicable law, Affirmer hereby overtly, fully, permanently,
-irrevocably and unconditionally waives, abandons, and surrenders all of
-Affirmer's Copyright and Related Rights and associated claims and causes
-of action, whether now known or unknown (including existing as well as
-future claims and causes of action), in the Work (i) in all territories
-worldwide, (ii) for the maximum duration provided by applicable law or
-treaty (including future time extensions), (iii) in any current or future
-medium and for any number of copies, and (iv) for any purpose whatsoever,
-including without limitation commercial, advertising or promotional
-purposes (the "Waiver"). Affirmer makes the Waiver for the benefit of each
-member of the public at large and to the detriment of Affirmer's heirs and
-successors, fully intending that such Waiver shall not be subject to
-revocation, rescission, cancellation, termination, or any other legal or
-equitable action to disrupt the quiet enjoyment of the Work by the public
-as contemplated by Affirmer's express Statement of Purpose.
+Queda prohibido todo uso comercial de Laura, tanto en su versión original como en cualquier modificación realizada para uso privado.
 
-3. Public License Fallback. Should any part of the Waiver for any reason
-be judged legally invalid or ineffective under applicable law, then the
-Waiver shall be preserved to the maximum extent permitted taking into
-account Affirmer's express Statement of Purpose. In addition, to the
-extent the Waiver is so judged Affirmer hereby grants to each affected
-person a royalty-free, non transferable, non sublicensable, non exclusive,
-irrevocable and unconditional license to exercise Affirmer's Copyright and
-Related Rights in the Work (i) in all territories worldwide, (ii) for the
-maximum duration provided by applicable law or treaty (including future
-time extensions), (iii) in any current or future medium and for any number
-of copies, and (iv) for any purpose whatsoever, including without
-limitation commercial, advertising or promotional purposes (the
-"License"). The License shall be deemed effective as of the date CC0 was
-applied by Affirmer to the Work. Should any part of the License for any
-reason be judged legally invalid or ineffective under applicable law, such
-partial invalidity or ineffectiveness shall not invalidate the remainder
-of the License, and in such case Affirmer hereby affirms that he or she
-will not (i) exercise any of his or her remaining Copyright and Related
-Rights in the Work or (ii) assert any associated claims and causes of
-action with respect to the Work, in either case contrary to Affirmer's
-express Statement of Purpose.
+Esta prohibición comprende, entre otras actividades:
+- Vender el programa o cualquiera de sus copias.
+- Cobrar por su descarga, distribución, instalación, acceso, soporte o utilización.
+- Incluirlo o integrarlo en productos, paquetes o servicios ofrecidos comercialmente.
+- Utilizarlo para prestar servicios a cambio de una remuneración o para promover una actividad comercial.
+- Explotarlo con fines de lucro, directa o indirectamente, o permitir que terceros lo hagan.
 
-4. Limitations and Disclaimers.
+La redistribución gratuita de copias íntegras y sin modificaciones sí está permitida, siempre que se respeten todas las demás condiciones de esta licencia. La ausencia de cobro no autoriza la distribución de versiones modificadas.
 
- a. No trademark or patent rights held by Affirmer are waived, abandoned,
-    surrendered, licensed or otherwise affected by this document.
- b. Affirmer offers the Work as-is and makes no representations or
-    warranties of any kind concerning the Work, express, implied,
-    statutory or otherwise, including without limitation warranties of
-    title, merchantability, fitness for a particular purpose, non
-    infringement, or the absence of latent or other defects, accuracy, or
-    the present or absence of errors, whether or not discoverable, all to
-    the greatest extent permissible under applicable law.
- c. Affirmer disclaims responsibility for clearing rights of other persons
-    that may apply to the Work or any use thereof, including without
-    limitation any person's Copyright and Related Rights in the Work.
-    Further, Affirmer disclaims responsibility for obtaining any necessary
-    consents, permissions or other rights required for any use of the
-    Work.
- d. Affirmer understands and acknowledges that Creative Commons is not a
-    party to this document and has no duty or obligation with respect to
-    this CC0 or use of the Work.
+4. CONSERVACIÓN DE LA AUTORÍA Y DE LA LICENCIA
+
+Toda copia redistribuida deberá conservar los avisos de derechos de autor, la identificación de la autoría y el texto íntegro de esta licencia. No se permite eliminar, alterar ni ocultar dichos avisos.
+
+La redistribución no transfiere la titularidad de los derechos de autor ni concede derechos distintos de los expresamente indicados en esta licencia.
+
+5. COMPONENTES Y MATERIALES DE TERCEROS
+
+Esta licencia se aplica únicamente a los elementos de Laura sobre los que su titular tenga derechos suficientes para conceder estos permisos. Los componentes, bibliotecas, herramientas, tipografías y demás materiales de terceros mantienen sus propias licencias y condiciones. Nada de esta licencia pretende restringir derechos que sus respectivos titulares hayan concedido bajo otras licencias.
+
+6. AUSENCIA DE GARANTÍA Y LIMITACIÓN DE RESPONSABILIDAD
+
+Laura se proporciona «tal cual», sin garantías expresas ni implícitas, en la medida permitida por la legislación aplicable. En la medida permitida por dicha legislación, el titular no será responsable por daños o perjuicios derivados del uso, imposibilidad de uso, modificación o redistribución autorizada del programa.
+
+7. INCUMPLIMIENTO Y AUTORIZACIONES ADICIONALES
+
+Cualquier uso que exceda los permisos concedidos por esta licencia requiere autorización previa y expresa por escrito del titular de los derechos. Esta posibilidad de autorización adicional no se extiende al uso comercial, que permanece prohibido de manera absoluta por esta licencia. El incumplimiento de sus condiciones deja sin efecto los permisos concedidos a la persona infractora, sin perjuicio de los derechos y acciones que correspondan conforme a la legislación aplicable.
+
+8. ACEPTACIÓN
+
+Al ejercer cualquiera de los permisos concedidos por esta licencia, la persona usuaria acepta quedar sujeta a sus condiciones.
+
+Autor: Fabián Contreras
+Proyecto: Laura — Procesador de textos para Nintendo 3DS
+Año: 2026
+
+Esta es una licencia personalizada de disponibilidad de código fuente (source-available). No es una licencia de código abierto aprobada por la Open Source Initiative.
+
+
+
+LAURA LICENSE
+NON-COMMERCIAL USE AND UNMODIFIED REDISTRIBUTION LICENSE
+
+Copyright (c) 2026 Fabián Contreras. All rights reserved, except for the permissions expressly granted under this license.
+
+1. PERMISSIONS
+
+Permission is granted to download, install, use, copy, and redistribute Laura, in both source-code and compiled forms, provided that every redistributed copy remains complete and unmodified and retains the copyright notices and the text of this license.
+
+Permission is granted to examine, study, and modify Laura's source code exclusively for personal and private use. Modifications made under this permission must remain private to the person who makes them.
+
+2. RESTRICTIONS ON MODIFICATION AND DISTRIBUTION
+
+You may not publish, distribute, sublicense, share, or otherwise make modified versions of Laura available to third parties, whether as source code, compiled files, adaptations, or derivative works.
+
+Permission to modify the program does not include permission to distribute those modifications or allow third parties to access them.
+
+3. PROHIBITION OF COMMERCIAL USE
+
+All commercial use of Laura is prohibited, both in its original version and in any modification made for private use.
+
+This prohibition includes, among other activities:
+- Selling the program or any of its copies.
+- Charging for its download, distribution, installation, access, support, or use.
+- Including or integrating it into products, packages, or services offered commercially.
+- Using it to provide services for compensation or to promote a commercial activity.
+- Exploiting it for profit, directly or indirectly, or allowing third parties to do so.
+
+Free redistribution of complete and unmodified copies is permitted, provided that all other conditions of this license are respected. The absence of a charge does not authorize the distribution of modified versions.
+
+4. PRESERVATION OF AUTHORSHIP AND LICENSE
+
+Every redistributed copy must retain the copyright notices, identification of authorship, and the full text of this license. These notices may not be removed, altered, or concealed.
+
+Redistribution does not transfer ownership of copyright or grant rights other than those expressly stated in this license.
+
+5. THIRD-PARTY COMPONENTS AND MATERIALS
+
+This license applies only to those elements of Laura for which its rights holder has sufficient rights to grant these permissions. Third-party components, libraries, tools, fonts, and other materials remain subject to their own licenses and terms. Nothing in this license is intended to restrict rights granted by their respective holders under other licenses.
+
+6. DISCLAIMER OF WARRANTY AND LIMITATION OF LIABILITY
+
+Laura is provided "as is", without express or implied warranties, to the extent permitted by applicable law. To the extent permitted by that law, the rights holder shall not be liable for damages arising from use, inability to use, modification, or authorized redistribution of the program.
+
+7. BREACH AND ADDITIONAL AUTHORIZATIONS
+
+Any use exceeding the permissions granted by this license requires the rights holder's prior express written authorization. The possibility of additional authorization does not extend to commercial use, which remains absolutely prohibited under this license. A breach of its conditions terminates the permissions granted to the breaching person, without prejudice to any rights and remedies available under applicable law.
+
+8. ACCEPTANCE
+
+By exercising any of the permissions granted under this license, the user agrees to be bound by its terms.
+
+Author: Fabián Contreras
+Project: Laura — Word Processor for Nintendo 3DS
+Year: 2026
+
+This is a custom source-available license. It is not an open-source license approved by the Open Source Initiative.

@@ -1,26 +1,198 @@
-
 name: Compilar Laura para Nintendo 3DS
 
-# Compilacion solicitada por el usuario el 2026-11-30.
 on:
+  workflow_dispatch:
   push:
     branches:
-      - "**"
-    paths:
-      - ".github/workflows/build.yml"
-      - "Makefile"
-      - "source/**"
-      - "include/**"
-      - "assets/**"
-      - "romfs/**"
-      - "tools/**"
+      - main
 
-  pull_request:
-
-  workflow_dispatch:
+permissions:
+  contents: read
 
 jobs:
+  fonts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    container:
+      image: devkitpro/devkitarm:latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+      - name: Descargar fuentes originales y licencias
+        env:
+          LORA_REF: 2d53b449b60e185b39f671b44fded83e0910ad30
+          GOOGLE_FONTS_REF: 4662aa00aa3cbe69de11428b65ead922c2ab9683
+        run: |
+          set -euo pipefail
+          mkdir -p fuentes/{originales,bcfnt,licencias} /tmp/laura-fonts
+          fetch() {
+            curl --fail --location --retry 3 --connect-timeout 20 --max-time 120 --silent --show-error "$1" -o "$2"
+            test -s "$2"
+          }
+          liberation_url=https://github.com/liberationfonts/liberation-fonts/files/7261482/liberation-fonts-ttf-2.1.5.tar.gz
+          fetch "$liberation_url" /tmp/laura-fonts/liberation.tar.gz
+          tar -xzf /tmp/laura-fonts/liberation.tar.gz -C /tmp/laura-fonts
+          lib=/tmp/laura-fonts/liberation-fonts-ttf-2.1.5
+          for family in LiberationSans LiberationMono; do
+            for face in Regular Bold Italic BoldItalic; do
+              cp "$lib/$family-$face.ttf" fuentes/originales/
+            done
+          done
+          cp "$lib/LICENSE" fuentes/licencias/Liberation-OFL.txt
+          lora_url="https://raw.githubusercontent.com/cyrealtype/Lora-Cyrillic/$LORA_REF"
+          for face in Regular Bold Italic BoldItalic; do
+            fetch "$lora_url/fonts/ttf/Lora-$face.ttf" "fuentes/originales/Lora-$face.ttf"
+          done
+          fetch "$lora_url/OFL.txt" fuentes/licencias/Lora-OFL.txt
+          special_url="https://raw.githubusercontent.com/google/fonts/$GOOGLE_FONTS_REF/apache/specialelite"
+          fetch "$special_url/SpecialElite-Regular.ttf" fuentes/originales/SpecialElite-Regular.ttf
+          fetch "$special_url/LICENSE.txt" fuentes/licencias/SpecialElite-Apache.txt
+          fetch "$special_url/METADATA.pb" fuentes/licencias/SpecialElite-METADATA.pb
+          grep -qi 'SIL OPEN FONT LICENSE' fuentes/licencias/Liberation-OFL.txt
+          grep -qi 'SIL OPEN FONT LICENSE' fuentes/licencias/Lora-OFL.txt
+          grep -qi 'Apache License' fuentes/licencias/SpecialElite-Apache.txt
+          printf 'Liberation 2.1.5: %s\nLora: %s\nSpecial Elite: %s\n' "$liberation_url" "$lora_url" "$special_url" > fuentes/ORIGENES.txt
+          test "$(find fuentes/originales -name '*.ttf' | wc -l)" -eq 13
+      - name: Localizar conversor mkbcfnt
+        run: |
+          set -euo pipefail
+          export PATH="$DEVKITPRO/tools/bin:$PATH"
+          if ! command -v mkbcfnt >/dev/null 2>&1; then
+            dkp-pacman -Sy --noconfirm tex3ds
+          fi
+          command -v mkbcfnt
+          mkbcfnt --version
+      - name: Preparar repertorio latino y comprobar teclado
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import re, json
+          editor=Path("source/editor.cpp").read_text(encoding="utf-8")
+          keyboard=editor.split("keyboard = {{",1)[1].split("}};",1)[0]
+          keys=set()
+          for m in re.finditer(r'"(?:\\.|[^"\\])*"', keyboard):
+              keys.update(map(ord,json.loads(m.group())))
+          # Basic Latin, Latin-1, Extended-A, common combining marks,
+          # punctuation, currency, math and list symbols.
+          ranges=[(0x20,0x7e),(0xa0,0xff),(0x100,0x17f),(0x300,0x36f),
+                  (0x2000,0x206f),(0x20a0,0x20bf)]
+          glyphs={c for a,b in ranges for c in range(a,b+1)}
+          glyphs.update(map(ord,"•◦▪▫‣⁃−×÷±≤≥≠≈∞√∑∏∫∂∆Ωπµ‰№™✓©®¶§↵→←↑↓…€£¥¢"))
+          glyphs.update(keys)
+          glyphs.add(0xfffd)
+          Path("fuentes/GLIFOS.txt").write_text("\n".join(str(c) for c in sorted(glyphs))+"\n")
+          print("Requested codepoints:",len(glyphs))
+          print("Keyboard:", "".join(chr(c) for c in sorted(keys)))
+          print("All keyboard codepoints included:",keys<=glyphs)
+          assert keys<=glyphs
+          PY
+      - name: Convertir las trece variantes a tres resoluciones
+        run: |
+          set -euo pipefail
+          export PATH="$DEVKITPRO/tools/bin:$PATH"
+          printf 'Original TTF | BCFNT derivado | Rasterizacion\n' > fuentes/CONVERSION.txt
+          for size in 20 24 30; do
+            mkdir -p "fuentes/bcfnt/$size"
+            for src in fuentes/originales/*.ttf; do
+              base="$(basename "$src" .ttf)"
+              case "$base" in
+                LiberationSans-*) dst="LauraSans-$(echo "$base" | cut -d- -f2-)" ;;
+                LiberationMono-*) dst="LauraMono-$(echo "$base" | cut -d- -f2-)" ;;
+                Lora-*) dst="LauraSerif-$(echo "$base" | cut -d- -f2-)" ;;
+                SpecialElite-*) dst="LauraTypewriter-$(echo "$base" | cut -d- -f2-)" ;;
+                *) exit 1 ;;
+              esac
+              mkbcfnt -s "$size" -w fuentes/GLIFOS.txt -o "fuentes/bcfnt/$size/$dst.bcfnt" "$src"
+              test -s "fuentes/bcfnt/$size/$dst.bcfnt"
+              printf '%s.ttf | %s.bcfnt | %s pt\n' "$base" "$dst" "$size" >> fuentes/CONVERSION.txt
+            done
+          done
+          printf '\nBitmap font conversion using mkbcfnt. Original TTFs unchanged. Derived files retain source licenses.\n' >> fuentes/CONVERSION.txt
+      - name: Verificar formatos y generar comparacion
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          from hashlib import sha256
+          root=Path("fuentes")
+          originals=sorted((root/"originales").glob("*.ttf"))
+          assert len(originals)==13
+          for p in originals:
+              assert p.read_bytes()[:4]==b"\x00\x01\x00\x00", f"TTF invalido: {p}"
+          converted=[]
+          summary=["size_pt,total_bytes,liberation_sans_bytes,liberation_mono_bytes,lora_bytes,special_elite_bytes"]
+          for size in (20,24,30):
+              files=sorted((root/"bcfnt"/str(size)).glob("*.bcfnt"))
+              assert len(files)==13
+              for p in files:
+                  assert p.read_bytes()[:4]==b"CFNT", f"BCFNT invalido: {p}"
+              converted+=files
+              totals=[sum(p.stat().st_size for p in files if p.name.startswith(prefix)) for prefix in ("LauraSans-","LauraMono-","LauraSerif-","LauraTypewriter-")]
+              row=",".join(map(str,[size,sum(totals),*totals]))
+              summary.append(row)
+          (root/"COMPARACION.csv").write_text("\n".join(summary)+"\n")
+          print("\n".join(summary))
+          with (root/"SHA256SUMS.txt").open("w",encoding="utf-8") as f:
+              for p in originals+converted+sorted((root/"licencias").glob("*")):
+                  data=p.read_bytes()
+                  f.write(f"{sha256(data).hexdigest()}  {p.relative_to(root)}\n")
+          print("Verified",len(originals),"TTF and",len(converted),"BCFNT files")
+          # Walk the actual generated CMAP tables (rather than assuming every
+          # requested codepoint existed in the original font).
+          import struct
+          wanted={int(x) for x in (root/"GLIFOS.txt").read_text().split()}
+          required=set(map(ord,"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 ñÑáéíóúÁÉÍÓÚüÜ¿¡"))
+          def mapped_codes(p):
+              data=p.read_bytes()
+              u16=lambda i:struct.unpack_from("<H",data,i)[0]
+              u32=lambda i:struct.unpack_from("<I",data,i)[0]
+              assert u16(4)==0xfeff and u32(12)==len(data)
+              finf=u16(6)
+              assert data[finf:finf+4]==b"FINF"
+              off=u32(finf+24)
+              found=set()
+              seen=set()
+              while off:
+                  assert off not in seen
+                  seen.add(off)
+                  assert data[off-8:off-4]==b"CMAP"
+                  first,last,method=u16(off),u16(off+2),u16(off+4)
+                  table=off+12
+                  if method==0:
+                      found.update(range(first,last+1))
+                  elif method==1:
+                      found.update(c for c in range(first,last+1) if u16(table+2*(c-first))!=0xffff)
+                  elif method==2:
+                      found.update(u16(table+2+4*j) for j in range(u16(table)) if u16(table+4+4*j)!=0xffff)
+                  else:
+                      raise ValueError("Unknown CMAP method")
+                  off=u32(off+8)
+              return found
+          lines=[]
+          for p in converted:
+              codes=mapped_codes(p)
+              missing=required-codes
+              line=f"{p.relative_to(root)}: {len(codes & wanted)}/{len(wanted)} requested; essential missing: {''.join(chr(c) for c in sorted(missing)) or 'none'}"
+              print(line)
+              lines.append(line)
+              assert not missing, f"Missing essential glyphs in {p}"
+          (root/"COBERTURA.txt").write_text("\n".join(lines)+"\n")
+
+          PY
+      - name: Publicar fuentes y licencias
+        uses: actions/upload-artifact@v4
+        with:
+          name: Laura-Fuentes-Optimizadas
+          path: fuentes/
+          if-no-files-found: error
+          retention-days: 90
+
   build:
+    needs: fonts
     name: Compilacion Nintendo 3DS
 
     runs-on: ubuntu-latest
@@ -31,6 +203,24 @@ jobs:
     steps:
       - name: Descargar repositorio
         uses: actions/checkout@v4
+
+      - name: Recuperar fuentes optimizadas de esta ejecucion
+        uses: actions/download-artifact@v4
+        with:
+          name: Laura-Fuentes-Optimizadas
+          path: /tmp/laura-font-artifact
+      - name: Preparar recursos tipograficos
+        run: |
+          set -eu
+          mkdir -p romfs/fonts/credits
+          cp /tmp/laura-font-artifact/bcfnt/24/LauraSans-*.bcfnt romfs/fonts/
+          cp /tmp/laura-font-artifact/bcfnt/24/LauraMono-*.bcfnt romfs/fonts/
+          cp /tmp/laura-font-artifact/bcfnt/24/LauraSerif-*.bcfnt romfs/fonts/
+          cp /tmp/laura-font-artifact/bcfnt/30/LauraTypewriter-Regular.bcfnt romfs/fonts/
+          cp /tmp/laura-font-artifact/licencias/* romfs/fonts/credits/
+          cp /tmp/laura-font-artifact/ORIGENES.txt /tmp/laura-font-artifact/CONVERSION.txt romfs/fonts/credits/
+          test "$(find romfs/fonts -name '*.bcfnt' | wc -l)" -eq 13
+          du -sh romfs/fonts
 
       - name: Identificar version del codigo
         run: |
@@ -67,6 +257,11 @@ jobs:
           "$DEVKITARM/bin/arm-none-eabi-g++" --version
           make --version
 
+          if ! command -v magick >/dev/null 2>&1 && ! command -v convert >/dev/null 2>&1; then
+            apt-get update && apt-get install -y imagemagick
+          fi
+          command -v magick || command -v convert
+
       - name: Comprobar estructura
         run: |
           test -f Makefile
@@ -76,30 +271,25 @@ jobs:
           test -f assets/icon.png
           test -f assets/splash.png
           test -f assets/ui/close_red.png
+          test -f assets/manual/diagram_es.png
+          test -f assets/manual/diagram_en.png
+          test -f assets/manual/manual_controls_es.png
+          test -f assets/manual/manual_controls_en.png
+          test -f assets/flags/flag_es.png
+          test -f assets/flags/flag_en.png
+          python3 - <<'PY'
+          import struct
+          from pathlib import Path
+          for filename in ("assets/flags/flag_es.png", "assets/flags/flag_en.png"):
+              data = Path(filename).read_bytes()
+              if data[:8] != bytes((137, 80, 78, 71, 13, 10, 26, 10)) or data[12:16] != b"IHDR":
+                  raise SystemExit(f"PNG inválido: {filename}")
+              width, height = struct.unpack(">II", data[16:24])
+              print(f"{filename}: {width} x {height}")
+              if (width, height) != (96, 64):
+                  raise SystemExit(f"Resolución esperada 96x64: {filename}")
+          PY
           test -d romfs
-
-      - name: Diagnosticar hidKeysDown
-        run: |
-          export PATH="$DEVKITARM/bin:$DEVKITPRO/tools/bin:$PATH"
-
-          printf '#include <3ds.h>\n' | \
-            arm-none-eabi-g++ \
-              -x c++ \
-              -std=gnu++17 \
-              -D__3DS__ \
-              -I"$DEVKITPRO/libctru/include" \
-              -dM -E - | grep -n 'hidKeysDown' || true
-
-          arm-none-eabi-g++ \
-            -std=gnu++17 \
-            -D__3DS__ \
-            -I"$DEVKITPRO/libctru/include" \
-            -Iinclude \
-            -E source/main.cpp \
-            -o /tmp/laura_preprocessed.cpp
-
-          grep -n -C 3 'hidKeysDown' \
-            /tmp/laura_preprocessed.cpp || true
 
       - name: Compilar Laura
         run: |
@@ -114,7 +304,52 @@ jobs:
           test -f Laura.smdh
           test -f Laura.elf
 
-          echo "Archivos generados correctamente."
+          echo "Comprobando recursos integrados en Laura.3dsx..."
+          python3 - <<'PY'
+          import struct
+          from pathlib import Path
+          executable = Path("Laura.3dsx").read_bytes()
+          if len(executable) < 44 or executable[:4] != b"3DSX":
+              raise SystemExit("Cabecera 3DSX inválida")
+          header_size = struct.unpack_from("<H", executable, 4)[0]
+          romfs_offset = struct.unpack_from("<I", executable, 40)[0]
+          if header_size < 44 or not header_size <= romfs_offset < len(executable):
+              raise SystemExit("ROMFS ausente o inválido")
+          romfs = executable[romfs_offset:]
+          fonts = sorted(Path("romfs/fonts").glob("*.bcfnt"))
+          if len(fonts) != 13:
+              raise SystemExit(f"Se esperaban 13 fuentes, hay {len(fonts)}")
+          assets = [Path("romfs") / name for name in (
+              "diagram_es.t3x", "diagram_en.t3x",
+              "manual_controls_es.t3x", "manual_controls_en.t3x",
+              "splash.t3x", "close_red.t3x", "flag_es.t3x", "flag_en.t3x")]
+          for path in fonts + assets:
+              payload = path.read_bytes()
+              if not payload or payload not in romfs:
+                  raise SystemExit(f"Recurso no integrado: {path}")
+              print(f"Recurso verificado: {path} ({len(payload)} bytes)")
+          print(f"Laura.3dsx: {len(executable)} bytes; ROMFS: {len(romfs)} bytes")
+          PY
+
+          echo "Comprobando metadatos SMDH..."
+          python3 - <<'PY'
+          from pathlib import Path
+          data = Path("Laura.smdh").read_bytes()
+          if data[:4] != b"SMDH":
+              raise SystemExit("El archivo no contiene una cabecera SMDH válida")
+          title = data[8:8 + 0x80].decode("utf-16le").rstrip(chr(0))
+          description = data[8 + 0x80:8 + 2 * 0x80].decode("utf-16le").rstrip(chr(0))
+          expected_title = "Laura"
+          expected_description = "Procesador de textos para Nintendo 3DS"
+          print(f"Título SMDH: {title}")
+          print(f"Descripción SMDH: {description}")
+          if title != expected_title:
+              raise SystemExit(f"Título incorrecto: se esperaba {expected_title!r}")
+          if description != expected_description:
+              raise SystemExit(f"Descripción incorrecta: se esperaba {expected_description!r}")
+          PY
+
+          echo "Archivos y metadatos generados correctamente."
 
       - name: Generar identificacion de compilacion
         run: |
@@ -142,12 +377,26 @@ jobs:
           cat LAURA_BUILD_INFO.txt
 
       - name: Publicar archivos compilados
+        id: publicar_laura
         uses: actions/upload-artifact@v4
         with:
-          name: Laura-Nintendo-3DS-${{ github.run_number }}-${{ github.sha }}
+          name: Laura-3DS-CONSOLA-${{ github.run_number }}-${{ github.sha }}
           path: |
             Laura.3dsx
             Laura.smdh
             Laura.elf
             LAURA_BUILD_INFO.txt
           if-no-files-found: error
+
+      - name: Enlace de descarga y tamaño verificado
+        env:
+          ARTIFACT_URL: ${{ steps.publicar_laura.outputs.artifact-url }}
+        run: |
+          {
+            echo "## Laura — ejecutable para Nintendo 3DS"
+            echo "Rama: $GITHUB_REF_NAME"
+            echo "Commit: $GITHUB_SHA"
+            echo "Tamaño de Laura.3dsx: $(wc -c < Laura.3dsx) bytes"
+            echo "Fuentes y diagramas verificados dentro del ejecutable."
+            echo "[Descargar paquete de Laura para la consola]($ARTIFACT_URL)"
+          } >> "$GITHUB_STEP_SUMMARY"

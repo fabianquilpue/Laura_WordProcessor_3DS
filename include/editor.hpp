@@ -10,6 +10,9 @@ bool Editor_Init(
     C3D_RenderTarget* bottomTarget
 );
 
+bool Editor_IsEnglish();
+void Editor_RejectCapture();
+void Editor_DrawCaptureFeedback();
 void Editor_Run();
 void Editor_Fini();
 
