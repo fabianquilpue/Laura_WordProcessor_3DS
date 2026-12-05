@@ -5,6 +5,7 @@ on:
     branches: ['work/banner-3d']
     paths:
       - 'assets/banner3d/Laura_banner_build_inputs.zip'
+      - '.github/workflows/laura-banner-test.yml'
 permissions:
   contents: read
 jobs:
@@ -30,10 +31,67 @@ jobs:
           mkdir -p "$RUNNER_TEMP/laura-banner"
           unzip -q assets/banner3d/Laura_banner_build_inputs.zip -d "$RUNNER_TEMP/laura-banner"
           PYCGFX_DIR="$RUNNER_TEMP/pycgfx" BANNERTOOL="$RUNNER_TEMP/banner-tools/bannertool" PYTHON=python bash "$RUNNER_TEMP/laura-banner/build_banner.sh" --experimental-audio
+      - name: Build isolated test application
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP/laura-banner"
+          cat > probe.c <<'EOF'
+          #include <3ds.h>
+          #include <stdio.h>
+          int main(void) {
+              gfxInitDefault();
+              consoleInit(GFX_TOP, NULL);
+              printf("Laura - prueba de banner\nPulsa START para salir.\n");
+              while (aptMainLoop()) {
+                  hidScanInput();
+                  if (hidKeysDown() & KEY_START) break;
+                  gfxFlushBuffers();
+                  gfxSwapBuffers();
+                  gspWaitForVBlank();
+              }
+              gfxExit();
+              return 0;
+          }
+          EOF
+          docker run --rm -v "$PWD:/work" -w /work devkitpro/devkitarm:latest sh -ec '
+            "$DEVKITARM/bin/arm-none-eabi-gcc" -march=armv6k -mtune=mpcore -mfloat-abi=hard -mtp=soft -mword-relocations -O2 -specs=3dsx.specs -I"$DEVKITPRO/libctru/include" probe.c -L"$DEVKITPRO/libctru/lib" -lctru -lm -o probe.elf
+          '
+      - name: Package experimental CIA
+        run: |
+          set -eu
+          curl --fail --location --retry 3 https://github.com/3DSGuy/Project_CTR/releases/download/makerom-v0.18.4/makerom-v0.18.4-ubuntu_x86_64.zip -o "$RUNNER_TEMP/makerom.zip"
+          unzip -j "$RUNNER_TEMP/makerom.zip" makerom -d "$RUNNER_TEMP/banner-tools"
+          chmod +x "$RUNNER_TEMP/banner-tools/makerom"
+          python -c 'from PIL import Image; import sys; Image.open("assets/icon.png").convert("RGBA").resize((48,48),Image.Resampling.LANCZOS).save(sys.argv[1])' "$RUNNER_TEMP/laura-banner/probe-icon.png"
+          cd "$RUNNER_TEMP/laura-banner"
+          cat > probe.rsf <<'EOF'
+          BasicInfo:
+            Title: "Laura Banner Test"
+            CompanyCode: "00"
+            ProductCode: "CTR-P-LBTS"
+            ContentType: Application
+            Logo: Homebrew
+          TitleInfo:
+            UniqueId: 0xF17A3
+            Category: Application
+          Option:
+            UseOnSD: true
+            FreeProductCode: true
+            EnableCrypt: false
+            EnableCompress: true
+          SystemControlInfo:
+            SaveDataSize: 0KB
+            StackSize: 0x40000
+          EOF
+          "$RUNNER_TEMP/banner-tools/bannertool" makesmdh -s "Laura Banner Test" -l "Prueba experimental del banner animado" -p "Laura Dev" -i probe-icon.png -f "visible,allow3d,extendedbanner" -o probe.smdh
+          "$RUNNER_TEMP/banner-tools/makerom" -f cia -target t -desc app:4 -exefslogo -o build/Laura_Banner_Test.cia -elf probe.elf -rsf probe.rsf -icon probe.smdh -banner build/banner.bin
+          test -s build/Laura_Banner_Test.cia
+          ls -l build/Laura_Banner_Test.cia
       - uses: actions/upload-artifact@v4
         with:
           name: Laura-banner-native-experimental
           path: |
             ${{ runner.temp }}/laura-banner/build/banner.cgfx
             ${{ runner.temp }}/laura-banner/build/banner.bin
+            ${{ runner.temp }}/laura-banner/build/Laura_Banner_Test.cia
           if-no-files-found: error
