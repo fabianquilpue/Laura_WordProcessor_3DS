@@ -3320,6 +3320,83 @@ namespace
             changeSelectedColor(FORMAT_COLORS[action-230],true);
     }
 
+    // Centro de la tinta de una mayúscula, no de la caja de interlineado.
+    // Se mide una sola vez sobre la fuente del sistema; las seis etiquetas
+    // comparten la misma altura de referencia y la misma línea base.
+    float toolbarCapitalCenter()
+    {
+        static const float center=[]() -> float
+        {
+            const CFNT_s* font=fontGetSystemFont();
+            if(!font) return 15.0f;
+            const TGLP_s* sheet=font->finf.tglp;
+            if(!sheet || !sheet->cellHeight) return 15.0f;
+            const float normalization=30.0f/sheet->cellHeight;
+            const float fallback=sheet->baselinePos*normalization-10.0f;
+            if((sheet->sheetFmt!=GPU_A4 && sheet->sheetFmt!=GPU_A8) ||
+               !sheet->nRows || !sheet->nLines || !sheet->sheetData ||
+               sheet->sheetWidth%8 || sheet->sheetHeight%8)
+                return fallback;
+            CFNT_s* systemFont=fontGetSystemFont();
+            const int index=fontGlyphIndexFromCodePoint(systemFont,'N');
+            if(index<0) return fallback;
+            const int perSheet=sheet->nRows*sheet->nLines;
+            const int sheetIndex=index/perSheet;
+            if(sheetIndex>=sheet->nSheets) return fallback;
+            const int cell=index%perSheet;
+            const int x0=1+(cell%sheet->nRows)*(sheet->cellWidth+1);
+            const int y0=1+(cell/sheet->nRows)*(sheet->cellHeight+1);
+            const charWidthInfo_s* widths=fontGetCharWidthInfo(systemFont,index);
+            if(!widths || x0+widths->glyphWidth>sheet->sheetWidth ||
+               y0+sheet->cellHeight>sheet->sheetHeight) return fallback;
+            const u8* pixels=sheet->sheetData+
+                static_cast<std::size_t>(sheetIndex)*sheet->sheetSize;
+            int first=sheet->cellHeight,last=-1;
+            for(int row=0;row<sheet->cellHeight;++row)
+            {
+                for(int col=0;col<widths->glyphWidth;++col)
+                {
+                    const unsigned x=x0+col,y=y0+row;
+                    const unsigned morton=(x&1u)|((y&1u)<<1)|
+                        ((x&2u)<<1)|((y&2u)<<2)|((x&4u)<<2)|((y&4u)<<3);
+                    const std::size_t pixel=
+                        (static_cast<std::size_t>(y/8)*(sheet->sheetWidth/8)+x/8)*64+morton;
+                    const std::size_t byte=sheet->sheetFmt==GPU_A4?pixel/2:pixel;
+                    if(byte>=sheet->sheetSize) return fallback;
+                    const unsigned alpha=sheet->sheetFmt==GPU_A4
+                        ? ((pixels[byte]>>((pixel&1u)*4))&15u)*17u : pixels[byte];
+                    if(alpha>=64u) { first=std::min(first,row); last=row; }
+                }
+            }
+            if(last<first) return fallback;
+            return (first+last+1.0f)*0.5f*normalization;
+        }();
+        return center;
+    }
+
+    void drawToolbarCapital(const KeyRect& r,const char* label,float scale)
+    {
+        C2D_Text t;
+        C2D_TextParse(&t,textBuffer,label);
+        C2D_TextOptimize(&t);
+        float width=0.0f;
+        C2D_TextGetDimensions(&t,scale,scale,&width,nullptr);
+        float x=r.x+(r.width-width)*0.5f;
+        CFNT_s* font=fontGetSystemFont();
+        if(font && font->finf.tglp && font->finf.tglp->cellHeight)
+        {
+            const int index=fontGlyphIndexFromCodePoint(font,static_cast<u8>(label[0]));
+            const charWidthInfo_s* info=index>=0?fontGetCharWidthInfo(font,index):nullptr;
+            if(info)
+            {
+                const float factor=30.0f*scale/font->finf.tglp->cellHeight;
+                x=r.x+r.width*0.5f-(info->left+info->glyphWidth*0.5f)*factor;
+            }
+        }
+        const float y=r.y+r.height*0.5f-toolbarCapitalCenter()*scale;
+        C2D_DrawText(&t,C2D_WithColor,x,y,0.80f,scale,scale,COLOR_CARBON);
+    }
+
     void drawToolbar()
     {
         for(int i=0;i<7;++i)
@@ -3355,10 +3432,14 @@ namespace
                 case 6: label=""; break;
             }
 
-            drawKey(
-                {x,3,43,21},label,active,
-                i==5?0.46f:0.45f
-            );
+            const KeyRect rect={x,3,43,21};
+            if(i<3)
+            {
+                drawKey(rect,"",active);
+                drawToolbarCapital(rect,label,0.45f);
+            }
+            else
+                drawKey(rect,label,active,i==5?0.46f:0.45f);
 
             if(i==3)
                 drawAlignmentIcon(x+11.0f,8.75f);
