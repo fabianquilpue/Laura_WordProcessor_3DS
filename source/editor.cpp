@@ -217,7 +217,7 @@ namespace
     };
 
     ClipboardData clipboard;
-    enum class ClipboardFeedback { None, Copy, Cut, Paste, Camera, CameraDenied, CameraSaved };
+    enum class ClipboardFeedback { None, Copy, Cut, Paste, Camera, CameraDenied, CameraSaved, DocumentSaved };
     ClipboardFeedback clipboardFeedback=ClipboardFeedback::None;
     u64 clipboardFeedbackStart=0;
     bool clipboardFeedbackFirstFrame=false;
@@ -265,6 +265,9 @@ namespace
     float manualPanX = 0.0f, manualPanY = 0.0f;
     bool manualNavigationHintVisible = true;
     bool saveNameConfirmationOpen = false;
+    bool emptySaveNotice=false;
+    u64 emptySaveNoticeStart=0;
+    constexpr u64 EMPTY_SAVE_NOTICE_MS=1800,EMPTY_SAVE_SLIDE_IN_MS=240,EMPTY_SAVE_SLIDE_OUT_MS=200;
     bool saveNameJustOpened = false;
     std::string pendingSaveName;
     int saveNameSelection = 1;
@@ -353,6 +356,7 @@ namespace
     }
     bool searchReplaceOpen=false;
     int searchFocus=0; // Search field, replacement field, previous, next, replace, replace all.
+    int searchTouchArmed=-1;
     int searchActionForFocus()
     {
         constexpr int actions[]={320,321,322,323,324,326};
@@ -360,6 +364,7 @@ namespace
     }
     void moveSearchFocus(u32 directions)
     {
+        searchTouchArmed=-1;
         if(directions&KEY_UP)
             searchFocus=searchFocus>=4?searchFocus-2:searchFocus>=2?1:0;
         else if(directions&KEY_DOWN)
@@ -371,6 +376,7 @@ namespace
     {
         searchReplaceOpen=open;
         if(open) searchFocus=0;
+        searchTouchArmed=-1;
         searchSlide.set(open,osGetTime(),open?240:200);
         menuTouchLatch=(hidKeysHeld()&KEY_TOUCH)!=0;
     }
@@ -422,7 +428,7 @@ namespace
             {"No se pudo abrir el archivo","Could not open the file"},{"Archivo demasiado grande","File is too large"},
             {"Lectura incompleta","Incomplete read"},{"El archivo no parece ser RTF válido","The file does not appear to be a valid RTF document"},
             {"Documento recuperado","Document recovered"},{"No se pudo acceder a la carpeta Laura","Could not access the Laura folder"},
-            {"Nombre del archivo","File name"},{"El nombre no puede estar vacío","The file name cannot be empty"},
+            {"Nombre del archivo","File name"},
             {"No se pudo recuperar el documento","Could not recover the document"},{"ABRIR DOCUMENTO","OPEN DOCUMENT"},
             {"A: seleccionar   B: volver","A: select     B: back"},{"A: confirmar     B: cancelar","A: confirm     B: cancel"},
             {"RECUPERAR DOCUMENTO","RECOVER DOCUMENT"},{"Laura detectó un cierre inesperado.","Laura detected an unexpected shutdown."},
@@ -2889,13 +2895,18 @@ namespace
                                scale,textColor,std::min(0.9999f,depth+layer));
     }
 
+    u32 actionFocusFace()
+    {
+        const float pulse=0.5f+0.5f*std::sin(static_cast<float>(osGetTime()%1200)*6.2831853f/1200.0f);
+        return C2D_Color32(155+static_cast<int>(40*pulse),190+static_cast<int>(25*pulse),
+                           160+static_cast<int>(35*pulse),255);
+    }
+
     // Shared document-action style: integrated bevel, no projected shadow.
     void drawActionButton(float x,float y,float w,float h,const char* label,
                           bool focused,bool enabled=true,float depth=0.74f)
     {
-        const float pulse=0.5f+0.5f*std::sin(static_cast<float>(osGetTime()%1200)*6.2831853f/1200.0f);
-        const u32 face=enabled && focused?C2D_Color32(155+static_cast<int>(40*pulse),
-            190+static_cast<int>(25*pulse),160+static_cast<int>(35*pulse),255):COLOR_TECLA;
+        const u32 face=enabled && focused?actionFocusFace():COLOR_TECLA;
         drawRaisedButton(x,y,w,h,label,face,enabled?COLOR_CARBON:COLOR_SECUNDARIO,0.40f,depth);
         if(enabled && focused)
         {
@@ -3016,11 +3027,9 @@ namespace
         {
             const bool focused=searchFocus==index;
             const float edge=focused?2.0f:1.8f;
-            const float pulse=0.5f+0.5f*std::sin(static_cast<float>(osGetTime()%1200)*6.2831853f/1200.0f);
-            const u32 border=focused?C2D_Color32(67+static_cast<int>(15*pulse),
-                90+static_cast<int>(35*pulse),70+static_cast<int>(15*pulse),255):COLOR_INFO_BORDE;
+            const u32 border=focused?C2D_Color32(67,90,70,255):COLOR_INFO_BORDE;
             drawBoldText(title,20.0f,y-15.0f,0.42f,COLOR_CARBON);
-            C2D_DrawRectSolid(18,y,0.70f,284,30,COLOR_BLANCO);
+            C2D_DrawRectSolid(18,y,0.70f,284,30,focused?actionFocusFace():COLOR_BLANCO);
             C2D_DrawRectSolid(18,y,0.71f,284,edge,border);
             C2D_DrawRectSolid(18,y+30-edge,0.71f,284,edge,border);
             C2D_DrawRectSolid(18,y+edge,0.71f,edge,30-2*edge,border);
@@ -5270,15 +5279,20 @@ namespace
         swkbdSetButton(&keyboardState,SWKBD_BUTTON_LEFT,mainMenuEnglish?"Cancel":"Cancelar",false);
         swkbdSetButton(&keyboardState,SWKBD_BUTTON_RIGHT,mainMenuEnglish?"OK":"Aceptar",true);
         swkbdSetHintText(&keyboardState,uiText("Nombre del archivo"));
+        swkbdSetValidation(&keyboardState,SWKBD_ANYTHING,0,0);
         const SwkbdButton result=swkbdInputText(&keyboardState,input,sizeof(input));
+        menuTouchLatch=(hidKeysHeld()&KEY_TOUCH)!=0;
+        activeTouchKey=-1; nextRepeatTime=0;
         if(result!=SWKBD_BUTTON_CONFIRM) return false;
         std::string name=input;
         while(!name.empty() && std::isspace(static_cast<unsigned char>(name.front()))) name.erase(name.begin());
         while(!name.empty() && std::isspace(static_cast<unsigned char>(name.back()))) name.pop_back();
         if(name.empty())
         {
-            fileBrowserMessage="El nombre no puede estar vacío";
-            mainMenuNotice=true;
+            mainMenuNotice=false;
+            emptySaveNotice=true;
+            emptySaveNoticeStart=osGetTime();
+            confirmSlide.set(true,emptySaveNoticeStart,EMPTY_SAVE_SLIDE_IN_MS);
             return false;
         }
         for(char& ch:name)
@@ -5323,6 +5337,7 @@ namespace
         saveNameExists=false;
         mainMenuOpen=true;
         mainMenuNotice=!saved;
+        if(saved) showClipboardFeedback(ClipboardFeedback::DocumentSaved);
         menuTouchLatch=(hidKeysHeld()&KEY_TOUCH)!=0;
         if(saved && fileBrowserOpen) closeFileBrowser();
     }
@@ -5617,7 +5632,8 @@ namespace
         constexpr int side=26;
         const bool saved=clipboardFeedback==ClipboardFeedback::CameraSaved;
         const bool camera=clipboardFeedback==ClipboardFeedback::Camera || saved;
-        const int displaySide=(camera||denied)?32:side;
+        const bool documentSaved=clipboardFeedback==ClipboardFeedback::DocumentSaved;
+        const int displaySide=(camera||denied||documentSaved)?32:side;
         const float top=120.0f-displaySide*0.5f;
         constexpr float labelScale=0.50f,gap=7.0f,padding=7.0f;
         const char* label=mainMenuEnglish?"Capture Saved":"Captura guardada";
@@ -5640,8 +5656,8 @@ namespace
         using Mask=std::array<std::array<bool,side>,side>;
         static const auto masks=[]()
         {
-            std::array<Mask,5> result{};
-            for(int type=0;type<5;++type)
+            std::array<Mask,6> result{};
+            for(int type=0;type<6;++type)
                 for(int y=0;y<side;++y)
                     for(int x=0;x<side;++x)
                     {
@@ -5675,6 +5691,14 @@ namespace
                             mark=line(-4,-9,-9,-9)||line(-9,-9,-9,11)||line(-9,11,9,11)||
                                  line(9,11,9,-9)||line(9,-9,4,-9)||rect(-4,-11.5f,8,5.5f)||
                                  line(-5,-1,5,-1)||line(-5,4,5,4);
+                        else if(type==5)
+                        {
+                            const bool body=px>=-11 && px<=11 && py>=-11 && py<=11 && px+py>=-18;
+                            const bool shutter=px>=-5 && px<=7 && py<=-3;
+                            const bool labelArea=px>=-7 && px<=7 && py>=2 && py<=9;
+                            const bool shutterSlot=px>=2 && px<=4 && py>=-10 && py<=-5;
+                            mark=(body && !shutter && !labelArea) || (body && shutterSlot);
+                        }
                         else
                         {
                             const float radius=std::sqrt(px*px+(py-1)*(py-1));
@@ -5687,7 +5711,8 @@ namespace
                     }
             return result;
         }();
-        const auto& mask=masks[static_cast<int>(saved?ClipboardFeedback::Camera:clipboardFeedback)-1];
+        const int maskIndex=documentSaved?5:static_cast<int>(saved?ClipboardFeedback::Camera:clipboardFeedback)-1;
+        const auto& mask=masks[maskIndex];
         for(int y=0;y<side;++y)
             for(int x=0;x<side;)
             {
@@ -6525,13 +6550,16 @@ namespace
     {
         std::string& target=searching?searchText:replaceText;
         char input[256]={0};
-        const std::size_t copyLength=std::min(target.size(),sizeof(input)-1);
-        std::memcpy(input,target.data(),copyLength);
-
         SwkbdState keyboardState;
-        swkbdInit(&keyboardState,SWKBD_TYPE_NORMAL,1,255);
+        swkbdInit(&keyboardState,SWKBD_TYPE_NORMAL,2,255);
+        swkbdSetButton(&keyboardState,SWKBD_BUTTON_LEFT,mainMenuEnglish?"Cancel":"Cancelar",false);
+        swkbdSetButton(&keyboardState,SWKBD_BUTTON_RIGHT,mainMenuEnglish?"OK":"Aceptar",true);
+        swkbdSetValidation(&keyboardState,SWKBD_ANYTHING,0,0);
         swkbdSetHintText(&keyboardState,uiText(searching?"Texto que deseas buscar":"Texto de reemplazo"));
+        if(!target.empty()) swkbdSetInitialText(&keyboardState,target.c_str());
         const SwkbdButton result=swkbdInputText(&keyboardState,input,sizeof(input));
+        menuTouchLatch=(hidKeysHeld()&KEY_TOUCH)!=0;
+        activeTouchKey=-1; nextRepeatTime=0;
         if(result==SWKBD_BUTTON_CONFIRM)
         {
             target=input;
@@ -6565,7 +6593,7 @@ namespace
     }
     bool confirmationVisible()
     {
-        return captureModalVisible() || saveNameConfirmationOpen || fileOpenConfirmationOpen || confirmationAction!=0;
+        return emptySaveNotice || captureModalVisible() || saveNameConfirmationOpen || fileOpenConfirmationOpen || confirmationAction!=0;
     }
     void drawCaptureConfirmation()
     {
@@ -6619,8 +6647,16 @@ namespace
             drawRaisedButton(105,143,110,35,mainMenuEnglish?"OK":"Aceptar",C2D_Color32(78,145,94,255),COLOR_BLANCO,0.50f,0.995f);
         }
     }
+    void drawEmptySaveNotice()
+    {
+        drawFullScreenPanel(0.96f);
+        drawCenteredText(mainMenuEnglish?"You cannot enter":"No puedes introducir",160,105,0.50f,COLOR_CARBON,0.99f);
+        drawCenteredText(mainMenuEnglish?"an empty file name.":"un nombre vacío.",160,123,0.50f,COLOR_CARBON,0.99f);
+    }
+
     void syncConfirmationSlide(u64 now)
     {
+        if(emptySaveNotice) return;
         if(confirmationVisible() && pendingConfirmationChoice==-2 && confirmSlide.to==0.0f)
             confirmSlide.set(true,now,240);
         else if(!confirmationVisible() && pendingConfirmationChoice==-2)
@@ -6684,7 +6720,7 @@ namespace
         if(confirmRight>0 && confirmationVisible())
         {
             clipBottomRegion(0,0,confirmRight,240);
-            drawSlidingPanel(captureModalVisible()?drawCaptureConfirmation:saveNameConfirmationOpen?drawSaveNameConfirmation:
+            drawSlidingPanel(emptySaveNotice?drawEmptySaveNotice:captureModalVisible()?drawCaptureConfirmation:saveNameConfirmationOpen?drawSaveNameConfirmation:
                 fileOpenConfirmationOpen?drawFileOpenConfirmation:drawConfirmationDialog,
                 confirmRight-320,0);
         }
@@ -6941,7 +6977,11 @@ namespace
         else if(selected==2)
         {
             if(currentFilePath.empty()) beginSaveAs();
-            else if(saveDocumentToPath(currentFilePath)) mainMenuNotice=false;
+            else if(saveDocumentToPath(currentFilePath))
+            {
+                mainMenuNotice=false;
+                showClipboardFeedback(ClipboardFeedback::DocumentSaved);
+            }
             else mainMenuNotice=true;
         }
         else if(selected==3)
@@ -7023,6 +7063,7 @@ namespace
         }
         if(searchReplaceOpen && key>=320 && key<=326)
         {
+            searchTouchArmed=-1;
             if(key!=325) searchFocus=key==326?5:key-320;
             if(key==320) editSearchField(true);
             else if(key==321) editSearchField(false);
@@ -7170,6 +7211,7 @@ namespace
 
         if(key<0)
         {
+            if(searchReplaceOpen && (hidKeysDown()&KEY_TOUCH)) searchTouchArmed=-1;
             activeTouchKey=-1;
             nextRepeatTime=0;
             return;
@@ -7182,6 +7224,12 @@ namespace
             if(((key>=201 && key<=280) || key>=300) && !(hidKeysDown()&KEY_TOUCH)) return;
             activeTouchKey=key;
 
+            if(searchReplaceOpen && (key==320 || key==321) && searchTouchArmed!=key)
+            {
+                searchFocus=key-320;
+                searchTouchArmed=key;
+                return;
+            }
             activateKeyboardKey(key,shift,alt);
             if(key>=0 && key<100) { virtualShift=false; virtualAltGr=false; }
             else if(key==101 || key==103 || key==104) { virtualShift=false; virtualAltGr=false; }
@@ -7459,6 +7507,8 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
     manualPage=0;
     manualPanX=manualPanY=0.0f;
     saveNameConfirmationOpen=false;
+    emptySaveNotice=false; emptySaveNoticeStart=0;
+    searchTouchArmed=-1;
     saveNameJustOpened=false;
     pendingSaveName.clear();
     saveNameSelection=1;
@@ -7512,6 +7562,20 @@ void Editor_Run()
         {
             if(captureAllowed(now)) takeDocumentCapture();
             else showClipboardFeedback(ClipboardFeedback::CameraDenied);
+            drawEditor(shift,alt); continue;
+        }
+
+        if(emptySaveNotice)
+        {
+            const u64 elapsed=now-emptySaveNoticeStart;
+            if(elapsed>=EMPTY_SAVE_NOTICE_MS)
+            {
+                emptySaveNotice=false;
+                confirmSlide.snap(false);
+                beginSaveAs();
+            }
+            else if(elapsed>=EMPTY_SAVE_NOTICE_MS-EMPTY_SAVE_SLIDE_OUT_MS && confirmSlide.to!=0.0f)
+                confirmSlide.set(false,now,EMPTY_SAVE_SLIDE_OUT_MS);
             drawEditor(shift,alt); continue;
         }
 
@@ -7726,9 +7790,9 @@ void Editor_Run()
             if(pressed&(KEY_UP|KEY_DOWN|KEY_LEFT|KEY_RIGHT))
                 moveSearchFocus(pressed);
             else if(pressed&KEY_A) activateKeyboardKey(searchActionForFocus(),shift,alt);
-            else if(pressed&KEY_R) { searchFocus=3; findNextSearchMatch(); }
-            else if(pressed&KEY_ZR) { searchFocus=4; replaceCurrentSearchMatch(); }
-            else if(pressed&KEY_Y) { searchFocus=5; replaceAllSearchMatches(); }
+            else if(pressed&KEY_R) { searchTouchArmed=-1; searchFocus=3; findNextSearchMatch(); }
+            else if(pressed&KEY_ZR) { searchTouchArmed=-1; searchFocus=4; replaceCurrentSearchMatch(); }
+            else if(pressed&KEY_Y) { searchTouchArmed=-1; searchFocus=5; replaceAllSearchMatches(); }
             else processTouch(shift,alt);
             drawEditor(shift,alt);
             continue;
@@ -7961,7 +8025,7 @@ void Editor_Run()
             drawEditor(false,false);
             continue;
         }
-        if(saveNameConfirmationOpen)
+        if(saveNameConfirmationOpen || emptySaveNotice)
         {
             saveNameJustOpened=false;
             drawEditor(false,false); continue;
