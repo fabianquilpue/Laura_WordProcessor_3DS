@@ -1,4 +1,5 @@
 #include "editor.hpp"
+#include "capture.hpp"
 
 #include <3ds.h>
 #include <citro2d.h>
@@ -216,10 +217,16 @@ namespace
     };
 
     ClipboardData clipboard;
-    enum class ClipboardFeedback { None, Copy, Cut, Paste };
+    enum class ClipboardFeedback { None, Copy, Cut, Paste, Camera, CameraDenied };
     ClipboardFeedback clipboardFeedback=ClipboardFeedback::None;
     u64 clipboardFeedbackStart=0;
     bool clipboardFeedbackFirstFrame=false;
+    enum class CaptureStage { None, Preview, Confirm, Collision, Invalid, Error, AlbumError };
+    CaptureStage captureStage=CaptureStage::None;
+    std::vector<u8> capturePixels;
+    std::string captureName;
+    u64 capturePreviewStart=0;
+    int captureSelection=1,captureTouchArmed=-1;
     void showClipboardFeedback(ClipboardFeedback operation)
     {
         clipboardFeedback=operation;
@@ -2431,7 +2438,7 @@ namespace
     }
 
     void drawStyledLine(std::size_t start,std::size_t end,float x,float y,
-                        float extraSpace,float lineHeight,const GlyphMetrics& metrics)
+                        float extraSpace,float lineHeight,const GlyphMetrics& metrics,bool clean=false)
     {
         const float baselineY=y+metrics.ascent;
         const float underlineY=std::round(baselineY+1.0f);
@@ -2448,7 +2455,7 @@ namespace
         }
         auto backgroundAt=[&](const GlyphRun& g)
         {
-            if(hasSelection && g.p>=selectionStart() && g.p<selectionEnd())
+            if(!clean && hasSelection && g.p>=selectionStart() && g.p<selectionEnd())
             {
                 if(searchReplaceOpen && searchMatchStart!=std::string::npos)
                     return C2D_Color32(255,232,65,255);
@@ -2473,7 +2480,7 @@ namespace
             const auto ch=document.substr(g.p,nextUTF8(document,g.p)-g.p);
             if(ch=="\t")
             {
-                if(showParagraphMarks) drawTabMark(g.left,y,g.right-g.left);
+                if(!clean && showParagraphMarks) drawTabMark(g.left,y,g.right-g.left);
                 continue;
             }
             const float scale=TEXT_SCALE*(std::max(MIN_FONT_SIZE,std::min(MAX_FONT_SIZE,g.style.size))/12.0f);
@@ -2590,7 +2597,7 @@ namespace
         return x;
     }
 
-    void drawDocument()
+    void drawDocument(bool clean=false)
     {
         // drawEditor ya prepara las líneas una vez por cuadro. Evita repetir el análisis
         // completo del documento, especialmente costoso en RTF extensos.
@@ -2616,14 +2623,15 @@ namespace
                 drawText(marker.c_str(),markerX+getNumberedListMarkerWidth(a)-6.0f-markerTextWidth,y+0.5f,0.48f,COLOR_CARBON,0.80f);
             }
             const auto lineMetrics=visualLineGlyphMetrics(li);
-            drawStyledLine(a,b,x,y,extraSpace,lineHeight,lineMetrics);
+            drawStyledLine(a,b,x,y,extraSpace,lineHeight,lineMetrics,clean);
 
-            if(showParagraphMarks && b<document.size() &&
+            if(!clean && showParagraphMarks && b<document.size() &&
                (document[b]=='\n' || document[b]=='\v' || document[b]=='\f'))
                 drawParagraphMark(document[b],x+lineWidth+2.0f,y,lineHeight,y+lineMetrics.ascent);
 
         }
 
+        if(clean) return;
         const std::size_t line=findCursorLine();
 
         if(line>=firstVisibleLine &&
@@ -5225,6 +5233,8 @@ namespace
         SwkbdState keyboardState;
         char input[64]={0};
         swkbdInit(&keyboardState,SWKBD_TYPE_NORMAL,2,48);
+        swkbdSetButton(&keyboardState,SWKBD_BUTTON_LEFT,mainMenuEnglish?"Cancel":"Cancelar",false);
+        swkbdSetButton(&keyboardState,SWKBD_BUTTON_RIGHT,mainMenuEnglish?"OK":"Aceptar",true);
         swkbdSetHintText(&keyboardState,uiText("Nombre del archivo"));
         const SwkbdButton result=swkbdInputText(&keyboardState,input,sizeof(input));
         if(result!=SWKBD_BUTTON_CONFIRM) return false;
@@ -5571,8 +5581,9 @@ namespace
             return;
         }
         const u8 alpha=static_cast<u8>(255u*(duration-elapsed)/duration);
-        const u32 ink=C2D_Color32(76,105,80,alpha);
-        const u32 paper=C2D_Color32(255,255,255,alpha);
+        const bool denied=clipboardFeedback==ClipboardFeedback::CameraDenied;
+        const u32 ink=denied?C2D_Color32(119,119,119,alpha):C2D_Color32(76,105,80,alpha);
+        const u32 paper=denied?C2D_Color32(217,217,217,alpha):C2D_Color32(255,255,255,alpha);
         constexpr int side=26;
         constexpr float left=200.0f-side*0.5f,top=120.0f-side*0.5f;
         // Rasterize the compact icon once into non-overlapping horizontal runs.
@@ -5580,8 +5591,8 @@ namespace
         using Mask=std::array<std::array<bool,side>,side>;
         static const auto masks=[]()
         {
-            std::array<Mask,3> result{};
-            for(int type=0;type<3;++type)
+            std::array<Mask,5> result{};
+            for(int type=0;type<5;++type)
                 for(int y=0;y<side;++y)
                     for(int x=0;x<side;++x)
                     {
@@ -5611,10 +5622,18 @@ namespace
                                     line(-5,sign*5,11,-sign*10);
                             }
                         }
-                        else
+                        else if(type==2)
                             mark=line(-4,-9,-9,-9)||line(-9,-9,-9,11)||line(-9,11,9,11)||
                                  line(9,11,9,-9)||line(9,-9,4,-9)||rect(-4,-11.5f,8,5.5f)||
                                  line(-5,-1,5,-1)||line(-5,4,5,4);
+                        else
+                        {
+                            const float radius=std::sqrt(px*px+(py-1)*(py-1));
+                            mark=line(-11,-6,-5,-6)||line(-5,-6,-3,-10)||line(-3,-10,3,-10)||
+                                 line(3,-10,5,-6)||line(5,-6,11,-6)||line(11,-6,11,9)||
+                                 line(11,9,-11,9)||line(-11,9,-11,-6)||std::fabs(radius-4.5f)<=1.0f;
+                            if(type==4) mark=mark||line(-11,-11,11,11);
+                        }
                         result[type][y][x]=mark;
                     }
             return result;
@@ -5629,6 +5648,71 @@ namespace
                 C2D_DrawRectSolid(left+x,top+y,0.995f,end-x,1.0f,mark?ink:paper);
                 x=end;
             }
+    }
+
+    bool captureModalVisible()
+    {
+        return captureStage!=CaptureStage::None && captureStage!=CaptureStage::Preview;
+    }
+    void discardCapture()
+    {
+        captureStage=CaptureStage::None;
+        capturePixels.clear(); captureName.clear(); captureTouchArmed=-1;
+        menuTouchLatch=(hidKeysHeld()&KEY_TOUCH)!=0;
+    }
+    void requestCaptureName()
+    {
+        SwkbdState keyboardState; char input[128]={0};
+        swkbdInit(&keyboardState,SWKBD_TYPE_NORMAL,2,48);
+        swkbdSetButton(&keyboardState,SWKBD_BUTTON_LEFT,mainMenuEnglish?"Cancel":"Cancelar",false);
+        swkbdSetButton(&keyboardState,SWKBD_BUTTON_RIGHT,mainMenuEnglish?"OK":"Aceptar",true);
+        swkbdSetHintText(&keyboardState,mainMenuEnglish?"Screenshot name":"Nombre de la captura");
+        if(!captureName.empty()) swkbdSetInitialText(&keyboardState,captureName.c_str());
+        if(swkbdInputText(&keyboardState,input,sizeof(input))!=SWKBD_BUTTON_CONFIRM)
+        { discardCapture(); return; }
+        if(!Capture_NormalizeName(input,captureName)) captureStage=CaptureStage::Invalid;
+        else if(Capture_NameExists(captureName)) captureStage=CaptureStage::Collision;
+        else captureStage=CaptureStage::Confirm;
+        captureSelection=1; captureTouchArmed=-1;
+        menuTouchLatch=(hidKeysHeld()&KEY_TOUCH)!=0;
+    }
+    bool captureAllowed(u64 now)
+    {
+        return captureStage==CaptureStage::None && !mainMenuOpen && !manualOpen && !aboutOpen &&
+            !searchReplaceOpen && !fileBrowserOpen && !saveNameConfirmationOpen &&
+            !fileOpenConfirmationOpen && confirmationAction==0 && pendingConfirmationChoice==-2 &&
+            !mainMenuFadeActive && !manualFadeMode && !formatDropdown && !dropdownFading(now) &&
+            !startSlide.moving(now) && !formatSlide.moving(now) && !searchSlide.moving(now) &&
+            !browserSlide.moving(now) && !confirmSlide.moving(now);
+    }
+    void takeDocumentCapture()
+    {
+        if(!C3D_FrameBegin(C3D_FRAME_SYNCDRAW))
+        { showClipboardFeedback(ClipboardFeedback::CameraDenied); return; }
+        C2D_TextBufClear(textBuffer);
+        C2D_TargetClear(topScreen,COLOR_CREMA); C2D_SceneBegin(topScreen);
+        drawPage(); drawDocument(true);
+        C3D_FrameEnd(0);
+        if(!Capture_ReadTop(topScreen,capturePixels))
+        { showClipboardFeedback(ClipboardFeedback::CameraDenied); return; }
+        captureName.clear(); captureStage=CaptureStage::Preview; capturePreviewStart=osGetTime();
+        showClipboardFeedback(ClipboardFeedback::Camera);
+    }
+    void finishCaptureChoice(int choice)
+    {
+        const auto previous=captureStage;
+        if(previous==CaptureStage::Confirm)
+        {
+            if(choice!=0){discardCapture();return;}
+            const auto result=Capture_Save(capturePixels,captureName);
+            if(result==CaptureResult::Exists){captureStage=CaptureStage::Collision;return;}
+            if(result==CaptureResult::Saved){discardCapture();return;}
+            captureStage=result==CaptureResult::AlbumError?CaptureStage::AlbumError:CaptureStage::Error;
+            showClipboardFeedback(ClipboardFeedback::CameraDenied); return;
+        }
+        if((previous==CaptureStage::Collision || previous==CaptureStage::Invalid) && choice==0)
+        { requestCaptureName(); return; }
+        discardCapture();
     }
 
     void drawSizeIndicator(u64 now)
@@ -6076,6 +6160,7 @@ namespace
             }
         }
 
+        drawClipboardFeedback(osGetTime());
         std::vector<std::vector<ManualRun>> paragraphs;
         if(!mainMenuEnglish)
         {
@@ -6083,6 +6168,7 @@ namespace
                 {{"«",COLOR_CARBON,false,false,false},{"Laura",COLOR_LAURA,true,false,false},{"» es un procesador de textos diseñado para Nintendo 3DS. Posee herramientas esenciales para la edición básica de texto: ",COLOR_CARBON,false,false,false},{"negrita",COLOR_CARBON,true,false,false},{", ",COLOR_CARBON,false,false,false},{"cursiva",COLOR_CARBON,false,true,false},{", ",COLOR_CARBON,false,false,false},{"subrayado",COLOR_CARBON,false,false,true},{", alineación, interlineado, tamaño, color y tipo de fuente, entre otras. Sus archivos se exportan en formato RTF (Rich Text Format).",COLOR_CARBON,false,false,false}},
                 {{"Este software ha sido diseñado ergonómicamente en torno a la consola, contando con un teclado táctil de tres capas y funciones de acceso rápido mediante botones físicos.",COLOR_CARBON,false,false,false}},
                 {{"Los botones ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" y ",COLOR_CARBON,false,false,false},{"ZL",COLOR_NARANJA,true,false,false},{" sirven como ",COLOR_CARBON,false,false,false},{"modificadores",COLOR_NARANJA,true,false,false},{", tanto para el teclado como para los botones. El diagrama superior muestra las funciones disponibles.",COLOR_CARBON,false,false,false}},
+                {{"L + START",COLOR_NARANJA,true,false,false},{" captura la pantalla superior sin barras de información ni marcas de edición. Está disponible en el editor y el menú principal de Formato. Nombra y confirma la imagen para exportarla al álbum y a /3ds/Laura/Capturas. No se sobrescriben fotografías.",COLOR_CARBON,false,false,false}},
                 {{"Laura admite tamaños de 8 a 48 puntos. Al importar un RTF, los tamaños fuera de ese rango se ajustan al límite correspondiente, lo que puede cambiar su apariencia. Los archivos exportados se guardan automáticamente en /3ds/Laura de la tarjeta SD.",COLOR_CARBON,false,false,false}},
              };
         }
@@ -6092,6 +6178,7 @@ namespace
                 {{"«",COLOR_CARBON,false,false,false},{"Laura",COLOR_LAURA,true,false,false},{"» is a word processor designed for the Nintendo 3DS. It includes essential tools for basic text editing: ",COLOR_CARBON,false,false,false},{"bold",COLOR_CARBON,true,false,false},{", ",COLOR_CARBON,false,false,false},{"italic",COLOR_CARBON,false,true,false},{", ",COLOR_CARBON,false,false,false},{"underline",COLOR_CARBON,false,false,true},{", alignment, line spacing, font size, color and typeface, among others. Documents are exported in RTF (Rich Text Format).",COLOR_CARBON,false,false,false}},
                 {{"This software has been ergonomically designed around the console. It features a three-layer touch keyboard and quick-access functions through physical buttons.",COLOR_CARBON,false,false,false}},
                 {{"The ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" and ",COLOR_CARBON,false,false,false},{"ZL",COLOR_NARANJA,true,false,false},{" buttons act as ",COLOR_CARBON,false,false,false},{"modifiers",COLOR_NARANJA,true,false,false},{" for both the keyboard and physical controls. The upper diagram shows the available functions.",COLOR_CARBON,false,false,false}},
+                {{"L + START",COLOR_NARANJA,true,false,false},{" captures the upper screen without information bars or editing marks. Available in the editor and the main Format menu. Name and confirm the image to export it to the album and /3ds/Laura/Capturas. Photos are never overwritten.",COLOR_CARBON,false,false,false}},
                 {{"Laura supports font sizes from 8 to 48 points. When importing an RTF, sizes outside this range are adjusted to the nearest limit, which may change its appearance. Exported files are automatically saved in /3ds/Laura on the SD card.",COLOR_CARBON,false,false,false}},
              };
         }
@@ -6288,6 +6375,7 @@ namespace
         drawAboutCentered(mainMenuEnglish?"Minimalist word processor for the Nintendo 3DS.":"Procesador de texto minimalista para Nintendo 3DS",200.0f,177.0f,0.58f);
         if(fadeAlpha>0) C2D_DrawRectSolid(0,0,0.99f,400,240,C2D_Color32(0,0,0,fadeAlpha));
 
+        drawClipboardFeedback(osGetTime());
         std::vector<std::vector<ManualRun>> paragraphs;
         if(!mainMenuEnglish)
         {
@@ -6408,7 +6496,59 @@ namespace
     }
     bool confirmationVisible()
     {
-        return saveNameConfirmationOpen || fileOpenConfirmationOpen || confirmationAction!=0;
+        return captureModalVisible() || saveNameConfirmationOpen || fileOpenConfirmationOpen || confirmationAction!=0;
+    }
+    void drawCaptureConfirmation()
+    {
+        drawFullScreenPanel(0.96f);
+        if(captureStage==CaptureStage::Confirm)
+        {
+            drawCenteredText(uiText("CONFIRMAR"),160,23,0.58f,COLOR_LAURA,0.99f);
+            const float scale=std::min(0.52f,284.0f/std::max(1.0f,measureTextWidthAtScale(captureName,0.52f)));
+            drawCenteredText(captureName.c_str(),160,68,scale,COLOR_CARBON,0.99f);
+            drawCenteredText(mainMenuEnglish?"Is this correct?":"¿Está correcto?",160,100,0.48f,COLOR_CARBON,0.99f);
+            const float pulse=0.5f+0.5f*std::sin(static_cast<float>(osGetTime()%1200)*6.2831853f/1200.0f);
+            const u8 glow=static_cast<u8>(35.0f+70.0f*pulse);
+            const float x=captureSelection==0?57.0f:191.0f;
+            const u32 yes=captureSelection==0?C2D_Color32(70+glow/5,150+glow/3,91+glow/4,255):C2D_Color32(78,145,94,255);
+            const u32 no=captureSelection==1?C2D_Color32(190+glow/4,68+glow/6,68+glow/6,255):C2D_Color32(190,82,82,255);
+            drawRaisedButton(57,142.5f,72,35,uiText("Sí"),yes,COLOR_BLANCO,0.50f,0.995f);
+            drawRaisedButton(191,142.5f,72,35,uiText("No"),no,COLOR_BLANCO,0.50f,0.995f);
+            C2D_DrawRectSolid(x-3,139.5f,0.99985f,78,2,COLOR_CARBON);
+            C2D_DrawRectSolid(x-3,178.5f,0.99985f,78,2,COLOR_CARBON);
+            C2D_DrawRectSolid(x-3,139.5f,0.99985f,2,41,COLOR_CARBON);
+            C2D_DrawRectSolid(x+73,139.5f,0.99985f,2,41,COLOR_CARBON);
+            drawCenteredText(uiText("A: confirmar     B: cancelar"),160,212,NAVIGATION_HINT_SCALE,COLOR_LAURA,0.99f);
+        }
+        else
+        {
+            const char* line1;const char* line2;const char* line3="";
+            if(captureStage==CaptureStage::Collision)
+            {
+                line1=mainMenuEnglish?"The file name already exists.":"El nombre de archivo ya existe.";
+                line2=mainMenuEnglish?"Enter a new name for":"Introduce un nuevo nombre";
+                line3=mainMenuEnglish?"your screenshot.":"para tu captura de pantalla.";
+            }
+            else if(captureStage==CaptureStage::Invalid)
+            {
+                line1=mainMenuEnglish?"Invalid file name.":"Nombre de archivo no válido.";
+                line2=mainMenuEnglish?"Enter a new name.":"Introduce un nuevo nombre.";
+            }
+            else if(captureStage==CaptureStage::AlbumError)
+            {
+                line1=mainMenuEnglish?"Screenshot saved in Laura.":"Captura guardada en Laura.";
+                line2=mainMenuEnglish?"Could not export to the album.":"No se pudo exportar al álbum.";
+            }
+            else
+            {
+                line1=mainMenuEnglish?"Could not save screenshot.":"No se pudo guardar la captura.";
+                line2=mainMenuEnglish?"Check the SD card.":"Comprueba la tarjeta SD.";
+            }
+            drawCenteredText(line1,160,60,0.48f,COLOR_CARBON,0.99f);
+            drawCenteredText(line2,160,83,0.48f,COLOR_CARBON,0.99f);
+            if(line3[0])drawCenteredText(line3,160,106,0.48f,COLOR_CARBON,0.99f);
+            drawRaisedButton(105,143,110,35,mainMenuEnglish?"OK":"Aceptar",C2D_Color32(78,145,94,255),COLOR_BLANCO,0.50f,0.995f);
+        }
     }
     void syncConfirmationSlide(u64 now)
     {
@@ -6475,7 +6615,7 @@ namespace
         if(confirmRight>0 && confirmationVisible())
         {
             clipBottomRegion(0,0,confirmRight,240);
-            drawSlidingPanel(saveNameConfirmationOpen?drawSaveNameConfirmation:
+            drawSlidingPanel(captureModalVisible()?drawCaptureConfirmation:saveNameConfirmationOpen?drawSaveNameConfirmation:
                 fileOpenConfirmationOpen?drawFileOpenConfirmation:drawConfirmationDialog,
                 confirmRight-320,0);
         }
@@ -6504,6 +6644,7 @@ namespace
         if(saveNameConfirmationOpen)
         {
             drawSaveNameConfirmationTop();
+            drawClipboardFeedback(osGetTime());
             C2D_TargetClear(bottomScreen,COLOR_CREMA); C2D_SceneBegin(bottomScreen);
             drawBottomScreen(shift,alt);
             C3D_FrameEnd(0);
@@ -6559,8 +6700,8 @@ namespace
                 drawInfoBars();
             }
             drawSizeIndicator(osGetTime());
-            drawClipboardFeedback(osGetTime());
         }
+        drawClipboardFeedback(osGetTime());
 
         const u64 fadeNow=osGetTime();
         const u64 fadeElapsed=fadeNow-mainMenuFadeStart;
@@ -7161,6 +7302,7 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
     clipboardFeedback=ClipboardFeedback::None;
     clipboardFeedbackFirstFrame=false;
     clipboardFeedbackStart=0;
+    captureStage=CaptureStage::None; capturePixels.clear(); captureName.clear();
 
     boldEnabled=italicEnabled=underlineEnabled=false;
 
@@ -7291,6 +7433,9 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
     return true;
 }
 
+void Editor_RejectCapture() { showClipboardFeedback(ClipboardFeedback::CameraDenied); }
+void Editor_DrawCaptureFeedback() { drawClipboardFeedback(osGetTime()); }
+
 bool Editor_IsEnglish()
 {
     return mainMenuEnglish;
@@ -7314,13 +7459,21 @@ void Editor_Run()
 
         const u64 now=osGetTime();
 
+        if((pressed&KEY_START) && (held&KEY_L))
+        {
+            if(captureAllowed(now)) takeDocumentCapture();
+            else showClipboardFeedback(ClipboardFeedback::CameraDenied);
+            drawEditor(shift,alt); continue;
+        }
+
         syncConfirmationSlide(now);
         if(pendingConfirmationChoice!=-2)
         {
             if(confirmSlide.moving(now)) { drawEditor(shift,alt); continue; }
             const int choice=pendingConfirmationChoice;
             pendingConfirmationChoice=-2;
-            if(saveNameConfirmationOpen)
+            if(captureModalVisible()) finishCaptureChoice(choice);
+            else if(saveNameConfirmationOpen)
                 finishSaveName(choice==0);
             else if(fileOpenConfirmationOpen)
             {
@@ -7347,6 +7500,39 @@ void Editor_Run()
             drawEditor(shift,alt); continue;
         }
 
+        if(captureStage==CaptureStage::Preview)
+        {
+            if(now-capturePreviewStart>=650) requestCaptureName();
+            drawEditor(shift,alt); continue;
+        }
+        if(captureModalVisible())
+        {
+            if(captureStage==CaptureStage::Confirm)
+            {
+                if(pressed&(KEY_UP|KEY_DOWN|KEY_LEFT|KEY_RIGHT)) { captureSelection=1-captureSelection;captureTouchArmed=-1; }
+                if(pressed&KEY_B)beginConfirmationClose(-1);
+                else if(pressed&KEY_A)beginConfirmationClose(captureSelection);
+                else if(pressed&KEY_TOUCH)
+                {
+                    touchPosition touch;hidTouchRead(&touch);
+                    const int target=(touch.px>=54&&touch.px<=132&&touch.py>=139&&touch.py<=181)?0:
+                        (touch.px>=188&&touch.px<=266&&touch.py>=139&&touch.py<=181)?1:-1;
+                    if(target>=0)
+                    {
+                        if(captureTouchArmed==target)beginConfirmationClose(target);
+                        else {captureSelection=target;captureTouchArmed=target;}
+                    }
+                    else captureTouchArmed=-1;
+                }
+            }
+            else if(pressed&KEY_A)beginConfirmationClose(0);
+            else if(pressed&KEY_TOUCH)
+            {
+                touchPosition touch;hidTouchRead(&touch);
+                if(touch.px>=105&&touch.px<=215&&touch.py>=143&&touch.py<=178)beginConfirmationClose(0);
+            }
+            drawEditor(shift,alt);continue;
+        }
         if(browserSlide.moving(now))
         {
             drawEditor(shift,alt); continue;
