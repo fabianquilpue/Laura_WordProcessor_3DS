@@ -6064,14 +6064,9 @@ namespace
         }
     }
 
-    // C2D's tilted screen projection maps logical Y to 240-Y on the GPU X axis.
+    // C2D's tilted projection maps logical (x,y) to GPU (240-y,320-x).
     // Flush before changing scissor or the view matrix, so queued objects use
     // the correct clip. Draw disjoint regions to avoid depth conflicts.
-    void clipBottomRows(int top,int bottom)
-    {
-        C2D_Flush();
-        C3D_SetScissor(GPU_SCISSOR_NORMAL,240-bottom,0,240-top,320);
-    }
     void clearBottomClip()
     {
         C2D_Flush();
@@ -6080,7 +6075,7 @@ namespace
     void clipBottomRegion(int left,int top,int right,int bottom)
     {
         C2D_Flush();
-        C3D_SetScissor(GPU_SCISSOR_NORMAL,240-bottom,left,240-top,right);
+        C3D_SetScissor(GPU_SCISSOR_NORMAL,240-bottom,320-right,240-top,320-left);
     }
     // One rigid translated panel, with the same easing and flush discipline as Start.
     void drawSlidingPanel(void (*draw)(),int x,int y)
@@ -6122,9 +6117,7 @@ namespace
                     if(formatBottom>formatTop)
                     {
                         clipBottomRegion(confirmRight,formatTop,searchLeft,std::min(mainTop,formatBottom));
-                        C3D_Mtx saved; C2D_ViewSave(&saved);
-                        C2D_ViewTranslate(0.0f,static_cast<float>(formatOffset));
-                        drawFormatMenu(); C2D_Flush(); C2D_ViewRestore(&saved);
+                        drawSlidingPanel(drawFormatMenu,0,formatOffset);
                     }
                     if(mainTop>formatBottom)
                     {
