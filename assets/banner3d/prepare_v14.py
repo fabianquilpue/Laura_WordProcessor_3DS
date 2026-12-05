@@ -1,0 +1,97 @@
+#!/usr/bin/env python3
+"""v14: exact Waveform attack markers, with only timing changes from v13."""
+import hashlib
+import json
+import pathlib
+import struct
+import sys
+
+mode, root_arg = sys.argv[1:3]
+root=pathlib.Path(root_arg)
+model=root/"Laura_banner_animated.glb"
+cue_path=root/"cues.json"
+base=root/"v14_baseline"
+times=[.533,.845,.975,1.204,1.417]
+def f32(x):
+    return struct.unpack("<f",struct.pack("<f",x))[0]
+def native_word(t):
+    return struct.pack("<f",f32(t)*60).hex()
+if mode=="prepare":
+    base.mkdir()
+    for name in ("banner.cgfx","banner.bin"):
+        (base/name).write_bytes((root/"build"/name).read_bytes())
+    cue=json.loads(cue_path.read_text())
+    previous=[e["seconds"] for e in cue["letters"]]
+    assert previous==[36/60,54/60,62/60,76/60,89/60]
+    changes={native_word(a):native_word(b) for a,b in zip(previous,times)}
+    (base/"allowed.json").write_text(json.dumps(changes))
+    (base/"audio.sha256").write_text(hashlib.sha256((root/"banner.wav").read_bytes()).hexdigest())
+    raw=model.read_bytes()
+    n,tag=struct.unpack_from("<I4s",raw,12)
+    assert tag==b"JSON" and raw[24+n:28+n]==b"BIN\0"
+    g=json.loads(raw[20:20+n])
+    buf=bytearray(raw[28+n:])
+    assert len(g["nodes"])==8 and len(g["meshes"])==7
+    anim=g["animations"][0]
+    assert len(anim["channels"])==7
+    seen=[]
+    for ch in anim["channels"]:
+        s=anim["samplers"][ch["sampler"]]
+        assert s["interpolation"]=="STEP"
+        a=g["accessors"][s["input"]]
+        v=g["bufferViews"][a["bufferView"]]
+        assert a["type"]=="SCALAR" and a["componentType"]==5126 and not v.get("byteStride")
+        off=v.get("byteOffset",0)+a.get("byteOffset",0)
+        ts=list(struct.unpack_from("<"+"f"*a["count"],buf,off))
+        node=g["nodes"][ch["target"]["node"]]["name"]
+        path=ch["target"]["path"]
+        if node.startswith("Letter_"):
+            i=int(node.split("_")[1])-1
+            assert path=="scale" and len(ts)==3 and abs(ts[1]-previous[i])<1e-6
+            ts[1]=times[i]
+        elif node=="Cursor" and path=="translation":
+            assert len(ts)==7 and all(abs(x-y)<1e-6 for x,y in zip(ts[1:-1],previous))
+            ts[1:-1]=times
+        elif node=="Cursor" and path=="scale":
+            assert len(ts)==7 and abs(ts[1]-previous[-1])<1e-6
+            ts[1]=times[-1]
+        else:
+            raise ValueError(node)
+        assert all(x<y for x,y in zip(ts,ts[1:]))
+        struct.pack_into("<"+"f"*len(ts),buf,off,*ts)
+        seen.append((node,path))
+    assert len(set(seen))==7
+    # Preserve the original JSON and all non-time bytes, including geometry.
+    model.write_bytes(raw[:28+n]+buf)
+    for item,t in zip(cue["letters"],times):
+        item.update(seconds=t,frame_60fps=t*60,measured_attack_seconds=t)
+    cue.update(cursor_blink_start_seconds=times[-1],visual_compensation_frames=0)
+    cue["note"]+=" v14: exact user Waveform markers, fractional native frames; no compensation."
+    cue_path.write_text(json.dumps(cue,indent=2)+"\n")
+    print("v14 exact Waveform attack markers:",times)
+elif mode=="verify":
+    a=(base/"banner.cgfx").read_bytes()
+    b=(root/"build/banner.cgfx").read_bytes()
+    assert a[:4]==b[:4]==b"CGFX" and len(a)==len(b)==267672
+    allowed=json.loads((base/"allowed.json").read_text())
+    touched={}
+    for i in range(0,len(a),4):
+        old,new=a[i:i+4],b[i:i+4]
+        if old==new: continue
+        assert allowed.get(old.hex())==new.hex(),(hex(i),old.hex(),new.hex())
+        touched[old.hex()]=touched.get(old.hex(),0)+1
+    expected=dict(zip(allowed,[6,6,6,6,9]))
+    assert touched==expected,(touched,expected)
+    aa=(base/"banner.bin").read_bytes()
+    bb=(root/"build/banner.bin").read_bytes()
+    ao=struct.unpack_from("<I",aa,0x84)[0]
+    bo=struct.unpack_from("<I",bb,0x84)[0]
+    assert aa[ao:ao+4]==bb[bo:bo+4]==b"CWAV" and aa[ao:]==bb[bo:]
+    assert hashlib.sha256((root/"banner.wav").read_bytes()).hexdigest()==(base/"audio.sha256").read_text()
+    report={"hardware_tested":False,"native_changed_time_words":sum(touched.values()),
+            "exact_waveform_markers_seconds":times,"native_frames":[t*60 for t in times],
+            "visual_compensation_frames":0,"all_other_cgfx_bytes_identical":True,"audio_cwav_identical":True}
+    (root/"build/validation_v14.json").write_text(json.dumps(report,indent=2)+"\n")
+    print(json.dumps(report,indent=2))
+else:
+    raise ValueError(mode)
