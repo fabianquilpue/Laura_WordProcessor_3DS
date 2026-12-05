@@ -205,6 +205,15 @@ namespace
     };
 
     ClipboardData clipboard;
+    enum class ClipboardFeedback { None, Copy, Cut, Paste };
+    ClipboardFeedback clipboardFeedback=ClipboardFeedback::None;
+    u64 clipboardFeedbackStart=0;
+    bool clipboardFeedbackFirstFrame=false;
+    void showClipboardFeedback(ClipboardFeedback operation)
+    {
+        clipboardFeedback=operation;
+        clipboardFeedbackFirstFrame=true;
+    }
 
     bool capsLock = false;
     bool virtualShift = false, virtualAltGr = false;
@@ -1203,13 +1212,14 @@ namespace
         markModified();
     }
 
-    void copySelection()
+    bool copySelection()
     {
-        if(!hasSelection) return;
+        if(!hasSelection) return false;
 
         const std::size_t a=selectionStart();
         const std::size_t b=selectionEnd();
 
+        if(a>=b || b>document.size()) return false;
         clipboard.text=document.substr(a,b-a);
         clipboard.styles.clear();
         clipboard.listIds.clear();
@@ -1231,6 +1241,7 @@ namespace
             if(e.first>=a && e.first<b)
                 clipboard.styles[e.first-a]=e.second;
         }
+        return true;
     }
 
     void pasteClipboard(bool plain)
@@ -1290,6 +1301,7 @@ namespace
         buildVisualLines();
         updateScroll();
         markModified();
+        showClipboardFeedback(ClipboardFeedback::Paste);
     }
 
     void insertCharacter(const std::string& value)
@@ -5358,6 +5370,79 @@ namespace
             sizeIndicatorVisible=false;
     }
 
+    void drawClipboardFeedback(u64 now)
+    {
+        if(clipboardFeedback==ClipboardFeedback::None) return;
+        constexpr u64 duration=650;
+        if(clipboardFeedbackFirstFrame)
+        {
+            clipboardFeedbackStart=now;
+            clipboardFeedbackFirstFrame=false;
+        }
+        const u64 elapsed=now-clipboardFeedbackStart;
+        if(elapsed>=duration)
+        {
+            clipboardFeedback=ClipboardFeedback::None;
+            return;
+        }
+        const u8 alpha=static_cast<u8>(255u*(duration-elapsed)/duration);
+        const u32 ink=C2D_Color32(76,105,80,alpha);
+        const u32 paper=C2D_Color32(247,245,238,alpha);
+        const u32 edge=C2D_Color32(151,167,153,alpha);
+        constexpr float cx=200.0f,cy=120.0f;
+        constexpr float panelDepth=0.991f,lineDepth=0.995f;
+        // Compact rounded paper backing, with all layers fading together.
+        auto rounded=[&](float half,float radius,float depth,u32 color)
+        {
+            const float inner=half-radius;
+            C2D_DrawRectSolid(cx-inner,cy-half,depth,2*inner,2*half,color);
+            C2D_DrawRectSolid(cx-half,cy-inner,depth,radius,2*inner,color);
+            C2D_DrawRectSolid(cx+inner,cy-inner,depth,radius,2*inner,color);
+            for(int sx=-1;sx<=1;sx+=2)
+                for(int sy=-1;sy<=1;sy+=2)
+                    C2D_DrawCircleSolid(cx+sx*inner,cy+sy*inner,depth,radius,color);
+        };
+        rounded(19.0f,5.0f,panelDepth,edge);
+        rounded(18.0f,4.0f,panelDepth+0.001f,paper);
+        auto line=[&](float x1,float y1,float x2,float y2)
+        {
+            C2D_DrawLine(cx+x1,cy+y1,ink,cx+x2,cy+y2,ink,1.8f,lineDepth);
+        };
+        auto rect=[&](float x,float y,float w,float h)
+        {
+            line(x,y,x+w,y); line(x+w,y,x+w,y+h);
+            line(x+w,y+h,x,y+h); line(x,y+h,x,y);
+        };
+        switch(clipboardFeedback)
+        {
+            case ClipboardFeedback::Copy:
+                line(-3,-5,-3,-11); line(-3,-11,-11,-11);
+                line(-11,-11,-11,5); line(-11,5,-5,5);
+                rect(-5,-5,16,16);
+                break;
+            case ClipboardFeedback::Cut:
+                for(int sign=-1;sign<=1;sign+=2)
+                {
+                    // Draw the two scissor handles as small closed polygons.
+                    for(int i=0;i<12;++i)
+                    {
+                        const float a=i*6.2831853f/12.0f,b=(i+1)*6.2831853f/12.0f;
+                        line(-8+3.4f*std::cos(a),sign*7+3.4f*std::sin(a),
+                             -8+3.4f*std::cos(b),sign*7+3.4f*std::sin(b));
+                    }
+                    line(-5,sign*5,11,-sign*10);
+                }
+                break;
+            case ClipboardFeedback::Paste:
+                line(-4,-9,-9,-9); line(-9,-9,-9,11);
+                line(-9,11,9,11); line(9,11,9,-9); line(9,-9,4,-9);
+                rect(-4,-12,8,6);
+                line(-5,-1,5,-1); line(-5,4,5,4);
+                break;
+            default: break;
+        }
+    }
+
     void drawSizeIndicator(u64 now)
     {
         if(!sizeIndicatorVisible || now>=sizeIndicatorUntil) return;
@@ -6261,6 +6346,7 @@ namespace
                 drawInfoBars();
             }
             drawSizeIndicator(osGetTime());
+            drawClipboardFeedback(osGetTime());
         }
 
         const u64 fadeNow=osGetTime();
@@ -6836,6 +6922,9 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
 
     clipboard.text.clear();
     clipboard.styles.clear();
+    clipboardFeedback=ClipboardFeedback::None;
+    clipboardFeedbackFirstFrame=false;
+    clipboardFeedbackStart=0;
 
     boldEnabled=italicEnabled=underlineEnabled=false;
 
@@ -7529,9 +7618,8 @@ void Editor_Run()
         }
         if(!mainMenuOpen && (pressed&KEY_Y))
         {
-            if(hasSelection)
+            if(copySelection())
             {
-                copySelection();
 
                 if(shift || alt)
                 {
@@ -7541,7 +7629,9 @@ void Editor_Run()
                     buildVisualLines();
                     updateScroll();
                     markModified();
+                    showClipboardFeedback(ClipboardFeedback::Cut);
                 }
+                else showClipboardFeedback(ClipboardFeedback::Copy);
             }
         }
 
