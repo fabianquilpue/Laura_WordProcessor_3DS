@@ -6926,6 +6926,66 @@ namespace
         }
     }
 
+    // The input paths only select/confirm; this function owns every Start action.
+    void activateMainMenuAction(int selected)
+    {
+        mainMenuTouchArmed=-1;
+        if(selected==1) openFileBrowser();
+        else if(selected==0 || selected==7)
+        {
+            confirmationAction=selected==0 ? 1 : 3;
+            confirmationSelection=1;
+            confirmationTouchArmed=-1;
+            mainMenuNotice=false;
+        }
+        else if(selected==2)
+        {
+            if(currentFilePath.empty()) beginSaveAs();
+            else if(saveDocumentToPath(currentFilePath)) mainMenuNotice=false;
+            else mainMenuNotice=true;
+        }
+        else if(selected==3)
+        {
+            beginSaveAs();
+        }
+        else if(selected==4)
+        {
+            manualOpen=true;
+            manualPage=0;
+            manualPageActionSelection=1;
+            manualPanX=manualPanY=0.0f;
+            manualNavigationHintVisible=true;
+            manualFadeMode=1;
+            manualFadeStart=osGetTime();
+            mainMenuOpen=false;
+            mainMenuNotice=false;
+            activeTouchKey=-1;
+            nextRepeatTime=0;
+        }
+        else if(selected==6)
+        {
+            mainMenuEnglish=!mainMenuEnglish;
+            FILE* languageFile=std::fopen(LANGUAGE_PATH,"wb");
+            if(languageFile)
+            {
+                const char* languageValue=mainMenuEnglish?"EN":"ES";
+                std::fwrite(languageValue,1,2,languageFile);
+                std::fclose(languageFile);
+            }
+            mainMenuNotice=false;
+        }
+        else if(selected==5)
+        {
+            aboutOpen=true;
+            aboutPage=0;
+            aboutPageActionSelection=1; manualFadeMode=1; manualFadeStart=osGetTime();
+            mainMenuOpen=false; mainMenuNotice=false;
+            activeTouchKey=-1; nextRepeatTime=0;
+        }
+        else
+            mainMenuNotice=true;
+    }
+
     void activateKeyboardKey(int key,bool shift,bool alt)
     {
         if(mainMenuOpen && fileBrowserOpen && !fileOpenConfirmationOpen && key>=330 && key<=332)
@@ -6948,53 +7008,7 @@ namespace
             if(mainMenuTouchArmed==selected)
             {
                 mainMenuSelection=selected;
-                mainMenuTouchArmed=-1;
-                if(selected==1) openFileBrowser();
-                else if(selected==0 || selected==7)
-                {
-                    confirmationAction=selected==0?1:3;
-                    confirmationSelection=1;
-                    confirmationTouchArmed=-1;
-                    mainMenuNotice=false;
-                }
-                else if(selected==2)
-                {
-                    if(currentFilePath.empty()) beginSaveAs();
-                    else if(saveDocumentToPath(currentFilePath)) mainMenuNotice=false;
-                    else mainMenuNotice=true;
-                }
-                else if(selected==3) beginSaveAs();
-                else if(selected==4)
-                {
-                    manualOpen=true;
-                        manualPage=0;
-                        manualPageActionSelection=1; manualPanX=manualPanY=0.0f;
-                    manualNavigationHintVisible=true;
-                    manualFadeMode=1; manualFadeStart=osGetTime();
-                    mainMenuOpen=false; mainMenuNotice=false;
-                    activeTouchKey=-1; nextRepeatTime=0;
-                }
-                else if(selected==6)
-                {
-                    mainMenuEnglish=!mainMenuEnglish;
-                    FILE* languageFile=std::fopen(LANGUAGE_PATH,"wb");
-                    if(languageFile)
-                    {
-                        const char* languageValue=mainMenuEnglish?"EN":"ES";
-                        std::fwrite(languageValue,1,2,languageFile);
-                        std::fclose(languageFile);
-                    }
-                    mainMenuNotice=false;
-                }
-                else if(selected==5)
-                {
-                    aboutOpen=true;
-                        aboutPage=0;
-                        aboutPageActionSelection=1; manualFadeMode=1; manualFadeStart=osGetTime();
-                    mainMenuOpen=false; mainMenuNotice=false;
-                    activeTouchKey=-1; nextRepeatTime=0;
-                }
-                else mainMenuNotice=true;
+                activateMainMenuAction(selected);
             }
             else { mainMenuSelection=selected; mainMenuTouchArmed=selected; mainMenuNotice=false; }
             return;
@@ -7935,61 +7949,7 @@ void Editor_Run()
                 }
                 if(pressed&KEY_A)
                 {
-                    mainMenuTouchArmed=-1;
-                    if(mainMenuSelection==1) openFileBrowser();
-                    else if(mainMenuSelection==0 || mainMenuSelection==7)
-                    {
-                        confirmationAction=mainMenuSelection==0 ? 1 : 3;
-                        confirmationSelection=1;
-                        confirmationTouchArmed=-1;
-                        mainMenuNotice=false;
-                    }
-                    else if(mainMenuSelection==2)
-                    {
-                        if(currentFilePath.empty()) beginSaveAs();
-                        else if(saveDocumentToPath(currentFilePath)) mainMenuNotice=false;
-                        else mainMenuNotice=true;
-                    }
-                    else if(mainMenuSelection==3)
-                    {
-                        beginSaveAs();
-                    }
-                    else if(mainMenuSelection==4)
-                    {
-                        manualOpen=true;
-                        manualPage=0;
-                        manualPageActionSelection=1;
-                        manualPanX=manualPanY=0.0f;
-                        manualNavigationHintVisible=true;
-                        manualFadeMode=1;
-                        manualFadeStart=now;
-                        mainMenuOpen=false;
-                        mainMenuNotice=false;
-                        activeTouchKey=-1;
-                        nextRepeatTime=0;
-                    }
-                    else if(mainMenuSelection==6)
-                    {
-                        mainMenuEnglish=!mainMenuEnglish;
-                        FILE* languageFile=std::fopen(LANGUAGE_PATH,"wb");
-                        if(languageFile)
-                        {
-                            const char* languageValue=mainMenuEnglish?"EN":"ES";
-                            std::fwrite(languageValue,1,2,languageFile);
-                            std::fclose(languageFile);
-                        }
-                        mainMenuNotice=false;
-                    }
-                    else if(mainMenuSelection==5)
-                    {
-                        aboutOpen=true;
-                        aboutPage=0;
-                        aboutPageActionSelection=1; manualFadeMode=1; manualFadeStart=now;
-                        mainMenuOpen=false; mainMenuNotice=false;
-                        activeTouchKey=-1; nextRepeatTime=0;
-                    }
-                    else
-                        mainMenuNotice=true;
+                    activateMainMenuAction(mainMenuSelection);
                 }
             }
         }
