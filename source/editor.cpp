@@ -256,11 +256,11 @@ namespace
         u64 start=0,duration=1;
         float value(u64 now) const
         {
-            const float t=std::min(1.0f,static_cast<float>(now-start)/static_cast<float>(duration));
+            const float t=now<=start?0.0f:std::min(1.0f,static_cast<float>(now-start)/static_cast<float>(duration));
             const float eased=t*t*(3.0f-2.0f*t);
             return from+(to-from)*eased;
         }
-        bool moving(u64 now) const { return from!=to && now-start<duration; }
+        bool moving(u64 now) const { return from!=to && (now<start || now-start<duration); }
         void set(bool open,u64 now,u64 ms)
         {
             from=value(now); to=open?1.0f:0.0f; start=now;
@@ -269,6 +269,7 @@ namespace
         void snap(bool open) { from=to=open?1.0f:0.0f; start=0; duration=1; }
     };
     MenuSlide startSlide,formatSlide;
+    bool menuTouchLatch=false;
     int dropdownFadeFrom=0,dropdownFadeTo=0;
     u64 dropdownFadeStart=0;
     constexpr u64 DROPDOWN_FADE_MS=120;
@@ -283,10 +284,12 @@ namespace
         const u64 now=osGetTime();
         dropdownFadeFrom=displayedDropdown(now);
         dropdownFadeTo=next; dropdownFadeStart=now; formatDropdown=next;
+        menuTouchLatch=(hidKeysHeld()&KEY_TOUCH)!=0;
     }
     void setStartMenu(bool open)
     {
         mainMenuOpen=open;
+        menuTouchLatch=(hidKeysHeld()&KEY_TOUCH)!=0;
         startSlide.set(open,osGetTime(),open?240:200);
     }
     void setFormatMenu(bool open)
@@ -301,6 +304,7 @@ namespace
         else if(formatSlide.value(now)<=0.0f)
             formatDropdown=dropdownFadeFrom=dropdownFadeTo=0;
         formatMenuOpen=open;
+        menuTouchLatch=(hidKeysHeld()&KEY_TOUCH)!=0;
         formatSlide.set(open,now,open?190:170);
     }
     void syncMenuTransitions(u64 now)
@@ -5007,6 +5011,7 @@ namespace
             pendingSaveName.clear();
             saveNameTouchArmed=-1;
             saveNameJustOpened=false; saveNameExists=false;
+            menuTouchLatch=(hidKeysHeld()&KEY_TOUCH)!=0;
             mainMenuOpen=true;
             return;
         }
@@ -5023,6 +5028,7 @@ namespace
         saveNameExists=false;
         mainMenuOpen=true;
         mainMenuNotice=!saved;
+        menuTouchLatch=(hidKeysHeld()&KEY_TOUCH)!=0;
         if(saved && fileBrowserOpen) closeFileBrowser();
     }
 
@@ -6418,11 +6424,17 @@ namespace
 
         if(!(held&KEY_TOUCH))
         {
+            menuTouchLatch=false;
             activeTouchKey=-1;
             nextRepeatTime=0;
             return;
         }
 
+        if(menuTouchLatch)
+        {
+            if(!(hidKeysDown()&KEY_TOUCH)) return;
+            menuTouchLatch=false;
+        }
         touchPosition t;
 
         hidTouchRead(&t);
@@ -6443,7 +6455,7 @@ namespace
 
         if(key!=activeTouchKey)
         {
-            if((key>=201 && key<=280 || key>=300) && !(hidKeysDown()&KEY_TOUCH)) return;
+            if(((key>=201 && key<=280) || key>=300) && !(hidKeysDown()&KEY_TOUCH)) return;
             activeTouchKey=key;
 
             activateKeyboardKey(key,shift,alt);
@@ -6627,7 +6639,7 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
     activeTouchKey=-1;
     formatMenuOpen=false;
     mainMenuOpen=false;
-    startSlide.snap(false); formatSlide.snap(false);
+    startSlide.snap(false); formatSlide.snap(false); menuTouchLatch=false;
     dropdownFadeFrom=dropdownFadeTo=0;
     aboutOpen=false;
     aboutPage=0;
@@ -7240,9 +7252,10 @@ void Editor_Run()
         if(!mainMenuOpen && (pressed&KEY_A))
             pasteClipboard(shift||alt);
 
-        if((pressed&KEY_B) && formatMenuOpen && formatDropdown && !mainMenuOpen)
+        if((pressed&KEY_B) && formatMenuOpen && (formatDropdown || dropdownFading(now)) && !mainMenuOpen)
         {
-            setDropdown(0); closedMenuWithB=true; suppressBUndoUntilRelease=true;
+            if(formatDropdown) setDropdown(0);
+            closedMenuWithB=true; suppressBUndoUntilRelease=true;
         }
 
         if((pressed&KEY_B) && !closedMenuWithB && !suppressBUndoUntilRelease && !mainMenuOpen &&
