@@ -4779,6 +4779,11 @@ namespace
         std::transform(ext.begin(),ext.end(),ext.begin(),[](unsigned char c){return static_cast<char>(std::tolower(c));});
         return ext==".rtf";
     }
+    bool scopedDocumentPath(const std::string& path)
+    {
+        const std::string prefix=std::string(DOCUMENT_DIRECTORY)+"/";
+        return path.compare(0,prefix.size(),prefix)==0 && safeBrowserName(path.substr(prefix.size()));
+    }
     bool browserPath(const std::string& name,std::string& path)
     {
         if(!safeBrowserName(name)) return false;
@@ -4797,7 +4802,9 @@ namespace
         {
             const std::string name=ent->d_name;
             std::string path;
-            if(browserPath(name,path)) fileBrowserEntries.push_back(name);
+            std::string folded=name;
+            std::transform(folded.begin(),folded.end(),folded.begin(),[](unsigned char c){return static_cast<char>(std::tolower(c));});
+            if(folded!="recovery.rtf" && browserPath(name,path)) fileBrowserEntries.push_back(name);
         }
         closedir(dir);
         std::sort(fileBrowserEntries.begin(),fileBrowserEntries.end());
@@ -4847,6 +4854,7 @@ namespace
 
     bool saveDocumentToPath(const std::string& path)
     {
+        if(!scopedDocumentPath(path)) { fileBrowserMessage="Documento no disponible"; return false; }
         if(isProtectedLicensePath(path))
         {
             fileBrowserMessage="LICENSE.RTF es un documento protegido";
@@ -4894,6 +4902,7 @@ namespace
 
     bool loadDocumentFromPath(const std::string& path)
     {
+        if(!scopedDocumentPath(path)) { fileBrowserMessage="Documento no disponible"; return false; }
         FILE* file=std::fopen(path.c_str(),"rb");
         if(!file) { fileBrowserMessage="No se pudo abrir el archivo"; return false; }
         if(std::fseek(file,0,SEEK_END)!=0) { std::fclose(file); return false; }
@@ -5001,7 +5010,7 @@ namespace
             originalPath.assign(buffer,count);
         }
 
-        currentFilePath=originalPath;
+        currentFilePath=scopedDocumentPath(originalPath)?originalPath:std::string();
         documentModified=true;
         lastModified=std::time(nullptr);
         fileBrowserMessage="Documento recuperado";
@@ -5142,7 +5151,7 @@ namespace
         fileOpenConfirmationOpen=false; fileOpenConfirmationTouchArmed=-1;
         if(choice!=0) { pendingBrowserName.clear(); return; }
         std::string path;
-        if(!browserPath(pendingBrowserName,path))
+        if(!browserPath(pendingBrowserName,path) || path==RECOVERY_PATH)
         { fileBrowserMessage="Documento no disponible"; pendingBrowserName.clear(); return; }
         if(fileOperation!=0 && isProtectedLicensePath(path))
         { fileBrowserMessage="LICENSE.RTF es un documento protegido"; pendingBrowserName.clear(); return; }
@@ -7348,7 +7357,7 @@ void Editor_Run()
             drawEditor(shift,alt); continue;
         }
 
-        if(!fileBrowserOpen && now-lastAutoSaveTime>=30000)
+        if(!fileBrowserOpen && !browserSlide.moving(now) && now-lastAutoSaveTime>=30000)
         {
             performAutomaticSave();
             lastAutoSaveTime=now;
