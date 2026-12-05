@@ -6,6 +6,7 @@ on:
     paths:
       - 'assets/banner3d/Laura_banner_build_inputs.zip'
       - '.github/workflows/laura-banner-test.yml'
+      - 'assets/banner3d/prepare_v05.py'
 permissions:
   contents: read
 jobs:
@@ -30,7 +31,8 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/laura-banner"
           unzip -q assets/banner3d/Laura_banner_build_inputs.zip -d "$RUNNER_TEMP/laura-banner"
-          PYCGFX_DIR="$RUNNER_TEMP/pycgfx" BANNERTOOL="$RUNNER_TEMP/banner-tools/bannertool" PYTHON=python bash "$RUNNER_TEMP/laura-banner/build_banner.sh" --experimental-audio
+          python assets/banner3d/prepare_v05.py "$RUNNER_TEMP/laura-banner" "$RUNNER_TEMP/pycgfx"
+          PYCGFX_DIR="$RUNNER_TEMP/pycgfx" BANNERTOOL="$RUNNER_TEMP/banner-tools/bannertool" PYTHON=python bash "$RUNNER_TEMP/laura-banner/build_banner.sh"
       - name: Build isolated test application
         run: |
           set -eu
@@ -72,7 +74,7 @@ jobs:
             ContentType: Application
             Logo: Homebrew
           TitleInfo:
-            UniqueId: 0xF17A3
+            UniqueId: 0xF17A4
             Category: Application
           Option:
             UseOnSD: true
@@ -83,15 +85,17 @@ jobs:
             SaveDataSize: 0KB
             StackSize: 0x40000
           EOF
-          "$RUNNER_TEMP/banner-tools/bannertool" makesmdh -s "Laura Banner Test" -l "Prueba experimental del banner animado" -p "Laura Dev" -i probe-icon.png -f "visible,allow3d,extendedbanner" -o probe.smdh
-          "$RUNNER_TEMP/banner-tools/makerom" -f cia -target t -desc app:4 -exefslogo -o build/Laura_Banner_Test.cia -elf probe.elf -rsf probe.rsf -icon probe.smdh -banner build/banner.bin
-          test -s build/Laura_Banner_Test.cia
-          ls -l build/Laura_Banner_Test.cia
+          "$RUNNER_TEMP/banner-tools/bannertool" makesmdh -s "Laura Banner v05" -l "Prueba experimental del banner animado" -p "Laura Dev" -i probe-icon.png -f "visible,allow3d,extendedbanner" -o probe.smdh
+          "$RUNNER_TEMP/banner-tools/makerom" -f cia -target t -desc app:4 -exefslogo -o build/Laura_Banner_Test_v05.cia -elf probe.elf -rsf probe.rsf -icon probe.smdh -banner build/banner.bin
+          test -s build/Laura_Banner_Test_v05.cia
+          ls -l build/Laura_Banner_Test_v05.cia
       - uses: actions/upload-artifact@v4
         with:
-          name: Laura-banner-native-experimental
+          name: Laura-banner-v05
           path: |
+            ${{ runner.temp }}/laura-banner/cues.json
+            ${{ runner.temp }}/laura-banner/banner.wav
             ${{ runner.temp }}/laura-banner/build/banner.cgfx
             ${{ runner.temp }}/laura-banner/build/banner.bin
-            ${{ runner.temp }}/laura-banner/build/Laura_Banner_Test.cia
+            ${{ runner.temp }}/laura-banner/build/Laura_Banner_Test_v05.cia
           if-no-files-found: error
