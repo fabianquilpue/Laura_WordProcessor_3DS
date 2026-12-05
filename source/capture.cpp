@@ -111,20 +111,54 @@ WriteResult writeNew(const std::string& path,const std::vector<u8>& jpeg)
 bool writeAlbum(const std::vector<u8>& jpeg)
 {
     if(!directory(ALBUM_ROOT)) return false;
-    // Only native DCF-style folders and HNI names, never arbitrary user paths.
-    for(int d=100;d<=999;++d)
+    // Reuse native Nintendo folders. A new folder must have a free DCF number,
+    // even if a different camera already uses that number with another suffix.
+    std::array<bool,1000> used{};
+    std::vector<std::string> native;
+    DIR* root=opendir(ALBUM_ROOT);
+    if(!root)return false;
+    while(dirent* item=readdir(root))
     {
-        char dir[64];std::snprintf(dir,sizeof(dir),"%s/%03dNIN03",ALBUM_ROOT,d);
-        if(!directory(dir)) return false;
+        const std::string name=item->d_name;
+        if(name.size()!=8 || !std::isdigit(static_cast<unsigned char>(name[0])) ||
+           !std::isdigit(static_cast<unsigned char>(name[1])) ||
+           !std::isdigit(static_cast<unsigned char>(name[2])))continue;
+        const int number=(name[0]-'0')*100+(name[1]-'0')*10+name[2]-'0';
+        used[number]=true;
+        if(number<100 || lower(name.substr(3,3))!="nin" ||
+           !std::isdigit(static_cast<unsigned char>(name[6])) ||
+           !std::isdigit(static_cast<unsigned char>(name[7])))continue;
+        const std::string path=std::string(ALBUM_ROOT)+"/"+name;
+        struct stat st{};
+        if(stat(path.c_str(),&st)==0 && S_ISDIR(st.st_mode))native.push_back(path);
+    }
+    closedir(root);
+    std::sort(native.begin(),native.end());
+    auto writeIn=[&](const std::string& dir)
+    {
         for(int i=1;i<=9999;++i)
         {
-            char base[96];std::snprintf(base,sizeof(base),"%s/HNI_%04d",dir,i);
-            const std::string stem=base;
+            char file[24];std::snprintf(file,sizeof(file),"/HNI_%04d",i);
+            const std::string stem=dir+file;
             if(exists(stem+".JPG")||exists(stem+".MPO")||exists(stem+".AVI"))continue;
             const auto result=writeNew(stem+".JPG",jpeg);
-            if(result==WriteResult::OK)return true;
-            if(result==WriteResult::Error)return false;
+            if(result!=WriteResult::Exists)return result;
         }
+        return WriteResult::Exists;
+    };
+    for(auto it=native.rbegin();it!=native.rend();++it)
+    {
+        const auto result=writeIn(*it);
+        if(result!=WriteResult::Exists)return result==WriteResult::OK;
+    }
+    for(int d=100;d<=999;++d)
+    {
+        if(used[d])continue;
+        char dir[64];std::snprintf(dir,sizeof(dir),"%s/%03dNIN03",ALBUM_ROOT,d);
+        // mkdir must succeed exclusively; don't adopt an unexpected path.
+        if(mkdir(dir,0777)!=0) { if(errno==EEXIST)continue; return false; }
+        const auto result=writeIn(dir);
+        if(result!=WriteResult::Exists)return result==WriteResult::OK;
     }
     return false;
 }
