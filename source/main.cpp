@@ -33,6 +33,8 @@ namespace
 
     C2D_SpriteSheet splashSheet = nullptr;
     C2D_TextBuf textBuffer = nullptr;
+    C2D_Font welcomeFont = nullptr;
+    float welcomeSubtitleScale = 0.49f;
 
     C2D_Text titleText;
     C2D_Text spanishText;
@@ -55,9 +57,10 @@ namespace
         return C2D_Color32(r, g, b, 255);
     }
 
-    void prepareText(C2D_Text* text, const char* content)
+    void prepareText(C2D_Text* text, const char* content, bool special=false)
     {
-        C2D_TextParse(text, textBuffer, content);
+        if(special && welcomeFont) C2D_TextFontParse(text, welcomeFont, textBuffer, content);
+        else C2D_TextParse(text, textBuffer, content);
         C2D_TextOptimize(text);
     }
 
@@ -174,15 +177,15 @@ namespace
         drawLogo();
 
         drawCenteredText(
-            &titleText, TOP_WIDTH, 126.0f, 0.82f, COLOR_CARBON
+            &titleText, TOP_WIDTH, 119.0f, 0.94f, COLOR_CARBON
         );
 
         drawCenteredText(
-            &spanishText, TOP_WIDTH, 166.0f, 0.43f, COLOR_CARBON
+            &spanishText, TOP_WIDTH, 163.0f, welcomeSubtitleScale, COLOR_CARBON
         );
 
         drawCenteredText(
-            &englishText, TOP_WIDTH, 190.0f, 0.38f, COLOR_CARBON
+            &englishText, TOP_WIDTH, 190.0f, welcomeSubtitleScale, COLOR_CARBON
         );
 
         drawFadeOverlay(TOP_WIDTH, blackAlpha);
@@ -216,15 +219,15 @@ namespace
         drawLogo();
 
         drawCenteredText(
-            &titleText, TOP_WIDTH, 126.0f, 0.82f, COLOR_CARBON
+            &titleText, TOP_WIDTH, 119.0f, 0.94f, COLOR_CARBON
         );
 
         drawCenteredText(
-            &spanishText, TOP_WIDTH, 166.0f, 0.43f, COLOR_CARBON
+            &spanishText, TOP_WIDTH, 163.0f, welcomeSubtitleScale, COLOR_CARBON
         );
 
         drawCenteredText(
-            &englishText, TOP_WIDTH, 190.0f, 0.38f, COLOR_CARBON
+            &englishText, TOP_WIDTH, 190.0f, welcomeSubtitleScale, COLOR_CARBON
         );
 
         drawFadeOverlay(TOP_WIDTH, blackAlpha);
@@ -403,17 +406,24 @@ int main(int argc, char* argv[])
         return 1;
     }
 
-    prepareText(&titleText, "Laura v1.0");
+    welcomeFont=C2D_FontLoad("romfs:/fonts/LauraTypewriter-Regular.bcfnt");
+    if(welcomeFont) C2D_FontSetFilter(welcomeFont,GPU_LINEAR,GPU_LINEAR);
+    prepareText(&titleText, "Laura v1.0", true);
 
     prepareText(
         &spanishText,
-        "Procesador de texto minimalista para Nintendo 3DS"
+        "Procesador de texto minimalista para Nintendo 3DS", true
     );
 
     prepareText(
         &englishText,
-        "Minimalist word processor for the Nintendo 3DS"
+        "Minimalist word processor for the Nintendo 3DS", true
     );
+    float esWidth=0.0f,enWidth=0.0f;
+    C2D_TextGetDimensions(&spanishText,welcomeSubtitleScale,welcomeSubtitleScale,&esWidth,nullptr);
+    C2D_TextGetDimensions(&englishText,welcomeSubtitleScale,welcomeSubtitleScale,&enWidth,nullptr);
+    const float widest=esWidth>enWidth?esWidth:enWidth;
+    if(widest>376.0f) welcomeSubtitleScale*=376.0f/widest;
 
     prepareText(
         &instructionSpanishText,
@@ -448,6 +458,7 @@ int main(int argc, char* argv[])
         C2D_SpriteSheetFree(splashSheet);
 
     C2D_TextBufDelete(textBuffer);
+    if(welcomeFont) C2D_FontFree(welcomeFont);
 
     C2D_Fini();
     C3D_Fini();
