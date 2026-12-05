@@ -9,6 +9,7 @@ on:
       - '.github/workflows/fonts.yml'
       - 'source/**'
       - 'include/**'
+      - 'assets/manual/**'
       - 'Makefile'
 
 permissions:
