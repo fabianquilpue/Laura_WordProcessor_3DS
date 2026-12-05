@@ -64,6 +64,12 @@ namespace
     constexpr u32 COLOR_MODIFIER_FACE = C2D_Color32(239,199,160,255);
     constexpr float NAVIGATION_HINT_SCALE=0.42f;
     constexpr float FORMAT_VALUE_SCALE=0.48f;
+    constexpr float STANDARD_BANNER_SCALE=0.44f;
+    // Citro2D normalizes glyph cells to 30 pixels at scale 1; lineFeed includes extra spacing.
+    float centeredLabelY(float y,float height,float scale)
+    {
+        return y+(height-30.0f*scale)*0.5f;
+    }
     constexpr u32 COLOR_TECLA_SOMBRA = C2D_Color32(185,184,176,255);
     constexpr u32 COLOR_TECLA_LATERAL = C2D_Color32(220,219,211,255);
     constexpr u32 COLOR_SECUNDARIO = C2D_Color32(130,130,120,255);
@@ -2182,11 +2188,11 @@ namespace
         C2D_Text t;
         C2D_TextParse(&t,textBuffer,s);
         C2D_TextOptimize(&t);
-        float textWidth=0.0f,textHeight=0.0f;
-        C2D_TextGetDimensions(&t,scale,scale,&textWidth,&textHeight);
+        float textWidth=0.0f;
+        C2D_TextGetDimensions(&t,scale,scale,&textWidth,nullptr);
         C2D_DrawText(&t,C2D_WithColor,
                      x+(width-textWidth)*0.5f,
-                     y+(height-textHeight)*0.5f,
+                     centeredLabelY(y,height,scale),
                      depth,scale,scale,color);
     }
 
@@ -2826,10 +2832,8 @@ namespace
         C2D_DrawRectSolid(x,y+2.0f,depth+0.01f,2.0f,h-4.0f,sideLight);
         C2D_DrawRectSolid(x+w-2.0f,y+2.0f,depth+0.01f,2.0f,h-4.0f,sideDark);
         C2D_DrawRectSolid(x+2.0f,y+h-3.0f,depth+0.01f,w-4.0f,2.0f,bottomDark);
-        C2D_Text titleText; C2D_TextParse(&titleText,textBuffer,title); C2D_TextOptimize(&titleText);
-        float titleWidth=0.0f,titleHeight=0.0f;
-        C2D_TextGetDimensions(&titleText,scale,scale,&titleWidth,&titleHeight);
-        drawText(title,18.0f,y+(h-titleHeight)*0.5f,scale,COLOR_PAPEL,std::min(depth+0.05f,0.999f));
+        if(title && title[0])
+            drawText(title,18.0f,centeredLabelY(y,h,scale),scale,COLOR_PAPEL,std::min(depth+0.05f,0.999f));
     }
 
     void drawRaisedButton(float x,float y,float width,float height,
@@ -2955,7 +2959,7 @@ namespace
     void drawSearchReplace()
     {
         drawFullScreenPanel(0.20f);
-        drawMenuBanner(uiText("BUSCAR Y REEMPLAZAR"),12.0f,25.0f,0.44f);
+        drawMenuBanner(uiText("BUSCAR Y REEMPLAZAR"),12.0f,25.0f,STANDARD_BANNER_SCALE);
         drawBannerCloseButton(12.0f,25.0f,0.99f);
 
         const float fieldBorder=1.8f;
@@ -3168,7 +3172,7 @@ namespace
         const char* banner=visible==1?(mainMenuEnglish?"FORMAT - LISTS":"FORMATO - LISTAS"):
             visible==2?(mainMenuEnglish?"FORMAT - FONTS":"FORMATO - FUENTES"):
             visible==3?(mainMenuEnglish?"FORMAT - STYLE":"FORMATO - ESTILO"):uiText("FORMATO");
-        drawMenuBanner(banner);
+        drawMenuBanner(banner,29.0f,24.0f,STANDARD_BANNER_SCALE);
         drawBannerCloseButton(29.0f,24.0f);
 
         drawBoldText(uiText("TAMAÑO DE TEXTO"),18,55,0.38f,COLOR_CARBON);
@@ -3196,8 +3200,8 @@ namespace
         dropdownButton(18,118,140,fontOptionLabel(typingFamily));
         dropdownButton(170,118,132,styleOptionLabel(getParagraphTextStyle(cursorPosition)));
 
-        drawText(uiText("COLOR DE TEXTO"),18,151,0.38f,COLOR_CARBON);
-        drawText(uiText("FONDO DE TEXTO"),18,191,0.38f,COLOR_CARBON);
+        drawBoldText(uiText("COLOR DE TEXTO"),18,151,0.38f,COLOR_CARBON);
+        drawBoldText(uiText("FONDO DE TEXTO"),18,191,0.38f,COLOR_CARBON);
 
         // El indicador representa el formato que se aplicará al próximo carácter.
         // getCursorStyle() puede devolver el carácter anterior al cursor y ocultar
@@ -5404,60 +5408,63 @@ namespace
         }
         const u8 alpha=static_cast<u8>(255u*(duration-elapsed)/duration);
         const u32 ink=C2D_Color32(76,105,80,alpha);
-        const u32 paper=C2D_Color32(247,245,238,alpha);
-        const u32 edge=C2D_Color32(151,167,153,alpha);
-        constexpr float cx=200.0f,cy=120.0f;
-        constexpr float panelDepth=0.991f,lineDepth=0.995f;
-        // Compact rounded paper backing, with all layers fading together.
-        auto rounded=[&](float half,float radius,float depth,u32 color)
+        const u32 paper=C2D_Color32(255,255,255,alpha);
+        constexpr int side=26;
+        constexpr float left=200.0f-side*0.5f,top=120.0f-side*0.5f;
+        // Rasterize the compact icon once into non-overlapping horizontal runs.
+        // Every pixel belongs to exactly one color, so the fade is uniform.
+        using Mask=std::array<std::array<bool,side>,side>;
+        static const auto masks=[]()
         {
-            const float inner=half-radius;
-            C2D_DrawRectSolid(cx-inner,cy-half,depth,2*inner,2*half,color);
-            C2D_DrawRectSolid(cx-half,cy-inner,depth,radius,2*inner,color);
-            C2D_DrawRectSolid(cx+inner,cy-inner,depth,radius,2*inner,color);
-            for(int sx=-1;sx<=1;sx+=2)
-                for(int sy=-1;sy<=1;sy+=2)
-                    C2D_DrawCircleSolid(cx+sx*inner,cy+sy*inner,depth,radius,color);
-        };
-        rounded(19.0f,5.0f,panelDepth,edge);
-        rounded(18.0f,4.0f,panelDepth+0.001f,paper);
-        auto line=[&](float x1,float y1,float x2,float y2)
-        {
-            C2D_DrawLine(cx+x1,cy+y1,ink,cx+x2,cy+y2,ink,1.8f,lineDepth);
-        };
-        auto rect=[&](float x,float y,float w,float h)
-        {
-            line(x,y,x+w,y); line(x+w,y,x+w,y+h);
-            line(x+w,y+h,x,y+h); line(x,y+h,x,y);
-        };
-        switch(clipboardFeedback)
-        {
-            case ClipboardFeedback::Copy:
-                line(-3,-5,-3,-11); line(-3,-11,-11,-11);
-                line(-11,-11,-11,5); line(-11,5,-5,5);
-                rect(-5,-5,16,16);
-                break;
-            case ClipboardFeedback::Cut:
-                for(int sign=-1;sign<=1;sign+=2)
-                {
-                    // Draw the two scissor handles as small closed polygons.
-                    for(int i=0;i<12;++i)
+            std::array<Mask,3> result{};
+            for(int type=0;type<3;++type)
+                for(int y=0;y<side;++y)
+                    for(int x=0;x<side;++x)
                     {
-                        const float a=i*6.2831853f/12.0f,b=(i+1)*6.2831853f/12.0f;
-                        line(-8+3.4f*std::cos(a),sign*7+3.4f*std::sin(a),
-                             -8+3.4f*std::cos(b),sign*7+3.4f*std::sin(b));
+                        const float px=x+0.5f-side*0.5f,py=y+0.5f-side*0.5f;
+                        auto line=[&](float ax,float ay,float bx,float by)
+                        {
+                            const float dx=bx-ax,dy=by-ay;
+                            const float t=std::max(0.0f,std::min(1.0f,((px-ax)*dx+(py-ay)*dy)/(dx*dx+dy*dy)));
+                            const float ex=px-ax-t*dx,ey=py-ay-t*dy;
+                            return ex*ex+ey*ey<=1.0f;
+                        };
+                        auto rect=[&](float rx,float ry,float w,float h)
+                        {
+                            return line(rx,ry,rx+w,ry)||line(rx+w,ry,rx+w,ry+h)||
+                                   line(rx+w,ry+h,rx,ry+h)||line(rx,ry+h,rx,ry);
+                        };
+                        bool mark=false;
+                        if(type==0)
+                            mark=line(-3,-5,-3,-11)||line(-3,-11,-11,-11)||
+                                 line(-11,-11,-11,5)||line(-11,5,-5,5)||rect(-5,-5,16,16);
+                        else if(type==1)
+                        {
+                            for(int sign=-1;sign<=1;sign+=2)
+                            {
+                                const float dx=px+8,dy=py-sign*7;
+                                mark=mark||std::fabs(std::sqrt(dx*dx+dy*dy)-3.4f)<=1.0f||
+                                    line(-5,sign*5,11,-sign*10);
+                            }
+                        }
+                        else
+                            mark=line(-4,-9,-9,-9)||line(-9,-9,-9,11)||line(-9,11,9,11)||
+                                 line(9,11,9,-9)||line(9,-9,4,-9)||rect(-4,-11.5f,8,5.5f)||
+                                 line(-5,-1,5,-1)||line(-5,4,5,4);
+                        result[type][y][x]=mark;
                     }
-                    line(-5,sign*5,11,-sign*10);
-                }
-                break;
-            case ClipboardFeedback::Paste:
-                line(-4,-9,-9,-9); line(-9,-9,-9,11);
-                line(-9,11,9,11); line(9,11,9,-9); line(9,-9,4,-9);
-                rect(-4,-12,8,6);
-                line(-5,-1,5,-1); line(-5,4,5,4);
-                break;
-            default: break;
-        }
+            return result;
+        }();
+        const auto& mask=masks[static_cast<int>(clipboardFeedback)-1];
+        for(int y=0;y<side;++y)
+            for(int x=0;x<side;)
+            {
+                const bool mark=mask[y][x];
+                int end=x+1;
+                while(end<side && mask[y][end]==mark) ++end;
+                C2D_DrawRectSolid(left+x,top+y,0.995f,end-x,1.0f,mark?ink:paper);
+                x=end;
+            }
     }
 
     void drawSizeIndicator(u64 now)
@@ -5558,7 +5565,7 @@ namespace
     void drawMainMenu()
     {
         drawFullScreenPanel(0.20f);
-        drawMenuBanner(mainMenuEnglish?"START MENU":"MENÚ DE INICIO",8.0f,27.0f,0.45f);
+        drawMenuBanner(mainMenuEnglish?"START MENU":"MENÚ DE INICIO",8.0f,27.0f,0.49f);
         drawBannerCloseButton(8.0f,27.0f);
 
         const char* items[]={
@@ -5800,7 +5807,7 @@ namespace
         }
         return totalPages;
     }
-    void drawSpecialTextInRect(const char* label,float x,float y,float w,float h,float scale,u32 color,float depth=0.90f)
+    void drawSpecialTextInRect(const char* label,float x,float y,float w,float h,float scale,u32 color,float depth=0.90f,bool leftAligned=false)
     {
         TextStyle style; style.family=FONT_SPECIAL;
         C2D_Font font=getDocumentFont(style);
@@ -5808,11 +5815,11 @@ namespace
         if(font) C2D_TextFontParse(&text,font,textBuffer,label);
         else C2D_TextParse(&text,textBuffer,label);
         C2D_TextOptimize(&text);
-        float tw=0,th=0;
-        C2D_TextGetDimensions(&text,scale,scale,&tw,&th);
-        const float fit=std::min({1.0f,(w-4.0f)/std::max(1.0f,tw),(h-2.0f)/std::max(1.0f,th)});
-        scale*=fit; tw*=fit; th*=fit;
-        C2D_DrawText(&text,C2D_WithColor,x+(w-tw)*0.5f,y+(h-th)*0.5f,depth,scale,scale,color);
+        float tw=0;
+        C2D_TextGetDimensions(&text,scale,scale,&tw,nullptr);
+        const float fit=std::min({1.0f,(w-4.0f)/std::max(1.0f,tw),(h-2.0f)/std::max(1.0f,30.0f*scale)});
+        scale*=fit; tw*=fit;
+        C2D_DrawText(&text,C2D_WithColor,leftAligned?x:x+(w-tw)*0.5f,centeredLabelY(y,h,scale),depth,scale,scale,color);
     }
     void drawPageNavigationButtons(int page,int totalPages,int selection,bool special=false)
     {
@@ -5825,7 +5832,7 @@ namespace
         const u8 glow=static_cast<u8>(35.0f+70.0f*pulse);
         auto drawNavigationButton=[&](float x,const char* label,bool active)
         {
-            drawKey({x,y,w,h},special?"":label,false,0.43f);
+            drawKey({x,y,w,h},"",false,0.43f);
             if(active)
             {
                 const u32 green=C2D_Color32(
@@ -5833,9 +5840,9 @@ namespace
                     static_cast<u8>(133+glow/8),
                     static_cast<u8>(115+glow/8),255);
                 C2D_DrawRectSolid(x+2.0f,y+2.0f,0.85f,w-4.0f,h-4.0f,green);
-                if(!special) drawCenteredTextInRect(label,x,y,w,h,0.43f,COLOR_CARBON,0.90f);
             }
             if(special) drawSpecialTextInRect(label,x,y,w,h,0.54f,COLOR_CARBON);
+            else drawCenteredTextInRect(label,x,y,w,h,0.43f,COLOR_CARBON,0.90f);
         };
         if(hasPrevious)
             drawNavigationButton(leftX,mainMenuEnglish?"Previous":"Anterior",selection==0);
@@ -5928,7 +5935,7 @@ namespace
         C2D_TargetClear(bottomScreen,COLOR_CREMA);
         C2D_SceneBegin(bottomScreen);
         drawFullScreenPanel(0.20f);
-        drawMenuBanner(mainMenuEnglish?"USER MANUAL":"MANUAL DEL USUARIO",8.0f,27.0f,0.44f);
+        drawMenuBanner(mainMenuEnglish?"USER MANUAL":"MANUAL DEL USUARIO",8.0f,27.0f,0.48f);
         drawBannerCloseButton(8.0f,27.0f,0.99f);
         // Mantener el segundo párrafo (bold, italic y underline) en la primera
         // página del User manual: usar solo la separación normal entre párrafos.
@@ -6155,7 +6162,7 @@ namespace
         C2D_SceneBegin(bottomScreen);
         drawFullScreenPanel(0.20f);
         drawMenuBanner("",8.0f,27.0f,0.44f);
-        drawSpecialTextInRect(mainMenuEnglish?"ABOUT LAURA":"ACERCA DE LAURA",12,8,272,27,0.56f,COLOR_PAPEL,0.80f);
+        drawSpecialTextInRect(mainMenuEnglish?"ABOUT LAURA":"ACERCA DE LAURA",18,8,266,27,0.65f,COLOR_PAPEL,0.80f,true);
         drawBannerCloseButton(8.0f,27.0f,0.99f);
         drawAboutFlow(paragraphs);
         aboutPage=std::max(0,std::min(aboutPage,aboutTotalPages-1));
