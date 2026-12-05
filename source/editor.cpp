@@ -5443,6 +5443,15 @@ namespace
             if(selected || fileBrowserMode==0)
                 C2D_DrawRectSolid(22,y,0.98f,276,21,selected?C2D_Color32(218,231,220,255):
                     index%2?C2D_Color32(232,232,232,255):COLOR_BLANCO);
+            if(fileBrowserMode==0)
+            {
+                const float edge=selected?1.5f:1.0f;
+                const u32 border=selected?C2D_Color32(67,90,70,255):COLOR_BORDE;
+                C2D_DrawRectSolid(22,y,0.985f,276,edge,border);
+                C2D_DrawRectSolid(22,y+21-edge,0.985f,276,edge,border);
+                C2D_DrawRectSolid(22,y+edge,0.985f,edge,21-2*edge,border);
+                C2D_DrawRectSolid(298-edge,y+edge,0.985f,edge,21-2*edge,border);
+            }
             const auto& name=fileBrowserEntries[index];
             const float scale=std::min(0.46f,262.0f/std::max(1.0f,measureTextWidthAtScale(name,0.46f)));
             drawText(name.c_str(),29,centeredLabelY(y,21,scale),scale,COLOR_CARBON,0.99f);
@@ -5457,7 +5466,16 @@ namespace
             {
                 const bool enabled=valid && (i==0 || !protectedFile);
                 const u32 face=enabled && fileBrowserAction==i?C2D_Color32(155+static_cast<int>(40*pulse),190+static_cast<int>(25*pulse),160+static_cast<int>(35*pulse),255):COLOR_TECLA;
-                drawRaisedButton(22+i*93,184,90,26,labels[i],face,enabled?COLOR_CARBON:COLOR_SECUNDARIO,0.40f,0.99f);
+                const float x=22.0f+i*93.0f;
+                drawRaisedButton(x,184,90,26,labels[i],face,enabled?COLOR_CARBON:COLOR_SECUNDARIO,0.40f,0.99f);
+                if(enabled && fileBrowserAction==i)
+                {
+                    const u32 border=C2D_Color32(67,90,70,255);
+                    C2D_DrawRectSolid(x-1,183,0.9998f,92,1.5f,border);
+                    C2D_DrawRectSolid(x-1,209.5f,0.9998f,92,1.5f,border);
+                    C2D_DrawRectSolid(x-1,184.5f,0.9998f,1.5f,25,border);
+                    C2D_DrawRectSolid(x+89.5f,184.5f,0.9998f,1.5f,25,border);
+                }
             }
         }
         drawCenteredText(uiText("A: seleccionar   B: volver"),160,215,NAVIGATION_HINT_SCALE,COLOR_LAURA,0.99f);
@@ -5585,7 +5603,25 @@ namespace
         const u32 ink=denied?C2D_Color32(119,119,119,alpha):C2D_Color32(76,105,80,alpha);
         const u32 paper=denied?C2D_Color32(217,217,217,alpha):C2D_Color32(255,255,255,alpha);
         constexpr int side=26;
-        constexpr float left=200.0f-side*0.5f,top=120.0f-side*0.5f;
+        const bool camera=clipboardFeedback==ClipboardFeedback::Camera;
+        const int displaySide=(camera||denied)?32:side;
+        const float top=120.0f-displaySide*0.5f;
+        constexpr float labelScale=0.50f,gap=7.0f,padding=7.0f;
+        const char* label=mainMenuEnglish?"Screenshot taken":"Captura tomada";
+        const float labelWidth=camera?std::ceil(measureTextWidthAtScale(label,labelScale)):0.0f;
+        const float panelWidth=camera?padding+displaySide+gap+labelWidth+padding:displaySide;
+        const float panelLeft=std::floor(200.0f-panelWidth*0.5f);
+        const float left=panelLeft+(camera?padding:0.0f);
+        if(camera)
+        {
+            // Keep the icon and surrounding white strips disjoint, so there is
+            // no doubled background alpha during the existing 650 ms fade.
+            C2D_DrawRectSolid(panelLeft,top,0.995f,padding,displaySide,paper);
+            C2D_DrawRectSolid(left+displaySide,top,0.995f,
+                              gap+labelWidth+padding,displaySide,paper);
+            drawText(label,left+displaySide+gap,centeredLabelY(top,displaySide,labelScale),
+                     labelScale,ink,0.996f);
+        }
         // Rasterize the compact icon once into non-overlapping horizontal runs.
         // Every pixel belongs to exactly one color, so the fade is uniform.
         using Mask=std::array<std::array<bool,side>,side>;
@@ -5645,7 +5681,9 @@ namespace
                 const bool mark=mask[y][x];
                 int end=x+1;
                 while(end<side && mask[y][end]==mark) ++end;
-                C2D_DrawRectSolid(left+x,top+y,0.995f,end-x,1.0f,mark?ink:paper);
+                const int x0=x*displaySide/side,x1=end*displaySide/side;
+                const int y0=y*displaySide/side,y1=(y+1)*displaySide/side;
+                C2D_DrawRectSolid(left+x0,top+y0,0.995f,x1-x0,y1-y0,mark?ink:paper);
                 x=end;
             }
     }
@@ -5901,8 +5939,8 @@ namespace
         drawCenteredText(uiText("B: cerrar"),160.0f,216.0f,NAVIGATION_HINT_SCALE,COLOR_LAURA);
         if(mainMenuNotice)
             drawText(uiText(fileBrowserMessage.empty()?"Accion no disponible":fileBrowserMessage.c_str()),18.0f,225.0f,0.25f,COLOR_LAURA);
-        if(fileBrowserOpen)
-            drawFileBrowser();
+        // The file browser is rendered only by drawBottomScreen, as a translated
+        // panel. Drawing it here would also put a static copy behind the slide.
     }
 
 
