@@ -61,6 +61,9 @@ namespace
     constexpr u32 COLOR_TECLA = C2D_Color32(246,245,239,255);
     constexpr u32 COLOR_TECLA_SUPERIOR = C2D_Color32(255,255,253,255);
     constexpr u32 COLOR_TECLA_ACTIVA = COLOR_LAURA;
+    constexpr u32 COLOR_MODIFIER_FACE = C2D_Color32(239,199,160,255);
+    constexpr float NAVIGATION_HINT_SCALE=0.42f;
+    constexpr float FORMAT_VALUE_SCALE=0.48f;
     constexpr u32 COLOR_TECLA_SOMBRA = C2D_Color32(185,184,176,255);
     constexpr u32 COLOR_TECLA_LATERAL = C2D_Color32(220,219,211,255);
     constexpr u32 COLOR_SECUNDARIO = C2D_Color32(130,130,120,255);
@@ -372,7 +375,7 @@ namespace
         if(!mainMenuEnglish || spanish==nullptr) return spanish;
         struct Translation { const char* es; const char* en; };
         static const Translation translations[]={
-            {"FORMATO","FORMAT"},{"Varios tamaños","Mixed"},{"LISTAS","LISTS"},
+            {"FORMATO","FORMAT"},{"Varios","Mixed"},{"LISTAS","LISTS"},
             {"• Puntos","• Bullets"},{"- Guiones","- Hyphens"},{"Ninguna","None"},
             {"TAMAÑO DE TEXTO","TEXT SIZE"},{"FUENTE","FONT"},{"ESTILO","STYLE"},{"Fuente actual","Current font"},{"Título","Title"},{"Subtítulo","Subtitle"},{"Encabezado 1","Heading 1"},{"Encabezado 2","Heading 2"},{"Encabezado 3","Heading 3"},{"Cita","Quote"},{"Nota","Note"},{"Sin cambios","No changes"},
             {"Selecciona texto primero","Select text first"},
@@ -2986,7 +2989,7 @@ namespace
         drawRaisedButton(165.0f,153.0f,137.0f,29.0f,uiText("Siguiente"),COLOR_TECLA,COLOR_CARBON,0.49f,0.74f);
         drawRaisedButton(18.0f,188.0f,137.0f,29.0f,uiText("Reemplazar"),COLOR_TECLA,COLOR_CARBON,0.48f,0.74f);
         drawRaisedButton(165.0f,188.0f,137.0f,29.0f,uiText("Reemplazar todos"),COLOR_TECLA,COLOR_CARBON,0.41f,0.74f);
-        drawCenteredText(uiText("B: cerrar"),160.0f,222.0f,0.36f,COLOR_LAURA);
+        drawCenteredText(uiText("B: cerrar"),160.0f,222.0f,NAVIGATION_HINT_SCALE,COLOR_LAURA);
     }
 
     const char* listOptionLabel(int style)
@@ -3096,7 +3099,7 @@ namespace
                 }
             }
         }
-        drawCenteredText(uiText("A: seleccionar   B: volver"),160,217,0.40f,COLOR_LAURA,0.98f);
+        drawCenteredText(uiText("A: seleccionar   B: volver"),160,217,NAVIGATION_HINT_SCALE,COLOR_LAURA,0.98f);
     }
 
     struct FormatControl { int action; float x,y,w,h; };
@@ -3174,14 +3177,16 @@ namespace
         char sizeLabel[32];
         float displayedSize=hasSelection?getCursorStyle().size:typingFontSize;
         const bool mixedSelection=selectionHasMixedFontSizes(displayedSize);
-        if(mixedSelection) std::snprintf(sizeLabel,sizeof(sizeLabel),"%s",uiText("Varios tamaños"));
+        if(mixedSelection) std::snprintf(sizeLabel,sizeof(sizeLabel),"%s",uiText("Varios"));
         else std::snprintf(sizeLabel,sizeof(sizeLabel),"%.0f pt",displayedSize);
-        drawKey({50,71,77,23},sizeLabel,false,mixedSelection?0.29f:0.43f);
+        drawKey({50,71,77,23},"",false);
+        drawCenteredTextInRect(sizeLabel,50,71,77,23,FORMAT_VALUE_SCALE,COLOR_CARBON,0.90f);
         drawKey({131,71,27,23},"+",false,0.48f);
         auto dropdownButton=[&](float x,float y,float w,const char* label)
         {
             drawKey({x,y,w,23},"",false);
-            drawCenteredTextInRect(label,x,y,w-16,23,0.38f,COLOR_CARBON,0.90f);
+            const float scale=std::min(FORMAT_VALUE_SCALE,FORMAT_VALUE_SCALE*(w-22)/std::max(1.0f,measureTextWidthAtScale(label,FORMAT_VALUE_SCALE)));
+            drawCenteredTextInRect(label,x,y,w-16,23,scale,COLOR_CARBON,0.90f);
             for(int row=0;row<4;++row)
                 C2D_DrawRectSolid(x+w-12+row,y+10+row,0.90f,7.0f-2.0f*row,1,COLOR_CARBON);
         };
@@ -3644,10 +3649,23 @@ namespace
             }
 
             drawKey(
-                {x,3,43,21},label,active,
-                i==5?0.46f:0.45f
+                {x,3,43,21},i<3?"":label,active,
+                i==5?0.46f:0.45f,i==5?COLOR_MODIFIER_FACE:COLOR_TECLA
             );
 
+            if(i<3)
+            {
+                constexpr float scale=0.45f;
+                const float w=measureTextWidthAtScale(label,scale),h=measureTextHeightAtScale(label,scale);
+                const float tx=x+(43.0f-w)*0.5f,ty=3.0f+(21.0f-h)*0.5f;
+                if(i==0) drawBoldText(label,tx-0.275f,ty,scale,COLOR_CARBON,0.80f);
+                else if(i==1) drawItalicText(label,tx,ty,scale,COLOR_CARBON,0.80f);
+                else
+                {
+                    drawText(label,tx,ty,scale,COLOR_CARBON,0.80f);
+                    C2D_DrawRectSolid(tx,20.0f,0.81f,w,1.0f,COLOR_CARBON);
+                }
+            }
             if(i==1 && typingFamily==FONT_SPECIAL && !hasSelection)
                 C2D_DrawRectSolid(x+1,4,0.90f,41,19,C2D_Color32(220,218,208,130));
             if(i==3)
@@ -3723,14 +3741,13 @@ namespace
         // La fila inferior se divide en tres teclas contiguas: SHIFT, ESPACIO y ALT GR.
         // Los modificadores ocupan los extremos y ceden el ancho central a la barra.
         const float modifierHeight=KEY_HEIGHT+3.0f, modifierY=KEY_BOTTOM_Y-1.5f;
-        constexpr u32 modifierFace=C2D_Color32(239,199,160,255);
         constexpr float shiftWidth=38.0f, altGrWidth=38.0f, spaceWidth=210.0f;
         const float spaceX=KEY_START_X+shiftWidth, altGrX=spaceX+spaceWidth;
-        drawKey({KEY_START_X,modifierY,shiftWidth,modifierHeight},"SHIFT",virtualShift,0.31f,modifierFace);
+        drawKey({KEY_START_X,modifierY,shiftWidth,modifierHeight},"SHIFT",virtualShift,0.31f,COLOR_MODIFIER_FACE);
         C2D_DrawRectSolid(spaceX,modifierY+2.5f,0.46f,spaceWidth,modifierHeight-2.5f,COLOR_TECLA_SOMBRA);
         C2D_DrawRectSolid(altGrX-2.0f,modifierY+2.0f,0.47f,2.0f,modifierHeight-2.0f,COLOR_TECLA_BORDE);
         drawKey({spaceX,modifierY,spaceWidth,modifierHeight},label,activeTouchKey==101,0.42f);
-        drawKey({altGrX,modifierY,altGrWidth,modifierHeight},"ALT GR",virtualAltGr,0.33f,modifierFace);
+        drawKey({altGrX,modifierY,altGrWidth,modifierHeight},"ALT GR",virtualAltGr,0.33f,COLOR_MODIFIER_FACE);
     }
 
     void drawFormattedPreview(const std::string& word,float centerX)
@@ -5184,7 +5201,7 @@ namespace
         C2D_DrawRectSolid(sx-3,buttonY+36,0.99985f,78,2,COLOR_CARBON);
         C2D_DrawRectSolid(sx-3,buttonY-3,0.99985f,2,41,COLOR_CARBON);
         C2D_DrawRectSolid(sx+73,buttonY-3,0.99985f,2,41,COLOR_CARBON);
-        drawCenteredText(uiText("A: confirmar     B: cancelar"),160,212,0.42f,COLOR_LAURA,0.9999f);
+        drawCenteredText(uiText("A: confirmar     B: cancelar"),160,212,NAVIGATION_HINT_SCALE,COLOR_LAURA,0.9999f);
     }
 
     void drawFileBrowserTop()
@@ -5265,7 +5282,7 @@ namespace
             if(index==fileBrowserSelection) C2D_DrawRectSolid(22,y,0.98f,276,21,C2D_Color32(218,231,220,255));
             drawText(fileBrowserEntries[index].c_str(),29,y+1,0.46f,COLOR_CARBON,0.99f);
         }
-        drawCenteredText(uiText("A: seleccionar   B: volver"),160,215,0.40f,COLOR_LAURA,0.99f);
+        drawCenteredText(uiText("A: seleccionar   B: volver"),160,215,NAVIGATION_HINT_SCALE,COLOR_LAURA,0.99f);
     }
 
 
@@ -5535,7 +5552,7 @@ namespace
         C2D_DrawRectSolid(selectedX-3,optionY-3,0.99985f,2,41,COLOR_CARBON);
         C2D_DrawRectSolid(selectedX+73,optionY-3,0.99985f,2,41,COLOR_CARBON);
 
-        drawCenteredText(uiText("A: confirmar     B: cancelar"),160,212,0.42f,COLOR_LAURA,0.99f);
+        drawCenteredText(uiText("A: confirmar     B: cancelar"),160,212,NAVIGATION_HINT_SCALE,COLOR_LAURA,0.99f);
     }
 
     void drawMainMenu()
@@ -5626,7 +5643,7 @@ namespace
                          y+(20.0f-labelHeight)*0.5f,0.90f,0.42f,0.42f,COLOR_CARBON);
         }
 
-        drawCenteredText(uiText("B: cerrar"),160.0f,216.0f,0.38f,COLOR_LAURA);
+        drawCenteredText(uiText("B: cerrar"),160.0f,216.0f,NAVIGATION_HINT_SCALE,COLOR_LAURA);
         if(mainMenuNotice)
             drawText(uiText(fileBrowserMessage.empty()?"Accion no disponible":fileBrowserMessage.c_str()),18.0f,225.0f,0.25f,COLOR_LAURA);
         if(fileBrowserOpen)
@@ -5783,7 +5800,21 @@ namespace
         }
         return totalPages;
     }
-    void drawPageNavigationButtons(int page,int totalPages,int selection)
+    void drawSpecialTextInRect(const char* label,float x,float y,float w,float h,float scale,u32 color,float depth=0.90f)
+    {
+        TextStyle style; style.family=FONT_SPECIAL;
+        C2D_Font font=getDocumentFont(style);
+        C2D_Text text;
+        if(font) C2D_TextFontParse(&text,font,textBuffer,label);
+        else C2D_TextParse(&text,textBuffer,label);
+        C2D_TextOptimize(&text);
+        float tw=0,th=0;
+        C2D_TextGetDimensions(&text,scale,scale,&tw,&th);
+        const float fit=std::min({1.0f,(w-4.0f)/std::max(1.0f,tw),(h-2.0f)/std::max(1.0f,th)});
+        scale*=fit; tw*=fit; th*=fit;
+        C2D_DrawText(&text,C2D_WithColor,x+(w-tw)*0.5f,y+(h-th)*0.5f,depth,scale,scale,color);
+    }
+    void drawPageNavigationButtons(int page,int totalPages,int selection,bool special=false)
     {
         const float leftX=18.0f,rightX=180.0f,y=178.0f,w=122.0f,h=29.0f;
         const bool hasPrevious=page>0;
@@ -5794,7 +5825,7 @@ namespace
         const u8 glow=static_cast<u8>(35.0f+70.0f*pulse);
         auto drawNavigationButton=[&](float x,const char* label,bool active)
         {
-            drawKey({x,y,w,h},label,false,0.43f);
+            drawKey({x,y,w,h},special?"":label,false,0.43f);
             if(active)
             {
                 const u32 green=C2D_Color32(
@@ -5802,8 +5833,9 @@ namespace
                     static_cast<u8>(133+glow/8),
                     static_cast<u8>(115+glow/8),255);
                 C2D_DrawRectSolid(x+2.0f,y+2.0f,0.85f,w-4.0f,h-4.0f,green);
-                drawCenteredTextInRect(label,x,y,w,h,0.43f,COLOR_CARBON,0.90f);
+                if(!special) drawCenteredTextInRect(label,x,y,w,h,0.43f,COLOR_CARBON,0.90f);
             }
+            if(special) drawSpecialTextInRect(label,x,y,w,h,0.54f,COLOR_CARBON);
         };
         if(hasPrevious)
             drawNavigationButton(leftX,mainMenuEnglish?"Previous":"Anterior",selection==0);
@@ -5903,7 +5935,7 @@ namespace
         drawFlowTextPage(paragraphs,manualPage,4,manualTotalPages,0.44f,17.0f,57.0f,188.0f,0.0f,true);
         manualPage=std::max(0,std::min(manualPage,manualTotalPages-1));
         drawPageNavigationButtons(manualPage,manualTotalPages,manualPageActionSelection);
-        drawCenteredText(uiText("B: volver"),160.0f,217.0f,0.40f,COLOR_LAURA);
+        drawCenteredText(uiText("B: volver"),160.0f,217.0f,NAVIGATION_HINT_SCALE,COLOR_LAURA);
 
         if(fadeAlpha>0) C2D_DrawRectSolid(0,0,1.0f,320,240,C2D_Color32(0,0,0,fadeAlpha));
     }
@@ -5938,7 +5970,7 @@ namespace
         C2D_DrawRectSolid(selectedX-3,buttonY+36,0.99985f,78,2,COLOR_CARBON);
         C2D_DrawRectSolid(selectedX-3,buttonY-3,0.99985f,2,41,COLOR_CARBON);
         C2D_DrawRectSolid(selectedX+73,buttonY-3,0.99985f,2,41,COLOR_CARBON);
-        drawCenteredText(uiText("A: confirmar     B: cancelar"),160,212,0.42f,COLOR_LAURA,0.99f);
+        drawCenteredText(uiText("A: confirmar     B: cancelar"),160,212,NAVIGATION_HINT_SCALE,COLOR_LAURA,0.99f);
     }
 
     void drawManualScreen(u64 now)
@@ -6081,8 +6113,8 @@ namespace
                 C2D_DrawImageAt(logo,(400.0f-width)/2.0f,28.0f,0.0f,nullptr,scale,scale);
             }
         }
-        drawAboutCentered("Laura v1.0",200.0f,126.0f,0.82f);
-        drawAboutCentered(mainMenuEnglish?"Minimalist word processor for the Nintendo 3DS.":"Procesador de texto minimalista para Nintendo 3DS",200.0f,177.0f,0.48f);
+        drawAboutCentered("Laura v1.0",200.0f,118.0f,1.02f);
+        drawAboutCentered(mainMenuEnglish?"Minimalist word processor for the Nintendo 3DS.":"Procesador de texto minimalista para Nintendo 3DS",200.0f,177.0f,0.58f);
         if(fadeAlpha>0) C2D_DrawRectSolid(0,0,0.99f,400,240,C2D_Color32(0,0,0,fadeAlpha));
 
         std::vector<std::vector<ManualRun>> paragraphs;
@@ -6122,14 +6154,15 @@ namespace
         C2D_TargetClear(bottomScreen,COLOR_CREMA);
         C2D_SceneBegin(bottomScreen);
         drawFullScreenPanel(0.20f);
-        drawMenuBanner(mainMenuEnglish?"ABOUT LAURA":"ACERCA DE LAURA",8.0f,27.0f,0.44f);
+        drawMenuBanner("",8.0f,27.0f,0.44f);
+        drawSpecialTextInRect(mainMenuEnglish?"ABOUT LAURA":"ACERCA DE LAURA",12,8,272,27,0.56f,COLOR_PAPEL,0.80f);
         drawBannerCloseButton(8.0f,27.0f,0.99f);
         drawAboutFlow(paragraphs);
         aboutPage=std::max(0,std::min(aboutPage,aboutTotalPages-1));
-        drawPageNavigationButtons(aboutPage,aboutTotalPages,aboutPageActionSelection);
+        drawPageNavigationButtons(aboutPage,aboutTotalPages,aboutPageActionSelection,true);
         char pageLabel[32]; std::snprintf(pageLabel,sizeof(pageLabel),"%d/%d",aboutPage+1,aboutTotalPages);
-        drawCenteredTextInRect(pageLabel,140.0f,178.0f,40.0f,29.0f,0.34f,C2D_Color32(120,120,120,255),0.90f);
-        drawCenteredText(uiText("B: volver"),160.0f,217.0f,0.40f,COLOR_LAURA);
+        drawSpecialTextInRect(pageLabel,140.0f,178.0f,40.0f,29.0f,0.47f,C2D_Color32(120,120,120,255));
+        drawSpecialTextInRect(uiText("B: volver"),80,211,160,24,NAVIGATION_HINT_SCALE+0.12f,COLOR_LAURA);
 
         // El velo cubre toda la pantalla inferior, incluida la tecla circular,
         // durante la entrada y salida para que nada permanezca visible.
