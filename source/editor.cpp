@@ -3077,8 +3077,7 @@ namespace
         C2D_DrawRectSolid(12,53,0.91f,296,180,COLOR_LAURA);
         C2D_DrawRectSolid(14,55,0.92f,292,176,COLOR_PAPEL);
         const char* title=formatDropdown==1?uiText("LISTAS"):formatDropdown==2?uiText("FUENTE"):uiText("ESTILO");
-        drawText(title,20,59,0.42f,COLOR_LAURA,0.96f);
-        drawText(title,20.45f,59,0.42f,COLOR_LAURA,0.97f);
+        drawBoldText(title,20,59,0.42f,COLOR_LAURA,0.96f);
         if(formatDropdown==2)
         {
             for(int i=0;i<4;++i) drawFontButton(FONT_LIBERATION+i,FONT_BUTTON_Y+i*FONT_BUTTON_STEP);
@@ -5765,7 +5764,7 @@ namespace
                 {{"«",COLOR_CARBON,false,false,false},{"Laura",COLOR_LAURA,true,false,false},{"» es un procesador de textos diseñado para Nintendo 3DS. Posee herramientas esenciales para la edición básica de texto: ",COLOR_CARBON,false,false,false},{"negrita",COLOR_CARBON,true,false,false},{", ",COLOR_CARBON,false,false,false},{"cursiva",COLOR_CARBON,false,true,false},{", ",COLOR_CARBON,false,false,false},{"subrayado",COLOR_CARBON,false,false,true},{", alineación, interlineado, tamaño, color y tipo de fuente, entre otras. Sus archivos se exportan en formato RTF (Rich Text Format).",COLOR_CARBON,false,false,false}},
                 {{"Este software ha sido diseñado ergonómicamente en torno a la consola, contando con un teclado táctil de tres capas y funciones de acceso rápido mediante botones físicos.",COLOR_CARBON,false,false,false}},
                 {{"Los botones ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" y ",COLOR_CARBON,false,false,false},{"ZL",COLOR_NARANJA,true,false,false},{" sirven como ",COLOR_CARBON,false,false,false},{"modificadores",COLOR_NARANJA,true,false,false},{", tanto para el teclado como para los botones. El diagrama superior muestra las funciones disponibles.",COLOR_CARBON,false,false,false}},
-                {{"Laura admite tamaños de fuente entre 8 y 48 puntos. Al importar un documento RTF, los tamaños inferiores a 8 puntos se ajustan al mínimo y los superiores a 48 puntos se limitan al máximo. Por ello, la apariencia del documento importado puede variar respecto del archivo original.",COLOR_CARBON,false,false,false}},
+                {{"Laura admite tamaños de 8 a 48 puntos. Al importar un RTF, los tamaños fuera de ese rango se ajustan al límite correspondiente, lo que puede cambiar su apariencia. Los archivos exportados se guardan automáticamente en /3ds/Laura de la tarjeta SD.",COLOR_CARBON,false,false,false}},
              };
         }
         else
@@ -5774,7 +5773,7 @@ namespace
                 {{"«",COLOR_CARBON,false,false,false},{"Laura",COLOR_LAURA,true,false,false},{"» is a word processor designed for the Nintendo 3DS. It includes essential tools for basic text editing: ",COLOR_CARBON,false,false,false},{"bold",COLOR_CARBON,true,false,false},{", ",COLOR_CARBON,false,false,false},{"italic",COLOR_CARBON,false,true,false},{", ",COLOR_CARBON,false,false,false},{"underline",COLOR_CARBON,false,false,true},{", alignment, line spacing, font size, color and typeface, among others. Documents are exported in RTF (Rich Text Format).",COLOR_CARBON,false,false,false}},
                 {{"This software has been ergonomically designed around the console. It features a three-layer touch keyboard and quick-access functions through physical buttons.",COLOR_CARBON,false,false,false}},
                 {{"The ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" and ",COLOR_CARBON,false,false,false},{"ZL",COLOR_NARANJA,true,false,false},{" buttons act as ",COLOR_CARBON,false,false,false},{"modifiers",COLOR_NARANJA,true,false,false},{" for both the keyboard and physical controls. The upper diagram shows the available functions.",COLOR_CARBON,false,false,false}},
-                {{"Laura supports font sizes from 8 to 48 points. When importing an RTF document, sizes below 8 points are raised to the minimum and sizes above 48 points are limited to the maximum. As a result, the appearance of the imported document may differ from the original file.",COLOR_CARBON,false,false,false}},
+                {{"Laura supports font sizes from 8 to 48 points. When importing an RTF, sizes outside this range are adjusted to the nearest limit, which may change its appearance. Exported files are automatically saved in /3ds/Laura on the SD card.",COLOR_CARBON,false,false,false}},
              };
         }
 
@@ -6090,9 +6089,9 @@ namespace
         const int formatOffset=-static_cast<int>(std::round(208.0f*(1.0f-formatSlide.value(now))));
         const int formatBottom=std::max(29,std::min(237,237+formatOffset));
         const int formatTop=29;
+        const int searchLeft=static_cast<int>(std::round(320.0f*(1.0f-searchSlide.value(now))));
         if(mainTop>0)
         {
-            const int searchLeft=static_cast<int>(std::round(320.0f*(1.0f-searchSlide.value(now))));
             if(searchLeft>0)
             {
                 // Paint the exposed regions of the editor only.
@@ -6117,7 +6116,6 @@ namespace
         }
         if(mainTop>0)
         {
-            const int searchLeft=static_cast<int>(std::round(320.0f*(1.0f-searchSlide.value(now))));
             if(searchLeft<320)
             {
                 clipBottomRegion(searchLeft,0,320,mainTop);
@@ -6254,6 +6252,18 @@ namespace
             return -1;
         }
 
+        if(searchReplaceOpen)
+        {
+            if(x>=286.0f && x<=308.0f && y>=13.0f && y<=36.0f) return 325;
+            if(x>=18.0f && x<=302.0f && y>=61.0f && y<=90.0f) return 320;
+            if(x>=18.0f && x<=302.0f && y>=111.0f && y<=140.0f) return 321;
+            if(x>=18.0f && x<=155.0f && y>=153.0f && y<=182.0f) return 322;
+            if(x>=165.0f && x<=302.0f && y>=153.0f && y<=182.0f) return 323;
+            if(x>=18.0f && x<=155.0f && y>=188.0f && y<=217.0f) return 324;
+            if(x>=165.0f && x<=302.0f && y>=188.0f && y<=217.0f) return 326;
+            return -1;
+        }
+
         // El menú de inicio sí es modal y ya retornó arriba.
         // En Aa, la barra conserva prioridad táctil: sus siete botones
         // siguen activos mientras el panel de formato permanece desplegado.
@@ -6265,18 +6275,6 @@ namespace
                 if(x>=left && x<=left+43.0f)
                     return 110+i;
             }
-            return -1;
-        }
-
-        if(searchReplaceOpen)
-        {
-            if(x>=286.0f && x<=308.0f && y>=26.0f && y<=48.0f) return 325;
-            if(x>=18.0f && x<=302.0f && y>=61.0f && y<=90.0f) return 320;
-            if(x>=18.0f && x<=302.0f && y>=111.0f && y<=140.0f) return 321;
-            if(x>=18.0f && x<=155.0f && y>=153.0f && y<=182.0f) return 322;
-            if(x>=165.0f && x<=302.0f && y>=153.0f && y<=182.0f) return 323;
-            if(x>=18.0f && x<=155.0f && y>=188.0f && y<=217.0f) return 324;
-            if(x>=165.0f && x<=302.0f && y>=188.0f && y<=217.0f) return 326;
             return -1;
         }
 
@@ -7033,9 +7031,10 @@ void Editor_Run()
 
         if((held&KEY_L) && (pressed&KEY_X) && !mainMenuOpen && !startSlide.moving(now) && !formatMenuOpen && !manualOpen && !aboutOpen)
         {
-            setSearchMenu(!searchReplaceOpen);
-            searchFieldActive=true;
-            searchCursor=cursorPosition;
+            const bool opening=!searchReplaceOpen;
+            setSearchMenu(opening);
+            if(opening) { searchFieldActive=true; searchCursor=cursorPosition; }
+            else clearSelection();
             searchMatchStart=std::string::npos;
             activeTouchKey=-1; nextRepeatTime=0; lastLPress=0;
         }
@@ -7043,8 +7042,7 @@ void Editor_Run()
         {
             if((pressed&KEY_B) && searchReplaceOpen) { setSearchMenu(false); searchMatchStart=std::string::npos; clearSelection(); suppressBUndoUntilRelease=true; }
             if(!searchReplaceOpen || searchSlide.moving(osGetTime())) { drawEditor(shift,alt); continue; }
-            if(pressed&KEY_B) {}
-            else if(pressed&KEY_A) searchFieldActive=!searchFieldActive;
+            if(pressed&KEY_A) searchFieldActive=!searchFieldActive;
             else if(pressed&KEY_R) { findNextSearchMatch(); }
             else if(pressed&KEY_ZR) replaceCurrentSearchMatch();
             else if(pressed&KEY_Y) replaceAllSearchMatches();
