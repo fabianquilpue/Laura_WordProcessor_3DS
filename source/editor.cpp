@@ -3682,7 +3682,7 @@ namespace
                 const auto* info=fontGetGlyphInfo(nullptr);
                 const float factor=30.0f*scale/info->cellHeight;
                 const float ascent=info->baselinePos*factor;
-                const float ty=3.0f+(21.0f-ascent)*0.5f-(i==2?3.0f:1.0f);
+                const float ty=3.0f+(21.0f-ascent)*0.5f-(i==2?3.0f:2.0f);
                 const float baseline=ty+ascent;
                 fontGlyphPos_s glyph{};
                 fontCalcGlyphPos(&glyph,nullptr,
