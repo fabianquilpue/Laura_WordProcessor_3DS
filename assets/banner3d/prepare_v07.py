@@ -31,10 +31,10 @@ peaks = [0.5338, 0.8461, 0.9748, 1.2043, 1.4178]
 frames = [math.ceil(t*fps) + delay_frames for t in peaks]
 times = [f/fps for f in frames]
 last = times[-1]
-# A single CANM is consumed by HOME. Bake ten minutes of idle movement,
+# A single CANM is consumed by HOME. Bake three minutes of idle movement,
 # with no retyping even if individual curve-repeat support is absent.
 period = 12
-idle_cycles = 50
+idle_cycles = 15
 end = last + idle_cycles*period
 half_blink_frames = 25
 def read(idx):
@@ -115,7 +115,7 @@ for entry,t,f,peak in zip(cue["letters"],times,frames,peaks):
     entry.update(seconds=t,frame_60fps=f,measured_peak_seconds=peak)
 cue["cursor_blink_start_seconds"]=last
 cue["cursor_blink_half_period_seconds"]=half_blink_frames/fps
-cue["note"]+=" v07: impact peaks rounded up to frame, plus two-frame visual compensation. 50 idle cycles then hold final pose. Audio unchanged from v05."
+cue["note"]+=" v07: impact peaks rounded up to frame, plus two-frame visual compensation. 15 idle cycles then hold final pose. Audio unchanged from v05."
 cue_path.write_text(json.dumps(cue,indent=2)+"\n")
 # Extend the original validator for the new rotation channel. Keep every
 # existing audio, size, rigid-mesh and typing check.
