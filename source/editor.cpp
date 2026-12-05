@@ -2813,8 +2813,8 @@ namespace
     void drawBannerCloseButton(float y,float h,float depth=0.90f)
     {
         const bool compact=(h<=24.0f);
-        const float size=compact?18.0f:22.0f;
-        const float x=compact?289.0f:286.0f;
+        const float size=compact?18.0f:20.0f;
+        const float x=compact?289.0f:287.0f;
         drawCloseButton(x,y+(h-size)*0.5f,depth,size);
     }
     void drawRoundedBanner(const char* title,float x,float y,float w,float h,float scale,float depth)
@@ -3077,7 +3077,7 @@ namespace
         C2D_DrawRectSolid(12,53,0.91f,296,180,COLOR_LAURA);
         C2D_DrawRectSolid(14,55,0.92f,292,176,COLOR_PAPEL);
         const char* title=formatDropdown==1?uiText("LISTAS"):formatDropdown==2?uiText("FUENTE"):uiText("ESTILO");
-        drawBoldText(title,20,59,0.42f,COLOR_LAURA,0.96f);
+        drawBoldText(title,20,59,0.42f,C2D_Color32(0,0,0,255),0.96f);
         if(formatDropdown==2)
         {
             for(int i=0;i<4;++i) drawFontButton(FONT_LIBERATION+i,FONT_BUTTON_Y+i*FONT_BUTTON_STEP);
@@ -3120,8 +3120,8 @@ namespace
         drawMenuBanner(uiText("FORMATO"));
         drawBannerCloseButton(29.0f,24.0f);
 
-        drawText(uiText("TAMAÑO DE TEXTO"),18,55,0.38f,COLOR_CARBON);
-        drawText(uiText("LISTAS"),170,55,0.38f,COLOR_CARBON);
+        drawBoldText(uiText("TAMAÑO DE TEXTO"),18,55,0.38f,COLOR_CARBON);
+        drawBoldText(uiText("LISTAS"),170,55,0.38f,COLOR_CARBON);
         drawKey({18,71,28,23},"-",false,0.48f);
         char sizeLabel[32];
         float displayedSize=hasSelection?getCursorStyle().size:typingFontSize;
@@ -3138,8 +3138,8 @@ namespace
                 C2D_DrawRectSolid(x+w-12+row,y+10+row,0.90f,7.0f-2.0f*row,1,COLOR_CARBON);
         };
         dropdownButton(170,71,132,listOptionLabel(listStyleOf(getParagraphListId(cursorPosition))));
-        drawText(uiText("FUENTE"),18,102,0.38f,COLOR_CARBON);
-        drawText(uiText("ESTILO"),170,102,0.38f,COLOR_CARBON);
+        drawBoldText(uiText("FUENTE"),18,102,0.38f,COLOR_CARBON);
+        drawBoldText(uiText("ESTILO"),170,102,0.38f,COLOR_CARBON);
         dropdownButton(18,118,140,fontOptionLabel(typingFamily));
         dropdownButton(170,118,132,styleOptionLabel(getParagraphTextStyle(cursorPosition)));
 
@@ -5880,7 +5880,7 @@ namespace
 
     void drawAboutFlow(const std::vector<std::vector<ManualRun>>& paragraphs)
     {
-        constexpr float left=20,right=300,top=58,bottom=174,scale=0.50f;
+        constexpr float left=20,right=300,top=58,bottom=174,scale=0.56f;
         TextStyle style; style.family=FONT_SPECIAL;
         struct Line { std::string text; float ascent,descent; bool paragraphStart; };
         std::vector<Line> lines;
@@ -5930,7 +5930,7 @@ namespace
         {
             const auto& line=lines[i];
             float gap=(!pages.back().empty() && line.paragraphStart)?7.0f:0.0f;
-            const float height=std::max(20.5f,line.ascent+line.descent+2.0f);
+            const float height=std::max(22.0f,line.ascent+line.descent+2.0f);
             if(!pages.back().empty() && y+gap+height>bottom)
             {
                 pages.emplace_back(); y=top; gap=0;
