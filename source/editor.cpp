@@ -823,19 +823,43 @@ namespace
     float getCharacterWidthAt(std::size_t position);
     float measureStyledRangeWidth(std::size_t start,std::size_t end);
 
+    struct LayoutTypingStyle
+    {
+        float size;
+        int family;
+        bool bold,italic;
+        bool operator==(const LayoutTypingStyle& other) const
+        {
+            return size==other.size && family==other.family && bold==other.bold && italic==other.italic;
+        }
+    };
+    LayoutTypingStyle layoutTypingStyle()
+    {
+        return {typingFontSize,typingFamily,boldEnabled,italicEnabled};
+    }
+    LayoutTypingStyle builtTypingStyle{};
+    bool layoutUsesTypingStyle=false;
+    void resetLineGeometryCache();
+
     void buildVisualLines()
     {
         rebuildNumberedListOrdinalCache();
+        builtTypingStyle=layoutTypingStyle();
+        layoutUsesTypingStyle=false;
         visualLines.clear();
 
         std::size_t start=0,p=0,lastBreak=std::string::npos;
         float lineWidth=0.0f;
+        float availableWidth=0.0f;
+        bool paragraphWidthDirty=true;
+        auto style=characterStyles.cbegin();
 
         while(p<document.size())
         {
             if(isSeparator(document[p]))
             {
                 visualLines.push_back({start,p});
+                if(document[p]!='\v') paragraphWidthDirty=true;
                 ++p;
                 start=p;
                 lineWidth=0.0f;
@@ -843,10 +867,19 @@ namespace
                 continue;
             }
 
-            const std::size_t paragraphStart=getParagraphStart(start);
-            const float availableWidth=std::max(40.0f,
-                TEXT_WIDTH-getParagraphIndent(start)*INDENT_WIDTH-
-                getNumberedListMarkerWidth(paragraphStart));
+            if(paragraphWidthDirty)
+            {
+                const std::size_t paragraphStart=getParagraphStart(start);
+                availableWidth=std::max(40.0f,
+                    TEXT_WIDTH-getParagraphIndent(start)*INDENT_WIDTH-
+                    getNumberedListMarkerWidth(paragraphStart));
+                paragraphWidthDirty=false;
+            }
+            if(!layoutUsesTypingStyle)
+            {
+                while(style!=characterStyles.cend() && style->first<p) ++style;
+                layoutUsesTypingStyle=style==characterStyles.cend() || style->first!=p;
+            }
             const float charWidth=getCharacterWidthAt(p);
 
             if(p>start && lineWidth+charWidth>availableWidth)
@@ -874,41 +907,57 @@ namespace
         }
 
         visualLines.push_back({start,document.size()});
+        resetLineGeometryCache();
+    }
+
+    void ensureVisualLines()
+    {
+        if(visualLines.empty() || (layoutUsesTypingStyle && !(builtTypingStyle==layoutTypingStyle())))
+            buildVisualLines();
     }
 
     std::size_t findCursorLine()
     {
         if(visualLines.empty()) return 0;
-
-        for(std::size_t i=0;i<visualLines.size();++i)
-        {
-            const std::size_t start=visualLines[i].first;
-            const std::size_t end=visualLines[i].second;
-
-            if(cursorPosition>=start && cursorPosition<end)
-                return i;
-
-            // Antes de un salto de párrafo, el cursor pertenece a la línea
-            // anterior. En un ajuste visual, el límite pertenece a la siguiente.
-            if(cursorPosition==end && end<document.size() &&
-               isSeparator(document[end]))
-                return i;
-
-            if(cursorPosition==end && i+1==visualLines.size() &&
-               cursorPosition==document.size())
-                return i;
-        }
-
-        for(std::size_t i=0;i<visualLines.size();++i)
-            if(cursorPosition==visualLines[i].first)
-                return i;
-
-        return cursorPosition>=document.size()
-            ? visualLines.size()-1 : 0;
+        const auto it=std::upper_bound(visualLines.begin(),visualLines.end(),cursorPosition,
+            [](std::size_t position,const auto& line){ return position<line.first; });
+        return it==visualLines.begin()?0:static_cast<std::size_t>((it-visualLines.begin())-1);
     }
 
     float measureTextHeightAtScale(const std::string& s,float scale);
     struct GlyphMetrics { float ascent,descent; };
+    struct LineGeometry
+    {
+        GlyphMetrics metrics{0,0};
+        float width=-1.0f;
+        bool measured=false;
+    };
+    std::vector<LineGeometry> lineGeometry;
+    std::vector<std::size_t> emptyLineParagraphs;
+    bool documentCountsDirty=true,documentHeightDirty=true;
+
+    void resetLineGeometryCache()
+    {
+        lineGeometry.assign(visualLines.size(),LineGeometry{});
+        emptyLineParagraphs.clear();
+        for(const auto& line:visualLines)
+        {
+            if(line.first!=line.second) continue;
+            const auto paragraph=getParagraphStart(line.first);
+            if(emptyLineParagraphs.empty() || emptyLineParagraphs.back()!=paragraph)
+                emptyLineParagraphs.push_back(paragraph);
+        }
+        documentCountsDirty=documentHeightDirty=true;
+    }
+
+    float cachedLineWidth(std::size_t line)
+    {
+        auto& geometry=lineGeometry[line];
+        if(geometry.width<0.0f)
+            geometry.width=measureStyledRangeWidth(visualLines[line].first,visualLines[line].second);
+        return geometry.width;
+    }
+
     GlyphMetrics documentGlyphMetrics(const TextStyle& style,const std::string& glyph,float scale);
     GlyphMetrics characterGlyphMetrics(std::size_t position);
     float documentGlyphHeight(const TextStyle& style,const std::string& glyph,float scale);
@@ -944,7 +993,13 @@ namespace
                 return documentGlyphMetrics(st,"M",TEXT_SCALE*(st.size/12.0f));
             }
         }
-        return rangeGlyphMetrics(range.first,range.second);
+        auto& geometry=lineGeometry[line];
+        if(!geometry.measured)
+        {
+            geometry.metrics=rangeGlyphMetrics(range.first,range.second);
+            geometry.measured=true;
+        }
+        return geometry.metrics;
     }
 
     GlyphMetrics visualLineGlyphMetrics(std::size_t line)
@@ -986,7 +1041,7 @@ namespace
 
     void updateScroll()
     {
-        if(visualLines.empty()) buildVisualLines();
+        ensureVisualLines();
         if(visualLines.empty()) { firstVisibleLine=0; return; }
 
         const std::size_t line=findCursorLine();
@@ -1839,7 +1894,7 @@ namespace
 
     void moveCursorVertical(int direction,bool selecting)
     {
-        buildVisualLines();
+        ensureVisualLines();
 
         if(visualLines.empty()) return;
 
@@ -1870,7 +1925,7 @@ namespace
 
     void moveCursorToLineBoundary(bool toEnd,bool selecting)
     {
-        buildVisualLines();
+        ensureVisualLines();
         if(visualLines.empty()) return;
         const std::size_t line=std::min(findCursorLine(),visualLines.size()-1);
         const std::size_t start=visualLines[line].first;
@@ -1894,7 +1949,7 @@ namespace
 
     void moveCursorToPageBoundary(bool forward,bool selecting)
     {
-        buildVisualLines(); if(visualLines.empty()) return;
+        ensureVisualLines(); if(visualLines.empty()) return;
         const std::size_t current=findCursorLine();
         const float pageHeight=std::max(1.0f,TEXT_BOTTOM-TEXT_Y);
         std::vector<std::size_t> pageStarts(1,0); float accumulated=0.0f;
@@ -2585,7 +2640,7 @@ namespace
         const std::size_t a=visualLines[line].first;
         const std::size_t b=visualLines[line].second;
 
-        const float width=measureStyledRangeWidth(a,b);
+        const float width=cachedLineWidth(line);
         float x=getAlignedLineX(a,width);
         x+=measureStyledRangeWidth(a,std::min(cursorPosition,b));
 
@@ -2616,18 +2671,16 @@ namespace
 
     void drawDocument(bool clean=false)
     {
-        // drawEditor ya prepara las líneas una vez por cuadro. Evita repetir el análisis
-        // completo del documento, especialmente costoso en RTF extensos.
+        float y=TEXT_Y;
         for(std::size_t li=firstVisibleLine;li<visualLines.size();++li)
         {
             const std::size_t a=visualLines[li].first;
             const std::size_t b=visualLines[li].second;
-            const float y=getLineY(li);
             const float lineHeight=getVisualLineHeight(li);
             if(y>=TEXT_BOTTOM || (li>firstVisibleLine && y+lineHeight>TEXT_BOTTOM))
                 break;
 
-            const float lineWidth=measureStyledRangeWidth(a,b);
+            const float lineWidth=cachedLineWidth(li);
             const float x=getAlignedLineX(a,lineWidth);
             const float extraSpace=getJustificationExtra(a,b,lineWidth);
 
@@ -2645,7 +2698,7 @@ namespace
             if(!clean && showParagraphMarks && b<document.size() &&
                (document[b]=='\n' || document[b]=='\v' || document[b]=='\f'))
                 drawParagraphMark(document[b],x+lineWidth+2.0f,y,lineHeight,y+lineMetrics.ascent);
-
+            y+=lineHeight;
         }
 
         if(clean) return;
@@ -2949,7 +3002,7 @@ namespace
         searchMatchStart=found; searchCursor=found+needle.size();
         cursorPosition=found; selectionAnchor=found+searchText.size();
         hasSelection=true; selectionMode=false; preferredVerticalColumn=-1;
-        buildVisualLines(); updateScroll(); cursorLastMoved=osGetTime();
+        ensureVisualLines(); updateScroll(); cursorLastMoved=osGetTime();
         return true;
     }
 
@@ -2973,7 +3026,7 @@ namespace
         hasSelection=true;
         selectionMode=false;
         preferredVerticalColumn=-1;
-        buildVisualLines();
+        ensureVisualLines();
         updateScroll();
         cursorLastMoved=osGetTime();
         return true;
@@ -3927,9 +3980,15 @@ namespace
             clock,sizeof(clock),"%H:%M",&localTime
         );
 
-        u8 batteryLevel=0;
-        const Result batteryResult=PTMU_GetBatteryLevel(&batteryLevel);
-        const bool batteryAvailable=R_SUCCEEDED(batteryResult);
+        const u64 nowMs=osGetTime();
+        static u64 batteryPoll=0;
+        static u8 batteryLevel=0;
+        static bool batteryAvailable=false;
+        if(!batteryPoll || nowMs-batteryPoll>=1000)
+        {
+            batteryAvailable=R_SUCCEEDED(PTMU_GetBatteryLevel(&batteryLevel));
+            batteryPoll=nowMs;
+        }
 
         char batteryText[12];
         if(batteryAvailable)
@@ -3962,8 +4021,16 @@ namespace
         drawCenteredTextInRect(batteryText,bx+0.5f,by+0.5f,bw-1.0f,bh-1.0f,0.34f,COLOR_BLANCO,0.98f);
         drawCenteredTextInRect(batteryText,bx+0.8f,by+0.5f,bw-1.0f,bh-1.0f,0.34f,COLOR_BLANCO,0.981f);
 
-        std::time_t fileModifiedTime=currentFilePath.empty()
-            ? lastModified : readDocumentTimestamp(currentFilePath);
+        static std::string timestampPath;
+        static u64 timestampPoll=0;
+        static std::time_t cachedTimestamp=0;
+        if(timestampPath!=currentFilePath || !timestampPoll || nowMs-timestampPoll>=1000)
+        {
+            timestampPath=currentFilePath;
+            cachedTimestamp=currentFilePath.empty()?0:readDocumentTimestamp(currentFilePath);
+            timestampPoll=nowMs;
+        }
+        const std::time_t fileModifiedTime=currentFilePath.empty()?lastModified:cachedTimestamp;
         std::tm modifiedTime{};
         std::tm* modifiedLocal=std::localtime(&fileModifiedTime);
         if(modifiedLocal) modifiedTime=*modifiedLocal;
@@ -4023,15 +4090,37 @@ namespace
         // Hora de sistema ampliada para mejorar su lectura en la 3DS original.
         drawCenteredTextInRect(clock,362.0f,0.0f,34.0f,16.0f,0.44f,COLOR_CARBON,0.98f);
 
-        const std::size_t words=countWords();
+        static std::size_t words=0,characters=0;
+        if(documentCountsDirty)
+        {
+            words=countWords();
+            characters=countCharacters(document,0,document.size());
+            documentCountsDirty=false;
+        }
 
-        const std::size_t characters=countCharacters(
-            document,0,document.size()
-        );
-
-        float documentHeight=0.0f;
-        for(std::size_t i=0;i<visualLines.size();++i)
-            documentHeight+=getVisualLineHeight(i);
+        static float documentHeight=0.0f;
+        static bool heightMarks=false;
+        static std::size_t heightParagraph=std::string::npos;
+        static LayoutTypingStyle heightStyle{};
+        std::size_t emptyParagraph=std::string::npos;
+        if(!emptyLineParagraphs.empty())
+        {
+            const auto current=getParagraphStart(cursorPosition);
+            if(std::binary_search(emptyLineParagraphs.begin(),emptyLineParagraphs.end(),current))
+                emptyParagraph=current;
+        }
+        const auto typingStyle=layoutTypingStyle();
+        if(documentHeightDirty || heightMarks!=showParagraphMarks || heightParagraph!=emptyParagraph ||
+           (emptyParagraph!=std::string::npos && !(heightStyle==typingStyle)))
+        {
+            documentHeight=0.0f;
+            for(std::size_t i=0;i<visualLines.size();++i)
+                documentHeight+=getVisualLineHeight(i);
+            documentHeightDirty=false;
+            heightMarks=showParagraphMarks;
+            heightParagraph=emptyParagraph;
+            heightStyle=typingStyle;
+        }
         const float usablePageHeight=std::max(1.0f,TEXT_BOTTOM-TEXT_Y);
         const std::size_t pages=std::max<std::size_t>(
             1,static_cast<std::size_t>(std::ceil(documentHeight/usablePageHeight))
@@ -6764,7 +6853,6 @@ namespace
         else
         {
             drawPage();
-            buildVisualLines();
             updateScroll();
             drawDocument();
             if(hudFadeActive)
@@ -8225,6 +8313,8 @@ void Editor_Fini()
 
     document.clear();
     visualLines.clear();
+    lineGeometry.clear();
+    emptyLineParagraphs.clear();
 
     preferredVerticalColumn=-1;
 

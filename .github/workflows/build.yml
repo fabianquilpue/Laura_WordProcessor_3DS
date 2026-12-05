@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - main
+      - work/rendimiento
 
 permissions:
   contents: read
