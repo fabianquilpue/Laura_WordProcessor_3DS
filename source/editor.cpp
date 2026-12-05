@@ -217,7 +217,7 @@ namespace
     };
 
     ClipboardData clipboard;
-    enum class ClipboardFeedback { None, Copy, Cut, Paste, Camera, CameraDenied };
+    enum class ClipboardFeedback { None, Copy, Cut, Paste, Camera, CameraDenied, CameraSaved };
     ClipboardFeedback clipboardFeedback=ClipboardFeedback::None;
     u64 clipboardFeedbackStart=0;
     bool clipboardFeedbackFirstFrame=false;
@@ -3682,7 +3682,7 @@ namespace
                 const auto* info=fontGetGlyphInfo(nullptr);
                 const float factor=30.0f*scale/info->cellHeight;
                 const float ascent=info->baselinePos*factor;
-                const float ty=3.0f+(21.0f-ascent)*0.5f;
+                const float ty=3.0f+(21.0f-ascent)*0.5f-3.0f;
                 const float baseline=ty+ascent;
                 fontGlyphPos_s glyph{};
                 fontCalcGlyphPos(&glyph,nullptr,
@@ -5618,16 +5618,17 @@ namespace
         const u32 ink=denied?C2D_Color32(119,119,119,alpha):C2D_Color32(76,105,80,alpha);
         const u32 paper=denied?C2D_Color32(217,217,217,alpha):C2D_Color32(255,255,255,alpha);
         constexpr int side=26;
-        const bool camera=clipboardFeedback==ClipboardFeedback::Camera;
+        const bool saved=clipboardFeedback==ClipboardFeedback::CameraSaved;
+        const bool camera=clipboardFeedback==ClipboardFeedback::Camera || saved;
         const int displaySide=(camera||denied)?32:side;
         const float top=120.0f-displaySide*0.5f;
         constexpr float labelScale=0.50f,gap=7.0f,padding=7.0f;
-        const char* label=mainMenuEnglish?"Screenshot taken":"Captura tomada";
-        const float labelWidth=camera?std::ceil(measureTextWidthAtScale(label,labelScale)):0.0f;
-        const float panelWidth=camera?padding+displaySide+gap+labelWidth+padding:displaySide;
+        const char* label=mainMenuEnglish?"Capture Saved":"Captura guardada";
+        const float labelWidth=saved?std::ceil(measureTextWidthAtScale(label,labelScale)):0.0f;
+        const float panelWidth=saved?padding+displaySide+gap+labelWidth+padding:displaySide;
         const float panelLeft=std::floor(200.0f-panelWidth*0.5f);
-        const float left=panelLeft+(camera?padding:0.0f);
-        if(camera)
+        const float left=panelLeft+(saved?padding:0.0f);
+        if(saved)
         {
             // Keep the icon and surrounding white strips disjoint, so there is
             // no doubled background alpha during the existing 650 ms fade.
@@ -5689,7 +5690,7 @@ namespace
                     }
             return result;
         }();
-        const auto& mask=masks[static_cast<int>(clipboardFeedback)-1];
+        const auto& mask=masks[static_cast<int>(saved?ClipboardFeedback::Camera:clipboardFeedback)-1];
         for(int y=0;y<side;++y)
             for(int x=0;x<side;)
             {
@@ -5715,6 +5716,8 @@ namespace
     }
     void requestCaptureName()
     {
+        if(clipboardFeedback==ClipboardFeedback::Camera)
+            clipboardFeedback=ClipboardFeedback::None;
         SwkbdState keyboardState; char input[128]={0};
         swkbdInit(&keyboardState,SWKBD_TYPE_NORMAL,2,48);
         swkbdSetButton(&keyboardState,SWKBD_BUTTON_LEFT,mainMenuEnglish?"Cancel":"Cancelar",false);
@@ -5759,7 +5762,12 @@ namespace
             if(choice!=0){discardCapture();return;}
             const auto result=Capture_Save(capturePixels,captureName);
             if(result==CaptureResult::Exists){captureStage=CaptureStage::Collision;return;}
-            if(result==CaptureResult::Saved){discardCapture();return;}
+            if(result==CaptureResult::Saved)
+            {
+                discardCapture();
+                showClipboardFeedback(ClipboardFeedback::CameraSaved);
+                return;
+            }
             captureStage=result==CaptureResult::AlbumError?CaptureStage::AlbumError:CaptureStage::Error;
             showClipboardFeedback(ClipboardFeedback::CameraDenied); return;
         }
