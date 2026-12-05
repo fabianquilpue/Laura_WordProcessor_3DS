@@ -34,7 +34,7 @@ namespace
     C2D_SpriteSheet splashSheet = nullptr;
     C2D_TextBuf textBuffer = nullptr;
     C2D_Font welcomeFont = nullptr;
-    float welcomeSubtitleScale = 0.49f;
+    float welcomeSubtitleScale = 0.59f;
 
     C2D_Text titleText;
     C2D_Text spanishText;
@@ -177,7 +177,7 @@ namespace
         drawLogo();
 
         drawCenteredText(
-            &titleText, TOP_WIDTH, 119.0f, 0.94f, COLOR_CARBON
+            &titleText, TOP_WIDTH, 115.0f, 1.12f, COLOR_CARBON
         );
 
         drawCenteredText(
@@ -196,12 +196,12 @@ namespace
 
         drawCenteredText(
             &instructionSpanishText,
-            BOTTOM_WIDTH, 91.0f, 0.43f, breathingColor
+            BOTTOM_WIDTH, 87.0f, 0.54f, breathingColor
         );
 
         drawCenteredText(
             &instructionEnglishText,
-            BOTTOM_WIDTH, 116.0f, 0.43f, breathingColor
+            BOTTOM_WIDTH, 119.0f, 0.54f, breathingColor
         );
 
         drawFadeOverlay(BOTTOM_WIDTH, blackAlpha);
@@ -219,7 +219,7 @@ namespace
         drawLogo();
 
         drawCenteredText(
-            &titleText, TOP_WIDTH, 119.0f, 0.94f, COLOR_CARBON
+            &titleText, TOP_WIDTH, 115.0f, 1.12f, COLOR_CARBON
         );
 
         drawCenteredText(
@@ -244,12 +244,12 @@ namespace
         );
         drawCenteredText(
             &instructionSpanishText,
-            BOTTOM_WIDTH, 91.0f, 0.43f, transitionBreathingColor
+            BOTTOM_WIDTH, 87.0f, 0.54f, transitionBreathingColor
         );
 
         drawCenteredText(
             &instructionEnglishText,
-            BOTTOM_WIDTH, 116.0f, 0.43f, transitionBreathingColor
+            BOTTOM_WIDTH, 119.0f, 0.54f, transitionBreathingColor
         );
 
         drawFadeOverlay(BOTTOM_WIDTH, blackAlpha);
