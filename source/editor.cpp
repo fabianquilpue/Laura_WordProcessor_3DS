@@ -7095,6 +7095,11 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
     return true;
 }
 
+bool Editor_IsEnglish()
+{
+    return mainMenuEnglish;
+}
+
 void Editor_Run()
 {
     // Evita que mantener B tras cerrar un menú active Deshacer en el editor.
