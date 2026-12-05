@@ -208,9 +208,7 @@ namespace
 
     bool capsLock = false;
     bool virtualShift = false, virtualAltGr = false;
-    bool analogCursorActive = false;
-    float analogCursorX = 0.0f, analogCursorY = 0.0f;
-    u64 nextAnalogCursorMove = 0;
+    u32 previousAnalogDirections=0;
     std::string pendingDeadKey;
     bool hasSelection = false, selectionMode = false;
     std::size_t selectionAnchor = 0;
@@ -277,6 +275,7 @@ namespace
     }
     int fontMenuSelection=FONT_LIBERATION,fontMenuTouchArmed=-1;
     int listMenuSelection=0,styleMenuSelection=0,gridMenuTouchArmed=-1;
+    int formatFocus=205,formatTouchArmed=-1;
     bool menuTouchLatch=false;
     int dropdownFadeFrom=0,dropdownFadeTo=0;
     u64 dropdownFadeStart=0;
@@ -310,7 +309,10 @@ namespace
             dropdownFadeFrom=dropdownFadeTo=formatDropdown;
         }
         else if(formatSlide.value(now)<=0.0f)
+        {
             formatDropdown=dropdownFadeFrom=dropdownFadeTo=0;
+            formatFocus=205; formatTouchArmed=-1;
+        }
         formatMenuOpen=open;
         menuTouchLatch=(hidKeysHeld()&KEY_TOUCH)!=0;
         formatSlide.set(open,now,open?190:170);
@@ -2558,57 +2560,6 @@ namespace
         return x;
     }
 
-    void moveCursorWithAnalog(float dx,float dy,bool selecting,u64 now)
-    {
-        constexpr float DEAD_ZONE=18.0f;
-        if(std::fabs(dx)<=DEAD_ZONE && std::fabs(dy)<=DEAD_ZONE)
-        {
-            analogCursorActive=false;
-            nextAnalogCursorMove=0;
-            return;
-        }
-        buildVisualLines();
-        if(visualLines.empty()) return;
-        const std::size_t line=std::min(findCursorLine(),visualLines.size()-1);
-        if(!analogCursorActive)
-        {
-            analogCursorX=getCursorX(line);
-            analogCursorY=getLineY(line)+getVisualLineHeight(line)*0.5f;
-            analogCursorActive=true;
-            nextAnalogCursorMove=now;
-        }
-        if(now<nextAnalogCursorMove) return;
-        const float magnitudeX=std::fabs(dx),magnitudeY=std::fabs(dy);
-        const float speedX=0.006f*magnitudeX+0.000035f*magnitudeX*magnitudeX;
-        const float speedY=0.006f*magnitudeY+0.000035f*magnitudeY*magnitudeY;
-        analogCursorX+=dx>DEAD_ZONE?speedX:dx<-DEAD_ZONE?-speedX:0.0f;
-        analogCursorY+=dy>DEAD_ZONE?speedY:dy<-DEAD_ZONE?-speedY:0.0f;
-        analogCursorX=std::max(TEXT_X,std::min(TEXT_X+TEXT_WIDTH,analogCursorX));
-        analogCursorY=std::max(TEXT_Y,std::min(TEXT_BOTTOM-1.0f,analogCursorY));
-        std::size_t targetLine=firstVisibleLine;
-        while(targetLine+1<visualLines.size() &&
-              analogCursorY>getLineY(targetLine)+getVisualLineHeight(targetLine)) ++targetLine;
-        const std::size_t start=visualLines[targetLine].first;
-        const std::size_t end=visualLines[targetLine].second;
-        const float lineStartX=getAlignedLineX(start,measureStyledRangeWidth(start,end));
-        float bestDistance=std::fabs(analogCursorX-lineStartX);
-        std::size_t bestPosition=start;
-        float x=lineStartX;
-        for(std::size_t p=start;p<end;)
-        {
-            const std::size_t next=nextUTF8(document,p);
-            x+=getCharacterWidthAt(p);
-            const float distance=std::fabs(analogCursorX-x);
-            if(distance<bestDistance) { bestDistance=distance; bestPosition=next; }
-            p=next;
-        }
-        prepareCursorMovement(selecting);
-        cursorPosition=bestPosition;
-        preferredVerticalColumn=-1;
-        finishCursorMovement();
-        nextAnalogCursorMove=now+18;
-    }
-
     void drawDocument()
     {
         // drawEditor ya prepara las líneas una vez por cuadro. Evita repetir el análisis
@@ -3019,10 +2970,10 @@ namespace
             replaceText.empty() || !searchFieldActive?COLOR_LAURA:COLOR_CARBON,7.0f
         );
 
-        drawRaisedButton(18.0f,153.0f,137.0f,29.0f,uiText("Anterior"),COLOR_TECLA,COLOR_CARBON,0.44f,0.74f);
-        drawRaisedButton(165.0f,153.0f,137.0f,29.0f,uiText("Siguiente"),COLOR_TECLA,COLOR_CARBON,0.44f,0.74f);
-        drawRaisedButton(18.0f,188.0f,137.0f,29.0f,uiText("Reemplazar"),COLOR_TECLA,COLOR_CARBON,0.43f,0.74f);
-        drawRaisedButton(165.0f,188.0f,137.0f,29.0f,uiText("Reemplazar todos"),COLOR_TECLA,COLOR_CARBON,0.37f,0.74f);
+        drawRaisedButton(18.0f,153.0f,137.0f,29.0f,uiText("Anterior"),COLOR_TECLA,COLOR_CARBON,0.49f,0.74f);
+        drawRaisedButton(165.0f,153.0f,137.0f,29.0f,uiText("Siguiente"),COLOR_TECLA,COLOR_CARBON,0.49f,0.74f);
+        drawRaisedButton(18.0f,188.0f,137.0f,29.0f,uiText("Reemplazar"),COLOR_TECLA,COLOR_CARBON,0.48f,0.74f);
+        drawRaisedButton(165.0f,188.0f,137.0f,29.0f,uiText("Reemplazar todos"),COLOR_TECLA,COLOR_CARBON,0.41f,0.74f);
         drawCenteredText(uiText("B: cerrar"),160.0f,222.0f,0.36f,COLOR_LAURA);
     }
 
@@ -3042,11 +2993,11 @@ namespace
         return uiText(paragraphStylePreset(index).label);
     }
 
-    constexpr float FONT_BUTTON_X=20.0f,FONT_BUTTON_Y=78.0f;
+    constexpr float FONT_BUTTON_X=20.0f,FONT_BUTTON_Y=69.0f;
     constexpr float FONT_BUTTON_W=280.0f,FONT_BUTTON_H=30.0f,FONT_BUTTON_STEP=34.0f;
     constexpr float GRID_BUTTON_X=20.0f,GRID_BUTTON_W=138.0f,GRID_BUTTON_H=25.0f;
     constexpr float GRID_BUTTON_DX=142.0f,GRID_BUTTON_DY=27.0f;
-    constexpr float DROPDOWN_CONTENT_CENTER=144.0f;
+    constexpr float DROPDOWN_CONTENT_CENTER=135.0f;
 
     float gridButtonTop(int index,int count)
     {
@@ -3097,9 +3048,6 @@ namespace
         if(!visibleDropdown) return;
         // Reuse the outer frame of Format; only cover the content area.
         C2D_DrawRectSolid(11,53,0.92f,298,181,COLOR_PAPEL);
-        const char* title=visibleDropdown==1?uiText("LISTAS"):visibleDropdown==2?uiText("FUENTE"):uiText("ESTILO");
-        const float titleWidth=measureTextWidthAtScale(title,0.42f);
-        drawBoldText(title,160.0f-titleWidth*0.5f,59,0.42f,C2D_Color32(0,0,0,255),0.96f);
         if(visibleDropdown==2)
         {
             for(int i=0;i<FONT_COUNT-FONT_LIBERATION;++i)
@@ -3139,6 +3087,60 @@ namespace
         drawCenteredText(uiText("A: seleccionar   B: volver"),160,217,0.40f,COLOR_LAURA,0.98f);
     }
 
+    struct FormatControl { int action; float x,y,w,h; };
+    std::array<FormatControl,31> formatControls()
+    {
+        std::array<FormatControl,31> controls{};
+        controls[0]={201,18,71,28,23};
+        controls[1]={205,50,71,77,23};
+        controls[2]={202,131,71,27,23};
+        controls[3]={203,170,71,132,23};
+        controls[4]={206,18,118,140,23};
+        controls[5]={207,170,118,132,23};
+        for(int i=0;i<12;++i)
+        {
+            controls[6+i]={210+i,18.0f+i*24.0f,165,20,18};
+            controls[18+i]={230+i,18.0f+i*24.0f,205,20,18};
+        }
+        controls[30]={204,289,32,18,18};
+        return controls;
+    }
+    void moveFormatFocus(u32 direction)
+    {
+        const auto controls=formatControls();
+        const FormatControl* current=nullptr;
+        for(const auto& c:controls) if(c.action==formatFocus) current=&c;
+        if(!current) { formatFocus=205; return; }
+        const float cx=current->x+current->w*0.5f,cy=current->y+current->h*0.5f;
+        const bool horizontal=(direction&(KEY_LEFT|KEY_RIGHT))!=0;
+        float best=1e9f;
+        int next=formatFocus;
+        for(const auto& c:controls)
+        {
+            const float dx=c.x+c.w*0.5f-cx,dy=c.y+c.h*0.5f-cy;
+            const float primary=horizontal?((direction&KEY_LEFT)?-dx:dx):((direction&KEY_UP)?-dy:dy);
+            const float cross=horizontal?std::fabs(dy):std::fabs(dx);
+            if(primary<=0.5f || (horizontal && cross>1.0f)) continue;
+            const float score=primary*4.0f+cross;
+            if(score<best) { best=score; next=c.action; }
+        }
+        formatFocus=next; formatTouchArmed=-1;
+    }
+    void drawFormatFocus()
+    {
+        const float pulse=0.5f+0.5f*std::sin(static_cast<float>(osGetTime()%1200)*6.2831853f/1200.0f);
+        const u32 color=C2D_Color32(35+static_cast<u8>(30*pulse),110+static_cast<u8>(65*pulse),55+static_cast<u8>(25*pulse),255);
+        for(const auto& c:formatControls()) if(c.action==formatFocus)
+        {
+            const float x=c.x-1,y=c.y-1,w=c.w+2,h=c.h+2;
+            C2D_DrawRectSolid(x,y,0.985f,w,2,color);
+            C2D_DrawRectSolid(x,y+h-2,0.985f,w,2,color);
+            C2D_DrawRectSolid(x,y,0.985f,2,h,color);
+            C2D_DrawRectSolid(x+w-2,y,0.985f,2,h,color);
+            break;
+        }
+    }
+
     void drawFormatMenu()
     {
         C2D_DrawRectSolid(8,29,0.20f,304,208,COLOR_PAPEL);
@@ -3146,7 +3148,12 @@ namespace
         C2D_DrawRectSolid(8,234,0.21f,304,3,COLOR_LAURA);
         C2D_DrawRectSolid(8,29,0.21f,3,208,COLOR_LAURA);
         C2D_DrawRectSolid(309,29,0.21f,3,208,COLOR_LAURA);
-        drawMenuBanner(uiText("FORMATO"));
+        const u64 now=osGetTime();
+        const int visible=displayedDropdown(now);
+        const char* banner=visible==1?(mainMenuEnglish?"FORMAT - LISTS":"FORMATO - LISTAS"):
+            visible==2?(mainMenuEnglish?"FORMAT - FONTS":"FORMATO - FUENTES"):
+            visible==3?(mainMenuEnglish?"FORMAT - STYLE":"FORMATO - ESTILO"):uiText("FORMATO");
+        drawMenuBanner(banner);
         drawBannerCloseButton(29.0f,24.0f);
 
         drawBoldText(uiText("TAMAÑO DE TEXTO"),18,55,0.38f,COLOR_CARBON);
@@ -3205,8 +3212,8 @@ namespace
                 C2D_DrawRectSolid(x+20.0f,203,0.86f,2.0f,22.0f,COLOR_CARBON);
             }
         }
-        const u64 now=osGetTime();
-        drawFormatDropdown(displayedDropdown(now));
+        if(!visible) drawFormatFocus();
+        drawFormatDropdown(visible);
         if(dropdownFading(now))
         {
             const float t=static_cast<float>(now-dropdownFadeStart)/DROPDOWN_FADE_MS;
@@ -3240,27 +3247,8 @@ namespace
             }
             return -1;
         }
-        if(y>=71 && y<=94)
-        {
-            if(x>=18 && x<=46) return 201;
-            if(x>=50 && x<=127) return 205;
-            if(x>=131 && x<=158) return 202;
-            if(x>=170 && x<=302) return 203;
-        }
-        if(y>=118 && y<=141)
-        {
-            if(x>=18 && x<=158) return 206;
-            if(x>=170 && x<=302) return 207;
-        }
-        for(int i=0;i<12;++i)
-        {
-            const float left=18.0f+i*24.0f;
-            if(x>=left && x<=left+20)
-            {
-                if(y>=165 && y<=183) return 210+i;
-                if(y>=205 && y<=223) return 230+i;
-            }
-        }
+        for(const auto& c:formatControls())
+            if(x>=c.x && x<=c.x+c.w && y>=c.y && y<=c.y+c.h) return c.action;
         return -1;
     }
 
@@ -3557,7 +3545,9 @@ namespace
     {
         if(action==204)
         {
-            setFormatMenu(false);
+            if(formatDropdown || dropdownFading(osGetTime())) setDropdown(0);
+            else setFormatMenu(false);
+            formatTouchArmed=-1;
             return;
         }
         if(action==201) changeSelectedSize(-1.0f);
@@ -6007,8 +5997,7 @@ namespace
             }
         }
         drawAboutCentered("Laura v1.0",200.0f,126.0f,0.82f);
-        drawAboutCentered("Procesador de texto minimalista para Nintendo 3DS",200.0f,166.0f,0.43f);
-        drawAboutCentered("Minimalist word processor for the Nintendo 3DS",200.0f,190.0f,0.38f);
+        drawAboutCentered(mainMenuEnglish?"Minimalist word processor for the Nintendo 3DS.":"Procesador de texto minimalista para Nintendo 3DS",200.0f,177.0f,0.48f);
         if(fadeAlpha>0) C2D_DrawRectSolid(0,0,0.99f,400,240,C2D_Color32(0,0,0,fadeAlpha));
 
         std::vector<std::vector<ManualRun>> paragraphs;
@@ -6053,6 +6042,8 @@ namespace
         drawAboutFlow(paragraphs);
         aboutPage=std::max(0,std::min(aboutPage,aboutTotalPages-1));
         drawPageNavigationButtons(aboutPage,aboutTotalPages,aboutPageActionSelection);
+        char pageLabel[32]; std::snprintf(pageLabel,sizeof(pageLabel),"%d/%d",aboutPage+1,aboutTotalPages);
+        drawCenteredTextInRect(pageLabel,140.0f,178.0f,40.0f,29.0f,0.34f,C2D_Color32(120,120,120,255),0.90f);
         drawCenteredText(uiText("B: volver"),160.0f,217.0f,0.40f,COLOR_LAURA);
 
         // El velo cubre toda la pantalla inferior, incluida la tecla circular,
@@ -6529,6 +6520,12 @@ namespace
         }
         if(key>=201 && key<=280)
         {
+            if(!formatDropdown && key<250 && key!=204)
+            {
+                formatFocus=key;
+                if(formatTouchArmed!=key) { formatTouchArmed=key; return; }
+                formatTouchArmed=-1;
+            }
             activateFormatMenu(key);
             return;
         }
@@ -6698,6 +6695,19 @@ namespace
 
     u32 navigationModifier=0;
 
+    u32 readAnalogDirections()
+    {
+        circlePosition pad{},stick{};
+        hidCircleRead(&pad); hidCstickRead(&stick);
+        const auto direction=[](const circlePosition& p)->u32 {
+            const int x=p.dx,y=p.dy;
+            if(std::max(std::abs(x),std::abs(y))<=18) return 0;
+            if(std::abs(x)>=std::abs(y)) return x<0?KEY_LEFT:KEY_RIGHT;
+            return y<0?KEY_DOWN:KEY_UP;
+        };
+        const u32 first=direction(pad);
+        return first?first:direction(stick);
+    }
     void processPhysicalNavigation(u32 pressed,u32 held,bool shift,bool alt,u64 now)
     {
         const u32 dirs[]={KEY_UP,KEY_DOWN,KEY_LEFT,KEY_RIGHT};
@@ -6818,7 +6828,7 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
 
     capsLock=false;
     virtualShift=false; virtualAltGr=false;
-    analogCursorActive=false; nextAnalogCursorMove=0;
+    previousAnalogDirections=0;
     pendingDeadKey.clear();
 
     hasSelection=selectionMode=false;
@@ -7437,6 +7447,47 @@ void Editor_Run()
             saveNameJustOpened=false;
             drawEditor(false,false); continue;
         }
+        const bool selecting=(held&KEY_SELECT)!=0;
+        if(!mainMenuOpen)
+        {
+            if(selecting && !selectionMode)
+            {
+                selectionMode=true;
+                selectionAnchor=cursorPosition;
+                hasSelection=false;
+            }
+            else if(!selecting && selectionMode)
+            {
+                selectionMode=false;
+                hasSelection=(cursorPosition!=selectionAnchor);
+                if(!hasSelection)
+                    selectionAnchor=cursorPosition;
+            }
+        }
+
+        const u32 dirs=KEY_UP|KEY_DOWN|KEY_LEFT|KEY_RIGHT;
+        const u32 analogHeld=readAnalogDirections();
+        const u32 analogPressed=analogHeld&~previousAnalogDirections;
+        previousAnalogDirections=analogHeld;
+        if(!mainMenuOpen)
+        {
+            const u32 editorPressed=formatMenuOpen?analogPressed:((pressed&dirs)?pressed:analogPressed);
+            const u32 editorHeld=formatMenuOpen?((held&~dirs)|analogHeld):((held&dirs)?held:(held|analogHeld));
+            processPhysicalNavigation(editorPressed,editorHeld,shift,alt,now);
+        }
+        if(!mainMenuOpen && formatMenuOpen && !formatDropdown && !dropdownFading(now))
+        {
+            if(!formatSlide.moving(now))
+            {
+                if(pressed&dirs) moveFormatFocus(pressed&dirs);
+                else if(pressed&KEY_A) { formatTouchArmed=-1; activateFormatMenu(formatFocus); }
+                else if(pressed&KEY_B) { setFormatMenu(false); suppressBUndoUntilRelease=true; }
+            }
+            if(pressed&(dirs|KEY_A|KEY_B))
+            {
+                drawEditor(shift,alt); continue;
+            }
+        }
         if(!mainMenuOpen && formatMenuOpen && (formatDropdown || dropdownFading(now)))
         {
             // Selectors own the D-pad, A and B. Never forward them to the editor.
@@ -7476,24 +7527,6 @@ void Editor_Run()
             drawEditor(shift,alt);
             continue;
         }
-        const bool selecting=(held&KEY_SELECT)!=0;
-        if(!mainMenuOpen)
-        {
-            if(selecting && !selectionMode)
-            {
-                selectionMode=true;
-                selectionAnchor=cursorPosition;
-                hasSelection=false;
-            }
-            else if(!selecting && selectionMode)
-            {
-                selectionMode=false;
-                hasSelection=(cursorPosition!=selectionAnchor);
-                if(!hasSelection)
-                    selectionAnchor=cursorPosition;
-            }
-        }
-
         if(!mainMenuOpen && (pressed&KEY_Y))
         {
             if(hasSelection)
@@ -7512,7 +7545,7 @@ void Editor_Run()
             }
         }
 
-        if(!mainMenuOpen && (pressed&KEY_A))
+        if(!mainMenuOpen && !formatMenuOpen && (pressed&KEY_A))
             pasteClipboard(shift||alt);
 
         if((pressed&KEY_B) && !closedMenuWithB && !suppressBUndoUntilRelease && !mainMenuOpen &&
@@ -7537,19 +7570,6 @@ void Editor_Run()
 
         if(!(held&KEY_B))
             nextUndoRepeat=0;
-
-        if(!mainMenuOpen)
-        {
-            processPhysicalNavigation(pressed,held,shift,alt,now);
-            if(held&(KEY_UP|KEY_DOWN|KEY_LEFT|KEY_RIGHT))
-                analogCursorActive=false;
-            else if(!formatMenuOpen)
-            {
-                circlePosition circle{};
-                hidCircleRead(&circle);
-                moveCursorWithAnalog(circle.dx,circle.dy,(held&KEY_SELECT)!=0,now);
-            }
-        }
 
         const bool pageCombo=(pressed&KEY_R)&&(held&KEY_ZL);
 
