@@ -12,9 +12,9 @@ model=root/"Laura_banner_animated.glb"
 cue_path=root/"cues.json"
 base=root/"v15_baseline"
 attacks=[.533,.845,.975,1.204,1.417]
-# Hardware observation: second glyph appears at the first audible impact.
+# Hardware observation: second glyph precedes the first audible impact slightly.
 # Assume equal playback rates provisionally; infer audio/visual offset.
-relative_delay=round(attacks[1]-attacks[0],3)
+relative_delay=0.400
 times=[round(t+relative_delay,3) for t in attacks]
 def f32(x):
     return struct.unpack("<f",struct.pack("<f",x))[0]
@@ -70,7 +70,7 @@ if mode=="prepare":
     for item,t,attack in zip(cue["letters"],times,attacks):
         item.update(seconds=t,frame_60fps=t*60,measured_attack_seconds=attack)
     cue.update(cursor_blink_start_seconds=times[-1],visual_compensation_frames=relative_delay*60,visual_compensation_seconds=relative_delay)
-    cue["note"]+=" v15: preserve exact Waveform markers and apply +312ms visual delay based on hardware report; same-rate assumption."
+    cue["note"]+=" v15: preserve exact Waveform markers and apply +400ms visual delay approved after hardware report; same-rate assumption."
     cue_path.write_text(json.dumps(cue,indent=2)+"\n")
     print("v15 calibrated animation times:",times,"; source attacks:",attacks)
 elif mode=="verify":
