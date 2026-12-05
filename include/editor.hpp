@@ -11,6 +11,8 @@ bool Editor_Init(
 );
 
 bool Editor_IsEnglish();
+void Editor_RejectCapture();
+void Editor_DrawCaptureFeedback();
 void Editor_Run();
 void Editor_Fini();
 
