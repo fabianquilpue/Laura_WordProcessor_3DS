@@ -1,16 +1,13 @@
-name: Laura - native banner (experimental)
+name: Laura - hardware-tested banner reference
 on:
   workflow_dispatch:
   push:
     branches: ['work/banner-3d']
     paths:
-      - 'assets/banner3d/Laura_banner_build_inputs.zip'
       - '.github/workflows/laura-banner-test.yml'
-      - 'assets/banner3d/prepare_v05.py'
-      - 'assets/banner3d/prepare_v10.py'
-      - 'assets/banner3d/prepare_v11.py'
 permissions:
   contents: read
+  actions: read
 jobs:
   convert-banner:
     runs-on: ubuntu-24.04
@@ -19,26 +16,45 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Install converter
-        run: |
-          git clone https://github.com/skyfloogle/pycgfx.git "$RUNNER_TEMP/pycgfx"
-          git -C "$RUNNER_TEMP/pycgfx" checkout 1f78850086f3a77c41e07162e842f97a5bf3c18a
-          python -m pip install gltflib Pillow
       - name: Install bannertool
         run: |
+          python -m pip install Pillow
           curl --fail --location --retry 3 https://github.com/Epicpkmn11/bannertool/releases/download/v1.2.2/bannertool.zip -o "$RUNNER_TEMP/bannertool.zip"
           unzip -j "$RUNNER_TEMP/bannertool.zip" 'linux-x86_64/bannertool' -d "$RUNNER_TEMP/banner-tools"
           chmod +x "$RUNNER_TEMP/banner-tools/bannertool"
-      - name: Unpack inputs and convert
+      - name: Retrieve exact hardware-tested v05 banner
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          mkdir -p "$RUNNER_TEMP/laura-banner"
-          unzip -q assets/banner3d/Laura_banner_build_inputs.zip -d "$RUNNER_TEMP/laura-banner"
-          python assets/banner3d/prepare_v05.py "$RUNNER_TEMP/laura-banner" "$RUNNER_TEMP/pycgfx"
-          PYCGFX_DIR="$RUNNER_TEMP/pycgfx" BANNERTOOL="$RUNNER_TEMP/banner-tools/bannertool" PYTHON=python bash "$RUNNER_TEMP/laura-banner/build_banner.sh"
-          python assets/banner3d/prepare_v10.py prepare "$RUNNER_TEMP/laura-banner" "$RUNNER_TEMP/pycgfx"
-          PYCGFX_DIR="$RUNNER_TEMP/pycgfx" BANNERTOOL="$RUNNER_TEMP/banner-tools/bannertool" PYTHON=python bash "$RUNNER_TEMP/laura-banner/build_banner.sh"
-          python assets/banner3d/prepare_v10.py verify "$RUNNER_TEMP/laura-banner" "$RUNNER_TEMP/pycgfx"
-          python assets/banner3d/prepare_v11.py "$RUNNER_TEMP/laura-banner" "$RUNNER_TEMP/pycgfx" "$RUNNER_TEMP/banner-tools/bannertool"
+          set -eu
+          curl --fail --location --retry 3 -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/15934087656/zip" -o "$RUNNER_TEMP/v05-original.zip"
+          echo "7b6cb51d4b943737480ff3db9c22a7fd292c45b5dd456a9eb6a234ecbc78bfb9  $RUNNER_TEMP/v05-original.zip" | sha256sum -c -
+          python - "$RUNNER_TEMP" <<'PY'
+          import hashlib, json, pathlib, struct, sys, wave, zipfile
+          temp = pathlib.Path(sys.argv[1])
+          root = temp / "laura-banner"
+          build = root / "build"
+          build.mkdir(parents=True)
+          with zipfile.ZipFile(temp / "v05-original.zip") as z:
+              for filename in ("banner.cgfx", "banner.bin", "banner.wav", "cues.json"):
+                  names = [n for n in z.namelist() if pathlib.PurePosixPath(n).name == filename]
+                  assert len(names) == 1, (filename, names)
+                  data = z.read(names[0])
+                  dest = (build if filename.endswith((".cgfx", ".bin")) else root) / filename
+                  dest.write_bytes(data)
+          cgfx = (build / "banner.cgfx").read_bytes()
+          cbmd = (build / "banner.bin").read_bytes()
+          assert cgfx[:4] == b"CGFX" and len(cgfx) == 267672
+          assert cbmd[:4] == b"CBMD" and len(cbmd) == 580556
+          off = struct.unpack_from("<I", cbmd, 0x84)[0]
+          assert 0 < off < len(cbmd) and cbmd[off:off+4] == b"CWAV"
+          with wave.open(str(root / "banner.wav")) as w:
+              assert w.getnchannels() == 2 and w.getsampwidth() == 2
+              assert w.getnframes()/w.getframerate() == 2.95
+          report = {"source_artifact": 15934087656, "source_version": "v05", "source_archive_sha256": "7b6cb51d4b943737480ff3db9c22a7fd292c45b5dd456a9eb6a234ecbc78bfb9", "banner_sha256": hashlib.sha256(cbmd).hexdigest(), "cgfx_sha256": hashlib.sha256(cgfx).hexdigest(), "banner_bytes": len(cbmd), "conversion_performed": False, "hardware_tested_source": True, "new_cia_hardware_tested": False}
+          (build / "validation.json").write_text(json.dumps(report, indent=2)+"\n")
+          print(json.dumps(report, indent=2))
+          PY
       - name: Build isolated test application
         run: |
           set -eu
@@ -91,19 +107,19 @@ jobs:
             SaveDataSize: 0KB
             StackSize: 0x40000
           EOF
-          "$RUNNER_TEMP/banner-tools/bannertool" makesmdh -s "Laura Banner v11" -l "Prueba experimental del banner animado" -p "Laura Dev" -i probe-icon.png -f "visible,allow3d,extendedbanner" -o probe.smdh
-          "$RUNNER_TEMP/banner-tools/makerom" -f cia -target t -desc app:4 -exefslogo -o build/Laura_Banner_Test_v11.cia -elf probe.elf -rsf probe.rsf -icon probe.smdh -banner build/banner.bin
-          test -s build/Laura_Banner_Test_v11.cia
-          ls -l build/Laura_Banner_Test_v11.cia
+          "$RUNNER_TEMP/banner-tools/bannertool" makesmdh -s "Laura Banner v12" -l "Prueba experimental del banner animado" -p "Laura Dev" -i probe-icon.png -f "visible,allow3d,extendedbanner" -o probe.smdh
+          "$RUNNER_TEMP/banner-tools/makerom" -f cia -target t -desc app:4 -exefslogo -o build/Laura_Banner_Stable_v12.cia -elf probe.elf -rsf probe.rsf -icon probe.smdh -banner build/banner.bin
+          python -c 'import hashlib,json,pathlib; p=pathlib.Path("build"); r=json.loads((p/"validation.json").read_text()); assert hashlib.sha256((p/"banner.bin").read_bytes()).hexdigest()==r["banner_sha256"]'
+          test -s build/Laura_Banner_Stable_v12.cia
+          ls -l build/Laura_Banner_Stable_v12.cia
       - uses: actions/upload-artifact@v4
         with:
-          name: Laura-banner-v11
+          name: Laura-banner-v12-reference
           path: |
             ${{ runner.temp }}/laura-banner/cues.json
             ${{ runner.temp }}/laura-banner/banner.wav
             ${{ runner.temp }}/laura-banner/build/validation.json
-            ${{ runner.temp }}/laura-banner/build/validation_v11.json
             ${{ runner.temp }}/laura-banner/build/banner.cgfx
             ${{ runner.temp }}/laura-banner/build/banner.bin
-            ${{ runner.temp }}/laura-banner/build/Laura_Banner_Test_v11.cia
+            ${{ runner.temp }}/laura-banner/build/Laura_Banner_Stable_v12.cia
           if-no-files-found: error
