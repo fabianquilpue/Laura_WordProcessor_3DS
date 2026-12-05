@@ -6278,6 +6278,8 @@ namespace
         if(manualPage==0) manualPageActionSelection=1;
         else if(manualPage+1>=manualTotalPages) manualPageActionSelection=0;
         drawPageNavigationButtons(manualPage,manualTotalPages,manualPageActionSelection);
+        char pageLabel[32]; std::snprintf(pageLabel,sizeof(pageLabel),"%d/%d",manualPage+1,manualTotalPages);
+        drawCenteredTextInRect(pageLabel,140.0f,178.0f,40.0f,29.0f,0.47f,C2D_Color32(120,120,120,255),0.90f);
         drawCenteredText(uiText("A: seleccionar   B: volver"),160.0f,217.0f,NAVIGATION_HINT_SCALE,COLOR_LAURA);
 
         if(fadeAlpha>0) C2D_DrawRectSolid(0,0,1.0f,320,240,C2D_Color32(0,0,0,fadeAlpha));
