@@ -4027,69 +4027,10 @@ namespace
         C2D_TextOptimize(&t);
         float textWidth=0.0f,textHeight=0.0f;
         C2D_TextGetDimensions(&t,scale,scale,&textWidth,&textHeight);
-        float tx=r.x+(r.width-textWidth)*0.5f;
-        float ty=r.y+(r.height-textHeight)*0.5f;
-        const auto* info=fontGetGlyphInfo(nullptr);
-        if(info && info->cellHeight)
-        {
-            // Use actual glyph bearings and widths, rather than advance width.
-            const float factor=30.0f*scale/info->cellHeight;
-            float pen=0.0f,left=0.0f,right=0.0f;
-            bool first=true;
-            const std::string chars(label);
-            for(std::size_t i=0;i<chars.size();)
-            {
-                const std::size_t end=nextUTF8(chars,i);
-                const auto lead=static_cast<unsigned char>(chars[i]);
-                u32 cp=lead;
-                if(end-i>1)
-                {
-                    cp=lead&((1u<<(7-(end-i)))-1u);
-                    for(std::size_t j=i+1;j<end;++j)
-                        cp=(cp<<6)|(static_cast<unsigned char>(chars[j])&0x3fu);
-                }
-                const int index=fontGlyphIndexFromCodePoint(nullptr,cp);
-                if(index>=0)
-                {
-                    fontGlyphPos_s glyph{};
-                    fontCalcGlyphPos(&glyph,nullptr,index,0,factor,factor);
-                    if(glyph.width>0.0f && cp!=' ')
-                    {
-                        const float l=pen+glyph.xOffset,rr=l+glyph.width;
-                        if(first) { left=l; right=rr; first=false; }
-                        else { left=std::min(left,l); right=std::max(right,rr); }
-                    }
-                    pen+=glyph.xAdvance;
-                }
-                i=end;
-            }
-            if(!first) tx=r.x+r.width*0.5f-(left+right)*0.5f;
-            // The system font uses a full-height cell. Center the visible
-            // letter shapes approximately around their baseline instead.
-            const float baseline=info->baselinePos*factor;
-            const bool opening=chars=="¿" || chars=="¡" || chars=="«" || chars=="»";
-            const bool closing=chars=="?" || chars=="!";
-            if(opening) ty-=3.0f; // preserve the already requested optical correction
-            else if(!closing)
-            {
-                const bool single=chars.size()==1;
-                const bool lowerCase=single && label[0]>='a' && label[0]<='z';
-                const bool lowerEnye=chars=="ñ";
-                const bool capOrNumber=(!single && chars.size()>2) ||
-                    (single && ((label[0]>='A' && label[0]<='Z') ||
-                                (label[0]>='0' && label[0]<='9'))) || chars=="Ñ";
-                if(lowerCase || lowerEnye)
-                {
-                    const bool ascender=lowerEnye || std::strchr("bdfhklt",label[0]);
-                    const bool descender=std::strchr("gjpqy",label[0])!=nullptr;
-                    const float up=(ascender?20.0f:15.0f)*scale;
-                    const float down=descender?5.0f*scale:0.0f;
-                    ty=r.y+r.height*0.5f-baseline+(up-down)*0.5f;
-                }
-                else if(capOrNumber)
-                    ty=r.y+r.height*0.5f-baseline+10.0f*scale;
-            }
-        }
+        const float tx=r.x+(r.width-textWidth)*0.5f;
+        const bool raised=std::strcmp(label,"¿")==0 || std::strcmp(label,"¡")==0 ||
+                          std::strcmp(label,"«")==0 || std::strcmp(label,"»")==0;
+        const float ty=r.y+(r.height-textHeight)*0.5f-(raised?3.0f:0.0f);
         C2D_DrawText(&t,C2D_WithColor,tx,ty,0.80f,scale,scale,labelColor);
     }
 
@@ -6998,15 +6939,21 @@ namespace
         drawCenteredText(uiText("A: seleccionar   B: volver"),160,222,NAVIGATION_HINT_SCALE,COLOR_LAURA,0.99f);
     }
 
+    // Both document and screenshot confirmations use the same bold filename.
+    void drawConfirmationFileName(const std::string& name,float y)
+    {
+        const float scale=std::min(0.52f,283.45f/std::max(1.0f,measureTextWidthAtScale(name,0.52f))*0.52f);
+        const float width=measureTextWidthAtScale(name,scale)+0.55f;
+        drawBoldText(name.c_str(),160.0f-width*0.5f,y,scale,COLOR_CARBON,0.99f);
+    }
+
     void drawSaveNameConfirmation()
     {
         const float pulse=0.5f+0.5f*std::sin(static_cast<float>(osGetTime()%1200)*6.2831853f/1200.0f);
         const u8 glow=static_cast<u8>(35.0f+70.0f*pulse);
         drawFullScreenPanel(0.96f);
         drawCenteredText(uiText("CONFIRMAR"),160,23,0.58f,COLOR_LAURA,0.99f);
-        // Same centered filename and fitting rule as the screenshot confirmation.
-        const float nameScale=std::min(0.52f,284.0f/std::max(1.0f,measureTextWidthAtScale(pendingSaveName,0.52f)));
-        drawCenteredText(pendingSaveName.c_str(),160,(saveTextWarning||saveNameExists)?50.0f:68.0f,nameScale,COLOR_CARBON,0.99f);
+        drawConfirmationFileName(pendingSaveName,(saveTextWarning||saveNameExists)?48.0f:62.0f);
         if(saveTextWarning)
         {
             drawCenteredText(mainMenuEnglish?"The saved document will contain":"El documento guardado sólo",160,76,0.46f,COLOR_CARBON,0.99f);
@@ -7309,8 +7256,7 @@ namespace
         if(captureStage==CaptureStage::Confirm)
         {
             drawCenteredText(uiText("CONFIRMAR"),160,23,0.58f,COLOR_LAURA,0.99f);
-            const float scale=std::min(0.52f,284.0f/std::max(1.0f,measureTextWidthAtScale(captureName,0.52f)));
-            drawCenteredText(captureName.c_str(),160,68,scale,COLOR_CARBON,0.99f);
+            drawConfirmationFileName(captureName,62.0f);
             drawCenteredText(mainMenuEnglish?"Is this correct?":"¿Está correcto?",160,100,0.48f,COLOR_CARBON,0.99f);
             const float pulse=0.5f+0.5f*std::sin(static_cast<float>(osGetTime()%1200)*6.2831853f/1200.0f);
             const u8 glow=static_cast<u8>(35.0f+70.0f*pulse);
