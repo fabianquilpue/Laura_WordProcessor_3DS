@@ -106,6 +106,10 @@ namespace
     }
 
     std::string document;
+    bool plainTextMode=false;
+    float plainViewSize=12.0f;
+    int plainViewFamily=1,plainListStyle=0,plainRejectedButton=-1;
+    u64 plainRejectedAt=0;
     std::size_t cursorPosition = 0, firstVisibleLine = 0;
     std::vector<std::pair<std::size_t,std::size_t>> visualLines;
 
@@ -217,7 +221,7 @@ namespace
     };
 
     ClipboardData clipboard;
-    enum class ClipboardFeedback { None, Copy, Cut, Paste, Camera, CameraDenied, CameraSaved, DocumentSaved };
+    enum class ClipboardFeedback { None, Copy, Cut, Paste, Camera, CameraDenied, CameraSaved, DocumentSaved, PlainText };
     ClipboardFeedback clipboardFeedback=ClipboardFeedback::None;
     u64 clipboardFeedbackStart=0;
     bool clipboardFeedbackFirstFrame=false;
@@ -418,7 +422,7 @@ namespace
             {"Selecciona texto primero","Select text first"},
             {"COLOR DE TEXTO","TEXT COLOR"},{"FONDO DE TEXTO","TEXT BACKGROUND"},{"Sin título","Untitled"},
             {"No se pudo acceder a la SD","Could not access the SD card"},{"No se pudo abrir la carpeta","Could not open the folder"},
-            {"No hay documentos RTF","No RTF documents found"},{"Selecciona un documento","Select a document"},
+            {"No hay documentos","No documents found"},{"Selecciona un documento","Select a document"},
             {"Error: tarjeta SD no disponible","Error: SD card unavailable"},{"No se pudo crear el archivo","Could not create the file"},
             {"Error al escribir el documento","Error writing the document"},{"No se pudo preparar el reemplazo del archivo","Could not prepare file replacement"},
             {"Error al reemplazar el documento","Error replacing the document"},{"Documento guardado","Document saved"},
@@ -1114,6 +1118,7 @@ namespace
         typingTextColor=s.typingColor;
         typingBackgroundColor=s.typingBackground;
         typingFamily=s.typingFamily;
+        if(plainTextMode) syncTypingStyleToCursor();
 
         pendingDeadKey.clear();
         preferredVerticalColumn=-1;
@@ -1288,6 +1293,7 @@ namespace
 
     void pasteClipboard(bool plain)
     {
+        plain=plain || plainTextMode;
         if(clipboard.text.empty()) return;
 
         pushUndo();
@@ -1752,6 +1758,7 @@ namespace
 
     void insertLineBreak()
     {
+        if(plainTextMode) { insertParagraphBreak(); return; }
         const std::size_t position=hasSelection?selectionStart():cursorPosition;
         const int style=getParagraphTextStyle(position);
         if(getParagraphListId(position)>0 || (style>=1 && style<=5)) insertParagraphBreak();
@@ -1760,6 +1767,7 @@ namespace
 
     void insertPageBreak()
     {
+        if(plainTextMode) { insertParagraphBreak(false); return; }
         // El salto de página es un separador propio: termina el párrafo actual
         // y comienza uno nuevo en la página siguiente.
         insertCharacter("\f");
@@ -2116,6 +2124,7 @@ namespace
 
     TextStyle getCharacterStyleAt(std::size_t position)
     {
+        if(plainTextMode) return {false,false,false,plainViewSize,COLOR_CARBON,COLOR_BLANCO,plainViewFamily};
         auto it=characterStyles.find(position);
         if(it!=characterStyles.end())
             return it->second;
@@ -2126,6 +2135,7 @@ namespace
 
     TextStyle getCursorStyle()
     {
+        if(plainTextMode) return {false,false,false,plainViewSize,COLOR_CARBON,COLOR_BLANCO,plainViewFamily};
         const std::size_t paragraph=getParagraphStart(cursorPosition);
         if(explicitParagraphStyle(paragraph)>=0 && getParagraphEnd(paragraph)==paragraph)
         {
@@ -2154,6 +2164,13 @@ namespace
 
     void syncTypingStyleToCursor()
     {
+        if(plainTextMode)
+        {
+            boldEnabled=italicEnabled=underlineEnabled=false;
+            typingFontSize=plainViewSize; typingFamily=plainViewFamily;
+            typingTextColor=COLOR_CARBON; typingBackgroundColor=COLOR_BLANCO;
+            return;
+        }
         const std::size_t paragraph=getParagraphStart(cursorPosition);
         if(explicitParagraphStyle(paragraph)>=0 && getParagraphEnd(paragraph)==paragraph)
         {
@@ -3083,8 +3100,8 @@ namespace
     {
         const float pulse=0.5f+0.5f*std::sin(static_cast<float>(osGetTime()%1200)*6.2831853f/1200.0f);
         const u8 glow=static_cast<u8>(35.0f+70.0f*pulse);
-        const u32 border=focused?C2D_Color32(35+glow/5,105+glow/3,55+glow/5,255):COLOR_TECLA_BORDE;
-        const u32 fill=focused?(active?C2D_Color32(100+glow/7,122+glow/6,103+glow/7,255):
+        const u32 border=plainTextMode?C2D_Color32(focused?80:150,focused?80:150,focused?80:150,255):focused?C2D_Color32(35+glow/5,105+glow/3,55+glow/5,255):COLOR_TECLA_BORDE;
+        const u32 fill=plainTextMode?C2D_Color32(active?110:220,active?110:220,active?110:220,255):focused?(active?C2D_Color32(100+glow/7,122+glow/6,103+glow/7,255):
             C2D_Color32(190-glow/5,218+glow/5,194-glow/7,255)):(active?COLOR_LAURA:COLOR_TECLA);
         const float edge=focused?2.0f:1.0f;
         C2D_DrawRectSolid(x,y,0.93f,w,h,border);
@@ -3161,6 +3178,8 @@ namespace
         drawCenteredText(uiText("A: seleccionar   B: volver"),160,217,NAVIGATION_HINT_SCALE,COLOR_LAURA,0.98f);
     }
 
+    bool formatActionAvailable(int action)
+    { return !plainTextMode || (action!=207 && !(action>=210 && action<242) && !(action>=260 && action<260+PARAGRAPH_STYLE_COUNT)); }
     struct FormatControl { int action; float x,y,w,h; };
     std::array<FormatControl,31> formatControls()
     {
@@ -3191,6 +3210,7 @@ namespace
         int next=formatFocus;
         for(const auto& c:controls)
         {
+            if(!formatActionAvailable(c.action)) continue;
             const float dx=c.x+c.w*0.5f-cx,dy=c.y+c.h*0.5f-cy;
             const float primary=horizontal?((direction&KEY_LEFT)?-dx:dx):((direction&KEY_UP)?-dy:dy);
             const float cross=horizontal?std::fabs(dy):std::fabs(dx);
@@ -3203,8 +3223,9 @@ namespace
     void drawFormatFocus()
     {
         const float pulse=0.5f+0.5f*std::sin(static_cast<float>(osGetTime()%1200)*6.2831853f/1200.0f);
-        const u32 color=C2D_Color32(35+static_cast<u8>(30*pulse),110+static_cast<u8>(65*pulse),55+static_cast<u8>(25*pulse),255);
-        for(const auto& c:formatControls()) if(c.action==formatFocus)
+        const u8 gray=static_cast<u8>(70+50*pulse);
+        const u32 color=plainTextMode?C2D_Color32(gray,gray,gray,255):C2D_Color32(35+static_cast<u8>(30*pulse),110+static_cast<u8>(65*pulse),55+static_cast<u8>(25*pulse),255);
+        for(const auto& c:formatControls()) if(c.action==formatFocus && formatActionAvailable(c.action))
         {
             const float x=c.x-1,y=c.y-1,w=c.w+2,h=c.h+2;
             C2D_DrawRectSolid(x,y,0.985f,w,2,color);
@@ -3227,15 +3248,23 @@ namespace
         const char* banner=visible==1?(mainMenuEnglish?"FORMAT - LISTS":"FORMATO - LISTAS"):
             visible==2?(mainMenuEnglish?"FORMAT - FONTS":"FORMATO - FUENTES"):
             visible==3?(mainMenuEnglish?"FORMAT - STYLE":"FORMATO - ESTILO"):uiText("FORMATO");
-        drawMenuBanner(banner,29.0f,24.0f,STANDARD_BANNER_SCALE);
+        if(plainTextMode)
+        {
+            C2D_DrawRectSolid(8,29,0.23f,304,24,C2D_Color32(145,145,145,255));
+            drawText(banner,18,centeredLabelY(29,24,STANDARD_BANNER_SCALE),STANDARD_BANNER_SCALE,COLOR_BLANCO,0.29f);
+            C2D_DrawRectSolid(8,53,0.22f,3,184,C2D_Color32(145,145,145,255));
+            C2D_DrawRectSolid(309,53,0.22f,3,184,C2D_Color32(145,145,145,255));
+            C2D_DrawRectSolid(8,234,0.22f,304,3,C2D_Color32(145,145,145,255));
+        }
+        else drawMenuBanner(banner,29.0f,24.0f,STANDARD_BANNER_SCALE);
         drawBannerCloseButton(29.0f,24.0f);
 
-        drawBoldText(uiText("TAMAÑO DE TEXTO"),18,55,0.38f,COLOR_CARBON);
+        drawBoldText(plainTextMode?(mainMenuEnglish?"VIEW SIZE":"TAMAÑO DE VISUALIZACIÓN"):uiText("TAMAÑO DE TEXTO"),18,55,plainTextMode?0.29f:0.38f,COLOR_CARBON);
         drawBoldText(uiText("LISTAS"),170,55,0.38f,COLOR_CARBON);
         drawKey({18,71,28,23},"-",false,0.48f);
         char sizeLabel[32];
         float displayedSize=hasSelection?getCursorStyle().size:typingFontSize;
-        const bool mixedSelection=selectionHasMixedFontSizes(displayedSize);
+        const bool mixedSelection=!plainTextMode && selectionHasMixedFontSizes(displayedSize);
         if(mixedSelection) std::snprintf(sizeLabel,sizeof(sizeLabel),"%s",uiText("Varios"));
         else std::snprintf(sizeLabel,sizeof(sizeLabel),"%.0f pt",displayedSize);
         drawKey({50,71,77,23},"",false);
@@ -3250,13 +3279,14 @@ namespace
                 C2D_DrawRectSolid(x+w-12+row,y+10+row,0.90f,7.0f-2.0f*row,1,COLOR_CARBON);
         };
         dropdownButton(170,71,132,listOptionLabel(listStyleOf(getParagraphListId(cursorPosition))));
-        drawBoldText(uiText("FUENTE"),18,102,0.38f,COLOR_CARBON);
-        drawBoldText(uiText("ESTILO"),170,102,0.38f,COLOR_CARBON);
+        drawBoldText(plainTextMode?(mainMenuEnglish?"VIEW FONT":"FUENTE DE VISUALIZACIÓN"):uiText("FUENTE"),18,102,plainTextMode?0.29f:0.38f,COLOR_CARBON);
+        drawBoldText(uiText("ESTILO"),170,102,0.38f,plainTextMode?C2D_Color32(165,165,165,255):COLOR_CARBON);
         dropdownButton(18,118,140,fontOptionLabel(typingFamily));
         dropdownButton(170,118,132,styleOptionLabel(getParagraphTextStyle(cursorPosition)));
 
-        drawBoldText(uiText("COLOR DE TEXTO"),18,151,0.38f,COLOR_CARBON);
-        drawBoldText(uiText("FONDO DE TEXTO"),18,191,0.38f,COLOR_CARBON);
+        if(plainTextMode) C2D_DrawRectSolid(170,118,0.91f,132,23,C2D_Color32(235,235,235,195));
+        drawBoldText(uiText("COLOR DE TEXTO"),18,151,0.38f,plainTextMode?C2D_Color32(165,165,165,255):COLOR_CARBON);
+        drawBoldText(uiText("FONDO DE TEXTO"),18,191,0.38f,plainTextMode?C2D_Color32(165,165,165,255):COLOR_CARBON);
 
         // El indicador representa el formato que se aplicará al próximo carácter.
         // getCursorStyle() puede devolver el carácter anterior al cursor y ocultar
@@ -3266,21 +3296,23 @@ namespace
         for(int i=0;i<12;++i)
         {
             const float x=18.0f+i*24.0f;
-            C2D_DrawRectSolid(x,165,0.22f,20.0f,18,FORMAT_COLORS[i]);
+            const u8 gray=static_cast<u8>(255-i*255/11);
+            const u32 swatch=plainTextMode?C2D_Color32(gray,gray,gray,255):FORMAT_COLORS[i];
+            C2D_DrawRectSolid(x,165,0.22f,20.0f,18,swatch);
             C2D_DrawRectSolid(x,165,0.23f,20.0f,1,COLOR_BORDE);
             C2D_DrawRectSolid(x,182,0.23f,20.0f,1,COLOR_BORDE);
-            C2D_DrawRectSolid(x,205,0.22f,20.0f,18,FORMAT_COLORS[i]);
+            C2D_DrawRectSolid(x,205,0.22f,20.0f,18,swatch);
             C2D_DrawRectSolid(x,205,0.23f,20.0f,1,COLOR_BORDE);
             C2D_DrawRectSolid(x,222,0.23f,20.0f,1,COLOR_BORDE);
 
-            if(activeTextColor==FORMAT_COLORS[i])
+            if(!plainTextMode && activeTextColor==FORMAT_COLORS[i])
             {
                 C2D_DrawRectSolid(x-2.0f,163,0.86f,24.0f,2.0f,COLOR_CARBON);
                 C2D_DrawRectSolid(x-2.0f,183,0.86f,24.0f,2.0f,COLOR_CARBON);
                 C2D_DrawRectSolid(x-2.0f,163,0.86f,2.0f,22.0f,COLOR_CARBON);
                 C2D_DrawRectSolid(x+20.0f,163,0.86f,2.0f,22.0f,COLOR_CARBON);
             }
-            if(activeBackgroundColor==FORMAT_COLORS[i])
+            if(!plainTextMode && activeBackgroundColor==FORMAT_COLORS[i])
             {
                 C2D_DrawRectSolid(x-2.0f,203,0.86f,24.0f,2.0f,COLOR_CARBON);
                 C2D_DrawRectSolid(x-2.0f,223,0.86f,24.0f,2.0f,COLOR_CARBON);
@@ -3324,7 +3356,7 @@ namespace
             return -1;
         }
         for(const auto& c:formatControls())
-            if(x>=c.x && x<=c.x+c.w && y>=c.y && y<=c.y+c.h) return c.action;
+            if(formatActionAvailable(c.action) && x>=c.x && x<=c.x+c.w && y>=c.y && y<=c.y+c.h) return c.action;
         return -1;
     }
 
@@ -3332,6 +3364,12 @@ namespace
 
     void changeSelectedSize(float delta)
     {
+        if(plainTextMode)
+        {
+            plainViewSize=std::max(MIN_FONT_SIZE,std::min(MAX_FONT_SIZE,plainViewSize+delta));
+            syncTypingStyleToCursor(); reset3DSliderAnchor(); preferredVerticalColumn=-1;
+            buildVisualLines(); updateScroll(); cursorLastMoved=osGetTime(); return;
+        }
         const std::size_t a=std::min(cursorPosition,selectionAnchor);
         const std::size_t b=std::max(cursorPosition,selectionAnchor);
         if(a>=b)
@@ -3431,6 +3469,11 @@ namespace
     void applySelectedFont(int family)
     {
         family=validFamily(family);
+        if(plainTextMode)
+        {
+            plainViewFamily=family; syncTypingStyleToCursor(); preferredVerticalColumn=-1;
+            buildVisualLines(); updateScroll(); cursorLastMoved=osGetTime(); return;
+        }
         pushUndo();
         if(hasSelection)
         {
@@ -3584,7 +3627,12 @@ namespace
            value<MIN_FONT_SIZE || value>MAX_FONT_SIZE)
             return;
 
-        if(hasSelection)
+        if(plainTextMode)
+        {
+            plainViewSize=value; syncTypingStyleToCursor(); reset3DSliderAnchor();
+            preferredVerticalColumn=-1; buildVisualLines(); updateScroll(); cursorLastMoved=osGetTime();
+        }
+        else if(hasSelection)
         {
             // Se aplica el mismo tamaño a cada carácter seleccionado, sin
             // reemplazar sus atributos individuales de negrita, cursiva o color.
@@ -3619,6 +3667,7 @@ namespace
     }
     void activateFormatMenu(int action)
     {
+        if(!formatActionAvailable(action)) return;
         if(action==204)
         {
             if(formatDropdown || dropdownFading(osGetTime())) setDropdown(0);
@@ -3746,6 +3795,12 @@ namespace
                 drawAlignmentIcon(x+11.0f,8.75f);
             else if(i==6)
                 drawCenteredTextInRect("¶",x,3.0f,43.0f,21.0f,0.56f,COLOR_CARBON,0.90f);
+            if(plainTextMode && i<5)
+            {
+                const u64 elapsed=osGetTime()-plainRejectedAt;
+                const bool flash=i==plainRejectedButton && elapsed<320 && (elapsed/80)%2==0;
+                C2D_DrawRectSolid(x+1,4,0.94f,41,19,flash?C2D_Color32(190,82,82,180):C2D_Color32(222,222,222,175));
+            }
         }
     }
 
@@ -4838,7 +4893,14 @@ namespace
                ch=='*' || ch=='?' || ch=='"' || ch=='<' || ch=='>' || ch=='|') return false;
         std::string ext=name.substr(name.size()-4);
         std::transform(ext.begin(),ext.end(),ext.begin(),[](unsigned char c){return static_cast<char>(std::tolower(c));});
-        return ext==".rtf";
+        return ext==".rtf" || ext==".txt";
+    }
+    bool isPlainPath(const std::string& path)
+    {
+        if(path.size()<4) return false;
+        std::string ext=path.substr(path.size()-4);
+        std::transform(ext.begin(),ext.end(),ext.begin(),[](unsigned char c){return static_cast<char>(std::tolower(c));});
+        return ext==".txt";
     }
     bool scopedDocumentPath(const std::string& path)
     {
@@ -4869,7 +4931,7 @@ namespace
         }
         closedir(dir);
         std::sort(fileBrowserEntries.begin(),fileBrowserEntries.end());
-        fileBrowserMessage=fileBrowserEntries.empty()?"No hay documentos RTF": "Selecciona un documento";
+        fileBrowserMessage=fileBrowserEntries.empty()?"No hay documentos": "Selecciona un documento";
     }
 
     bool isProtectedLicensePath(const std::string& path)
@@ -4920,21 +4982,22 @@ namespace
            !scopedDocumentPath(currentFilePath) || isProtectedLicensePath(currentFilePath) ||
            access(currentFilePath.c_str(),F_OK)!=0) return;
         const std::string path=currentFilePath+".laura-view";
-        unsigned long long oldCursor=0,oldLine=0;
+        unsigned long long oldCursor=0,oldLine=0; float oldSize=0; int oldFamily=0;
         FILE* previous=std::fopen(path.c_str(),"rb");
         if(previous)
         {
-            const bool unchanged=std::fscanf(previous,"%llu %llu",&oldCursor,&oldLine)==2 &&
-                oldCursor==cursorPosition && oldLine==firstVisibleLine;
+            const int fields=std::fscanf(previous,"%llu %llu %f %d",&oldCursor,&oldLine,&oldSize,&oldFamily);
+            const bool unchanged=fields>=2 && oldCursor==cursorPosition && oldLine==firstVisibleLine &&
+                (!plainTextMode || (fields==4 && oldSize==plainViewSize && oldFamily==plainViewFamily));
             std::fclose(previous);
             if(unchanged) return;
         }
         const std::string temporary=path+".tmp";
         FILE* file=std::fopen(temporary.c_str(),"wb");
         if(!file) return;
-        const bool wrote=std::fprintf(file,"%llu %llu\n",
+        const bool wrote=std::fprintf(file,"%llu %llu %.2f %d\n",
             static_cast<unsigned long long>(cursorPosition),
-            static_cast<unsigned long long>(firstVisibleLine))>0;
+            static_cast<unsigned long long>(firstVisibleLine),plainViewSize,plainViewFamily)>0;
         const bool closed=std::fclose(file)==0;
         if(wrote && closed)
         {
@@ -4958,9 +5021,13 @@ namespace
         FILE* file=std::fopen((path+".laura-view").c_str(),"rb");
         if(!file) return;
         unsigned long long cursor=0,line=0;
-        const bool valid=std::fscanf(file,"%llu %llu",&cursor,&line)==2;
+        float size=12.0f; int family=FONT_LIBERATION;
+        const int fields=std::fscanf(file,"%llu %llu %f %d",&cursor,&line,&size,&family);
+        const bool valid=fields>=2;
         std::fclose(file);
         if(!valid) return;
+        if(plainTextMode && fields==4 && std::isfinite(size) && size>=MIN_FONT_SIZE && size<=MAX_FONT_SIZE && family>=FONT_LIBERATION && family<FONT_COUNT)
+        { plainViewSize=size; plainViewFamily=family; syncTypingStyleToCursor(); buildVisualLines(); }
         cursorPosition=static_cast<std::size_t>(std::min<unsigned long long>(cursor,document.size()));
         while(cursorPosition>0 && cursorPosition<document.size() &&
               (static_cast<unsigned char>(document[cursorPosition])&0xc0)==0x80) --cursorPosition;
@@ -4968,6 +5035,70 @@ namespace
         selectionAnchor=cursorPosition;
         preferredVerticalColumn=-1;
         syncTypingStyleToCursor();
+    }
+
+    std::string plainDocument(std::size_t& mappedCursor)
+    {
+        std::string out;
+        out.reserve(document.size());
+        int previousId=0,ordinal=0;
+        for(std::size_t p=0;p<=document.size();++p)
+        {
+            if(p==0 || document[p-1]=='\n' || document[p-1]=='\f')
+            {
+                const int id=getParagraphListId(p);
+                if(id>0)
+                {
+                    ordinal=id==previousId?ordinal+1:1;
+                    out+=listMarker(listStyleOf(id),ordinal)+" ";
+                }
+                else ordinal=0;
+                previousId=id;
+            }
+            if(p==cursorPosition) mappedCursor=out.size();
+            if(p==document.size()) break;
+            out+=(document[p]=='\v'||document[p]=='\f')?'\n':document[p];
+        }
+        return out;
+    }
+    void setPlainDocumentMode(bool plain)
+    {
+        plainTextMode=plain; plainListStyle=0;
+        characterStyles.clear(); paragraphListIds.clear(); paragraphTextStyles.clear();
+        paragraphIndents.clear(); paragraphIndents[0]=0;
+        paragraphAlignments.clear(); paragraphAlignments[0]=0;
+        paragraphLineSpacing.clear(); paragraphLineSpacing[0]=1.0f;
+        boldEnabled=italicEnabled=underlineEnabled=false;
+        typingFontSize=plain?plainViewSize:12.0f;
+        typingFamily=plain?plainViewFamily:FONT_LIBERATION;
+        typingTextColor=COLOR_CARBON; typingBackgroundColor=COLOR_BLANCO;
+        undoHistory.clear(); redoHistory.clear(); clearSelection();
+        preferredVerticalColumn=-1;
+        buildVisualLines(); updateScroll();
+    }
+    bool parsePlainDocument(const std::string& data,std::string& out)
+    {
+        out.clear(); out.reserve(data.size());
+        std::size_t i=data.compare(0,3,"\xef\xbb\xbf")==0?3:0;
+        while(i<data.size())
+        {
+            const unsigned char c=data[i];
+            if(c<128)
+            {
+                if(c==0 || (c<32 && c!='\t' && c!='\r' && c!='\n' && c!='\f' && c!='\v')) return false;
+                if(c=='\r')
+                { out+='\n'; ++i; if(i<data.size() && data[i]=='\n') ++i; }
+                else { out+=(c=='\f'||c=='\v')?'\n':static_cast<char>(c); ++i; }
+                continue;
+            }
+            const int n=c>=0xc2 && c<=0xdf?2:c>=0xe0 && c<=0xef?3:c>=0xf0 && c<=0xf4?4:0;
+            if(!n || i+static_cast<std::size_t>(n)>data.size()) return false;
+            for(int j=1;j<n;++j) if((static_cast<unsigned char>(data[i+j])&0xc0)!=0x80) return false;
+            const unsigned char next=data[i+1];
+            if((c==0xe0 && next<0xa0)||(c==0xed && next>=0xa0)||(c==0xf0 && next<0x90)||(c==0xf4 && next>=0x90)) return false;
+            out.append(data,i,n); i+=n;
+        }
+        return true;
     }
 
     bool saveDocumentToPath(const std::string& path)
@@ -4979,7 +5110,11 @@ namespace
             return false;
         }
         if(!ensureDocumentDirectory()) { fileBrowserMessage="Error: tarjeta SD no disponible"; return false; }
-        std::string rtf; buildRtfDocument(rtf);
+        const bool toPlain=isPlainPath(path);
+        std::size_t mappedCursor=cursorPosition;
+        std::string rtf;
+        if(toPlain) rtf=plainDocument(mappedCursor);
+        else buildRtfDocument(rtf);
         const std::string temporaryPath=path+".tmp";
         FILE* file=std::fopen(temporaryPath.c_str(),"wb");
         if(!file) { fileBrowserMessage="No se pudo crear el archivo"; return false; }
@@ -5008,6 +5143,15 @@ namespace
             return false;
         }
         if(hadPreviousFile) std::remove(backupPath.c_str());
+        if(path!=RECOVERY_PATH && toPlain!=plainTextMode)
+        {
+            if(toPlain)
+            {
+                document.swap(rtf); cursorPosition=std::min(mappedCursor,document.size());
+                plainViewSize=12.0f; plainViewFamily=FONT_LIBERATION;
+            }
+            setPlainDocumentMode(toPlain);
+        }
         currentFilePath=path; documentModified=false; lastModified=std::time(nullptr);
         persistDocumentView();
         writeDocumentTimestamp(path,lastModified);
@@ -5035,9 +5179,11 @@ namespace
         std::map<std::size_t,int> indents,alignments;
         std::map<std::size_t,float> spacings;
         std::map<std::size_t,int> listIds,textStyleIds;
-        if(!parseRtfDocument(data,loaded,styles,indents,alignments,spacings,listIds,textStyleIds))
-        { fileBrowserMessage="El archivo no parece ser RTF válido"; return false; }
+        const bool fromPlain=isPlainPath(path);
+        if(fromPlain?!parsePlainDocument(data,loaded):!parseRtfDocument(data,loaded,styles,indents,alignments,spacings,listIds,textStyleIds))
+        { fileBrowserMessage=fromPlain?"El archivo TXT no es texto UTF-8 válido":"El archivo no parece ser RTF válido"; return false; }
         persistDocumentView();
+        plainTextMode=fromPlain; plainViewSize=12.0f; plainViewFamily=FONT_LIBERATION; plainListStyle=0;
         document.swap(loaded); characterStyles.swap(styles);
         paragraphIndents.swap(indents); paragraphAlignments.swap(alignments); paragraphLineSpacing.swap(spacings); paragraphListIds.swap(listIds); paragraphTextStyles.swap(textStyleIds);
         if(paragraphIndents.empty()) paragraphIndents[0]=0;
@@ -5131,6 +5277,8 @@ namespace
         }
 
         currentFilePath=scopedDocumentPath(originalPath)?originalPath:std::string();
+        if(isPlainPath(currentFilePath))
+        { setPlainDocumentMode(true); restoreDocumentView(currentFilePath); }
         documentModified=true;
         lastModified=std::time(nullptr);
         fileBrowserMessage="Documento recuperado";
@@ -5249,7 +5397,7 @@ namespace
         int fd=-1; std::string destination;
         for(int i=1;i<=9999;++i)
         {
-            newName=base+" ("+std::to_string(i)+").rtf";
+            newName=base+" ("+std::to_string(i)+")"+(isPlainPath(sourcePath)?".txt":".rtf");
             if(!safeBrowserName(newName)) break;
             destination=std::string(DOCUMENT_DIRECTORY)+"/"+newName;
             fd=open(destination.c_str(),O_WRONLY|O_CREAT|O_EXCL,0666);
@@ -5609,6 +5757,11 @@ namespace
     {
         size=snapFontSize(size);
         if(std::fabs(size-sliderLastAppliedSize)<0.01f) return;
+        if(plainTextMode)
+        {
+            plainViewSize=size; syncTypingStyleToCursor(); sliderLastAppliedSize=size;
+            preferredVerticalColumn=-1; buildVisualLines(); updateScroll(); cursorLastMoved=osGetTime(); return;
+        }
 
         if(hasSelection && !sliderUndoPushed)
         {
@@ -5709,6 +5862,12 @@ namespace
         const float panelWidth=saved?padding+displaySide+gap+labelWidth+padding:displaySide;
         const float panelLeft=std::floor(200.0f-panelWidth*0.5f);
         const float left=panelLeft+(saved?padding:0.0f);
+        if(clipboardFeedback==ClipboardFeedback::PlainText)
+        {
+            C2D_DrawRectSolid(184,107,0.995f,32,26,paper);
+            drawCenteredTextInRect("TXT",184,107,32,26,0.40f,ink,0.996f);
+            return;
+        }
         if(saved)
         {
             // Keep the icon and surrounding white strips disjoint, so there is
@@ -5889,6 +6048,7 @@ namespace
     void resetDocumentForNewFile()
     {
         persistDocumentView();
+        plainTextMode=false; plainListStyle=0; plainViewSize=12.0f; plainViewFamily=FONT_LIBERATION;
         document.clear();
         currentFilePath.clear();
         documentModified=false;
@@ -6999,6 +7159,11 @@ namespace
 
     void activateToolbar(int n)
     {
+        if(plainTextMode && n>=110 && n<=114)
+        {
+            plainRejectedButton=n-110; plainRejectedAt=osGetTime();
+            showClipboardFeedback(ClipboardFeedback::PlainText); return;
+        }
         switch(n)
         {
             case 110:
