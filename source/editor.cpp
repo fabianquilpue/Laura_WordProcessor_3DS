@@ -6093,7 +6093,9 @@ namespace
             {
                 const float scale=0.52f*std::min(1.0f,283.45f/std::max(1.0f,measureTextWidthAtScale(name,0.52f)));
                 const float width=measureTextWidthAtScale(name,scale)+0.55f;
-                drawBoldText(name.c_str(),160.0f-width*0.5f,y,scale,COLOR_CARBON,0.99985f);
+                const float x=160.0f-width*0.5f;
+                drawText(name.c_str(),x,y,scale,COLOR_CARBON,0.99985f);
+                drawText(name.c_str(),x+0.55f,y,scale,COLOR_CARBON,0.9999f);
             };
             nameAt(pendingBrowserName,53.0f);
             C2D_DrawRectSolid(158,77,0.99985f,4,10,COLOR_LAURA);
