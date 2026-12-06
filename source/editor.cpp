@@ -239,6 +239,7 @@ namespace
 
     bool capsLock = false;
     bool virtualShift = false, virtualAltGr = false;
+    u64 lastTouchShiftPress=0;
     u32 previousAnalogDirections=0;
     std::string pendingDeadKey;
     bool hasSelection = false, selectionMode = false;
@@ -3350,7 +3351,15 @@ namespace
         else drawMenuBanner(banner,29.0f,24.0f,STANDARD_BANNER_SCALE);
         drawBannerCloseButton(29.0f,24.0f);
 
-        drawBoldText(plainTextMode?(mainMenuEnglish?"VIEWING SIZE":"TAMAÑO DE VISUALIZACIÓN"):uiText("TAMAÑO DE TEXTO"),18,55,plainTextMode?0.29f:0.38f,COLOR_CARBON);
+        // Match LISTAS/ESTILO at 0.38, shrinking only when the first column requires it.
+        auto drawReadingHeading=[&](const char* label,float y)
+        {
+            constexpr float base=0.38f,maxWidth=140.0f;
+            const float fit=base*std::min(1.0f,maxWidth/std::max(1.0f,measureTextWidthAtScale(label,base)+0.55f));
+            drawBoldText(label,18,y,fit,COLOR_CARBON);
+        };
+        if(plainTextMode) drawReadingHeading(mainMenuEnglish?"SIZE (READING)":"TAMAÑO (LECTURA)",55);
+        else drawBoldText(uiText("TAMAÑO DE TEXTO"),18,55,0.38f,COLOR_CARBON);
         drawBoldText(uiText("LISTAS"),170,55,0.38f,COLOR_CARBON);
         drawKey({18,71,28,23},"-",false,0.48f,COLOR_TECLA,COLOR_CARBON,plainTextMode);
         char sizeLabel[32];
@@ -3370,7 +3379,8 @@ namespace
                 C2D_DrawRectSolid(x+w-12+row,y+10+row,0.90f,7.0f-2.0f*row,1,COLOR_CARBON);
         };
         dropdownButton(170,71,132,listOptionLabel(plainTextMode?displayedPlainListStyle():listStyleOf(getParagraphListId(cursorPosition))));
-        drawBoldText(plainTextMode?(mainMenuEnglish?"VIEWING FONT":"FUENTE DE VISUALIZACIÓN"):uiText("FUENTE"),18,102,plainTextMode?0.29f:0.38f,COLOR_CARBON);
+        if(plainTextMode) drawReadingHeading(mainMenuEnglish?"FONT (READING)":"FUENTE (LECTURA)",102);
+        else drawBoldText(uiText("FUENTE"),18,102,0.38f,COLOR_CARBON);
         drawBoldText(uiText("ESTILO"),170,102,0.38f,plainTextMode?C2D_Color32(165,165,165,255):COLOR_CARBON);
         dropdownButton(18,118,140,fontOptionLabel(typingFamily));
         dropdownButton(170,118,132,styleOptionLabel(getParagraphTextStyle(cursorPosition)));
@@ -3997,7 +4007,7 @@ namespace
         const float modifierHeight=KEY_HEIGHT+3.0f, modifierY=KEY_BOTTOM_Y-1.5f;
         constexpr float shiftWidth=38.0f, altGrWidth=38.0f, spaceWidth=210.0f;
         const float spaceX=KEY_START_X+shiftWidth, altGrX=spaceX+spaceWidth;
-        drawKey({KEY_START_X,modifierY,shiftWidth,modifierHeight},"SHIFT",virtualShift,0.31f,COLOR_MODIFIER_FACE);
+        drawKey({KEY_START_X,modifierY,shiftWidth,modifierHeight},"SHIFT",shift||capsLock,0.31f,COLOR_MODIFIER_FACE);
         C2D_DrawRectSolid(spaceX,modifierY+2.5f,0.46f,spaceWidth,modifierHeight-2.5f,COLOR_TECLA_SOMBRA);
         C2D_DrawRectSolid(altGrX-2.0f,modifierY+2.0f,0.47f,2.0f,modifierHeight-2.0f,COLOR_TECLA_BORDE);
         drawKey({spaceX,modifierY,spaceWidth,modifierHeight},label,activeTouchKey==101,0.42f);
@@ -5702,7 +5712,7 @@ namespace
             saveNameExists=true; saveTextWarning=false; saveNameSelection=1;
             saveNameJustOpened=true; confirmSlide.set(true,osGetTime(),240); return;
         }
-        if(saveAsText && !saveTextWarning)
+        if(saveAsText && !plainTextMode && !saveTextWarning)
         {
             saveTextWarning=true; saveNameSelection=1; saveNameJustOpened=true;
             confirmSlide.set(true,osGetTime(),240); return;
@@ -6008,37 +6018,43 @@ namespace
             return;
         }
         const u8 alpha=static_cast<u8>(255u*(duration-elapsed)/duration);
-        const bool denied=clipboardFeedback==ClipboardFeedback::CameraDenied;
         const u32 ink=C2D_Color32(48,48,48,alpha);
         const u32 paper=C2D_Color32(221,221,221,alpha);
-        constexpr int side=26;
+        const u32 frame=(COLOR_LAURA&0x00ffffffu)|(static_cast<u32>(alpha)<<24);
+        constexpr int side=26,displaySide=48,innerSide=34,border=2;
+        constexpr float inset=(displaySide-innerSide)*0.5f;
         const bool saved=clipboardFeedback==ClipboardFeedback::CameraSaved;
-        const bool camera=clipboardFeedback==ClipboardFeedback::Camera || saved;
         const bool documentSaved=clipboardFeedback==ClipboardFeedback::DocumentSaved;
-        const int displaySide=(camera||denied||documentSaved)?32:side;
         const float top=120.0f-displaySide*0.5f;
-        constexpr float labelScale=0.50f,gap=7.0f,padding=7.0f;
-        const char* label=mainMenuEnglish?"Capture Saved":"Captura guardada";
+        constexpr float labelScale=0.50f,gap=3.0f,padding=9.0f;
+        const char* label=mainMenuEnglish?"Screenshot saved":"Captura guardada";
         const float labelWidth=saved?std::ceil(measureTextWidthAtScale(label,labelScale)):0.0f;
-        const float panelWidth=saved?padding+displaySide+gap+labelWidth+padding:displaySide;
+        const float panelWidth=saved?displaySide+gap+labelWidth+padding:displaySide;
         const float panelLeft=std::floor(200.0f-panelWidth*0.5f);
-        const float left=panelLeft+(saved?padding:0.0f);
+        const float left=panelLeft+inset,innerTop=top+inset;
+
+        // Paint disjoint regions so the border, margin and raster mask fade uniformly.
+        C2D_DrawRectSolid(panelLeft,top,0.995f,panelWidth,border,frame);
+        C2D_DrawRectSolid(panelLeft,top+displaySide-border,0.995f,panelWidth,border,frame);
+        C2D_DrawRectSolid(panelLeft,top+border,0.995f,border,displaySide-2*border,frame);
+        C2D_DrawRectSolid(panelLeft+panelWidth-border,top+border,0.995f,border,displaySide-2*border,frame);
         if(clipboardFeedback==ClipboardFeedback::PlainText)
         {
-            C2D_DrawRectSolid(184,107,0.995f,32,26,paper);
-            drawCenteredTextInRect("TXT",184,107,32,26,0.40f,ink,0.996f);
+            C2D_DrawRectSolid(panelLeft+border,top+border,0.995f,panelWidth-2*border,displaySide-2*border,paper);
+            constexpr float scale=0.65f;
+            const float width=measureTextWidthAtScale("TXT",scale)+0.55f;
+            drawBoldText("TXT",panelLeft+(panelWidth-width)*0.5f,
+                centeredLabelY(top,displaySide,scale),scale,ink,0.996f);
             return;
         }
+        C2D_DrawRectSolid(panelLeft+border,top+border,0.995f,panelWidth-2*border,inset-border,paper);
+        C2D_DrawRectSolid(panelLeft+border,innerTop+innerSide,0.995f,panelWidth-2*border,inset-border,paper);
+        C2D_DrawRectSolid(panelLeft+border,innerTop,0.995f,inset-border,innerSide,paper);
+        C2D_DrawRectSolid(left+innerSide,innerTop,0.995f,
+                          panelWidth-border-inset-innerSide,innerSide,paper);
         if(saved)
-        {
-            // Keep the icon and surrounding white strips disjoint, so there is
-            // no doubled background alpha during the existing 650 ms fade.
-            C2D_DrawRectSolid(panelLeft,top,0.995f,padding,displaySide,paper);
-            C2D_DrawRectSolid(left+displaySide,top,0.995f,
-                              gap+labelWidth+padding,displaySide,paper);
-            drawText(label,left+displaySide+gap,centeredLabelY(top,displaySide,labelScale),
+            drawText(label,panelLeft+displaySide+gap,centeredLabelY(top,displaySide,labelScale),
                      labelScale,ink,0.996f);
-        }
         // Rasterize the compact icon once into non-overlapping horizontal runs.
         // Every pixel belongs to exactly one color, so the fade is uniform.
         using Mask=std::array<std::array<bool,side>,side>;
@@ -6064,8 +6080,20 @@ namespace
                         };
                         bool mark=false;
                         if(type==0)
-                            mark=line(2,-7,2,-11)||line(2,-11,-11,-11)||
-                                 line(-11,-11,-11,7)||line(-11,7,-2,7)||rect(-2,-7,13,18);
+                        {
+                            // Equal rounded squares; the foreground square hides
+                            // the overlapping portion of the rear outline.
+                            auto distance=[&](float cx,float cy)
+                            {
+                                constexpr float half=7.0f,radius=2.5f;
+                                const float dx=std::fabs(px-cx)-(half-radius);
+                                const float dy=std::fabs(py-cy)-(half-radius);
+                                const float ax=std::max(0.0f,dx),ay=std::max(0.0f,dy);
+                                return std::sqrt(ax*ax+ay*ay)+std::min(0.0f,std::max(dx,dy))-radius;
+                            };
+                            const float back=distance(-3.0f,-3.0f),front=distance(3.0f,3.0f);
+                            mark=std::fabs(front)<=0.95f || (front>0.95f && std::fabs(back)<=0.95f);
+                        }
                         else if(type==1)
                         {
                             for(int sign=-1;sign<=1;sign+=2)
@@ -6107,9 +6135,9 @@ namespace
                 const bool mark=mask[y][x];
                 int end=x+1;
                 while(end<side && mask[y][end]==mark) ++end;
-                const int x0=x*displaySide/side,x1=end*displaySide/side;
-                const int y0=y*displaySide/side,y1=(y+1)*displaySide/side;
-                C2D_DrawRectSolid(left+x0,top+y0,0.995f,x1-x0,y1-y0,mark?ink:paper);
+                const int x0=x*innerSide/side,x1=end*innerSide/side;
+                const int y0=y*innerSide/side,y1=(y+1)*innerSide/side;
+                C2D_DrawRectSolid(left+x0,innerTop+y0,0.995f,x1-x0,y1-y0,mark?ink:paper);
                 x=end;
             }
     }
@@ -7555,7 +7583,25 @@ namespace
             return;
         }
 
-        if(key==105) { virtualShift=!virtualShift; return; }
+        if(key==105)
+        {
+            const u64 now=osGetTime();
+            if(capsLock)
+            {
+                capsLock=false; virtualShift=false; lastTouchShiftPress=0;
+            }
+            else if(lastTouchShiftPress && now-lastTouchShiftPress<=CAPS_DOUBLE_PRESS_MS)
+            {
+                capsLock=true; virtualShift=false; lastTouchShiftPress=0;
+            }
+            else
+            {
+                virtualShift=!virtualShift;
+                lastTouchShiftPress=now;
+            }
+            lastLPress=0;
+            return;
+        }
         if(key==106) { virtualAltGr=!virtualAltGr; return; }
         if(key==101)
         {
@@ -7658,8 +7704,9 @@ namespace
 
         if(key!=activeTouchKey)
         {
-            if(((key>=201 && key<=280) || key>=300) && !(hidKeysDown()&KEY_TOUCH)) return;
+            if((key==105 || (key>=201 && key<=280) || key>=300) && !(hidKeysDown()&KEY_TOUCH)) return;
             activeTouchKey=key;
+            if(key!=105) lastTouchShiftPress=0;
 
             if(searchReplaceOpen && (key==320 || key==321) && searchFocus!=key-320)
             {
@@ -7851,7 +7898,7 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
     undoHistory.clear();
     redoHistory.clear();
 
-    lastLPress=nextRepeatTime=nextPhysicalRepeat=nextUndoRepeat=0;
+    lastLPress=lastTouchShiftPress=nextRepeatTime=nextPhysicalRepeat=nextUndoRepeat=0;
     nextEnterRepeat=0;
     nextMenuNavigationRepeat=0;
 
@@ -8346,6 +8393,8 @@ void Editor_Run()
             if(lastLPress && now-lastLPress<=CAPS_DOUBLE_PRESS_MS)
             {
                 capsLock=!capsLock;
+                virtualShift=false;
+                lastTouchShiftPress=0;
                 lastLPress=0;
             }
             else
