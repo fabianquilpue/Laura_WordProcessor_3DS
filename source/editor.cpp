@@ -99,6 +99,7 @@ namespace
     C2D_SpriteSheet manualControlsEN = nullptr;
     C2D_SpriteSheet languageFlagES = nullptr;
     C2D_SpriteSheet languageFlagEN = nullptr;
+    C2D_SpriteSheet handednessES[2]={nullptr,nullptr}, handednessEN[2]={nullptr,nullptr}; // 0 diestro, 1 zurdo
 
     // Nunca solicitar ni dibujar una imagen si la hoja está vacía o su subtextura
     // no existe. Los recursos del Manual pueden faltar sin impedir abrirlo.
@@ -115,6 +116,9 @@ namespace
     int plainViewFamily=1,plainListStyle=0,plainRejectedButton=-1;
     u64 plainRejectedAt=0;
     std::size_t cursorPosition = 0, firstVisibleLine = 0;
+    bool viewportDetached=false;
+    int cstickScrollDirection=0;
+    u64 nextCstickScroll=0;
     std::vector<std::pair<std::size_t,std::size_t>> visualLines;
 
     int preferredVerticalColumn = -1;
@@ -309,6 +313,10 @@ namespace
         void snap(bool open) { from=to=open?1.0f:0.0f; start=0; duration=1; }
     };
     MenuSlide startSlide,formatSlide,searchSlide,confirmSlide,browserSlide,savePanelSlide;
+    MenuSlide settingsSlide,handednessSlide,handednessSwitch;
+    bool settingsOpen=false,handednessOpen=false,leftHanded=false,previousHandedness=false;
+    int settingsFocus=0,settingsTouchArmed=-1,handednessFocus=1;
+    constexpr const char* HANDEDNESS_PATH="sdmc:/3ds/Laura/handedness.cfg";
     int pendingConfirmationChoice=-2; // -2: none, -1: cancel, 0: yes, 1: no
     void beginConfirmationClose(int choice)
     {
@@ -1054,6 +1062,7 @@ namespace
 
     void updateScroll()
     {
+        viewportDetached=false;
         ensureVisualLines();
         if(visualLines.empty()) { firstVisibleLine=0; return; }
 
@@ -2783,6 +2792,7 @@ namespace
     void drawDocument(bool clean=false)
     {
         float y=TEXT_Y;
+        std::size_t visibleEnd=firstVisibleLine;
         for(std::size_t li=firstVisibleLine;li<visualLines.size();++li)
         {
             const std::size_t a=visualLines[li].first;
@@ -2810,13 +2820,13 @@ namespace
                (document[b]=='\n' || document[b]=='\v' || document[b]=='\f'))
                 drawParagraphMark(document[b],x+lineWidth+2.0f,y,lineHeight,y+lineMetrics.ascent);
             y+=lineHeight;
+            visibleEnd=li+1;
         }
 
         if(clean) return;
         const std::size_t line=findCursorLine();
 
-        if(line>=firstVisibleLine &&
-           line<firstVisibleLine+VISIBLE_LINES)
+        if(line>=firstVisibleLine && line<visibleEnd)
         {
             const float x=getCursorX(line);
             const float y=getLineY(line);
@@ -3025,13 +3035,14 @@ namespace
         const u32 topLight=C2D_Color32(151,167,153,255),sideLight=C2D_Color32(133,151,135,255);
         const u32 sideDark=C2D_Color32(76,95,79,255),bottomDark=C2D_Color32(63,81,66,255);
         // Una sola pieza: cara frontal musgo y biseles integrados, sin sombra posterior.
+        const float layer=depth>0.999f?0.00002f:0.01f;
         C2D_DrawRectSolid(x,y+1.0f,depth,w,h-2.0f,COLOR_LAURA);
-        C2D_DrawRectSolid(x+2.0f,y+1.0f,depth+0.01f,w-4.0f,2.0f,topLight);
-        C2D_DrawRectSolid(x,y+2.0f,depth+0.01f,2.0f,h-4.0f,sideLight);
-        C2D_DrawRectSolid(x+w-2.0f,y+2.0f,depth+0.01f,2.0f,h-4.0f,sideDark);
-        C2D_DrawRectSolid(x+2.0f,y+h-3.0f,depth+0.01f,w-4.0f,2.0f,bottomDark);
+        C2D_DrawRectSolid(x+2.0f,y+1.0f,depth+layer,w-4.0f,2.0f,topLight);
+        C2D_DrawRectSolid(x,y+2.0f,depth+layer,2.0f,h-4.0f,sideLight);
+        C2D_DrawRectSolid(x+w-2.0f,y+2.0f,depth+layer,2.0f,h-4.0f,sideDark);
+        C2D_DrawRectSolid(x+2.0f,y+h-3.0f,depth+layer,w-4.0f,2.0f,bottomDark);
         if(title && title[0])
-            drawText(title,18.0f,centeredLabelY(y,h,scale),scale,COLOR_PAPEL,std::min(depth+0.05f,0.999f));
+            drawText(title,18.0f,centeredLabelY(y,h,scale),scale,COLOR_PAPEL,std::min(depth+5*layer,depth>0.999f?0.99995f:0.999f));
     }
 
     void drawRaisedButton(float x,float y,float width,float height,
@@ -6086,7 +6097,7 @@ namespace
         C2D_DrawRectSolid(0,0,0.9995f,320,240,COLOR_LAURA);
         C2D_DrawRectSolid(3,3,0.9996f,314,234,COLOR_PAPEL);
         C2D_DrawRectSolid(3,3,0.9997f,314,2,C2D_Color32(143,161,145,255));
-        drawCenteredText(uiText("CONFIRMAR"),160,23,0.58f,COLOR_LAURA,0.9999f);
+        drawMenuBanner(uiText("CONFIRMAR"),RIGHT_BANNER_Y,RIGHT_BANNER_H,RIGHT_BANNER_SCALE,0.99972f);
         if(fileOperation==4)
         {
             const auto nameAt=[&](const std::string& name,float y)
@@ -6637,14 +6648,13 @@ namespace
 
         if(confirmationAction==4)
         {
-            drawCenteredText(uiText("RECUPERAR DOCUMENTO"),160,23,0.53f,COLOR_LAURA,0.99f);
+            drawMenuBanner(uiText("RECUPERAR DOCUMENTO"),RIGHT_BANNER_Y,RIGHT_BANNER_H,RIGHT_BANNER_SCALE,0.98f);
             drawCenteredText(uiText("Laura detectó un cierre inesperado."),160,62,0.44f,COLOR_CARBON,0.99f);
             drawCenteredText(uiText("¿Quieres recuperar el último guardado automático?"),160,94,0.39f,COLOR_CARBON,0.99f);
         }
         else
         {
-            drawCenteredText(uiText("CONFIRMAR"),160,23,0.58f,COLOR_LAURA,0.99f);
-            drawCenteredText(uiText("CONFIRMAR"),160.5f,23,0.58f,COLOR_LAURA,0.99f);
+            drawMenuBanner(uiText("CONFIRMAR"),RIGHT_BANNER_Y,RIGHT_BANNER_H,RIGHT_BANNER_SCALE,0.98f);
             drawCenteredText(uiText("Se perderán todos los cambios no guardados."),160,63,0.48f,COLOR_CARBON,0.99f);
             drawCenteredText(uiText("¿Quieres proceder?"),160,96,0.46f,COLOR_CARBON,0.99f);
         }
@@ -6681,8 +6691,8 @@ namespace
             mainMenuEnglish?"SAVE":"GUARDAR",
             mainMenuEnglish?"SAVE AS":"GUARDAR COMO",
             mainMenuEnglish?"USER MANUAL":"MANUAL DEL USUARIO",
+            mainMenuEnglish?"SETTINGS":"AJUSTES",
             mainMenuEnglish?"ABOUT":"ACERCA DE",
-            mainMenuEnglish?"CAMBIAR IDIOMA":"SWITCH LANGUAGE",
             mainMenuEnglish?"EXIT PROGRAM":"SALIR DEL PROGRAMA"
         };
 
@@ -6724,37 +6734,7 @@ namespace
                 C2D_DrawRectSolid(301.5f,y-1.0f,0.33f,1.5f,22.0f,borderColor);
             }
 
-            C2D_Text menuLabel;
-            C2D_TextParse(&menuLabel,textBuffer,items[i]);
-            C2D_TextOptimize(&menuLabel);
-            float labelWidth=0.0f,labelHeight=0.0f;
-            C2D_TextGetDimensions(&menuLabel,0.42f,0.42f,&labelWidth,&labelHeight);
-            const bool languageRow=(i==6);
-            // La etiqueta nombra el idioma al que se cambiará: LANGUAGE -> inglés,
-            // IDIOMA -> español, independientemente del idioma actual de la interfaz.
-            const C2D_SpriteSheet flagSheet=mainMenuEnglish?languageFlagES:languageFlagEN;
-            const float flagWidth=languageRow?20.0f:0.0f;
-            const float flagGap=languageRow?7.0f:0.0f;
-            const float groupWidth=labelWidth+flagGap+flagWidth;
-            const float groupX=(320.0f-groupWidth)*0.5f;
-            if(languageRow)
-            {
-                C2D_Image flag{};
-                C2D_SpriteSheet selectedFlag=flagSheet;
-                if(!getValidFirstSpriteImage(selectedFlag,flag))
-                {
-                    selectedFlag=mainMenuEnglish?languageFlagEN:languageFlagES;
-                    getValidFirstSpriteImage(selectedFlag,flag);
-                }
-                if(flag.subtex && flag.subtex->width>0 && flag.subtex->height>0)
-                {
-                    const float sourceWidth=static_cast<float>(flag.subtex->width);
-                    const float sourceHeight=static_cast<float>(flag.subtex->height);
-                    C2D_DrawImageAt(flag,groupX,y+4.0f,0.90f,nullptr,flagWidth/sourceWidth,14.0f/sourceHeight);
-                }
-            }
-            C2D_DrawText(&menuLabel,C2D_WithColor,groupX+flagWidth+flagGap,
-                         y+(20.0f-labelHeight)*0.5f,0.90f,0.42f,0.42f,COLOR_CARBON);
+            drawCenteredTextInRect(items[i],18,y,284,20,0.42f,COLOR_CARBON,0.90f);
         }
 
         drawCenteredText(uiText("B: cerrar"),160.0f,216.0f,NAVIGATION_HINT_SCALE,COLOR_LAURA);
@@ -6764,6 +6744,200 @@ namespace
         // panel. Drawing it here would also put a static copy behind the slide.
     }
 
+
+    // Settings owns its own panel stack; Start remains underneath it.
+    bool persistLanguage(bool english)
+    {
+        if(!writeAtomicTextFile(LANGUAGE_PATH,english?"EN":"ES")) return false;
+        return writeAtomicTextFile(LANGUAGE_INIT_PATH,"1");
+    }
+
+    void drawFlagLabel(const char* label,C2D_SpriteSheet flagSheet,float y,float h,float scale)
+    {
+        C2D_Image flag{};
+        const bool hasFlag=getValidFirstSpriteImage(flagSheet,flag);
+        const float flagH=14.0f,flagW=20.0f,gap=7.0f;
+        const float labelW=measureTextWidthAtScale(label,scale);
+        const float groupX=(320.0f-labelW-(hasFlag?flagW+gap:0.0f))*0.5f;
+        if(hasFlag)
+            C2D_DrawImageAt(flag,groupX,y+(h-flagH)*0.5f,0.91f,nullptr,
+                flagW/static_cast<float>(flag.subtex->width),flagH/static_cast<float>(flag.subtex->height));
+        drawText(label,groupX+(hasFlag?flagW+gap:0.0f),centeredLabelY(y,h,scale),scale,COLOR_CARBON,0.92f);
+    }
+
+    void drawSettingsMenu()
+    {
+        drawFullScreenPanel();
+        drawMenuBanner(mainMenuEnglish?"SETTINGS":"AJUSTES",RIGHT_BANNER_Y,RIGHT_BANNER_H,RIGHT_BANNER_SCALE);
+        drawBannerCloseButton(RIGHT_BANNER_Y,RIGHT_BANNER_H);
+        drawActionButton(20,65,280,35,"",settingsFocus==0);
+        drawFlagLabel(mainMenuEnglish?"CAMBIAR IDIOMA":"SWITCH LANGUAGE",mainMenuEnglish?languageFlagES:languageFlagEN,65,35,0.46f);
+        // Dark mode is the next roadmap item, not enabled by this change.
+        drawActionButton(20,114,280,35,mainMenuEnglish?"DARK MODE":"MODO OSCURO",false,false);
+        drawActionButton(20,163,280,35,mainMenuEnglish?"LEFT-HANDED MODE":"MODO ZURDO",settingsFocus==2);
+        drawCenteredText(uiText("A: seleccionar   B: volver"),160,222,NAVIGATION_HINT_SCALE,COLOR_LAURA);
+    }
+
+    void drawHandednessMenu()
+    {
+        drawFullScreenPanel();
+        drawMenuBanner(mainMenuEnglish?"LEFT-HANDED MODE":"MODO ZURDO",RIGHT_BANNER_Y,RIGHT_BANNER_H,RIGHT_BANNER_SCALE);
+        drawBannerCloseButton(RIGHT_BANNER_Y,RIGHT_BANNER_H);
+        constexpr float scale=0.43f;
+        if(mainMenuEnglish)
+        {
+            drawCenteredText("Left-handed mode moves the",160,63,scale,COLOR_CARBON);
+            const std::string a="modifiers",b=" to the R and ZR buttons.";
+            const float aw=measureTextWidthAtScale(a,scale),bw=measureTextWidthAtScale(b,scale),x=(320-aw-bw)*0.5f;
+            drawText(a.c_str(),x,81,scale,C2D_Color32(184,94,47,255));
+            drawText(b.c_str(),x+aw,81,scale,COLOR_CARBON);
+            drawCenteredText("ENTER and BACKSPACE become",160,99,scale,COLOR_CARBON);
+            drawCenteredText("L and ZL, respectively.",160,117,scale,COLOR_CARBON);
+        }
+        else
+        {
+            drawCenteredText("El modo zurdo permite mover los",160,63,scale,COLOR_CARBON);
+            const std::string a="modificadores",b=" hacia los botones R y ZR.";
+            const float aw=measureTextWidthAtScale(a,scale),bw=measureTextWidthAtScale(b,scale),x=(320-aw-bw)*0.5f;
+            drawText(a.c_str(),x,81,scale,C2D_Color32(184,94,47,255));
+            drawText(b.c_str(),x+aw,81,scale,COLOR_CARBON);
+            drawCenteredText("ENTER y RETROCEDER pasan a ser",160,99,scale,COLOR_CARBON);
+            drawCenteredText("L y ZL, respectivamente.",160,117,scale,COLOR_CARBON);
+        }
+        for(int i=0;i<2;++i)
+        {
+            const float x=18.0f+i*147.0f;
+            drawKey({x,164,137,35},i==0?(mainMenuEnglish?"LEFT-HANDED":"ZURDO"):(mainMenuEnglish?"RIGHT-HANDED":"DIESTRO"),
+                    i==(leftHanded?0:1),0.46f);
+            if(i==handednessFocus)
+            {
+                const u32 border=C2D_Color32(67,90,70,255);
+                C2D_DrawRectSolid(x-1,163,0.95f,139,1,border);
+                C2D_DrawRectSolid(x-1,199,0.95f,139,1,border);
+                C2D_DrawRectSolid(x-1,164,0.95f,1,35,border);
+                C2D_DrawRectSolid(x+137,164,0.95f,1,35,border);
+            }
+        }
+        drawCenteredText(uiText("A: seleccionar   B: volver"),160,222,NAVIGATION_HINT_SCALE,COLOR_LAURA);
+    }
+
+    void drawHandednessImage(bool left,float x)
+    {
+        C2D_Image image{};
+        C2D_SpriteSheet sheet=(mainMenuEnglish?handednessEN:handednessES)[left?1:0];
+        if(getValidFirstSpriteImage(sheet,image))
+            C2D_DrawImageAt(image,x,0,1.0f,nullptr,400.0f/image.subtex->width,240.0f/image.subtex->height);
+        else
+        {
+            C2D_DrawRectSolid(x,0,0.9999f,400,240,COLOR_BLANCO);
+            drawCenteredText(mainMenuEnglish?"Diagram unavailable":"Gráfica no disponible",x+200,110,0.48f,COLOR_CARBON,1.0f);
+        }
+    }
+
+    void drawHandednessTop(u64 now)
+    {
+        const float open=handednessSlide.value(now);
+        if(open<=0.0f) return;
+        if(open<1.0f || !handednessSwitch.moving(now))
+        {
+            // Entry and exit follow the submenu to/from the right, regardless of mode.
+            drawHandednessImage(leftHanded,400.0f*(1.0f-open));
+            return;
+        }
+        const float t=handednessSwitch.value(now);
+        const float sign=leftHanded?-1.0f:1.0f;
+        drawHandednessImage(previousHandedness,-sign*400.0f*t);
+        drawHandednessImage(leftHanded,sign*400.0f*(1.0f-t));
+    }
+
+    void setSettingsOpen(bool open)
+    {
+        settingsOpen=open;
+        if(open) { settingsFocus=0; settingsTouchArmed=-1; }
+        settingsSlide.set(open,osGetTime(),open?240:200);
+        menuTouchLatch=(hidKeysHeld()&KEY_TOUCH)!=0;
+    }
+    void setHandednessOpen(bool open)
+    {
+        handednessOpen=open;
+        if(open) { handednessFocus=leftHanded?0:1; handednessSwitch.snap(true); }
+        handednessSlide.set(open,osGetTime(),open?240:200);
+        menuTouchLatch=(hidKeysHeld()&KEY_TOUCH)!=0;
+    }
+    void chooseHandedness(bool left,u64 now)
+    {
+        handednessFocus=left?0:1;
+        if(left==leftHanded) return;
+        previousHandedness=leftHanded; leftHanded=left;
+        writeAtomicTextFile(HANDEDNESS_PATH,leftHanded?"LEFT":"RIGHT");
+        handednessSwitch.snap(false); handednessSwitch.set(true,now,240);
+        virtualShift=virtualAltGr=false;
+        lastLPress=lastTouchShiftPress=0;
+        nextEnterRepeat=nextPhysicalRepeat=0;
+    }
+    void activateSettings(int selection)
+    {
+        if(selection==0)
+        {
+            mainMenuEnglish=!mainMenuEnglish;
+            persistLanguage(mainMenuEnglish);
+            settingsTouchArmed=-1;
+        }
+        else if(selection==2) setHandednessOpen(true);
+    }
+
+    // Initial installation: upper LCD stays white; the names are endonyms.
+    bool runInitialLanguageSelection()
+    {
+        int focus=0;
+        while(aptMainLoop())
+        {
+            hidScanInput();
+            const u32 pressed=hidKeysDown();
+            if(pressed&(KEY_UP|KEY_DOWN)) focus=(pressed&KEY_UP)?0:1;
+            bool chosen=(pressed&KEY_A)!=0;
+            if(pressed&KEY_TOUCH)
+            {
+                touchPosition t; hidTouchRead(&t);
+                if(t.px>=35 && t.px<=285)
+                {
+                    if(t.py>=87 && t.py<=129) { focus=0; chosen=true; }
+                    else if(t.py>=142 && t.py<=184) { focus=1; chosen=true; }
+                }
+            }
+            if(chosen)
+            {
+                mainMenuEnglish=focus==1;
+                persistLanguage(mainMenuEnglish);
+                // Consume the selecting key/touch before the welcome screen.
+                while(aptMainLoop())
+                {
+                    hidScanInput();
+                    if(!(hidKeysHeld()&(KEY_A|KEY_TOUCH))) break;
+                    gspWaitForVBlank();
+                }
+                return true;
+            }
+            C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
+            C2D_TextBufClear(textBuffer);
+            C2D_TargetClear(topScreen,COLOR_BLANCO);
+            C2D_SceneBegin(topScreen);
+            C2D_TargetClear(bottomScreen,COLOR_CREMA);
+            C2D_SceneBegin(bottomScreen);
+            drawFullScreenPanel();
+            drawCenteredText("Selecciona tu idioma",160,40,0.52f,COLOR_LAURA);
+            drawCenteredText("Select your language",160,60,0.52f,COLOR_LAURA);
+            for(int i=0;i<2;++i)
+            {
+                const float y=87.0f+i*55.0f;
+                drawActionButton(35,y,250,42,"",i==focus);
+                drawFlagLabel(i==0?"Español":"English",i==0?languageFlagES:languageFlagEN,y,42,0.64f);
+            }
+            drawCenteredText("A: seleccionar   /   A: select",160,222,NAVIGATION_HINT_SCALE,COLOR_LAURA);
+            C3D_FrameEnd(0);
+        }
+        return false;
+    }
 
     struct ManualRun { const char* text; u32 color; bool bold; bool italic; bool underline; };
 
@@ -7109,7 +7283,7 @@ namespace
         const float pulse=0.5f+0.5f*std::sin(static_cast<float>(osGetTime()%1200)*6.2831853f/1200.0f);
         const u8 glow=static_cast<u8>(35.0f+70.0f*pulse);
         drawFullScreenPanel(0.96f);
-        drawCenteredText(uiText("CONFIRMAR"),160,23,0.58f,COLOR_LAURA,0.99f);
+        drawMenuBanner(uiText("CONFIRMAR"),RIGHT_BANNER_Y,RIGHT_BANNER_H,RIGHT_BANNER_SCALE,0.98f);
         drawConfirmationFileName(pendingSaveName,(saveTextWarning||saveNameExists)?48.0f:62.0f);
         if(saveTextWarning)
         {
@@ -7412,7 +7586,7 @@ namespace
         drawFullScreenPanel(0.96f);
         if(captureStage==CaptureStage::Confirm)
         {
-            drawCenteredText(uiText("CONFIRMAR"),160,23,0.58f,COLOR_LAURA,0.99f);
+            drawMenuBanner(uiText("CONFIRMAR"),RIGHT_BANNER_Y,RIGHT_BANNER_H,RIGHT_BANNER_SCALE,0.98f);
             drawConfirmationFileName(captureName,62.0f);
             drawCenteredText(mainMenuEnglish?"Is this correct?":"¿Está correcto?",160,100,0.48f,COLOR_CARBON,0.99f);
             const float pulse=0.5f+0.5f*std::sin(static_cast<float>(osGetTime()%1200)*6.2831853f/1200.0f);
@@ -7486,6 +7660,17 @@ namespace
         const int searchLeft=static_cast<int>(std::round(320.0f*(1.0f-searchSlide.value(now))));
         const int browserLeft=static_cast<int>(std::round(320.0f*(1.0f-browserSlide.value(now))));
         const int saveLeft=static_cast<int>(std::round(320.0f*(1.0f-savePanelSlide.value(now))));
+        const int settingsLeft=static_cast<int>(std::round(320.0f*(1.0f-settingsSlide.value(now))));
+        const int handednessLeft=static_cast<int>(std::round(320.0f*(1.0f-handednessSlide.value(now))));
+        if(settingsLeft<320 || handednessLeft<320)
+        {
+            if(settingsLeft>0) { clipBottomRegion(0,0,settingsLeft,240); drawSlidingPanel(drawMainMenu,0,0); }
+            if(handednessLeft>settingsLeft)
+            { clipBottomRegion(settingsLeft,0,handednessLeft,240); drawSlidingPanel(drawSettingsMenu,settingsLeft,0); }
+            if(handednessLeft<320)
+            { clipBottomRegion(handednessLeft,0,320,240); drawSlidingPanel(drawHandednessMenu,handednessLeft,0); }
+            clearBottomClip(); return;
+        }
         if(saveLeft<320)
         {
             if(saveLeft>confirmRight)
@@ -7585,7 +7770,8 @@ namespace
         else
         {
             drawPage();
-            updateScroll();
+            if(!viewportDetached) updateScroll();
+            else { ensureVisualLines(); if(visualLines.empty()) firstVisibleLine=0; else firstVisibleLine=std::min(firstVisibleLine,visualLines.size()-1); }
             drawDocument();
             if(hudFadeActive)
             {
@@ -7624,6 +7810,7 @@ namespace
             drawSizeIndicator(osGetTime());
         }
         drawClipboardFeedback(osGetTime());
+        drawHandednessTop(osGetTime());
 
         const u64 fadeNow=osGetTime();
         const u64 fadeElapsed=fadeNow-mainMenuFadeStart;
@@ -7827,19 +8014,12 @@ namespace
             activeTouchKey=-1;
             nextRepeatTime=0;
         }
-        else if(selected==6)
-        {
-            mainMenuEnglish=!mainMenuEnglish;
-            FILE* languageFile=std::fopen(LANGUAGE_PATH,"wb");
-            if(languageFile)
-            {
-                const char* languageValue=mainMenuEnglish?"EN":"ES";
-                std::fwrite(languageValue,1,2,languageFile);
-                std::fclose(languageFile);
-            }
-            mainMenuNotice=false;
-        }
         else if(selected==5)
+        {
+            mainMenuNotice=false;
+            setSettingsOpen(true);
+        }
+        else if(selected==6)
         {
             aboutOpen=true;
             aboutPage=0;
@@ -8092,6 +8272,7 @@ namespace
                 searchFocus=key-320;
                 return;
             }
+            if(viewportDetached && !mainMenuOpen && (key<100 || key==101 || key==103 || key==104)) updateScroll();
             activateKeyboardKey(key,shift,alt);
             if(key>=0 && key<100) { virtualShift=false; virtualAltGr=false; }
             else if(key==101 || key==103 || key==104) { virtualShift=false; virtualAltGr=false; }
@@ -8109,6 +8290,7 @@ namespace
 
     void performNavigation(u32 key,u32 modifier,bool selecting)
     {
+        if(viewportDetached) updateScroll();
         if(key==KEY_LEFT)
         { if(modifier==KEY_ZL) moveCursorToLineBoundary(false,selecting); else if(modifier==KEY_L) moveCursorWord(-1,selecting); else moveCursorHorizontal(-1,selecting); }
         else if(key==KEY_RIGHT)
@@ -8123,16 +8305,15 @@ namespace
 
     u32 readAnalogDirections()
     {
-        circlePosition pad{},stick{};
-        hidCircleRead(&pad); hidCstickRead(&stick);
+        circlePosition pad{};
+        hidCircleRead(&pad);
         const auto direction=[](const circlePosition& p)->u32 {
             const int x=p.dx,y=p.dy;
             if(std::max(std::abs(x),std::abs(y))<=18) return 0;
             if(std::abs(x)>=std::abs(y)) return x<0?KEY_LEFT:KEY_RIGHT;
             return y<0?KEY_DOWN:KEY_UP;
         };
-        const u32 first=direction(pad);
-        return first?first:direction(stick);
+        return direction(pad);
     }
     void processPhysicalNavigation(u32 pressed,u32 held,bool shift,bool alt,u64 now)
     {
@@ -8172,6 +8353,38 @@ namespace
         }
     }
 
+    void processCstickScroll(u64 now,bool enabled)
+    {
+        circlePosition stick{}; hidCstickRead(&stick);
+        const int dy=stick.dy,dx=stick.dx;
+        const int direction=enabled && std::abs(dy)>18 && std::abs(dy)>=std::abs(dx)?(dy>0?-1:1):0;
+        if(!direction) { cstickScrollDirection=0; nextCstickScroll=0; return; }
+        if(direction==cstickScrollDirection && now<nextCstickScroll) return;
+        const bool first=direction!=cstickScrollDirection;
+        cstickScrollDirection=direction;
+        nextCstickScroll=now+(first?PHYSICAL_REPEAT_DELAY:PHYSICAL_REPEAT_INTERVAL);
+        ensureVisualLines();
+        if(visualLines.empty()) return;
+        std::size_t lastFirst=visualLines.size()-1;
+        float height=getVisualLineHeight(lastFirst);
+        while(lastFirst>0 && height+getVisualLineHeight(lastFirst-1)<=TEXT_BOTTOM-TEXT_Y)
+        { --lastFirst; height+=getVisualLineHeight(lastFirst); }
+        if(direction<0 && firstVisibleLine>0) --firstVisibleLine;
+        else if(direction>0 && firstVisibleLine<lastFirst) ++firstVisibleLine;
+        viewportDetached=true;
+    }
+
+    u32 logicalShoulderKeys(u32 keys)
+    {
+        if(!leftHanded) return keys;
+        u32 mapped=keys&~static_cast<u32>(KEY_L|KEY_R|KEY_ZL|KEY_ZR);
+        if(keys&KEY_L) mapped|=KEY_R;
+        if(keys&KEY_R) mapped|=KEY_L;
+        if(keys&KEY_ZL) mapped|=KEY_ZR;
+        if(keys&KEY_ZR) mapped|=KEY_ZL;
+        return mapped;
+    }
+
     // Shared teardown for normal exit and partial initialization failure.
     void releaseEditorResources()
     {
@@ -8182,7 +8395,8 @@ namespace
 
         C2D_SpriteSheet* const sheets[]={
             &closeIconSheet,&aboutLogoSheet,&manualDiagramES,&manualDiagramEN,
-            &manualControlsES,&manualControlsEN,&languageFlagES,&languageFlagEN
+            &manualControlsES,&manualControlsEN,&languageFlagES,&languageFlagEN,
+            &handednessES[0],&handednessES[1],&handednessEN[0],&handednessEN[1]
         };
         for(auto* sheet:sheets)
         {
@@ -8218,6 +8432,10 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
     manualControlsEN=C2D_SpriteSheetLoad("romfs:/manual_controls_en.t3x");
     languageFlagES=C2D_SpriteSheetLoad("romfs:/flag_es.t3x");
     languageFlagEN=C2D_SpriteSheetLoad("romfs:/flag_en.t3x");
+    handednessES[0]=C2D_SpriteSheetLoad("romfs:/diestro_es.t3x");
+    handednessES[1]=C2D_SpriteSheetLoad("romfs:/zurdo_es.t3x");
+    handednessEN[0]=C2D_SpriteSheetLoad("romfs:/diestro_en.t3x");
+    handednessEN[1]=C2D_SpriteSheetLoad("romfs:/zurdo_en.t3x");
 
     textBuffer=C2D_TextBufNew(32768);
     fontMeasureBuffer=C2D_TextBufNew(64);
@@ -8234,6 +8452,7 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
     documentModified=false;
 
     cursorPosition=firstVisibleLine=0;
+    viewportDetached=false; cstickScrollDirection=0; nextCstickScroll=0;
     preferredVerticalColumn=-1;
 
     paragraphIndents.clear();
@@ -8288,66 +8507,38 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
     formatMenuOpen=false;
     mainMenuOpen=false;
     startSlide.snap(false); formatSlide.snap(false); searchSlide.snap(false); confirmSlide.snap(false); browserSlide.snap(false); savePanelSlide.snap(false);
+    settingsSlide.snap(false); handednessSlide.snap(false); handednessSwitch.snap(true);
+    settingsOpen=handednessOpen=false; settingsFocus=0; settingsTouchArmed=-1;
     savePanelOpen=false; saveTextWarning=false; saveStem.clear(); plainTextMode=false; plainViewSize=12.0f; plainViewFamily=FONT_LIBERATION; plainListStyle=0; pendingConfirmationChoice=-2; searchReplaceOpen=false; menuTouchLatch=false;
     dropdownFadeFrom=dropdownFadeTo=0;
     aboutOpen=false;
     aboutPage=0;
     mainMenuSelection=0;
-    mainMenuEnglish=false; // El idioma inicial de Laura es siempre castellano.
+    mainMenuEnglish=false;
+    leftHanded=false;
+    ensureDocumentDirectory();
+    if(FILE* hand=std::fopen(HANDEDNESS_PATH,"rb"))
     {
-        ensureDocumentDirectory();
-        // Migración única: la versión anterior podía dejar EN en la SD aunque
-        // el usuario reinstalara el programa. Sin marcador, fijamos ES una vez.
-        FILE* initializedFile=std::fopen(LANGUAGE_INIT_PATH,"rb");
-        const bool languageWasInitialized=initializedFile!=nullptr;
-        if(initializedFile) std::fclose(initializedFile);
-
-        if(!languageWasInitialized)
-        {
-            FILE* languageFile=std::fopen(LANGUAGE_PATH,"wb");
-            if(languageFile)
-            {
-                std::fwrite("ES",1,2,languageFile);
-                std::fclose(languageFile);
-                FILE* markerFile=std::fopen(LANGUAGE_INIT_PATH,"wb");
-                if(markerFile)
-                {
-                    std::fwrite("1",1,1,markerFile);
-                    std::fclose(markerFile);
-                }
-            }
-        }
-
-        FILE* languageFile=std::fopen(LANGUAGE_PATH,"rb");
-        if(languageFile)
-        {
-            char languageValue[3]={0};
-            const std::size_t languageBytes=std::fread(languageValue,1,2,languageFile);
-            std::fclose(languageFile);
-            mainMenuEnglish=(languageBytes==2 && languageValue[0]=='E' && languageValue[1]=='N');
-            if(languageBytes!=2 || !((languageValue[0]=='E' && languageValue[1]=='N') ||
-                                     (languageValue[0]=='E' && languageValue[1]=='S')))
-            {
-                mainMenuEnglish=false;
-                languageFile=std::fopen(LANGUAGE_PATH,"wb");
-                if(languageFile)
-                {
-                    std::fwrite("ES",1,2,languageFile);
-                    std::fclose(languageFile);
-                }
-            }
-        }
-        else
-        {
-            mainMenuEnglish=false;
-            languageFile=std::fopen(LANGUAGE_PATH,"wb");
-            if(languageFile)
-            {
-                std::fwrite("ES",1,2,languageFile);
-                std::fclose(languageFile);
-            }
-        }
+        char value[8]={0};
+        const std::size_t n=std::fread(value,1,sizeof(value)-1,hand);
+        std::fclose(hand);
+        leftHanded=std::string(value,n)=="LEFT";
     }
+    handednessFocus=leftHanded?0:1;
+    bool validLanguage=false;
+    if(FILE* language=std::fopen(LANGUAGE_PATH,"rb"))
+    {
+        char value[3]={0};
+        const std::size_t n=std::fread(value,1,2,language);
+        std::fclose(language);
+        const std::string selected(value,n);
+        validLanguage=selected=="ES" || selected=="EN";
+        mainMenuEnglish=selected=="EN";
+    }
+    // Existing installations keep their valid language preference; only
+    // missing/invalid configuration starts the first-run language selector.
+    if(!validLanguage && !runInitialLanguageSelection())
+    { releaseEditorResources(); return false; }
     mainMenuNotice=false;
     confirmationAction=0;
     confirmationSelection=1;
@@ -8410,8 +8601,8 @@ void Editor_Run()
     {
         hidScanInput();
 
-        const u32 pressed=hidKeysDown();
-        const u32 held=hidKeysHeld();
+        const u32 pressed=logicalShoulderKeys(hidKeysDown());
+        const u32 held=logicalShoulderKeys(hidKeysHeld());
 
         if(!(held&KEY_B)) suppressBUndoUntilRelease=false;
 
@@ -8518,6 +8709,56 @@ void Editor_Run()
             drawEditor(shift,alt); continue;
         }
 
+        if(settingsOpen || handednessOpen || settingsSlide.moving(now) || handednessSlide.moving(now))
+        {
+            cstickScrollDirection=0; nextCstickScroll=0;
+            if(!settingsSlide.moving(now) && !handednessSlide.moving(now) && !handednessSwitch.moving(now))
+            {
+                if(handednessOpen)
+                {
+                    if(pressed&KEY_B) { setHandednessOpen(false); suppressBUndoUntilRelease=true; }
+                    else if(pressed&KEY_LEFT) handednessFocus=0;
+                    else if(pressed&KEY_RIGHT) handednessFocus=1;
+                    else if(pressed&KEY_A) chooseHandedness(handednessFocus==0,now);
+                    else if(pressed&KEY_TOUCH)
+                    {
+                        touchPosition t; hidTouchRead(&t);
+                        if(t.px>=284 && t.px<=310 && t.py>=13 && t.py<=42) setHandednessOpen(false);
+                        else if(t.py>=164 && t.py<=199)
+                        {
+                            if(t.px>=18 && t.px<=155) chooseHandedness(true,now);
+                            else if(t.px>=165 && t.px<=302) chooseHandedness(false,now);
+                        }
+                    }
+                }
+                else if(settingsOpen)
+                {
+                    if(pressed&KEY_B) { setSettingsOpen(false); suppressBUndoUntilRelease=true; }
+                    else if(pressed&(KEY_UP|KEY_DOWN))
+                    {
+                        settingsFocus=settingsFocus==0?2:0;
+                        settingsTouchArmed=-1;
+                    }
+                    else if(pressed&KEY_A) activateSettings(settingsFocus);
+                    else if(pressed&KEY_TOUCH)
+                    {
+                        touchPosition t; hidTouchRead(&t);
+                        if(t.px>=284 && t.px<=310 && t.py>=13 && t.py<=42) setSettingsOpen(false);
+                        else if(t.px>=20 && t.px<=300)
+                        {
+                            const int target=t.py>=65 && t.py<=100?0:t.py>=163 && t.py<=198?2:-1;
+                            if(target>=0)
+                            {
+                                if(settingsFocus==target && settingsTouchArmed==target) activateSettings(target);
+                                else { settingsFocus=target; settingsTouchArmed=target; }
+                            }
+                        }
+                    }
+                }
+            }
+            activeTouchKey=-1; nextRepeatTime=0;
+            drawEditor(shift,alt); continue;
+        }
         if(!fileBrowserOpen && !browserSlide.moving(now) && now-lastAutoSaveTime>=30000)
         {
             performAutomaticSave();
@@ -8946,6 +9187,7 @@ void Editor_Run()
         }
 
         const u32 dirs=KEY_UP|KEY_DOWN|KEY_LEFT|KEY_RIGHT;
+        processCstickScroll(now,!mainMenuOpen && !formatMenuOpen);
         const u32 analogHeld=readAnalogDirections();
         const u32 analogPressed=analogHeld&~previousAnalogDirections;
         previousAnalogDirections=analogHeld;
@@ -9027,7 +9269,10 @@ void Editor_Run()
         }
 
         if(!mainMenuOpen && !formatMenuOpen && (pressed&KEY_A))
+        {
+            if(viewportDetached) updateScroll();
             pasteClipboard(shift||alt);
+        }
 
         if((pressed&KEY_B) && !closedMenuWithB && !suppressBUndoUntilRelease && !mainMenuOpen &&
            !searchReplaceOpen)
@@ -9056,6 +9301,7 @@ void Editor_Run()
 
         if(!mainMenuOpen && (pressed&KEY_R))
         {
+            if(viewportDetached) updateScroll();
             if(pageCombo) insertPageBreak();
             else if(shift) insertParagraphBreak(false);
             else insertLineBreak();
@@ -9077,6 +9323,7 @@ void Editor_Run()
 
         if(!mainMenuOpen && erasePressed && !pageCombo && !pageComboHeld)
         {
+            if(viewportDetached) updateScroll();
             nextPhysicalRepeat=now+PHYSICAL_REPEAT_DELAY;
 
             if(alt)
