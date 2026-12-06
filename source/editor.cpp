@@ -2804,36 +2804,36 @@ namespace
 
     void drawKey(const KeyRect&r,const char*label,bool active=false,
                  float scale=0.48f,u32 faceColor=COLOR_TECLA,
-                 u32 labelColor=COLOR_CARBON)
+                 u32 labelColor=COLOR_CARBON,bool monochrome=false)
     {
         C2D_DrawRectSolid(
-            r.x,r.y,0.5f,r.width,r.height,COLOR_TECLA_BORDE
+            r.x,r.y,0.5f,r.width,r.height,monochrome?C2D_Color32(105,105,105,255):COLOR_TECLA_BORDE
         );
 
         C2D_DrawRectSolid(
             r.x+1.0f,r.y+1.0f,0.6f,
             r.width-2.0f,r.height-2.0f,
-            active?COLOR_TECLA_ACTIVA:faceColor
+            monochrome?(active?C2D_Color32(145,145,145,255):C2D_Color32(246,246,246,255)):(active?COLOR_TECLA_ACTIVA:faceColor)
         );
 
         C2D_DrawRectSolid(
             r.x+1.0f,r.y+1.0f,0.7f,
-            r.width-2.0f,1.0f,COLOR_TECLA_SUPERIOR
+            r.width-2.0f,1.0f,(monochrome?COLOR_BLANCO:COLOR_TECLA_SUPERIOR)
         );
 
         C2D_DrawRectSolid(
             r.x+1.0f,r.y+1.0f,0.7f,
-            1.0f,r.height-2.0f,COLOR_TECLA_SUPERIOR
+            1.0f,r.height-2.0f,(monochrome?COLOR_BLANCO:COLOR_TECLA_SUPERIOR)
         );
 
         C2D_DrawRectSolid(
             r.x+1.0f,r.y+r.height-2.0f,0.75f,
-            r.width-2.0f,1.0f,COLOR_TECLA_SOMBRA
+            r.width-2.0f,1.0f,(monochrome?C2D_Color32(185,185,185,255):COLOR_TECLA_SOMBRA)
         );
 
         C2D_DrawRectSolid(
             r.x+r.width-2.0f,r.y+1.0f,0.75f,
-            1.0f,r.height-2.0f,COLOR_TECLA_LATERAL
+            1.0f,r.height-2.0f,(monochrome?C2D_Color32(220,220,220,255):COLOR_TECLA_LATERAL)
         );
 
         if(label && label[0])
@@ -3229,7 +3229,7 @@ namespace
     {
         if(!visibleDropdown) return;
         // Reuse the outer frame of Format; only cover the content area.
-        C2D_DrawRectSolid(11,53,0.92f,298,181,COLOR_PAPEL);
+        C2D_DrawRectSolid(11,53,0.92f,298,181,plainTextMode?C2D_Color32(250,250,250,255):COLOR_PAPEL);
         if(visibleDropdown==2)
         {
             for(int i=0;i<FONT_COUNT-FONT_LIBERATION;++i)
@@ -3329,7 +3329,7 @@ namespace
 
     void drawFormatMenu()
     {
-        C2D_DrawRectSolid(8,29,0.20f,304,208,COLOR_PAPEL);
+        C2D_DrawRectSolid(8,29,0.20f,304,208,plainTextMode?C2D_Color32(250,250,250,255):COLOR_PAPEL);
         C2D_DrawRectSolid(8,29,0.21f,304,3,COLOR_LAURA);
         C2D_DrawRectSolid(8,234,0.21f,304,3,COLOR_LAURA);
         C2D_DrawRectSolid(8,29,0.21f,3,208,COLOR_LAURA);
@@ -3352,18 +3352,18 @@ namespace
 
         drawBoldText(plainTextMode?(mainMenuEnglish?"VIEWING SIZE":"TAMAÑO DE VISUALIZACIÓN"):uiText("TAMAÑO DE TEXTO"),18,55,plainTextMode?0.29f:0.38f,COLOR_CARBON);
         drawBoldText(uiText("LISTAS"),170,55,0.38f,COLOR_CARBON);
-        drawKey({18,71,28,23},"-",false,0.48f);
+        drawKey({18,71,28,23},"-",false,0.48f,COLOR_TECLA,COLOR_CARBON,plainTextMode);
         char sizeLabel[32];
         float displayedSize=hasSelection?getCursorStyle().size:typingFontSize;
         const bool mixedSelection=!plainTextMode && selectionHasMixedFontSizes(displayedSize);
         if(mixedSelection) std::snprintf(sizeLabel,sizeof(sizeLabel),"%s",uiText("Varios"));
         else std::snprintf(sizeLabel,sizeof(sizeLabel),plainTextMode?"%.0f":"%.0f pt",displayedSize);
-        drawKey({50,71,77,23},"",false);
+        drawKey({50,71,77,23},"",false,0.48f,COLOR_TECLA,COLOR_CARBON,plainTextMode);
         drawCenteredTextInRect(sizeLabel,50,71,77,23,FORMAT_VALUE_SCALE,COLOR_CARBON,0.90f);
-        drawKey({131,71,27,23},"+",false,0.48f);
+        drawKey({131,71,27,23},"+",false,0.48f,COLOR_TECLA,COLOR_CARBON,plainTextMode);
         auto dropdownButton=[&](float x,float y,float w,const char* label)
         {
-            drawKey({x,y,w,23},"",false);
+            drawKey({x,y,w,23},"",false,0.48f,COLOR_TECLA,COLOR_CARBON,plainTextMode);
             const float scale=std::min(FORMAT_VALUE_SCALE,FORMAT_VALUE_SCALE*(w-22)/std::max(1.0f,measureTextWidthAtScale(label,FORMAT_VALUE_SCALE)));
             drawCenteredTextInRect(label,x,y,w-16,23,scale,COLOR_CARBON,0.90f);
             for(int row=0;row<4;++row)
@@ -3417,7 +3417,7 @@ namespace
         {
             const float t=static_cast<float>(now-dropdownFadeStart)/DROPDOWN_FADE_MS;
             const u8 alpha=static_cast<u8>(255.0f*(1.0f-std::fabs(2.0f*t-1.0f)));
-            C2D_DrawRectSolid(11,53,0.999f,298,181,C2D_Color32(252,251,247,alpha));
+            C2D_DrawRectSolid(11,53,0.999f,298,181,(plainTextMode?C2D_Color32(250,250,250,alpha):C2D_Color32(252,251,247,alpha)));
         }
     }
 
@@ -3883,7 +3883,7 @@ namespace
 
             drawKey(
                 {x,3,43,21},i<3?"":label,active,
-                i==5?0.46f:0.45f,i==5?COLOR_MODIFIER_FACE:COLOR_TECLA
+                i==5?0.46f:0.45f,i==5?COLOR_MODIFIER_FACE:COLOR_TECLA,COLOR_CARBON,plainTextMode && i==5
             );
 
             if(i<3)
@@ -5189,7 +5189,7 @@ namespace
     }
     void setPlainDocumentMode(bool plain)
     {
-        plainTextMode=plain; plainListStyle=0;
+        plainTextMode=plain; plainListStyle=0; plainRejectedButton=-1;
         characterStyles.clear(); paragraphListIds.clear(); paragraphTextStyles.clear();
         paragraphIndents.clear(); paragraphIndents[0]=0;
         paragraphAlignments.clear(); paragraphAlignments[0]=0;
@@ -5309,7 +5309,7 @@ namespace
         if(fromPlain?!parsePlainDocument(data,loaded):!parseRtfDocument(data,loaded,styles,indents,alignments,spacings,listIds,textStyleIds))
         { fileBrowserMessage=fromPlain?"El archivo TXT no es texto UTF-8 válido":"El archivo no parece ser RTF válido"; return false; }
         persistDocumentView();
-        plainTextMode=fromPlain; plainViewSize=12.0f; plainViewFamily=FONT_LIBERATION; plainListStyle=0;
+        plainTextMode=fromPlain; plainViewSize=12.0f; plainViewFamily=FONT_LIBERATION; plainListStyle=0; plainRejectedButton=-1;
         document.swap(loaded); characterStyles.swap(styles);
         paragraphIndents.swap(indents); paragraphAlignments.swap(alignments); paragraphLineSpacing.swap(spacings); paragraphListIds.swap(listIds); paragraphTextStyles.swap(textStyleIds);
         if(paragraphIndents.empty()) paragraphIndents[0]=0;
@@ -5636,7 +5636,7 @@ namespace
         if(!saveStem.empty()) swkbdSetInitialText(&keyboardState,saveStem.c_str());
         const auto result=swkbdInputText(&keyboardState,input,sizeof(input));
         menuTouchLatch=(hidKeysHeld()&KEY_TOUCH)!=0; activeTouchKey=-1; nextRepeatTime=0;
-        if(result==SWKBD_BUTTON_CONFIRM) saveStem=input;
+        if(result==SWKBD_BUTTON_CONFIRM) { saveStem=input; mainMenuNotice=false; }
     }
     void requestSaveConfirmation()
     {
@@ -6703,8 +6703,9 @@ namespace
             C2D_DrawRectSolid(x,119,0.995f,2,27,COLOR_CARBON);
             C2D_DrawRectSolid(x+64,119,0.995f,2,27,COLOR_CARBON);
         }
-        drawActionButton(18,188,137,29,mainMenuEnglish?"CANCEL":"CANCELAR",savePanelFocus==3,true,0.98f);
-        drawActionButton(165,188,137,29,mainMenuEnglish?"SAVE":"GUARDAR",savePanelFocus==4,true,0.98f);
+        if(mainMenuNotice) drawCenteredText(mainMenuEnglish?"Invalid or protected file name":"Nombre de archivo no válido o protegido",160,154,0.38f,C2D_Color32(190,82,82,255),0.99f);
+        drawActionButton(18,178,137,29,mainMenuEnglish?"CANCEL":"CANCELAR",savePanelFocus==3,true,0.98f);
+        drawActionButton(165,178,137,29,mainMenuEnglish?"SAVE":"GUARDAR",savePanelFocus==4,true,0.98f);
         drawCenteredText(uiText("A: seleccionar   B: volver"),160,222,NAVIGATION_HINT_SCALE,COLOR_LAURA,0.99f);
     }
 
@@ -8271,8 +8272,8 @@ void Editor_Run()
                     if(t.py>=72 && t.py<=102 && t.px>=18 && t.px<=302) activateSavePanel(0);
                     else if(t.py>=121 && t.py<=144 && t.px>=92 && t.px<=154) activateSavePanel(1);
                     else if(t.py>=121 && t.py<=144 && t.px>=166 && t.px<=228) activateSavePanel(2);
-                    else if(t.py>=188 && t.py<=217 && t.px>=18 && t.px<=155) activateSavePanel(3);
-                    else if(t.py>=188 && t.py<=217 && t.px>=165 && t.px<=302) activateSavePanel(4);
+                    else if(t.py>=178 && t.py<=207 && t.px>=18 && t.px<=155) activateSavePanel(3);
+                    else if(t.py>=178 && t.py<=207 && t.px>=165 && t.px<=302) activateSavePanel(4);
                 }
             }
             drawEditor(false,false); continue;
