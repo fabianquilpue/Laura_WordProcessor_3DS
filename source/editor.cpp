@@ -6159,7 +6159,10 @@ namespace
     void drawClipboardFeedback(u64 now)
     {
         if(clipboardFeedback==ClipboardFeedback::None) return;
-        const u64 duration=clipboardFeedback==ClipboardFeedback::DocumentSaved?1300:650;
+        const bool screenshotSaved=clipboardFeedback==ClipboardFeedback::CameraSaved;
+        const u64 hold=screenshotSaved?1100:0;
+        const u64 fade=clipboardFeedback==ClipboardFeedback::DocumentSaved?1300:650;
+        const u64 duration=hold+fade;
         if(clipboardFeedbackFirstFrame)
         {
             clipboardFeedbackStart=now;
@@ -6171,13 +6174,13 @@ namespace
             clipboardFeedback=ClipboardFeedback::None;
             return;
         }
-        const u8 alpha=static_cast<u8>(255u*(duration-elapsed)/duration);
+        const u8 alpha=elapsed<hold?255:static_cast<u8>(255u*(duration-elapsed)/fade);
         const u32 ink=C2D_Color32(48,48,48,alpha);
         const u32 paper=C2D_Color32(221,221,221,alpha);
         const u32 frame=(COLOR_LAURA&0x00ffffffu)|(static_cast<u32>(alpha)<<24);
         constexpr int side=26,displaySide=48,innerSide=34,border=2;
         constexpr float inset=(displaySide-innerSide)*0.5f;
-        const bool saved=clipboardFeedback==ClipboardFeedback::CameraSaved;
+        const bool saved=screenshotSaved;
         const bool documentSaved=clipboardFeedback==ClipboardFeedback::DocumentSaved;
         const float top=120.0f-displaySide*0.5f;
         constexpr float labelScale=0.50f,gap=3.0f,padding=9.0f;
@@ -6868,6 +6871,7 @@ namespace
     {
         drawFullScreenPanel(0.20f);
         drawMenuBanner(saveAsTitle?(mainMenuEnglish?"SAVE AS":"GUARDAR COMO"):(mainMenuEnglish?"SAVE":"GUARDAR"),12,25,STANDARD_BANNER_SCALE,0.94f);
+        drawBannerCloseButton(12.0f,25.0f,0.99f);
         drawBoldText(mainMenuEnglish?"FILE NAME":"NOMBRE DEL ARCHIVO",20,54,0.42f,COLOR_CARBON,0.98f);
         const u32 border=savePanelFocus==0?C2D_Color32(67,90,70,255):COLOR_INFO_BORDE;
         C2D_DrawRectSolid(18,72,0.95f,284,30,border);
@@ -6891,33 +6895,26 @@ namespace
         drawCenteredText(uiText("A: seleccionar   B: volver"),160,222,NAVIGATION_HINT_SCALE,COLOR_LAURA,0.99f);
     }
 
-    void drawSaveNameConfirmationTop()
-    {
-        const float x=-400.0f*(1.0f-confirmSlide.value(osGetTime()));
-        if(x<=-400.0f) return;
-        C2D_DrawRectSolid(x,0,0.993f,400,240,COLOR_BLANCO);
-        const float width=std::max(1.0f,measureTextWidthAtScale(pendingSaveName,0.65f));
-        const float scale=0.65f*std::min(1.0f,370.0f/width);
-        drawCenteredTextInRect(pendingSaveName.c_str(),x,0,400,240,scale,COLOR_CARBON,0.997f);
-    }
-
     void drawSaveNameConfirmation()
     {
         const float pulse=0.5f+0.5f*std::sin(static_cast<float>(osGetTime()%1200)*6.2831853f/1200.0f);
         const u8 glow=static_cast<u8>(35.0f+70.0f*pulse);
         drawFullScreenPanel(0.96f);
         drawCenteredText(uiText("CONFIRMAR"),160,23,0.58f,COLOR_LAURA,0.99f);
+        // Same centered filename and fitting rule as the screenshot confirmation.
+        const float nameScale=std::min(0.52f,284.0f/std::max(1.0f,measureTextWidthAtScale(pendingSaveName,0.52f)));
+        drawCenteredText(pendingSaveName.c_str(),160,(saveTextWarning||saveNameExists)?50.0f:68.0f,nameScale,COLOR_CARBON,0.99f);
         if(saveTextWarning)
         {
-            drawCenteredText(mainMenuEnglish?"The saved document will contain":"El documento guardado sólo",160,65,0.46f,COLOR_CARBON,0.99f);
-            drawCenteredText(mainMenuEnglish?"only the text and will lose its formatting.":"contendrá el texto y perderá su formato.",160,86,0.46f,COLOR_CARBON,0.99f);
-            drawCenteredText(mainMenuEnglish?"Do you want to continue?":"¿Quieres continuar?",160,107,0.46f,COLOR_CARBON,0.99f);
+            drawCenteredText(mainMenuEnglish?"The saved document will contain":"El documento guardado sólo",160,76,0.46f,COLOR_CARBON,0.99f);
+            drawCenteredText(mainMenuEnglish?"only the text and will lose its formatting.":"contendrá el texto y perderá su formato.",160,94,0.46f,COLOR_CARBON,0.99f);
+            drawCenteredText(mainMenuEnglish?"Do you want to continue?":"¿Quieres continuar?",160,112,0.46f,COLOR_CARBON,0.99f);
         }
         else if(saveNameExists)
         {
-            drawCenteredText(mainMenuEnglish?"A file with this name already exists.":"Ya existe un archivo con este nombre.",160,68,0.43f,COLOR_CARBON,0.99f);
-            drawCenteredText(mainMenuEnglish?"Its previous contents will be replaced.":"Su contenido anterior será reemplazado.",160,89,0.43f,COLOR_CARBON,0.99f);
-            drawCenteredText(mainMenuEnglish?"Is this correct?":"¿Está correcto?",160,110,0.43f,COLOR_CARBON,0.99f);
+            drawCenteredText(mainMenuEnglish?"A file with this name already exists.":"Ya existe un archivo con este nombre.",160,76,0.43f,COLOR_CARBON,0.99f);
+            drawCenteredText(mainMenuEnglish?"Its previous contents will be replaced.":"Su contenido anterior será reemplazado.",160,94,0.43f,COLOR_CARBON,0.99f);
+            drawCenteredText(mainMenuEnglish?"Is this correct?":"¿Está correcto?",160,112,0.43f,COLOR_CARBON,0.99f);
         }
         else drawCenteredText(mainMenuEnglish?"Is this correct?":"¿Está correcto?",160,100,0.48f,COLOR_CARBON,0.99f);
         const float yesX=57.0f,noX=191.0f,buttonY=142.5f;
@@ -7420,7 +7417,6 @@ namespace
             }
             drawSizeIndicator(osGetTime());
         }
-        if(saveNameConfirmationOpen) drawSaveNameConfirmationTop();
         drawClipboardFeedback(osGetTime());
 
         const u64 fadeNow=osGetTime();
@@ -8469,7 +8465,8 @@ void Editor_Run()
                 else if(pressed&KEY_TOUCH)
                 {
                     touchPosition t; hidTouchRead(&t);
-                    if(t.py>=72 && t.py<=102 && t.px>=18 && t.px<=302) activateSavePanel(0);
+                    if(t.px>=284 && t.px<=310 && t.py>=12 && t.py<=37) cancelSavePanel();
+                    else if(t.py>=72 && t.py<=102 && t.px>=18 && t.px<=302) activateSavePanel(0);
                     else if(t.py>=121 && t.py<=144 && t.px>=92 && t.px<=154) activateSavePanel(1);
                     else if(t.py>=121 && t.py<=144 && t.px>=166 && t.px<=228) activateSavePanel(2);
                     else if(t.py>=178 && t.py<=207 && t.px>=18 && t.px<=155) activateSavePanel(3);
