@@ -1850,6 +1850,14 @@ namespace
 
         prepareCursorMovement(selecting);
 
+        if((direction<0 && currentLine==0) || (direction>0 && currentLine+1>=visualLines.size()))
+        {
+            cursorPosition=direction<0?0:document.size();
+            preferredVerticalColumn=-1;
+            finishCursorMovement();
+            return;
+        }
+
         std::size_t targetLine=currentLine;
 
         if(direction<0)
@@ -4905,6 +4913,63 @@ namespace
         std::fclose(metadata);
     }
 
+    // Posición local del editor: no modifica el contenido ni la fecha del documento.
+    void persistDocumentView()
+    {
+        if(currentFilePath.empty() || currentFilePath==RECOVERY_PATH ||
+           !scopedDocumentPath(currentFilePath) || isProtectedLicensePath(currentFilePath) ||
+           access(currentFilePath.c_str(),F_OK)!=0) return;
+        const std::string path=currentFilePath+".laura-view";
+        unsigned long long oldCursor=0,oldLine=0;
+        FILE* previous=std::fopen(path.c_str(),"rb");
+        if(previous)
+        {
+            const bool unchanged=std::fscanf(previous,"%llu %llu",&oldCursor,&oldLine)==2 &&
+                oldCursor==cursorPosition && oldLine==firstVisibleLine;
+            std::fclose(previous);
+            if(unchanged) return;
+        }
+        const std::string temporary=path+".tmp";
+        FILE* file=std::fopen(temporary.c_str(),"wb");
+        if(!file) return;
+        const bool wrote=std::fprintf(file,"%llu %llu\n",
+            static_cast<unsigned long long>(cursorPosition),
+            static_cast<unsigned long long>(firstVisibleLine))>0;
+        const bool closed=std::fclose(file)==0;
+        if(wrote && closed)
+        {
+            if(std::rename(temporary.c_str(),path.c_str())!=0)
+            {
+                const std::string backup=path+".bak";
+                std::remove(backup.c_str());
+                if(std::rename(path.c_str(),backup.c_str())==0)
+                {
+                    if(std::rename(temporary.c_str(),path.c_str())==0) std::remove(backup.c_str());
+                    else std::rename(backup.c_str(),path.c_str());
+                }
+            }
+        }
+        std::remove(temporary.c_str());
+    }
+
+    void restoreDocumentView(const std::string& path)
+    {
+        if(path==RECOVERY_PATH || isProtectedLicensePath(path)) return;
+        FILE* file=std::fopen((path+".laura-view").c_str(),"rb");
+        if(!file) return;
+        unsigned long long cursor=0,line=0;
+        const bool valid=std::fscanf(file,"%llu %llu",&cursor,&line)==2;
+        std::fclose(file);
+        if(!valid) return;
+        cursorPosition=static_cast<std::size_t>(std::min<unsigned long long>(cursor,document.size()));
+        while(cursorPosition>0 && cursorPosition<document.size() &&
+              (static_cast<unsigned char>(document[cursorPosition])&0xc0)==0x80) --cursorPosition;
+        firstVisibleLine=static_cast<std::size_t>(std::min<unsigned long long>(line,visualLines.empty()?0:visualLines.size()-1));
+        selectionAnchor=cursorPosition;
+        preferredVerticalColumn=-1;
+        syncTypingStyleToCursor();
+    }
+
     bool saveDocumentToPath(const std::string& path)
     {
         if(!scopedDocumentPath(path)) { fileBrowserMessage="Documento no disponible"; return false; }
@@ -4944,6 +5009,7 @@ namespace
         }
         if(hadPreviousFile) std::remove(backupPath.c_str());
         currentFilePath=path; documentModified=false; lastModified=std::time(nullptr);
+        persistDocumentView();
         writeDocumentTimestamp(path,lastModified);
         struct utimbuf fileTimes;
         fileTimes.actime=lastModified;
@@ -4971,6 +5037,7 @@ namespace
         std::map<std::size_t,int> listIds,textStyleIds;
         if(!parseRtfDocument(data,loaded,styles,indents,alignments,spacings,listIds,textStyleIds))
         { fileBrowserMessage="El archivo no parece ser RTF válido"; return false; }
+        persistDocumentView();
         document.swap(loaded); characterStyles.swap(styles);
         paragraphIndents.swap(indents); paragraphAlignments.swap(alignments); paragraphLineSpacing.swap(spacings); paragraphListIds.swap(listIds); paragraphTextStyles.swap(textStyleIds);
         if(paragraphIndents.empty()) paragraphIndents[0]=0;
@@ -4999,7 +5066,7 @@ namespace
         // Si un archivo antiguo todavía expone una fecha del sistema de archivos,
         // conservarla en el metadato de Laura para futuras aperturas.
         if(lastModified>0) writeDocumentTimestamp(path,lastModified);
-        buildVisualLines(); updateScroll(); return true;
+        buildVisualLines(); restoreDocumentView(path); updateScroll(); return true;
     }
 
     bool writeAtomicTextFile(const std::string& path,const std::string& value)
@@ -5110,6 +5177,7 @@ namespace
 
     void performAutomaticSave()
     {
+        persistDocumentView();
         if(!documentModified || isProtectedLicensePath(currentFilePath)) return;
         if(!saveRecoverySnapshot()) return;
         if(!currentFilePath.empty())
@@ -5118,6 +5186,7 @@ namespace
 
     void finishNormalSession()
     {
+        persistDocumentView();
         if(documentModified && !isProtectedLicensePath(currentFilePath))
         {
             if(currentFilePath.empty())
@@ -5240,6 +5309,7 @@ namespace
             if(std::remove(path.c_str())==0)
             {
                 std::remove((path+".laura-meta").c_str());
+                std::remove((path+".laura-view").c_str());
                 auto folded=[](std::string value){std::transform(value.begin(),value.end(),value.begin(),[](unsigned char c){return static_cast<char>(std::tolower(c));});return value;};
                 if(folded(currentFilePath)==folded(path))
                 {
@@ -5326,6 +5396,7 @@ namespace
         {
             saveNameExists=true; saveNameSelection=1; return;
         }
+        persistDocumentView();
         const bool saved=saveDocumentToPath(path);
         saveNameConfirmationOpen=false;
         pendingSaveName.clear();
@@ -5624,8 +5695,8 @@ namespace
         }
         const u8 alpha=static_cast<u8>(255u*(duration-elapsed)/duration);
         const bool denied=clipboardFeedback==ClipboardFeedback::CameraDenied;
-        const u32 ink=denied?C2D_Color32(119,119,119,alpha):C2D_Color32(76,105,80,alpha);
-        const u32 paper=denied?C2D_Color32(217,217,217,alpha):C2D_Color32(255,255,255,alpha);
+        const u32 ink=C2D_Color32(48,48,48,alpha);
+        const u32 paper=C2D_Color32(221,221,221,alpha);
         constexpr int side=26;
         const bool saved=clipboardFeedback==ClipboardFeedback::CameraSaved;
         const bool camera=clipboardFeedback==ClipboardFeedback::Camera || saved;
@@ -5817,6 +5888,7 @@ namespace
 
     void resetDocumentForNewFile()
     {
+        persistDocumentView();
         document.clear();
         currentFilePath.clear();
         documentModified=false;
