@@ -2839,7 +2839,7 @@ namespace
 
     void drawKey(const KeyRect&r,const char*label,bool active=false,
                  float scale=0.48f,u32 faceColor=COLOR_TECLA,
-                 u32 labelColor=COLOR_CARBON,bool monochrome=false)
+                 u32 labelColor=COLOR_CARBON,bool monochrome=false,float labelYOffset=0.0f)
     {
         C2D_DrawRectSolid(
             r.x,r.y,0.5f,r.width,r.height,monochrome?C2D_Color32(105,105,105,255):COLOR_TECLA_BORDE
@@ -2885,7 +2885,7 @@ namespace
             // Mantener las etiquetas delante de las caras y bordes.
             C2D_DrawText(
                 &t,C2D_WithColor,
-                r.x+(r.width-w)/2,r.y+(r.height-h)/2,
+                r.x+(r.width-w)/2,r.y+(r.height-h)/2+labelYOffset,
                 0.80f,scale,scale,labelColor
             );
         }
@@ -4012,11 +4012,16 @@ namespace
 
                 const u32 rowLabelColor=(r==0 || r==4 || (r==3 && c>=7))
                     ? C2D_Color32(112,112,112,255) : COLOR_CARBON;
+                const char* keyLabel=getKeyLabel(keyboard[r][c],shift,alt,capsLock);
+                // Optical centering of punctuation only in the touch keyboard.
+                // Keep the original glyph and baseline in the document.
+                const bool inverted=std::strcmp(keyLabel,"¿")==0 || std::strcmp(keyLabel,"¡")==0;
+                const bool upright=std::strcmp(keyLabel,"?")==0 || std::strcmp(keyLabel,"!")==0;
+                const float labelYOffset=inverted?-3.0f:upright?-2.0f:0.0f;
                 drawKey(
-                    getKeyRect(r,c),
-                    getKeyLabel(keyboard[r][c],shift,alt,capsLock),
+                    getKeyRect(r,c),keyLabel,
                     activeTouchKey==key || isDeadKeyActive(key),
-                    0.60f,COLOR_TECLA,rowLabelColor
+                    0.60f,COLOR_TECLA,rowLabelColor,false,labelYOffset
                 );
             }
         }
