@@ -86,6 +86,81 @@ namespace
     constexpr u32 COLOR_BLANCO = C2D_Color32(255,255,255,255);
     constexpr u32 COLOR_INFO_BORDE = C2D_Color32(125,125,118,255);
 
+    // Visual theme only. The constants above remain the canonical document/RTF colors.
+    struct Theme
+    {
+        u32 canvas,paper,ink,secondary,hint,border,infoBorder,field;
+        u32 key,keyEdge,keyLight,keyShade,keySide,modifier,focusBorder;
+    };
+    constexpr Theme LIGHT_THEME={
+        COLOR_CREMA,COLOR_PAPEL,COLOR_CARBON,COLOR_SECUNDARIO,COLOR_LAURA,COLOR_BORDE,COLOR_INFO_BORDE,COLOR_BLANCO,
+        COLOR_TECLA,COLOR_TECLA_BORDE,COLOR_TECLA_SUPERIOR,COLOR_TECLA_SOMBRA,COLOR_TECLA_LATERAL,COLOR_MODIFIER_FACE,C2D_Color32(67,90,70,255)
+    };
+    constexpr Theme DARK_THEME={
+        C2D_Color32(32,32,30,255),C2D_Color32(43,43,40,255),C2D_Color32(232,230,223,255),
+        C2D_Color32(166,166,157,255),C2D_Color32(161,181,164,255),C2D_Color32(80,80,75,255),
+        C2D_Color32(103,103,96,255),C2D_Color32(49,49,46,255),C2D_Color32(65,65,61,255),
+        C2D_Color32(103,103,96,255),C2D_Color32(104,104,97,255),C2D_Color32(38,40,36,255),
+        C2D_Color32(50,50,47,255),C2D_Color32(133,92,59,255),C2D_Color32(161,181,164,255)
+    };
+    constexpr const char* THEME_PATH="sdmc:/3ds/Laura/theme.cfg";
+    bool darkMode=false;
+    bool lightRenderOverride=false;
+    bool darkVisual() { return darkMode && !lightRenderOverride; }
+    const Theme& theme() { return darkVisual()?DARK_THEME:LIGHT_THEME; }
+    u32 themed(u32 light,u32 dark) { return darkVisual()?dark:light; }
+    u32 withAlpha(u32 color,u8 alpha) { return (color&0x00ffffffu)|(static_cast<u32>(alpha)<<24); }
+    struct ScopedLightRendering
+    {
+        bool previous=lightRenderOverride;
+        ScopedLightRendering() { lightRenderOverride=true; }
+        ~ScopedLightRendering() { lightRenderOverride=previous; }
+    };
+    // sRGB contrast calculation uses a small, once-initialized lookup table.
+    float relativeLuminance(u32 color)
+    {
+        static const auto linear=[]()
+        {
+            std::array<float,256> values{};
+            for(int i=0;i<256;++i)
+            {
+                const float v=i/255.0f;
+                values[i]=v<=0.04045f?v/12.92f:std::pow((v+0.055f)/1.055f,2.4f);
+            }
+            return values;
+        }();
+        return 0.2126f*linear[color&255]+0.7152f*linear[(color>>8)&255]+0.0722f*linear[(color>>16)&255];
+    }
+    float contrastRatio(u32 a,u32 b)
+    {
+        const float x=relativeLuminance(a),y=relativeLuminance(b);
+        return (std::max(x,y)+0.05f)/(std::min(x,y)+0.05f);
+    }
+    u32 blendRgb(u32 a,u32 b,float t)
+    {
+        const auto channel=[&](int shift)->u8 {
+            const float x=(a>>shift)&255,y=(b>>shift)&255;
+            return static_cast<u8>(std::round(x+(y-x)*t));
+        };
+        return C2D_Color32(channel(0),channel(8),channel(16),255);
+    }
+    u32 visibleDocumentInk(u32 ink,u32 background)
+    {
+        if(!darkVisual()) return ink;
+        if(background==theme().paper && ink==COLOR_CARBON) return theme().ink;
+        if(contrastRatio(ink,background)>=4.5f) return ink;
+        const u32 black=C2D_Color32(0,0,0,255);
+        const u32 target=contrastRatio(COLOR_BLANCO,background)>=contrastRatio(black,background)?COLOR_BLANCO:black;
+        float lo=0,hi=1;
+        for(int i=0;i<7;++i)
+        {
+            const float mid=(lo+hi)*0.5f;
+            if(contrastRatio(blendRgb(ink,target,mid),background)>=4.5f) hi=mid;
+            else lo=mid;
+        }
+        return blendRgb(ink,target,hi);
+    }
+
     C3D_RenderTarget* topScreen = nullptr;
     C3D_RenderTarget* bottomScreen = nullptr;
     C2D_TextBuf textBuffer = nullptr;
@@ -2578,23 +2653,23 @@ namespace
     void drawPage()
     {
         C2D_DrawRectSolid(
-            PAGE_X,PAGE_Y,0.5f,PAGE_WIDTH,PAGE_HEIGHT,COLOR_PAPEL
+            PAGE_X,PAGE_Y,0.5f,PAGE_WIDTH,PAGE_HEIGHT,theme().paper
         );
 
         C2D_DrawRectSolid(
-            PAGE_X,PAGE_Y,0.6f,PAGE_WIDTH,1,COLOR_BORDE
+            PAGE_X,PAGE_Y,0.6f,PAGE_WIDTH,1,theme().border
         );
 
         C2D_DrawRectSolid(
-            PAGE_X,PAGE_Y+PAGE_HEIGHT-1,0.6f,PAGE_WIDTH,1,COLOR_BORDE
+            PAGE_X,PAGE_Y+PAGE_HEIGHT-1,0.6f,PAGE_WIDTH,1,theme().border
         );
 
         C2D_DrawRectSolid(
-            PAGE_X,PAGE_Y,0.6f,1,PAGE_HEIGHT,COLOR_BORDE
+            PAGE_X,PAGE_Y,0.6f,1,PAGE_HEIGHT,theme().border
         );
 
         C2D_DrawRectSolid(
-            PAGE_X+PAGE_WIDTH-1,PAGE_Y,0.6f,1,PAGE_HEIGHT,COLOR_BORDE
+            PAGE_X+PAGE_WIDTH-1,PAGE_Y,0.6f,1,PAGE_HEIGHT,theme().border
         );
     }
 
@@ -2606,19 +2681,19 @@ namespace
         if(end<=x+2.0f) return;
 
         C2D_DrawRectSolid(
-            x,cy,0.30f,end-x,1.1f,COLOR_LAURA
+            x,cy,0.30f,end-x,1.1f,theme().hint
         );
 
         C2D_DrawRectSolid(
-            end-3.0f,cy-2.0f,0.30f,1.1f,5.0f,COLOR_LAURA
+            end-3.0f,cy-2.0f,0.30f,1.1f,5.0f,theme().hint
         );
 
         C2D_DrawRectSolid(
-            end-3.0f,cy-2.0f,0.30f,3.0f,1.1f,COLOR_LAURA
+            end-3.0f,cy-2.0f,0.30f,3.0f,1.1f,theme().hint
         );
 
         C2D_DrawRectSolid(
-            end-3.0f,cy+2.0f,0.30f,3.0f,1.1f,COLOR_LAURA
+            end-3.0f,cy+2.0f,0.30f,3.0f,1.1f,theme().hint
         );
     }
 
@@ -2655,7 +2730,7 @@ namespace
                 const unsigned luminance=(299u*(c&255)+587u*((c>>8)&255)+114u*((c>>16)&255))/1000u;
                 return luminance>150u?C2D_Color32(22,82,112,255):COLOR_SELECCION;
             }
-            return g.style.background;
+            return g.style.background==COLOR_BLANCO && darkVisual()?theme().paper:g.style.background;
         };
         // Adjacent equal colors share integer pixel edges, including justified spaces.
         for(std::size_t i=0;i<glyphs.size();)
@@ -2663,7 +2738,7 @@ namespace
             const u32 color=backgroundAt(glyphs[i]);
             std::size_t j=i+1;
             while(j<glyphs.size() && backgroundAt(glyphs[j])==color) ++j;
-            if(color!=COLOR_BLANCO)
+            if(color!=(darkVisual()?theme().paper:COLOR_BLANCO))
                 drawHighlightSpan(glyphs[i].left,glyphs[j-1].right,y,lineHeight,color,0.72f);
             i=j;
         }
@@ -2676,15 +2751,17 @@ namespace
                 continue;
             }
             const float scale=TEXT_SCALE*(std::max(MIN_FONT_SIZE,std::min(MAX_FONT_SIZE,g.style.size))/12.0f);
-            drawDocumentGlyph(g.style,ch,g.left,baselineY,scale);
+            TextStyle visual=g.style;
+            visual.color=visibleDocumentInk(visual.color,backgroundAt(g));
+            drawDocumentGlyph(visual,ch,g.left,baselineY,scale);
         }
         // Continuous underlines have a single position and thickness per visual line.
         for(std::size_t i=0;i<glyphs.size();)
         {
             if(!glyphs[i].style.underline) { ++i; continue; }
-            const u32 color=glyphs[i].style.color;
+            const u32 color=visibleDocumentInk(glyphs[i].style.color,backgroundAt(glyphs[i]));
             std::size_t j=i+1;
-            while(j<glyphs.size() && glyphs[j].style.underline && glyphs[j].style.color==color) ++j;
+            while(j<glyphs.size() && glyphs[j].style.underline && visibleDocumentInk(glyphs[j].style.color,backgroundAt(glyphs[j]))==color) ++j;
             drawHighlightSpan(glyphs[i].left,glyphs[j-1].right,underlineY,thickness,color,0.85f);
             i=j;
         }
@@ -2698,11 +2775,11 @@ namespace
             C2D_Text mark;
             C2D_TextParse(&mark,textBuffer,"¶");
             C2D_TextOptimize(&mark);
-            C2D_DrawText(&mark,C2D_WithColor|C2D_AtBaseline,x,baseline,0.88f,scale,scale,COLOR_LAURA);
+            C2D_DrawText(&mark,C2D_WithColor|C2D_AtBaseline,x,baseline,0.88f,scale,scale,theme().hint);
         }
         else if(separator=='\v')
         {
-            const u32 color=COLOR_LAURA;
+            const u32 color=theme().hint;
             const float top=y+std::max(0.0f,(lineHeight-9.0f)*0.5f);
             C2D_DrawLine(x+8.0f,top+1.0f,color,x+8.0f,top+6.0f,color,1.2f,0.88f);
             C2D_DrawLine(x+8.0f,top+6.0f,color,x+1.5f,top+6.0f,color,1.2f,0.88f);
@@ -2711,7 +2788,7 @@ namespace
         }
         else if(separator=='\f')
         {
-            C2D_DrawRectSolid(x,y+1.0f,0.88f,27.0f,13.0f,COLOR_LAURA);
+            C2D_DrawRectSolid(x,y+1.0f,0.88f,27.0f,13.0f,theme().hint);
             drawCenteredText("PAGE",x+13.5f,y+1.0f,0.30f,COLOR_BLANCO,0.89f);
         }
     }
@@ -2811,7 +2888,7 @@ namespace
                 const std::string marker=getNumberedListMarker(paragraphStart);
                 const float markerX=TEXT_X+getParagraphIndent(paragraphStart)*INDENT_WIDTH;
                 const float markerTextWidth=measureTextWidthAtScale(marker,0.48f);
-                drawText(marker.c_str(),markerX+getNumberedListMarkerWidth(a)-6.0f-markerTextWidth,y+0.5f,0.48f,COLOR_CARBON,0.80f);
+                drawText(marker.c_str(),markerX+getNumberedListMarkerWidth(a)-6.0f-markerTextWidth,y+0.5f,0.48f,theme().ink,0.80f);
             }
             const auto lineMetrics=visualLineGlyphMetrics(li);
             drawStyledLine(a,b,x,y,extraSpace,lineHeight,lineMetrics,clean);
@@ -2846,7 +2923,7 @@ namespace
                 (blinkNow/CURSOR_BLINK_INTERVAL)%2==0;
             if(cursorY>=TEXT_Y && cursorY<TEXT_BOTTOM && cursorVisible)
                 C2D_DrawRectSolid(x,cursorY,0.96f,1.5f,
-                    std::min(cursorHeight,TEXT_BOTTOM-cursorY),COLOR_LAURA);
+                    std::min(cursorHeight,TEXT_BOTTOM-cursorY),theme().hint);
         }
     }
 
@@ -2865,33 +2942,33 @@ namespace
                  u32 labelColor=COLOR_CARBON,bool monochrome=false)
     {
         C2D_DrawRectSolid(
-            r.x,r.y,0.5f,r.width,r.height,monochrome?C2D_Color32(105,105,105,255):COLOR_TECLA_BORDE
+            r.x,r.y,0.5f,r.width,r.height,monochrome?themed(C2D_Color32(105,105,105,255),theme().keyEdge):theme().keyEdge
         );
 
         C2D_DrawRectSolid(
             r.x+1.0f,r.y+1.0f,0.6f,
             r.width-2.0f,r.height-2.0f,
-            monochrome?(active?C2D_Color32(145,145,145,255):C2D_Color32(246,246,246,255)):(active?COLOR_TECLA_ACTIVA:faceColor)
+            monochrome?(active?themed(C2D_Color32(145,145,145,255),C2D_Color32(100,100,100,255)):themed(C2D_Color32(246,246,246,255),theme().key)):(active?COLOR_TECLA_ACTIVA:faceColor==COLOR_MODIFIER_FACE?theme().modifier:faceColor==COLOR_TECLA?theme().key:faceColor)
         );
 
         C2D_DrawRectSolid(
             r.x+1.0f,r.y+1.0f,0.7f,
-            r.width-2.0f,1.0f,(monochrome?COLOR_BLANCO:COLOR_TECLA_SUPERIOR)
+            r.width-2.0f,1.0f,(monochrome?themed(COLOR_BLANCO,theme().keyLight):theme().keyLight)
         );
 
         C2D_DrawRectSolid(
             r.x+1.0f,r.y+1.0f,0.7f,
-            1.0f,r.height-2.0f,(monochrome?COLOR_BLANCO:COLOR_TECLA_SUPERIOR)
+            1.0f,r.height-2.0f,(monochrome?themed(COLOR_BLANCO,theme().keyLight):theme().keyLight)
         );
 
         C2D_DrawRectSolid(
             r.x+1.0f,r.y+r.height-2.0f,0.75f,
-            r.width-2.0f,1.0f,(monochrome?C2D_Color32(185,185,185,255):COLOR_TECLA_SOMBRA)
+            r.width-2.0f,1.0f,(monochrome?themed(C2D_Color32(185,185,185,255),theme().keyShade):theme().keyShade)
         );
 
         C2D_DrawRectSolid(
             r.x+r.width-2.0f,r.y+1.0f,0.75f,
-            1.0f,r.height-2.0f,(monochrome?C2D_Color32(220,220,220,255):COLOR_TECLA_LATERAL)
+            1.0f,r.height-2.0f,(monochrome?themed(C2D_Color32(220,220,220,255),theme().keySide):theme().keySide)
         );
 
         if(label && label[0])
@@ -2909,7 +2986,7 @@ namespace
             C2D_DrawText(
                 &t,C2D_WithColor,
                 r.x+(r.width-w)/2,r.y+(r.height-h)/2,
-                0.80f,scale,scale,labelColor
+                0.80f,scale,scale,labelColor==COLOR_CARBON?theme().ink:labelColor
             );
         }
     }
@@ -2950,7 +3027,7 @@ namespace
                            alignment==2?x+(21-w)*0.5f:x;
 
             C2D_DrawRectSolid(
-                px,y+i*4.0f,0.8f,w,1.5f,COLOR_CARBON
+                px,y+i*4.0f,0.8f,w,1.5f,theme().ink
             );
         }
     }
@@ -2968,7 +3045,7 @@ namespace
     void drawFullScreenPanel(float depth=0.20f)
     {
         C2D_DrawRectSolid(0.0f,0.0f,depth,320.0f,240.0f,COLOR_LAURA);
-        C2D_DrawRectSolid(3.0f,3.0f,depth+0.01f,314.0f,234.0f,COLOR_PAPEL);
+        C2D_DrawRectSolid(3.0f,3.0f,depth+0.01f,314.0f,234.0f,theme().paper);
         C2D_DrawRectSolid(3.0f,3.0f,depth+0.02f,314.0f,2.0f,C2D_Color32(143,161,145,255));
     }
 
@@ -3051,9 +3128,9 @@ namespace
     {
         const bool red=(faceColor&0xffu)>((faceColor>>8)&0xffu);
         const u32 edge=confirmation?(red?C2D_Color32(102,57,57,255):C2D_Color32(53,77,56,255)):
-            C2D_Color32(58,68,58,255);
+            themed(C2D_Color32(58,68,58,255),C2D_Color32(23,25,22,255));
         const u32 lower=confirmation?(red?C2D_Color32(135,59,59,255):C2D_Color32(53,99,64,255)):
-            C2D_Color32(75,83,72,255);
+            themed(C2D_Color32(75,83,72,255),C2D_Color32(38,40,36,255));
         // Same integrated bevel as Cancel/Save, with color-matched edges.
         // Give confirmation layers sufficient separation while remaining above their modal.
         const float layer=confirmation?(depth>0.999f?0.00009f:0.004f):
@@ -3061,9 +3138,9 @@ namespace
         C2D_DrawRectSolid(x,y,depth-2.0f*layer,width,height,edge);
         C2D_DrawRectSolid(x+1.0f,y+1.0f,depth-layer,width-2.0f,height-2.0f,faceColor);
         C2D_DrawRectSolid(x+2.0f,y+2.0f,depth,width-4.0f,1.5f,
-                          C2D_Color32(255,255,255,125));
+                          C2D_Color32(255,255,255,darkVisual()&&!confirmation?45:125));
         C2D_DrawRectSolid(x+1.0f,y+3.0f,depth,width-2.0f,1.0f,
-                          C2D_Color32(255,255,255,65));
+                          C2D_Color32(255,255,255,darkVisual()&&!confirmation?20:65));
         C2D_DrawRectSolid(x+1.0f,y+height-2.0f,depth,width-2.0f,1.0f,lower);
         C2D_DrawRectSolid(x+width-2.0f,y+2.0f,depth,1.0f,height-4.0f,lower);
         drawCenteredTextInRect(label,x+1.0f,y+1.0f,width-2.0f,height-2.0f,
@@ -3073,6 +3150,7 @@ namespace
     u32 actionFocusFace()
     {
         const float pulse=0.5f+0.5f*std::sin(static_cast<float>(osGetTime()%1200)*6.2831853f/1200.0f);
+        if(darkVisual()) return blendRgb(C2D_Color32(65,87,68,255),C2D_Color32(92,112,94,255),pulse);
         return C2D_Color32(155+static_cast<int>(40*pulse),190+static_cast<int>(25*pulse),
                            160+static_cast<int>(35*pulse),255);
     }
@@ -3081,11 +3159,11 @@ namespace
     void drawActionButton(float x,float y,float w,float h,const char* label,
                           bool focused,bool enabled=true,float depth=0.74f)
     {
-        const u32 face=enabled && focused?actionFocusFace():COLOR_TECLA;
-        drawRaisedButton(x,y,w,h,label,face,enabled?COLOR_CARBON:COLOR_SECUNDARIO,0.40f,depth);
+        const u32 face=enabled && focused?actionFocusFace():theme().key;
+        drawRaisedButton(x,y,w,h,label,face,enabled?theme().ink:theme().secondary,0.40f,depth);
         if(enabled && focused)
         {
-            const u32 border=C2D_Color32(67,90,70,255);
+            const u32 border=theme().focusBorder;
             const float z=std::min(0.9998f,depth+0.0098f);
             C2D_DrawRectSolid(x-1,y-1,z,w+2,1.5f,border);
             C2D_DrawRectSolid(x-1,y+h-0.5f,z,w+2,1.5f,border);
@@ -3202,15 +3280,15 @@ namespace
         {
             const bool focused=searchFocus==index;
             const float edge=focused?2.0f:1.8f;
-            const u32 border=focused?C2D_Color32(67,90,70,255):COLOR_INFO_BORDE;
-            drawBoldText(title,20.0f,y-15.0f,0.42f,COLOR_CARBON);
-            C2D_DrawRectSolid(18,y,0.70f,284,30,focused?actionFocusFace():COLOR_BLANCO);
+            const u32 border=focused?theme().focusBorder:theme().infoBorder;
+            drawBoldText(title,20.0f,y-15.0f,0.42f,theme().ink);
+            C2D_DrawRectSolid(18,y,0.70f,284,30,focused?actionFocusFace():theme().field);
             C2D_DrawRectSolid(18,y,0.71f,284,edge,border);
             C2D_DrawRectSolid(18,y+30-edge,0.71f,284,edge,border);
             C2D_DrawRectSolid(18,y+edge,0.71f,edge,30-2*edge,border);
             C2D_DrawRectSolid(302-edge,y+edge,0.71f,edge,30-2*edge,border);
             drawLeftCenteredTextInRect(value.empty()?hint:value.c_str(),18,y,284,30,0.46f,
-                value.empty()?COLOR_LAURA:COLOR_CARBON,7.0f);
+                value.empty()?theme().hint:theme().ink,7.0f);
         };
         drawField(0,61,uiText("BUSCAR"),searchText,uiText("Toca para escribir el texto que buscas"));
         drawField(1,110,uiText("REEMPLAZAR POR"),replaceText,uiText("Toca para escribir el reemplazo"));
@@ -3218,7 +3296,7 @@ namespace
             mainMenuEnglish?"REPLACE":"REEMPLAZAR",mainMenuEnglish?"REPLACE ALL":"REEMPLAZAR TODOS"};
         for(int i=0;i<4;++i)
             drawActionButton(18.0f+(i%2)*147.0f,153.0f+(i/2)*35.0f,137,29,labels[i],searchFocus==i+2);
-        drawCenteredText(uiText("A: seleccionar   B: volver"),160.0f,222.0f,NAVIGATION_HINT_SCALE,COLOR_LAURA);
+        drawCenteredText(uiText("A: seleccionar   B: volver"),160.0f,222.0f,NAVIGATION_HINT_SCALE,theme().hint);
     }
 
     const char* listOptionLabel(int style)
@@ -3253,8 +3331,8 @@ namespace
     {
         const float pulse=0.5f+0.5f*std::sin(static_cast<float>(osGetTime()%1200)*6.2831853f/1200.0f);
         const u8 glow=static_cast<u8>(35.0f+70.0f*pulse);
-        const u32 border=plainTextMode?C2D_Color32(focused?80:150,focused?80:150,focused?80:150,255):focused?C2D_Color32(35+glow/5,105+glow/3,55+glow/5,255):COLOR_TECLA_BORDE;
-        const u32 fill=plainTextMode?C2D_Color32(active?110:focused?static_cast<u8>(185+glow/3):220,active?110:focused?static_cast<u8>(185+glow/3):220,active?110:focused?static_cast<u8>(185+glow/3):220,255):focused?(active?C2D_Color32(100+glow/7,122+glow/6,103+glow/7,255):
+        const u32 border=darkVisual()?(focused?theme().focusBorder:theme().keyEdge):plainTextMode?C2D_Color32(focused?80:150,focused?80:150,focused?80:150,255):focused?C2D_Color32(35+glow/5,105+glow/3,55+glow/5,255):COLOR_TECLA_BORDE;
+        const u32 fill=darkVisual()?(plainTextMode?(active?C2D_Color32(100,100,100,255):focused?actionFocusFace():theme().key):active?COLOR_LAURA:focused?actionFocusFace():theme().key):plainTextMode?C2D_Color32(active?110:focused?static_cast<u8>(185+glow/3):220,active?110:focused?static_cast<u8>(185+glow/3):220,active?110:focused?static_cast<u8>(185+glow/3):220,255):focused?(active?C2D_Color32(100+glow/7,122+glow/6,103+glow/7,255):
             C2D_Color32(190-glow/5,218+glow/5,194-glow/7,255)):(active?COLOR_LAURA:COLOR_TECLA);
         const float edge=focused?2.0f:1.0f;
         C2D_DrawRectSolid(x,y,0.93f,w,h,border);
@@ -3266,7 +3344,7 @@ namespace
         const bool active=typingFamily==family;
         const bool focused=fontMenuSelection==family;
         drawSelectorButton(FONT_BUTTON_X,y,FONT_BUTTON_W,FONT_BUTTON_H,active,focused);
-        TextStyle style; style.family=family; style.color=active?COLOR_BLANCO:COLOR_CARBON;
+        TextStyle style; style.family=family; style.color=active?COLOR_BLANCO:theme().ink;
         const std::string name=FONT_NAMES[family];
         float scale=0.83f,width=0.0f;
         for(std::size_t p=0;p<name.size();p=nextUTF8(name,p))
@@ -3291,7 +3369,7 @@ namespace
     {
         if(!visibleDropdown) return;
         // Reuse the outer frame of Format; only cover the content area.
-        C2D_DrawRectSolid(11,53,0.92f,298,181,plainTextMode?C2D_Color32(250,250,250,255):COLOR_PAPEL);
+        C2D_DrawRectSolid(11,53,0.92f,298,181,plainTextMode?themed(C2D_Color32(250,250,250,255),theme().paper):theme().paper);
         if(visibleDropdown==2)
         {
             for(int i=0;i<FONT_COUNT-FONT_LIBERATION;++i)
@@ -3309,7 +3387,7 @@ namespace
                 const bool active=i==current;
                 drawSelectorButton(x,y,GRID_BUTTON_W,GRID_BUTTON_H,active,i==focus);
                 const char* label=lists?listOptionLabel(i):styleOptionLabel(i);
-                const u32 color=active?COLOR_BLANCO:COLOR_CARBON;
+                const u32 color=active?COLOR_BLANCO:theme().ink;
                 if(lists)
                     drawCenteredTextInRect(label,x,y,GRID_BUTTON_W,GRID_BUTTON_H,0.47f,color,0.96f);
                 else
@@ -3328,7 +3406,7 @@ namespace
                 }
             }
         }
-        drawCenteredText(uiText("A: seleccionar   B: volver"),160,217,NAVIGATION_HINT_SCALE,plainTextMode?C2D_Color32(100,100,100,255):COLOR_LAURA,0.98f);
+        drawCenteredText(uiText("A: seleccionar   B: volver"),160,217,NAVIGATION_HINT_SCALE,plainTextMode?themed(C2D_Color32(100,100,100,255),theme().secondary):theme().hint,0.98f);
     }
 
     bool formatActionAvailable(int action)
@@ -3377,7 +3455,7 @@ namespace
     {
         const float pulse=0.5f+0.5f*std::sin(static_cast<float>(osGetTime()%1200)*6.2831853f/1200.0f);
         const u8 gray=static_cast<u8>(70+50*pulse);
-        const u32 color=plainTextMode?C2D_Color32(gray,gray,gray,255):C2D_Color32(35+static_cast<u8>(30*pulse),110+static_cast<u8>(65*pulse),55+static_cast<u8>(25*pulse),255);
+        const u32 color=darkVisual()?theme().focusBorder:plainTextMode?C2D_Color32(gray,gray,gray,255):C2D_Color32(35+static_cast<u8>(30*pulse),110+static_cast<u8>(65*pulse),55+static_cast<u8>(25*pulse),255);
         for(const auto& c:formatControls()) if(c.action==formatFocus && formatActionAvailable(c.action))
         {
             const float x=c.x-1,y=c.y-1,w=c.w+2,h=c.h+2;
@@ -3391,7 +3469,7 @@ namespace
 
     void drawFormatMenu()
     {
-        C2D_DrawRectSolid(8,29,0.20f,304,208,plainTextMode?C2D_Color32(250,250,250,255):COLOR_PAPEL);
+        C2D_DrawRectSolid(8,29,0.20f,304,208,plainTextMode?themed(C2D_Color32(250,250,250,255),theme().paper):theme().paper);
         C2D_DrawRectSolid(8,29,0.21f,304,3,COLOR_LAURA);
         C2D_DrawRectSolid(8,234,0.21f,304,3,COLOR_LAURA);
         C2D_DrawRectSolid(8,29,0.21f,3,208,COLOR_LAURA);
@@ -3403,11 +3481,11 @@ namespace
             visible==3?(mainMenuEnglish?"FORMAT - STYLE":"FORMATO - ESTILO"):uiText("FORMATO");
         if(plainTextMode)
         {
-            C2D_DrawRectSolid(8,29,0.23f,304,24,C2D_Color32(145,145,145,255));
+            C2D_DrawRectSolid(8,29,0.23f,304,24,themed(C2D_Color32(145,145,145,255),C2D_Color32(100,100,100,255)));
             drawText(banner,18,centeredLabelY(29,24,STANDARD_BANNER_SCALE),STANDARD_BANNER_SCALE,COLOR_BLANCO,0.29f);
-            C2D_DrawRectSolid(8,53,0.22f,3,184,C2D_Color32(145,145,145,255));
-            C2D_DrawRectSolid(309,53,0.22f,3,184,C2D_Color32(145,145,145,255));
-            C2D_DrawRectSolid(8,234,0.22f,304,3,C2D_Color32(145,145,145,255));
+            C2D_DrawRectSolid(8,53,0.22f,3,184,themed(C2D_Color32(145,145,145,255),C2D_Color32(100,100,100,255)));
+            C2D_DrawRectSolid(309,53,0.22f,3,184,themed(C2D_Color32(145,145,145,255),C2D_Color32(100,100,100,255)));
+            C2D_DrawRectSolid(8,234,0.22f,304,3,themed(C2D_Color32(145,145,145,255),C2D_Color32(100,100,100,255)));
         }
         else drawMenuBanner(banner,29.0f,24.0f,STANDARD_BANNER_SCALE);
         drawBannerCloseButton(29.0f,24.0f);
@@ -3417,38 +3495,38 @@ namespace
         {
             constexpr float base=0.38f,maxWidth=140.0f;
             const float fit=base*std::min(1.0f,maxWidth/std::max(1.0f,measureTextWidthAtScale(label,base)+0.55f));
-            drawBoldText(label,18,y,fit,COLOR_CARBON);
+            drawBoldText(label,18,y,fit,theme().ink);
         };
         if(plainTextMode) drawReadingHeading(mainMenuEnglish?"SIZE (READING)":"TAMAÑO (LECTURA)",55);
-        else drawBoldText(uiText("TAMAÑO DE TEXTO"),18,55,0.38f,COLOR_CARBON);
-        drawBoldText(uiText("LISTAS"),170,55,0.38f,COLOR_CARBON);
-        drawKey({18,71,28,23},"-",false,0.48f,COLOR_TECLA,COLOR_CARBON,plainTextMode);
+        else drawBoldText(uiText("TAMAÑO DE TEXTO"),18,55,0.38f,theme().ink);
+        drawBoldText(uiText("LISTAS"),170,55,0.38f,theme().ink);
+        drawKey({18,71,28,23},"-",false,0.48f,COLOR_TECLA,theme().ink,plainTextMode);
         char sizeLabel[32];
         float displayedSize=hasSelection?getCursorStyle().size:typingFontSize;
         const bool mixedSelection=!plainTextMode && selectionHasMixedFontSizes(displayedSize);
         if(mixedSelection) std::snprintf(sizeLabel,sizeof(sizeLabel),"%s",uiText("Varios"));
         else std::snprintf(sizeLabel,sizeof(sizeLabel),plainTextMode?"%.0f":"%.0f pt",displayedSize);
-        drawKey({50,71,77,23},"",false,0.48f,COLOR_TECLA,COLOR_CARBON,plainTextMode);
-        drawCenteredTextInRect(sizeLabel,50,71,77,23,FORMAT_VALUE_SCALE,COLOR_CARBON,0.90f);
-        drawKey({131,71,27,23},"+",false,0.48f,COLOR_TECLA,COLOR_CARBON,plainTextMode);
+        drawKey({50,71,77,23},"",false,0.48f,COLOR_TECLA,theme().ink,plainTextMode);
+        drawCenteredTextInRect(sizeLabel,50,71,77,23,FORMAT_VALUE_SCALE,theme().ink,0.90f);
+        drawKey({131,71,27,23},"+",false,0.48f,COLOR_TECLA,theme().ink,plainTextMode);
         auto dropdownButton=[&](float x,float y,float w,const char* label)
         {
-            drawKey({x,y,w,23},"",false,0.48f,COLOR_TECLA,COLOR_CARBON,plainTextMode);
+            drawKey({x,y,w,23},"",false,0.48f,COLOR_TECLA,theme().ink,plainTextMode);
             const float scale=std::min(FORMAT_VALUE_SCALE,FORMAT_VALUE_SCALE*(w-22)/std::max(1.0f,measureTextWidthAtScale(label,FORMAT_VALUE_SCALE)));
-            drawCenteredTextInRect(label,x,y,w-16,23,scale,COLOR_CARBON,0.90f);
+            drawCenteredTextInRect(label,x,y,w-16,23,scale,theme().ink,0.90f);
             for(int row=0;row<4;++row)
-                C2D_DrawRectSolid(x+w-12+row,y+10+row,0.90f,7.0f-2.0f*row,1,COLOR_CARBON);
+                C2D_DrawRectSolid(x+w-12+row,y+10+row,0.90f,7.0f-2.0f*row,1,theme().ink);
         };
         dropdownButton(170,71,132,listOptionLabel(plainTextMode?displayedPlainListStyle():listStyleOf(getParagraphListId(cursorPosition))));
         if(plainTextMode) drawReadingHeading(mainMenuEnglish?"FONT (READING)":"FUENTE (LECTURA)",102);
-        else drawBoldText(uiText("FUENTE"),18,102,0.38f,COLOR_CARBON);
-        drawBoldText(uiText("ESTILO"),170,102,0.38f,plainTextMode?C2D_Color32(165,165,165,255):COLOR_CARBON);
+        else drawBoldText(uiText("FUENTE"),18,102,0.38f,theme().ink);
+        drawBoldText(uiText("ESTILO"),170,102,0.38f,plainTextMode?themed(C2D_Color32(165,165,165,255),theme().secondary):theme().ink);
         dropdownButton(18,118,140,fontOptionLabel(typingFamily));
         dropdownButton(170,118,132,styleOptionLabel(getParagraphTextStyle(cursorPosition)));
 
-        if(plainTextMode) C2D_DrawRectSolid(170,118,0.91f,132,23,C2D_Color32(235,235,235,195));
-        drawBoldText(uiText("COLOR DE TEXTO"),18,151,0.38f,plainTextMode?C2D_Color32(165,165,165,255):COLOR_CARBON);
-        drawBoldText(uiText("FONDO DE TEXTO"),18,191,0.38f,plainTextMode?C2D_Color32(165,165,165,255):COLOR_CARBON);
+        if(plainTextMode) C2D_DrawRectSolid(170,118,0.91f,132,23,themed(C2D_Color32(235,235,235,195),C2D_Color32(32,32,30,150)));
+        drawBoldText(uiText("COLOR DE TEXTO"),18,151,0.38f,plainTextMode?themed(C2D_Color32(165,165,165,255),theme().secondary):theme().ink);
+        drawBoldText(uiText("FONDO DE TEXTO"),18,191,0.38f,plainTextMode?themed(C2D_Color32(165,165,165,255),theme().secondary):theme().ink);
 
         // El indicador representa el formato que se aplicará al próximo carácter.
         // getCursorStyle() puede devolver el carácter anterior al cursor y ocultar
@@ -3461,25 +3539,25 @@ namespace
             const u8 gray=static_cast<u8>(255-i*255/11);
             const u32 swatch=plainTextMode?C2D_Color32(gray,gray,gray,255):FORMAT_COLORS[i];
             C2D_DrawRectSolid(x,165,0.22f,20.0f,18,swatch);
-            C2D_DrawRectSolid(x,165,0.23f,20.0f,1,COLOR_BORDE);
-            C2D_DrawRectSolid(x,182,0.23f,20.0f,1,COLOR_BORDE);
+            C2D_DrawRectSolid(x,165,0.23f,20.0f,1,theme().border);
+            C2D_DrawRectSolid(x,182,0.23f,20.0f,1,theme().border);
             C2D_DrawRectSolid(x,205,0.22f,20.0f,18,swatch);
-            C2D_DrawRectSolid(x,205,0.23f,20.0f,1,COLOR_BORDE);
-            C2D_DrawRectSolid(x,222,0.23f,20.0f,1,COLOR_BORDE);
+            C2D_DrawRectSolid(x,205,0.23f,20.0f,1,theme().border);
+            C2D_DrawRectSolid(x,222,0.23f,20.0f,1,theme().border);
 
             if(!plainTextMode && activeTextColor==FORMAT_COLORS[i])
             {
-                C2D_DrawRectSolid(x-2.0f,163,0.86f,24.0f,2.0f,COLOR_CARBON);
-                C2D_DrawRectSolid(x-2.0f,183,0.86f,24.0f,2.0f,COLOR_CARBON);
-                C2D_DrawRectSolid(x-2.0f,163,0.86f,2.0f,22.0f,COLOR_CARBON);
-                C2D_DrawRectSolid(x+20.0f,163,0.86f,2.0f,22.0f,COLOR_CARBON);
+                C2D_DrawRectSolid(x-2.0f,163,0.86f,24.0f,2.0f,theme().ink);
+                C2D_DrawRectSolid(x-2.0f,183,0.86f,24.0f,2.0f,theme().ink);
+                C2D_DrawRectSolid(x-2.0f,163,0.86f,2.0f,22.0f,theme().ink);
+                C2D_DrawRectSolid(x+20.0f,163,0.86f,2.0f,22.0f,theme().ink);
             }
             if(!plainTextMode && activeBackgroundColor==FORMAT_COLORS[i])
             {
-                C2D_DrawRectSolid(x-2.0f,203,0.86f,24.0f,2.0f,COLOR_CARBON);
-                C2D_DrawRectSolid(x-2.0f,223,0.86f,24.0f,2.0f,COLOR_CARBON);
-                C2D_DrawRectSolid(x-2.0f,203,0.86f,2.0f,22.0f,COLOR_CARBON);
-                C2D_DrawRectSolid(x+20.0f,203,0.86f,2.0f,22.0f,COLOR_CARBON);
+                C2D_DrawRectSolid(x-2.0f,203,0.86f,24.0f,2.0f,theme().ink);
+                C2D_DrawRectSolid(x-2.0f,223,0.86f,24.0f,2.0f,theme().ink);
+                C2D_DrawRectSolid(x-2.0f,203,0.86f,2.0f,22.0f,theme().ink);
+                C2D_DrawRectSolid(x+20.0f,203,0.86f,2.0f,22.0f,theme().ink);
             }
         }
         if(!visible) drawFormatFocus();
@@ -3488,7 +3566,7 @@ namespace
         {
             const float t=static_cast<float>(now-dropdownFadeStart)/DROPDOWN_FADE_MS;
             const u8 alpha=static_cast<u8>(255.0f*(1.0f-std::fabs(2.0f*t-1.0f)));
-            C2D_DrawRectSolid(11,53,0.999f,298,181,(plainTextMode?C2D_Color32(250,250,250,alpha):C2D_Color32(252,251,247,alpha)));
+            C2D_DrawRectSolid(11,53,0.999f,298,181,withAlpha(plainTextMode?themed(C2D_Color32(250,250,250,255),theme().paper):theme().paper,alpha));
         }
     }
 
@@ -3954,7 +4032,7 @@ namespace
 
             drawKey(
                 {x,3,43,21},i<3?"":label,active,
-                i==5?0.46f:0.45f,i==5?COLOR_MODIFIER_FACE:COLOR_TECLA,COLOR_CARBON,plainTextMode && i==5
+                i==5?0.46f:0.45f,i==5?COLOR_MODIFIER_FACE:COLOR_TECLA,theme().ink,plainTextMode && i==5
             );
 
             if(i<3)
@@ -3974,28 +4052,28 @@ namespace
                 const float left=x+(43.0f-glyph.width)*0.5f;
                 const float tx=left-glyph.xOffset;
                 if(i==0)
-                    drawBoldText(label,tx-0.275f,ty,scale,COLOR_CARBON,0.80f);
+                    drawBoldText(label,tx-0.275f,ty,scale,theme().ink,0.80f);
                 else if(i==1)
                     // Existing italic renderer shears x by -0.22*y about its origin.
-                    drawItalicText(label,tx+0.22f*ascent*0.5f,ty,scale,COLOR_CARBON,0.80f);
+                    drawItalicText(label,tx+0.22f*ascent*0.5f,ty,scale,theme().ink,0.80f);
                 else
                 {
-                    drawText(label,tx,ty,scale,COLOR_CARBON,0.80f);
+                    drawText(label,tx,ty,scale,theme().ink,0.80f);
                     C2D_DrawRectSolid(left,std::round(baseline+1.5f),0.81f,
-                                      glyph.width,1.0f,COLOR_CARBON);
+                                      glyph.width,1.0f,theme().ink);
                 }
             }
             if(i==1 && typingFamily==FONT_SPECIAL && !hasSelection)
-                C2D_DrawRectSolid(x+1,4,0.90f,41,19,C2D_Color32(220,218,208,130));
+                C2D_DrawRectSolid(x+1,4,0.90f,41,19,themed(C2D_Color32(220,218,208,130),C2D_Color32(32,32,30,130)));
             if(i==3)
                 drawAlignmentIcon(x+11.0f,8.75f);
             else if(i==6)
-                drawCenteredTextInRect("¶",x,3.0f,43.0f,21.0f,0.56f,COLOR_CARBON,0.90f);
+                drawCenteredTextInRect("¶",x,3.0f,43.0f,21.0f,0.56f,theme().ink,0.90f);
             if(plainTextMode && i<5)
             {
                 const u64 elapsed=osGetTime()-plainRejectedAt;
                 const bool flash=i==plainRejectedButton && elapsed<320 && (elapsed/80)%2==0;
-                C2D_DrawRectSolid(x+1,4,0.94f,41,19,flash?C2D_Color32(190,82,82,180):C2D_Color32(222,222,222,175));
+                C2D_DrawRectSolid(x+1,4,0.94f,41,19,flash?C2D_Color32(190,82,82,180):themed(C2D_Color32(222,222,222,175),C2D_Color32(32,32,30,175)));
             }
         }
     }
@@ -4021,19 +4099,23 @@ namespace
                          bool topBorder=false,bool leftBorder=false)
     {
         const bool modifier=faceColor==COLOR_MODIFIER_FACE;
-        const u32 divider=C2D_Color32(153,155,147,255);
+        const u32 divider=themed(C2D_Color32(153,155,147,255),theme().keyEdge);
         const u32 top=active?C2D_Color32(151,167,153,255):
-            modifier?C2D_Color32(252,229,205,255):C2D_Color32(255,255,253,255);
+            modifier?themed(C2D_Color32(252,229,205,255),C2D_Color32(174,128,89,255)):
+                     themed(C2D_Color32(255,255,253,255),C2D_Color32(85,85,80,255));
         const u32 upper=active?C2D_Color32(133,151,135,255):
-            modifier?C2D_Color32(244,208,172,255):C2D_Color32(248,247,242,255);
+            modifier?themed(C2D_Color32(244,208,172,255),C2D_Color32(159,111,74,255)):
+                     themed(C2D_Color32(248,247,242,255),C2D_Color32(75,75,70,255));
         const u32 lower=active?COLOR_LAURA:
-            modifier?COLOR_MODIFIER_FACE:C2D_Color32(234,233,226,255);
+            modifier?theme().modifier:themed(C2D_Color32(234,233,226,255),theme().key);
         const u32 bottom=active?C2D_Color32(86,106,89,255):
-            modifier?C2D_Color32(213,164,121,255):C2D_Color32(210,208,199,255);
+            modifier?themed(C2D_Color32(213,164,121,255),C2D_Color32(102,69,46,255)):
+                     themed(C2D_Color32(210,208,199,255),theme().keySide);
         const u32 shine=active?C2D_Color32(171,184,171,255):
-            modifier?C2D_Color32(255,240,223,255):COLOR_BLANCO;
+            modifier?themed(C2D_Color32(255,240,223,255),C2D_Color32(190,140,100,255)):themed(COLOR_BLANCO,theme().keyLight);
         const u32 shade=active?C2D_Color32(76,95,79,255):
-            modifier?C2D_Color32(207,161,123,255):C2D_Color32(194,193,185,255);
+            modifier?themed(C2D_Color32(207,161,123,255),C2D_Color32(91,61,41,255)):
+                     themed(C2D_Color32(194,193,185,255),theme().keyShade);
         // Shared right/bottom dividers; add matching edge lines only where requested.
         const float x=r.x,y=r.y,w=r.width-1.0f,h=r.height-1.0f;
         const float a=std::round(h*0.25f),b=std::round(h*0.65f);
@@ -4063,7 +4145,7 @@ namespace
         const bool raised=std::strcmp(label,"¿")==0 || std::strcmp(label,"¡")==0 ||
                           std::strcmp(label,"«")==0 || std::strcmp(label,"»")==0;
         const float ty=r.y+(r.height-textHeight)*0.5f-(raised?3.0f:(opening||closing)?1.0f:0.0f);
-        C2D_DrawText(&t,C2D_WithColor,tx,ty,0.80f,scale,scale,labelColor);
+        C2D_DrawText(&t,C2D_WithColor,tx,ty,0.80f,scale,scale,darkVisual()?(active||modifier?COLOR_BLANCO:labelColor==COLOR_CARBON?theme().ink:theme().secondary):labelColor);
     }
 
     void drawEnterKey(bool shift,bool alt)
@@ -4156,10 +4238,12 @@ namespace
         for(std::size_t p=0;p<word.size();p=nextUTF8(word,p))
         {
             const auto ch=word.substr(p,nextUTF8(word,p)-p);
-            const auto st=getCharacterStyleAt(wordStart+p);
+            auto st=getCharacterStyleAt(wordStart+p);
+            const u32 background=darkVisual() && st.background==COLOR_BLANCO?theme().paper:st.background;
+            st.color=visibleDocumentInk(st.color,background);
             float w=0; measureDocumentGlyph(st,ch,scale,&w,nullptr);
             const float bearing=st.italic && st.family==FONT_NATIVE?1.0f:0.0f;
-            drawHighlightSpan(x,x+w+bearing,y-2.0f,height+4.0f,st.background,0.86f);
+            drawHighlightSpan(x,x+w+bearing,y-2.0f,height+4.0f,background,0.86f);
             drawDocumentGlyph(st,ch,x+bearing,baseline,scale,0.91f);
             if(st.underline) drawHighlightSpan(x,x+w+bearing,std::round(baseline+1.0f),1.0f,st.color,0.93f);
             x+=w+bearing;
@@ -4169,11 +4253,11 @@ namespace
     void drawWordViewer()
     {
         C2D_DrawRectSolid(
-            5,29,0.5f,310,48,C2D_Color32(105,105,105,255)
+            5,29,0.5f,310,48,themed(C2D_Color32(105,105,105,255),theme().keyEdge)
         );
 
         C2D_DrawRectSolid(
-            6,30,0.6f,308,46,COLOR_PAPEL
+            6,30,0.6f,308,46,theme().paper
         );
 
         const std::string word=getCurrentWord();
@@ -4182,7 +4266,7 @@ namespace
         {
             drawText(
                 mainMenuEnglish?"Current word":"Palabra actual",
-                10,45,0.45f,COLOR_SECUNDARIO
+                10,45,0.45f,theme().secondary
             );
             return;
         }
@@ -4363,26 +4447,26 @@ namespace
 
         // La barra superior gana altura para alojar tipografía legible.
         // La barra inferior conserva exactamente su tamaño y posición.
-        C2D_DrawRectSolid(0,0,0.92f,400,16,COLOR_BLANCO);
-        C2D_DrawRectSolid(0,228,0.92f,400,12,COLOR_BLANCO);
-        C2D_DrawRectSolid(0,0,0.93f,400,1,COLOR_INFO_BORDE);
-        C2D_DrawRectSolid(0,15,0.93f,400,1,COLOR_INFO_BORDE);
-        C2D_DrawRectSolid(0,0,0.93f,1,16,COLOR_INFO_BORDE);
-        C2D_DrawRectSolid(399,0,0.93f,1,16,COLOR_INFO_BORDE);
-        C2D_DrawRectSolid(0,228,0.93f,400,1,COLOR_INFO_BORDE);
-        C2D_DrawRectSolid(0,239,0.93f,400,1,COLOR_INFO_BORDE);
-        C2D_DrawRectSolid(0,228,0.93f,1,12,COLOR_INFO_BORDE);
-        C2D_DrawRectSolid(399,228,0.93f,1,12,COLOR_INFO_BORDE);
+        C2D_DrawRectSolid(0,0,0.92f,400,16,theme().field);
+        C2D_DrawRectSolid(0,228,0.92f,400,12,theme().field);
+        C2D_DrawRectSolid(0,0,0.93f,400,1,theme().infoBorder);
+        C2D_DrawRectSolid(0,15,0.93f,400,1,theme().infoBorder);
+        C2D_DrawRectSolid(0,0,0.93f,1,16,theme().infoBorder);
+        C2D_DrawRectSolid(399,0,0.93f,1,16,theme().infoBorder);
+        C2D_DrawRectSolid(0,228,0.93f,400,1,theme().infoBorder);
+        C2D_DrawRectSolid(0,239,0.93f,400,1,theme().infoBorder);
+        C2D_DrawRectSolid(0,228,0.93f,1,12,theme().infoBorder);
+        C2D_DrawRectSolid(399,228,0.93f,1,12,theme().infoBorder);
 
         // Batería monocroma: dos superficies negras planas, sin contorno,
         // brillos, sombreado ni capas de profundidad.
         const float bx=5.0f,by=3.0f,bw=19.0f,bh=11.0f;
-        const u32 batteryBlack=C2D_Color32(0,0,0,255);
+        const u32 batteryBlack=themed(C2D_Color32(0,0,0,255),theme().ink);
         C2D_DrawRectSolid(bx,by,0.965f,bw,bh,batteryBlack);
         C2D_DrawRectSolid(bx+bw,by+3.0f,0.965f,2.0f,5.0f,batteryBlack);
         // Cifras blancas, centradas y reforzadas para que se lean en la 3DS pequeña.
-        drawCenteredTextInRect(batteryText,bx+0.5f,by+0.5f,bw-1.0f,bh-1.0f,0.34f,COLOR_BLANCO,0.98f);
-        drawCenteredTextInRect(batteryText,bx+0.8f,by+0.5f,bw-1.0f,bh-1.0f,0.34f,COLOR_BLANCO,0.981f);
+        drawCenteredTextInRect(batteryText,bx+0.5f,by+0.5f,bw-1.0f,bh-1.0f,0.34f,themed(COLOR_BLANCO,theme().canvas),0.98f);
+        drawCenteredTextInRect(batteryText,bx+0.8f,by+0.5f,bw-1.0f,bh-1.0f,0.34f,themed(COLOR_BLANCO,theme().canvas),0.981f);
 
         static std::string timestampPath;
         static u64 timestampPoll=0;
@@ -4445,13 +4529,13 @@ namespace
         const float totalInfoWidth=documentNameWidth+infoGap+separatorWidth+infoGap+modifiedStampWidth;
         const float infoStart=30.0f+(326.0f-totalInfoWidth)*0.5f;
         // Nombre y fecha comparten tamaño; el guión y los espacios evitan que se junten.
-        drawCenteredTextInRect(documentName.c_str(),infoStart,0.0f,documentNameWidth+0.5f,16.0f,0.40f,COLOR_CARBON,0.98f);
-        drawCenteredTextInRect(documentName.c_str(),infoStart+0.35f,0.0f,documentNameWidth+0.5f,16.0f,0.40f,COLOR_CARBON,0.981f);
-        drawCenteredTextInRect("-",infoStart+documentNameWidth+infoGap,0.0f,separatorWidth,16.0f,0.40f,COLOR_CARBON,0.98f);
-        drawCenteredTextInRect(modifiedStamp,infoStart+documentNameWidth+infoGap+separatorWidth+infoGap,0.0f,modifiedStampWidth,16.0f,0.40f,COLOR_CARBON,0.98f);
+        drawCenteredTextInRect(documentName.c_str(),infoStart,0.0f,documentNameWidth+0.5f,16.0f,0.40f,theme().ink,0.98f);
+        drawCenteredTextInRect(documentName.c_str(),infoStart+0.35f,0.0f,documentNameWidth+0.5f,16.0f,0.40f,theme().ink,0.981f);
+        drawCenteredTextInRect("-",infoStart+documentNameWidth+infoGap,0.0f,separatorWidth,16.0f,0.40f,theme().ink,0.98f);
+        drawCenteredTextInRect(modifiedStamp,infoStart+documentNameWidth+infoGap+separatorWidth+infoGap,0.0f,modifiedStampWidth,16.0f,0.40f,theme().ink,0.98f);
 
         // Hora de sistema ampliada para mejorar su lectura en la 3DS original.
-        drawCenteredTextInRect(clock,362.0f,0.0f,34.0f,16.0f,0.44f,COLOR_CARBON,0.98f);
+        drawCenteredTextInRect(clock,362.0f,0.0f,34.0f,16.0f,0.44f,theme().ink,0.98f);
 
         static std::size_t words=0,characters=0;
         if(documentCountsDirty)
@@ -4483,15 +4567,15 @@ namespace
         );
 
         drawText(
-            wordText,8,229,0.34f,COLOR_CARBON,0.98f
+            wordText,8,229,0.34f,theme().ink,0.98f
         );
 
         drawText(
-            characterText,140,229,0.34f,COLOR_CARBON,0.98f
+            characterText,140,229,0.34f,theme().ink,0.98f
         );
 
         drawText(
-            pageText,290,229,0.34f,COLOR_CARBON,0.98f
+            pageText,290,229,0.34f,theme().ink,0.98f
         );
     }
 
@@ -6095,7 +6179,7 @@ namespace
         // Se pinta una superficie blanca opaca en una profundidad superior y
         // se mantienen textos y controles delante de ella.
         C2D_DrawRectSolid(0,0,0.9995f,320,240,COLOR_LAURA);
-        C2D_DrawRectSolid(3,3,0.9996f,314,234,COLOR_PAPEL);
+        C2D_DrawRectSolid(3,3,0.9996f,314,234,theme().paper);
         C2D_DrawRectSolid(3,3,0.9997f,314,2,C2D_Color32(143,161,145,255));
         drawMenuBanner(uiText("CONFIRMAR"),RIGHT_BANNER_Y,RIGHT_BANNER_H,RIGHT_BANNER_SCALE,0.99972f);
         if(fileOperation==4)
@@ -6105,14 +6189,14 @@ namespace
                 const float scale=0.52f*std::min(1.0f,283.45f/std::max(1.0f,measureTextWidthAtScale(name,0.52f)));
                 const float width=measureTextWidthAtScale(name,scale)+0.55f;
                 const float x=160.0f-width*0.5f;
-                drawText(name.c_str(),x,y,scale,COLOR_CARBON,0.99985f);
-                drawText(name.c_str(),x+0.55f,y,scale,COLOR_CARBON,0.9999f);
+                drawText(name.c_str(),x,y,scale,theme().ink,0.99985f);
+                drawText(name.c_str(),x+0.55f,y,scale,theme().ink,0.9999f);
             };
             nameAt(pendingBrowserName,53.0f);
             C2D_DrawRectSolid(158,77,0.99985f,4,10,COLOR_LAURA);
             C2D_DrawTriangle(153,85,COLOR_LAURA,167,85,COLOR_LAURA,160,93,COLOR_LAURA,0.99985f);
             nameAt(pendingRenameName,101.0f);
-            drawCenteredText(mainMenuEnglish?"Is this correct?":"¿Está correcto?",160,132,0.48f,COLOR_CARBON,0.9999f);
+            drawCenteredText(mainMenuEnglish?"Is this correct?":"¿Está correcto?",160,132,0.48f,theme().ink,0.9999f);
         }
         else
         {
@@ -6124,8 +6208,8 @@ namespace
             fileOperation==2?(mainMenuEnglish?"All information will be lost.":"Se perderá toda la información."):
             fileOperation==3?(mainMenuEnglish?"Do you wish to continue?":"¿Deseas continuar?"):"";
         const float scale=std::min(0.50f,278.0f/std::max(1.0f,measureTextWidthAtScale(question,0.50f)));
-        drawCenteredText(question,160,fileOperation==1?87:65,scale,COLOR_CARBON,0.9999f);
-        if(warning[0]) drawCenteredText(warning,160,96,std::min(0.46f,290.0f/std::max(1.0f,measureTextWidthAtScale(warning,0.46f))),COLOR_CARBON,0.9999f);
+        drawCenteredText(question,160,fileOperation==1?87:65,scale,theme().ink,0.9999f);
+        if(warning[0]) drawCenteredText(warning,160,96,std::min(0.46f,290.0f/std::max(1.0f,measureTextWidthAtScale(warning,0.46f))),theme().ink,0.9999f);
         }
         const float yesX=57.0f,noX=191.0f,buttonY=fileOperation==4?162.0f:142.5f;
         const u32 yesColor=fileOpenConfirmationSelection==0?C2D_Color32(70+glow/5,150+glow/3,91+glow/4,255):C2D_Color32(78,145,94,255);
@@ -6133,16 +6217,16 @@ namespace
         drawRaisedButton(yesX,buttonY,72.0f,35.0f,uiText("Sí"),yesColor,COLOR_BLANCO,0.50f,0.99982f,true);
         drawRaisedButton(noX,buttonY,72.0f,35.0f,uiText("No"),noColor,COLOR_BLANCO,0.50f,0.99982f,true);
         const float sx=fileOpenConfirmationSelection==0?yesX:noX;
-        C2D_DrawRectSolid(sx-3,buttonY-3,0.99985f,78,2,COLOR_CARBON);
-        C2D_DrawRectSolid(sx-3,buttonY+36,0.99985f,78,2,COLOR_CARBON);
-        C2D_DrawRectSolid(sx-3,buttonY-3,0.99985f,2,41,COLOR_CARBON);
-        C2D_DrawRectSolid(sx+73,buttonY-3,0.99985f,2,41,COLOR_CARBON);
-        drawCenteredText(uiText("A: confirmar     B: cancelar"),160,212,NAVIGATION_HINT_SCALE,COLOR_LAURA,0.9999f);
+        C2D_DrawRectSolid(sx-3,buttonY-3,0.99985f,78,2,theme().ink);
+        C2D_DrawRectSolid(sx-3,buttonY+36,0.99985f,78,2,theme().ink);
+        C2D_DrawRectSolid(sx-3,buttonY-3,0.99985f,2,41,theme().ink);
+        C2D_DrawRectSolid(sx+73,buttonY-3,0.99985f,2,41,theme().ink);
+        drawCenteredText(uiText("A: confirmar     B: cancelar"),160,212,NAVIGATION_HINT_SCALE,theme().hint,0.9999f);
     }
 
     void drawFileBrowserTop()
     {
-        C2D_DrawRectSolid(0,0,0.94f,400,240,COLOR_PAPEL);
+        C2D_DrawRectSolid(0,0,0.94f,400,240,theme().paper);
         C2D_DrawRectSolid(0,0,0.97f,400,4,COLOR_LAURA);
         C2D_DrawRectSolid(0,236,0.97f,400,4,COLOR_LAURA);
         C2D_DrawRectSolid(0,0,0.97f,4,240,COLOR_LAURA);
@@ -6155,7 +6239,7 @@ namespace
                 drawRoundedBanner(fileOperation==0?uiText("ABRIR DOCUMENTO"):fileOperation==1?(mainMenuEnglish?"DUPLICATE DOCUMENT":"DUPLICAR DOCUMENTO"):fileOperation==4?(mainMenuEnglish?"RENAME DOCUMENT":"RENOMBRAR DOCUMENTO"):(mainMenuEnglish?"DELETE DOCUMENT":"ELIMINAR DOCUMENTO"),28.0f,48.0f,344.0f,28.0f,0.44f,0.975f);
             const float nameWidth=measureTextWidthAtScale(selectedName,0.66f);
             const float nameScale=std::min(0.66f,360.0f/std::max(1.0f,nameWidth));
-            drawCenteredText(selectedName.c_str(),200,openingConfirmation?108.0f:91.0f,nameScale,COLOR_CARBON,0.99f);
+            drawCenteredText(selectedName.c_str(),200,openingConfirmation?108.0f:91.0f,nameScale,theme().ink,0.99f);
             const std::string selectedPath=std::string(DOCUMENT_DIRECTORY)+"/"+selectedName;
             char dateText[64]={0};
             std::time_t timestamp=readDocumentTimestamp(selectedPath);
@@ -6187,12 +6271,12 @@ namespace
                 std::snprintf(modifiedLabel,sizeof(modifiedLabel),mainMenuEnglish?"Last modified: unavailable":"Última modificación: no disponible");
             const float dateWidth=measureTextWidthAtScale(modifiedLabel,0.52f);
             const float dateScale=std::min(0.52f,370.0f/std::max(1.0f,dateWidth));
-            drawCenteredText(modifiedLabel,200,openingConfirmation?158.0f:143.0f,dateScale,COLOR_SECUNDARIO,0.99f);
+            drawCenteredText(modifiedLabel,200,openingConfirmation?158.0f:143.0f,dateScale,theme().secondary,0.99f);
             if(!openingConfirmation && fileBrowserMessage!="Selecciona un documento" && !fileBrowserMessage.empty())
-                drawCenteredText(uiText(fileBrowserMessage.c_str()),200,190,0.40f,COLOR_LAURA,0.99f);
+                drawCenteredText(uiText(fileBrowserMessage.c_str()),200,190,0.40f,theme().hint,0.99f);
         }
         else
-            drawCenteredText(uiText(fileBrowserMessage.c_str()),200,105,0.40f,COLOR_SECUNDARIO,0.99f);
+            drawCenteredText(uiText(fileBrowserMessage.c_str()),200,105,0.40f,theme().secondary,0.99f);
     }
 
     float browserThumbHeight()
@@ -6218,18 +6302,18 @@ namespace
         drawBannerCloseButton(RIGHT_BANNER_Y,RIGHT_BANNER_H,0.99f);
         const int count=static_cast<int>(fileBrowserEntries.size());
         const float rowX=BROWSER_LIST_X+1.0f,rowW=BROWSER_SCROLL_X-rowX;
-        C2D_DrawRectSolid(BROWSER_LIST_X,BROWSER_LIST_Y,0.975f,BROWSER_LIST_W,BROWSER_LIST_H,C2D_Color32(48,48,48,255));
+        C2D_DrawRectSolid(BROWSER_LIST_X,BROWSER_LIST_Y,0.975f,BROWSER_LIST_W,BROWSER_LIST_H,themed(C2D_Color32(48,48,48,255),theme().keyEdge));
         for(int i=0;i<BROWSER_VISIBLE_ROWS;++i)
         {
             const int index=fileBrowserFirstVisible+i;
             const float y=BROWSER_LIST_Y+1.0f+i*BROWSER_ROW_H;
             const bool selected=index<count && index==fileBrowserSelection;
-            C2D_DrawRectSolid(rowX,y,0.98f,rowW,BROWSER_ROW_H,selected?C2D_Color32(218,231,220,255):
-                index%2?C2D_Color32(232,232,232,255):COLOR_BLANCO);
+            C2D_DrawRectSolid(rowX,y,0.98f,rowW,BROWSER_ROW_H,selected?themed(C2D_Color32(218,231,220,255),C2D_Color32(65,87,68,255)):
+                index%2?themed(C2D_Color32(232,232,232,255),C2D_Color32(55,55,51,255)):theme().field);
             if(selected)
             {
                 const float edge=1.0f;
-                const u32 border=C2D_Color32(67,90,70,255);
+                const u32 border=theme().focusBorder;
                 C2D_DrawRectSolid(rowX,y,0.985f,rowW,edge,border);
                 C2D_DrawRectSolid(rowX,y+BROWSER_ROW_H-edge,0.985f,rowW,edge,border);
                 C2D_DrawRectSolid(rowX,y+edge,0.985f,edge,BROWSER_ROW_H-2*edge,border);
@@ -6239,13 +6323,13 @@ namespace
             {
                 const auto& name=fileBrowserEntries[index];
                 const float scale=0.46f*std::min(1.0f,(rowW-12.0f)/std::max(1.0f,measureTextWidthAtScale(name,0.46f)));
-                drawText(name.c_str(),rowX+7,centeredLabelY(y,BROWSER_ROW_H,scale),scale,COLOR_CARBON,0.99f);
+                drawText(name.c_str(),rowX+7,centeredLabelY(y,BROWSER_ROW_H,scale),scale,theme().ink,0.99f);
             }
         }
         if(count==0)
-            drawCenteredText(uiText(fileBrowserMessage.c_str()),154,84,0.42f,COLOR_SECUNDARIO,0.99f);
-        C2D_DrawRectSolid(BROWSER_SCROLL_X,BROWSER_SCROLL_Y,0.985f,1,BROWSER_SCROLL_H,C2D_Color32(153,155,147,255));
-        C2D_DrawRectSolid(BROWSER_SCROLL_X+1,BROWSER_SCROLL_Y,0.98f,10,BROWSER_SCROLL_H,C2D_Color32(224,223,217,255));
+            drawCenteredText(uiText(fileBrowserMessage.c_str()),154,84,0.42f,theme().secondary,0.99f);
+        C2D_DrawRectSolid(BROWSER_SCROLL_X,BROWSER_SCROLL_Y,0.985f,1,BROWSER_SCROLL_H,themed(C2D_Color32(153,155,147,255),theme().keyEdge));
+        C2D_DrawRectSolid(BROWSER_SCROLL_X+1,BROWSER_SCROLL_Y,0.98f,10,BROWSER_SCROLL_H,themed(C2D_Color32(224,223,217,255),theme().canvas));
         if(count>0)
         {
             const float y=browserThumbY(),h=browserThumbHeight();
@@ -6259,7 +6343,7 @@ namespace
         for(int i=0;i<4;++i)
             drawActionButton(18.0f+(i%2)*147.0f,153.0f+(i/2)*35.0f,137,29,
                 labels[i],fileBrowserAction==i,valid && (i==0 || !protectedFile),0.99f);
-        drawCenteredText(uiText("A: seleccionar   B: volver"),160,222,NAVIGATION_HINT_SCALE,COLOR_LAURA,0.99f);
+        drawCenteredText(uiText("A: seleccionar   B: volver"),160,222,NAVIGATION_HINT_SCALE,theme().hint,0.99f);
     }
 
     void reset3DSliderAnchor()
@@ -6387,8 +6471,8 @@ namespace
             return;
         }
         const u8 alpha=elapsed<hold?255:static_cast<u8>(255u*(duration-elapsed)/fade);
-        const u32 ink=C2D_Color32(48,48,48,alpha);
-        const u32 paper=C2D_Color32(221,221,221,alpha);
+        const u32 ink=withAlpha(themed(C2D_Color32(48,48,48,255),theme().ink),alpha);
+        const u32 paper=withAlpha(themed(C2D_Color32(221,221,221,255),theme().key),alpha);
         const u32 frame=(COLOR_LAURA&0x00ffffffu)|(static_cast<u32>(alpha)<<24);
         constexpr int side=26,displaySide=48,innerSide=34,border=2;
         constexpr float inset=(displaySide-innerSide)*0.5f;
@@ -6550,6 +6634,7 @@ namespace
     }
     void takeDocumentCapture()
     {
+        const ScopedLightRendering lightCapture;
         if(!C3D_FrameBegin(C3D_FRAME_SYNCDRAW))
         { showClipboardFeedback(ClipboardFeedback::CameraDenied); return; }
         C2D_TextBufClear(textBuffer);
@@ -6649,14 +6734,14 @@ namespace
         if(confirmationAction==4)
         {
             drawMenuBanner(uiText("RECUPERAR DOCUMENTO"),RIGHT_BANNER_Y,RIGHT_BANNER_H,RIGHT_BANNER_SCALE,0.98f);
-            drawCenteredText(uiText("Laura detectó un cierre inesperado."),160,62,0.44f,COLOR_CARBON,0.99f);
-            drawCenteredText(uiText("¿Quieres recuperar el último guardado automático?"),160,94,0.39f,COLOR_CARBON,0.99f);
+            drawCenteredText(uiText("Laura detectó un cierre inesperado."),160,62,0.44f,theme().ink,0.99f);
+            drawCenteredText(uiText("¿Quieres recuperar el último guardado automático?"),160,94,0.39f,theme().ink,0.99f);
         }
         else
         {
             drawMenuBanner(uiText("CONFIRMAR"),RIGHT_BANNER_Y,RIGHT_BANNER_H,RIGHT_BANNER_SCALE,0.98f);
-            drawCenteredText(uiText("Se perderán todos los cambios no guardados."),160,63,0.48f,COLOR_CARBON,0.99f);
-            drawCenteredText(uiText("¿Quieres proceder?"),160,96,0.46f,COLOR_CARBON,0.99f);
+            drawCenteredText(uiText("Se perderán todos los cambios no guardados."),160,63,0.48f,theme().ink,0.99f);
+            drawCenteredText(uiText("¿Quieres proceder?"),160,96,0.46f,theme().ink,0.99f);
         }
 
         const float yesX=57.0f, noX=191.0f, optionY=142.5f;
@@ -6671,12 +6756,12 @@ namespace
         drawRaisedButton(noX,optionY,72.0f,35.0f,uiText("No"),noFill,COLOR_BLANCO,0.50f,0.995f,true);
 
         const float selectedX=confirmationSelection==0?yesX:noX;
-        C2D_DrawRectSolid(selectedX-3,optionY-3,0.99985f,78,2,COLOR_CARBON);
-        C2D_DrawRectSolid(selectedX-3,optionY+36,0.99985f,78,2,COLOR_CARBON);
-        C2D_DrawRectSolid(selectedX-3,optionY-3,0.99985f,2,41,COLOR_CARBON);
-        C2D_DrawRectSolid(selectedX+73,optionY-3,0.99985f,2,41,COLOR_CARBON);
+        C2D_DrawRectSolid(selectedX-3,optionY-3,0.99985f,78,2,theme().ink);
+        C2D_DrawRectSolid(selectedX-3,optionY+36,0.99985f,78,2,theme().ink);
+        C2D_DrawRectSolid(selectedX-3,optionY-3,0.99985f,2,41,theme().ink);
+        C2D_DrawRectSolid(selectedX+73,optionY-3,0.99985f,2,41,theme().ink);
 
-        drawCenteredText(uiText("A: confirmar     B: cancelar"),160,212,NAVIGATION_HINT_SCALE,COLOR_LAURA,0.99f);
+        drawCenteredText(uiText("A: confirmar     B: cancelar"),160,212,NAVIGATION_HINT_SCALE,theme().hint,0.99f);
     }
 
     void drawMainMenu()
@@ -6706,23 +6791,23 @@ namespace
             const float y=40.0f+i*21.5f;
             const bool active=(i==mainMenuSelection);
             const u32 rowFill=active
-                ? C2D_Color32(
+                ? (darkVisual()?actionFocusFace():C2D_Color32(
                     static_cast<u8>(190-menuGlow/5),
                     static_cast<u8>(218+menuGlow/5),
                     static_cast<u8>(194-menuGlow/7),
                     255
-                  )
-                : COLOR_PAPEL;
+                  ))
+                : theme().paper;
 
             C2D_DrawRectSolid(18.0f,y,0.30f,284.0f,20.0f,rowFill);
-            C2D_DrawRectSolid(18.0f,y,0.31f,284.0f,1.0f,COLOR_BORDE);
-            C2D_DrawRectSolid(18.0f,y+19.0f,0.31f,284.0f,1.0f,COLOR_BORDE);
-            C2D_DrawRectSolid(18.0f,y,0.31f,1.0f,20.0f,COLOR_BORDE);
-            C2D_DrawRectSolid(301.0f,y,0.31f,1.0f,20.0f,COLOR_BORDE);
+            C2D_DrawRectSolid(18.0f,y,0.31f,284.0f,1.0f,theme().border);
+            C2D_DrawRectSolid(18.0f,y+19.0f,0.31f,284.0f,1.0f,theme().border);
+            C2D_DrawRectSolid(18.0f,y,0.31f,1.0f,20.0f,theme().border);
+            C2D_DrawRectSolid(301.0f,y,0.31f,1.0f,20.0f,theme().border);
 
             if(active)
             {
-                const u32 borderColor=C2D_Color32(
+                const u32 borderColor=darkVisual()?theme().focusBorder:C2D_Color32(
                     static_cast<u8>(35+menuGlow/5),
                     static_cast<u8>(105+menuGlow/3),
                     static_cast<u8>(55+menuGlow/5),
@@ -6734,12 +6819,12 @@ namespace
                 C2D_DrawRectSolid(301.5f,y-1.0f,0.33f,1.5f,22.0f,borderColor);
             }
 
-            drawCenteredTextInRect(items[i],18,y,284,20,0.42f,COLOR_CARBON,0.90f);
+            drawCenteredTextInRect(items[i],18,y,284,20,0.42f,theme().ink,0.90f);
         }
 
-        drawCenteredText(uiText("B: cerrar"),160.0f,216.0f,NAVIGATION_HINT_SCALE,COLOR_LAURA);
+        drawCenteredText(uiText("B: cerrar"),160.0f,216.0f,NAVIGATION_HINT_SCALE,theme().hint);
         if(mainMenuNotice)
-            drawText(uiText(fileBrowserMessage.empty()?"Accion no disponible":fileBrowserMessage.c_str()),18.0f,225.0f,0.25f,COLOR_LAURA);
+            drawText(uiText(fileBrowserMessage.empty()?"Accion no disponible":fileBrowserMessage.c_str()),18.0f,225.0f,0.25f,theme().hint);
         // The file browser is rendered only by drawBottomScreen, as a translated
         // panel. Drawing it here would also put a static copy behind the slide.
     }
@@ -6762,7 +6847,7 @@ namespace
         if(hasFlag)
             C2D_DrawImageAt(flag,groupX,y+(h-flagH)*0.5f,0.91f,nullptr,
                 flagW/static_cast<float>(flag.subtex->width),flagH/static_cast<float>(flag.subtex->height));
-        drawText(label,groupX+(hasFlag?flagW+gap:0.0f),centeredLabelY(y,h,scale),scale,COLOR_CARBON,0.92f);
+        drawText(label,groupX+(hasFlag?flagW+gap:0.0f),centeredLabelY(y,h,scale),scale,theme().ink,0.92f);
     }
 
     void drawSettingsMenu()
@@ -6772,10 +6857,9 @@ namespace
         drawBannerCloseButton(RIGHT_BANNER_Y,RIGHT_BANNER_H);
         drawActionButton(20,65,280,35,"",settingsFocus==0);
         drawFlagLabel(mainMenuEnglish?"CAMBIAR IDIOMA":"SWITCH LANGUAGE",mainMenuEnglish?languageFlagES:languageFlagEN,65,35,0.46f);
-        // Dark mode is the next roadmap item, not enabled by this change.
-        drawActionButton(20,114,280,35,mainMenuEnglish?"DARK MODE":"MODO OSCURO",false,false);
+        drawActionButton(20,114,280,35,darkMode?(mainMenuEnglish?"LIGHT MODE":"MODO CLARO"):(mainMenuEnglish?"DARK MODE":"MODO OSCURO"),settingsFocus==1);
         drawActionButton(20,163,280,35,mainMenuEnglish?"LEFT-HANDED MODE":"MODO ZURDO",settingsFocus==2);
-        drawCenteredText(uiText("A: seleccionar   B: volver"),160,222,NAVIGATION_HINT_SCALE,COLOR_LAURA);
+        drawCenteredText(uiText("A: seleccionar   B: volver"),160,222,NAVIGATION_HINT_SCALE,theme().hint);
     }
 
     void drawHandednessMenu()
@@ -6786,23 +6870,23 @@ namespace
         constexpr float scale=0.43f;
         if(mainMenuEnglish)
         {
-            drawCenteredText("Left-handed mode moves the",160,63,scale,COLOR_CARBON);
+            drawCenteredText("Left-handed mode moves the",160,63,scale,theme().ink);
             const std::string a="modifiers",b=" to the R and ZR buttons.";
             const float aw=measureTextWidthAtScale(a,scale),bw=measureTextWidthAtScale(b,scale),x=(320-aw-bw)*0.5f;
-            drawText(a.c_str(),x,81,scale,C2D_Color32(184,94,47,255));
-            drawText(b.c_str(),x+aw,81,scale,COLOR_CARBON);
-            drawCenteredText("ENTER and BACKSPACE become",160,99,scale,COLOR_CARBON);
-            drawCenteredText("L and ZL, respectively.",160,117,scale,COLOR_CARBON);
+            drawText(a.c_str(),x,81,scale,themed(C2D_Color32(184,94,47,255),C2D_Color32(239,169,108,255)));
+            drawText(b.c_str(),x+aw,81,scale,theme().ink);
+            drawCenteredText("ENTER and BACKSPACE become",160,99,scale,theme().ink);
+            drawCenteredText("L and ZL, respectively.",160,117,scale,theme().ink);
         }
         else
         {
-            drawCenteredText("El modo zurdo permite mover los",160,63,scale,COLOR_CARBON);
+            drawCenteredText("El modo zurdo permite mover los",160,63,scale,theme().ink);
             const std::string a="modificadores",b=" hacia los botones R y ZR.";
             const float aw=measureTextWidthAtScale(a,scale),bw=measureTextWidthAtScale(b,scale),x=(320-aw-bw)*0.5f;
-            drawText(a.c_str(),x,81,scale,C2D_Color32(184,94,47,255));
-            drawText(b.c_str(),x+aw,81,scale,COLOR_CARBON);
-            drawCenteredText("ENTER y RETROCEDER pasan a ser",160,99,scale,COLOR_CARBON);
-            drawCenteredText("L y ZL, respectivamente.",160,117,scale,COLOR_CARBON);
+            drawText(a.c_str(),x,81,scale,themed(C2D_Color32(184,94,47,255),C2D_Color32(239,169,108,255)));
+            drawText(b.c_str(),x+aw,81,scale,theme().ink);
+            drawCenteredText("ENTER y RETROCEDER pasan a ser",160,99,scale,theme().ink);
+            drawCenteredText("L y ZL, respectivamente.",160,117,scale,theme().ink);
         }
         for(int i=0;i<2;++i)
         {
@@ -6811,14 +6895,14 @@ namespace
                     i==(leftHanded?0:1),0.46f);
             if(i==handednessFocus)
             {
-                const u32 border=C2D_Color32(67,90,70,255);
+                const u32 border=theme().focusBorder;
                 C2D_DrawRectSolid(x-1,163,0.95f,139,1,border);
                 C2D_DrawRectSolid(x-1,199,0.95f,139,1,border);
                 C2D_DrawRectSolid(x-1,164,0.95f,1,35,border);
                 C2D_DrawRectSolid(x+137,164,0.95f,1,35,border);
             }
         }
-        drawCenteredText(uiText("A: seleccionar   B: volver"),160,222,NAVIGATION_HINT_SCALE,COLOR_LAURA);
+        drawCenteredText(uiText("A: seleccionar   B: volver"),160,222,NAVIGATION_HINT_SCALE,theme().hint);
     }
 
     void drawHandednessImage(bool left,float x)
@@ -6883,6 +6967,12 @@ namespace
             persistLanguage(mainMenuEnglish);
             settingsTouchArmed=-1;
         }
+        else if(selection==1)
+        {
+            darkMode=!darkMode;
+            writeAtomicTextFile(THEME_PATH,darkMode?"DARK":"LIGHT");
+            settingsTouchArmed=-1;
+        }
         else if(selection==2) setHandednessOpen(true);
     }
 
@@ -6943,17 +7033,19 @@ namespace
 
     void drawManualToken(const std::string& token,float x,float y,float scale,const ManualRun& run)
     {
-        if(run.italic) drawItalicText(token.c_str(),x,y,scale,run.color,0.88f);
-        else drawText(token.c_str(),x,y,scale,run.color,0.88f);
+        const u32 ink=run.color==COLOR_CARBON?theme().ink:run.color==COLOR_LAURA?theme().hint:
+            run.color==COLOR_NARANJA?themed(COLOR_NARANJA,C2D_Color32(239,169,108,255)):run.color;
+        if(run.italic) drawItalicText(token.c_str(),x,y,scale,ink,0.88f);
+        else drawText(token.c_str(),x,y,scale,ink,0.88f);
         if(run.bold)
         {
-            if(run.italic) drawItalicText(token.c_str(),x+0.38f,y,scale,run.color,0.89f);
-            else drawText(token.c_str(),x+0.38f,y,scale,run.color,0.89f);
+            if(run.italic) drawItalicText(token.c_str(),x+0.38f,y,scale,ink,0.89f);
+            else drawText(token.c_str(),x+0.38f,y,scale,ink,0.89f);
         }
         if(run.underline)
         {
             const float width=measureTextWidthAtScale(token,scale);
-            C2D_DrawRectSolid(x,y+11.5f,0.90f,std::max(1.0f,width),1.2f,run.color);
+            C2D_DrawRectSolid(x,y+11.5f,0.90f,std::max(1.0f,width),1.2f,ink);
         }
     }
 
@@ -7130,7 +7222,7 @@ namespace
                     static_cast<u8>(115+glow/8),255);
                 C2D_DrawRectSolid(x+2.0f,y+2.0f,0.85f,w-4.0f,h-4.0f,green);
             }
-            drawSpecialTextInRect(label,x,y,w,h,0.54f,COLOR_CARBON);
+            drawSpecialTextInRect(label,x,y,w,h,0.54f,theme().ink);
         };
         if(hasPrevious)
             drawNavigationButton(leftX,mainMenuEnglish?"Previous":"Anterior",selection==0);
@@ -7161,9 +7253,9 @@ namespace
         }
         if(!diagramImageReady)
         {
-            C2D_DrawRectSolid(12,12,0.20f,376,216,COLOR_PAPEL);
+            C2D_DrawRectSolid(12,12,0.20f,376,216,theme().paper);
             C2D_DrawRectSolid(12,12,0.21f,376,2,COLOR_LAURA);
-            drawText(uiText("No se pudo cargar el diagrama del manual."),24,110,0.36f,COLOR_SECUNDARIO,0.90f);
+            drawText(uiText("No se pudo cargar el diagrama del manual."),24,110,0.36f,theme().secondary,0.90f);
         }
         if(fadeAlpha>0) C2D_DrawRectSolid(0,0,0.99f,400,240,C2D_Color32(0,0,0,fadeAlpha));
 
@@ -7223,7 +7315,7 @@ namespace
              };
         }
 
-        C2D_TargetClear(bottomScreen,COLOR_CREMA);
+        C2D_TargetClear(bottomScreen,theme().canvas);
         C2D_SceneBegin(bottomScreen);
         drawFullScreenPanel(0.20f);
         drawMenuBanner(mainMenuEnglish?"USER MANUAL":"MANUAL DEL USUARIO",8.0f,27.0f,0.48f);
@@ -7236,8 +7328,8 @@ namespace
         else if(manualPage+1>=manualTotalPages) manualPageActionSelection=0;
         drawPageNavigationButtons(manualPage,manualTotalPages,manualPageActionSelection);
         char pageLabel[32]; std::snprintf(pageLabel,sizeof(pageLabel),"%d/%d",manualPage+1,manualTotalPages);
-        drawCenteredTextInRect(pageLabel,140.0f,178.0f,40.0f,29.0f,0.47f,C2D_Color32(120,120,120,255),0.90f);
-        drawCenteredText(uiText("A: seleccionar   B: volver"),160.0f,217.0f,NAVIGATION_HINT_SCALE,COLOR_LAURA);
+        drawCenteredTextInRect(pageLabel,140.0f,178.0f,40.0f,29.0f,0.47f,themed(C2D_Color32(120,120,120,255),theme().secondary),0.90f);
+        drawCenteredText(uiText("A: seleccionar   B: volver"),160.0f,217.0f,NAVIGATION_HINT_SCALE,theme().hint);
 
         if(fadeAlpha>0) C2D_DrawRectSolid(0,0,1.0f,320,240,C2D_Color32(0,0,0,fadeAlpha));
     }
@@ -7247,27 +7339,27 @@ namespace
         drawFullScreenPanel(0.20f);
         drawMenuBanner(saveAsTitle?(mainMenuEnglish?"SAVE AS":"GUARDAR COMO"):(mainMenuEnglish?"SAVE":"GUARDAR"),RIGHT_BANNER_Y,RIGHT_BANNER_H,RIGHT_BANNER_SCALE,0.94f);
         drawBannerCloseButton(RIGHT_BANNER_Y,RIGHT_BANNER_H,0.99f);
-        drawBoldText(mainMenuEnglish?"FILE NAME":"NOMBRE DEL ARCHIVO",20,54,0.42f,COLOR_CARBON,0.98f);
-        const u32 border=savePanelFocus==0?C2D_Color32(67,90,70,255):COLOR_INFO_BORDE;
+        drawBoldText(mainMenuEnglish?"FILE NAME":"NOMBRE DEL ARCHIVO",20,54,0.42f,theme().ink,0.98f);
+        const u32 border=savePanelFocus==0?theme().focusBorder:theme().infoBorder;
         C2D_DrawRectSolid(18,72,0.95f,284,30,border);
-        C2D_DrawRectSolid(20,74,0.96f,280,26,savePanelFocus==0?actionFocusFace():COLOR_BLANCO);
+        C2D_DrawRectSolid(20,74,0.96f,280,26,savePanelFocus==0?actionFocusFace():theme().field);
         const std::string field=saveStem.empty()?(mainMenuEnglish?"Tap to enter file name":"Toca para escribir el nombre"):saveStem;
         const float fieldScale=0.46f*std::min(1.0f,270.0f/std::max(1.0f,measureTextWidthAtScale(field,0.46f)));
-        drawLeftCenteredTextInRect(field.c_str(),18,72,284,30,fieldScale,saveStem.empty()?COLOR_LAURA:COLOR_CARBON,7,0.98f);
+        drawLeftCenteredTextInRect(field.c_str(),18,72,284,30,fieldScale,saveStem.empty()?theme().hint:theme().ink,7,0.98f);
         drawKey({92,121,62,23},".RTF",!saveAsText,0.46f);
         drawKey({166,121,62,23},".TXT",saveAsText,0.46f);
         if(savePanelFocus==1 || savePanelFocus==2)
         {
             const float x=savePanelFocus==1?90:164;
-            C2D_DrawRectSolid(x,119,0.995f,66,2,COLOR_CARBON);
-            C2D_DrawRectSolid(x,144,0.995f,66,2,COLOR_CARBON);
-            C2D_DrawRectSolid(x,119,0.995f,2,27,COLOR_CARBON);
-            C2D_DrawRectSolid(x+64,119,0.995f,2,27,COLOR_CARBON);
+            C2D_DrawRectSolid(x,119,0.995f,66,2,theme().ink);
+            C2D_DrawRectSolid(x,144,0.995f,66,2,theme().ink);
+            C2D_DrawRectSolid(x,119,0.995f,2,27,theme().ink);
+            C2D_DrawRectSolid(x+64,119,0.995f,2,27,theme().ink);
         }
-        if(mainMenuNotice) drawCenteredText(mainMenuEnglish?"Invalid or protected file name":"Nombre de archivo no válido o protegido",160,154,0.38f,C2D_Color32(190,82,82,255),0.99f);
+        if(mainMenuNotice) drawCenteredText(mainMenuEnglish?"Invalid or protected file name":"Nombre de archivo no válido o protegido",160,154,0.38f,themed(C2D_Color32(190,82,82,255),C2D_Color32(235,130,130,255)),0.99f);
         drawActionButton(18,178,137,29,mainMenuEnglish?"CANCEL":"CANCELAR",savePanelFocus==3,true,0.98f);
         drawActionButton(165,178,137,29,mainMenuEnglish?"SAVE":"GUARDAR",savePanelFocus==4,true,0.98f);
-        drawCenteredText(uiText("A: seleccionar   B: volver"),160,222,NAVIGATION_HINT_SCALE,COLOR_LAURA,0.99f);
+        drawCenteredText(uiText("A: seleccionar   B: volver"),160,222,NAVIGATION_HINT_SCALE,theme().hint,0.99f);
     }
 
     // Both document and screenshot confirmations use the same bold filename.
@@ -7275,7 +7367,7 @@ namespace
     {
         const float scale=std::min(0.52f,283.45f/std::max(1.0f,measureTextWidthAtScale(name,0.52f))*0.52f);
         const float width=measureTextWidthAtScale(name,scale)+0.55f;
-        drawBoldText(name.c_str(),160.0f-width*0.5f,y,scale,COLOR_CARBON,0.99f);
+        drawBoldText(name.c_str(),160.0f-width*0.5f,y,scale,theme().ink,0.99f);
     }
 
     void drawSaveNameConfirmation()
@@ -7287,28 +7379,28 @@ namespace
         drawConfirmationFileName(pendingSaveName,(saveTextWarning||saveNameExists)?48.0f:62.0f);
         if(saveTextWarning)
         {
-            drawCenteredText(mainMenuEnglish?"The saved document will contain":"El documento guardado sólo",160,76,0.46f,COLOR_CARBON,0.99f);
-            drawCenteredText(mainMenuEnglish?"only the text and will lose its formatting.":"contendrá el texto y perderá su formato.",160,94,0.46f,COLOR_CARBON,0.99f);
-            drawCenteredText(mainMenuEnglish?"Do you want to continue?":"¿Quieres continuar?",160,112,0.46f,COLOR_CARBON,0.99f);
+            drawCenteredText(mainMenuEnglish?"The saved document will contain":"El documento guardado sólo",160,76,0.46f,theme().ink,0.99f);
+            drawCenteredText(mainMenuEnglish?"only the text and will lose its formatting.":"contendrá el texto y perderá su formato.",160,94,0.46f,theme().ink,0.99f);
+            drawCenteredText(mainMenuEnglish?"Do you want to continue?":"¿Quieres continuar?",160,112,0.46f,theme().ink,0.99f);
         }
         else if(saveNameExists)
         {
-            drawCenteredText(mainMenuEnglish?"A file with this name already exists.":"Ya existe un archivo con este nombre.",160,76,0.43f,COLOR_CARBON,0.99f);
-            drawCenteredText(mainMenuEnglish?"Its previous contents will be replaced.":"Su contenido anterior será reemplazado.",160,94,0.43f,COLOR_CARBON,0.99f);
-            drawCenteredText(mainMenuEnglish?"Is this correct?":"¿Está correcto?",160,112,0.43f,COLOR_CARBON,0.99f);
+            drawCenteredText(mainMenuEnglish?"A file with this name already exists.":"Ya existe un archivo con este nombre.",160,76,0.43f,theme().ink,0.99f);
+            drawCenteredText(mainMenuEnglish?"Its previous contents will be replaced.":"Su contenido anterior será reemplazado.",160,94,0.43f,theme().ink,0.99f);
+            drawCenteredText(mainMenuEnglish?"Is this correct?":"¿Está correcto?",160,112,0.43f,theme().ink,0.99f);
         }
-        else drawCenteredText(mainMenuEnglish?"Is this correct?":"¿Está correcto?",160,100,0.48f,COLOR_CARBON,0.99f);
+        else drawCenteredText(mainMenuEnglish?"Is this correct?":"¿Está correcto?",160,100,0.48f,theme().ink,0.99f);
         const float yesX=57.0f,noX=191.0f,buttonY=142.5f;
         const u32 yesColor=saveNameSelection==0?C2D_Color32(70+glow/5,150+glow/3,91+glow/4,255):C2D_Color32(78,145,94,255);
         const u32 noColor=saveNameSelection==1?C2D_Color32(190+glow/4,68+glow/6,68+glow/6,255):C2D_Color32(190,82,82,255);
         drawRaisedButton(yesX,buttonY,72.0f,35.0f,uiText("Sí"),yesColor,COLOR_BLANCO,0.50f,0.995f,true);
         drawRaisedButton(noX,buttonY,72.0f,35.0f,uiText("No"),noColor,COLOR_BLANCO,0.50f,0.995f,true);
         const float selectedX=saveNameSelection==0?yesX:noX;
-        C2D_DrawRectSolid(selectedX-3,buttonY-3,0.99985f,78,2,COLOR_CARBON);
-        C2D_DrawRectSolid(selectedX-3,buttonY+36,0.99985f,78,2,COLOR_CARBON);
-        C2D_DrawRectSolid(selectedX-3,buttonY-3,0.99985f,2,41,COLOR_CARBON);
-        C2D_DrawRectSolid(selectedX+73,buttonY-3,0.99985f,2,41,COLOR_CARBON);
-        drawCenteredText(uiText("A: confirmar     B: cancelar"),160,212,NAVIGATION_HINT_SCALE,COLOR_LAURA,0.99f);
+        C2D_DrawRectSolid(selectedX-3,buttonY-3,0.99985f,78,2,theme().ink);
+        C2D_DrawRectSolid(selectedX-3,buttonY+36,0.99985f,78,2,theme().ink);
+        C2D_DrawRectSolid(selectedX-3,buttonY-3,0.99985f,2,41,theme().ink);
+        C2D_DrawRectSolid(selectedX+73,buttonY-3,0.99985f,2,41,theme().ink);
+        drawCenteredText(uiText("A: confirmar     B: cancelar"),160,212,NAVIGATION_HINT_SCALE,theme().hint,0.99f);
     }
 
     void drawManualScreen(u64 now)
@@ -7369,7 +7461,7 @@ namespace
     void drawAboutFlow(const std::vector<std::vector<ManualRun>>& paragraphs)
     {
         constexpr float left=20,right=300,top=58,bottom=174,scale=0.56f;
-        TextStyle style; style.family=FONT_SPECIAL;
+        TextStyle style; style.family=FONT_SPECIAL; style.color=theme().ink;
         struct Line { std::string text; float ascent,descent; bool paragraphStart; };
         std::vector<Line> lines;
         for(const auto& paragraph:paragraphs)
@@ -7490,7 +7582,7 @@ namespace
             };
         }
 
-        C2D_TargetClear(bottomScreen,COLOR_CREMA);
+        C2D_TargetClear(bottomScreen,theme().canvas);
         C2D_SceneBegin(bottomScreen);
         drawFullScreenPanel(0.20f);
         drawMenuBanner("",8.0f,27.0f,0.44f);
@@ -7500,8 +7592,8 @@ namespace
         aboutPage=std::max(0,std::min(aboutPage,aboutTotalPages-1));
         drawPageNavigationButtons(aboutPage,aboutTotalPages,aboutPageActionSelection,true);
         char pageLabel[32]; std::snprintf(pageLabel,sizeof(pageLabel),"%d/%d",aboutPage+1,aboutTotalPages);
-        drawSpecialTextInRect(pageLabel,140.0f,178.0f,40.0f,29.0f,0.47f,C2D_Color32(120,120,120,255));
-        drawSpecialTextInRect(uiText("B: volver"),80,211,160,24,NAVIGATION_HINT_SCALE+0.12f,COLOR_LAURA);
+        drawSpecialTextInRect(pageLabel,140.0f,178.0f,40.0f,29.0f,0.47f,themed(C2D_Color32(120,120,120,255),theme().secondary));
+        drawSpecialTextInRect(uiText("B: volver"),80,211,160,24,NAVIGATION_HINT_SCALE+0.12f,theme().hint);
 
         // El velo cubre toda la pantalla inferior, incluida la tecla circular,
         // durante la entrada y salida para que nada permanezca visible.
@@ -7588,7 +7680,7 @@ namespace
         {
             drawMenuBanner(uiText("CONFIRMAR"),RIGHT_BANNER_Y,RIGHT_BANNER_H,RIGHT_BANNER_SCALE,0.98f);
             drawConfirmationFileName(captureName,62.0f);
-            drawCenteredText(mainMenuEnglish?"Is this correct?":"¿Está correcto?",160,100,0.48f,COLOR_CARBON,0.99f);
+            drawCenteredText(mainMenuEnglish?"Is this correct?":"¿Está correcto?",160,100,0.48f,theme().ink,0.99f);
             const float pulse=0.5f+0.5f*std::sin(static_cast<float>(osGetTime()%1200)*6.2831853f/1200.0f);
             const u8 glow=static_cast<u8>(35.0f+70.0f*pulse);
             const float x=captureSelection==0?57.0f:191.0f;
@@ -7596,11 +7688,11 @@ namespace
             const u32 no=captureSelection==1?C2D_Color32(190+glow/4,68+glow/6,68+glow/6,255):C2D_Color32(190,82,82,255);
             drawRaisedButton(57,142.5f,72,35,uiText("Sí"),yes,COLOR_BLANCO,0.50f,0.995f,true);
             drawRaisedButton(191,142.5f,72,35,uiText("No"),no,COLOR_BLANCO,0.50f,0.995f,true);
-            C2D_DrawRectSolid(x-3,139.5f,0.99985f,78,2,COLOR_CARBON);
-            C2D_DrawRectSolid(x-3,178.5f,0.99985f,78,2,COLOR_CARBON);
-            C2D_DrawRectSolid(x-3,139.5f,0.99985f,2,41,COLOR_CARBON);
-            C2D_DrawRectSolid(x+73,139.5f,0.99985f,2,41,COLOR_CARBON);
-            drawCenteredText(uiText("A: confirmar     B: cancelar"),160,212,NAVIGATION_HINT_SCALE,COLOR_LAURA,0.99f);
+            C2D_DrawRectSolid(x-3,139.5f,0.99985f,78,2,theme().ink);
+            C2D_DrawRectSolid(x-3,178.5f,0.99985f,78,2,theme().ink);
+            C2D_DrawRectSolid(x-3,139.5f,0.99985f,2,41,theme().ink);
+            C2D_DrawRectSolid(x+73,139.5f,0.99985f,2,41,theme().ink);
+            drawCenteredText(uiText("A: confirmar     B: cancelar"),160,212,NAVIGATION_HINT_SCALE,theme().hint,0.99f);
         }
         else
         {
@@ -7626,17 +7718,17 @@ namespace
                 line1=mainMenuEnglish?"Could not save screenshot.":"No se pudo guardar la captura.";
                 line2=mainMenuEnglish?"Check the SD card.":"Comprueba la tarjeta SD.";
             }
-            drawCenteredText(line1,160,60,0.48f,COLOR_CARBON,0.99f);
-            drawCenteredText(line2,160,83,0.48f,COLOR_CARBON,0.99f);
-            if(line3[0])drawCenteredText(line3,160,106,0.48f,COLOR_CARBON,0.99f);
+            drawCenteredText(line1,160,60,0.48f,theme().ink,0.99f);
+            drawCenteredText(line2,160,83,0.48f,theme().ink,0.99f);
+            if(line3[0])drawCenteredText(line3,160,106,0.48f,theme().ink,0.99f);
             drawRaisedButton(105,143,110,35,mainMenuEnglish?"OK":"Aceptar",C2D_Color32(78,145,94,255),COLOR_BLANCO,0.50f,0.995f);
         }
     }
     void drawEmptySaveNotice()
     {
         drawFullScreenPanel(0.96f);
-        drawCenteredText(mainMenuEnglish?"You cannot enter":"No puedes introducir",160,105,0.50f,COLOR_CARBON,0.99f);
-        drawCenteredText(mainMenuEnglish?"an empty file name.":"un nombre vacío.",160,123,0.50f,COLOR_CARBON,0.99f);
+        drawCenteredText(mainMenuEnglish?"You cannot enter":"No puedes introducir",160,105,0.50f,theme().ink,0.99f);
+        drawCenteredText(mainMenuEnglish?"an empty file name.":"un nombre vacío.",160,123,0.50f,theme().ink,0.99f);
     }
 
     void syncConfirmationSlide(u64 now)
@@ -7698,7 +7790,7 @@ namespace
                     {
                         clipBottomRegion(confirmRight,formatBottom,searchLeft,mainTop);
                         drawWordViewer(); drawKeyboard(shift,alt);
-                        if(capsLock) drawText(uiText("MAY"),283,64,0.30f,COLOR_LAURA);
+                        if(capsLock) drawText(uiText("MAY"),283,64,0.30f,theme().hint);
                     }
                 }
             }
@@ -7759,7 +7851,7 @@ namespace
             return;
         }
 
-        C2D_TargetClear(topScreen,fileBrowserOpen?COLOR_PAPEL:COLOR_CREMA);
+        C2D_TargetClear(topScreen,fileBrowserOpen?theme().paper:theme().canvas);
         C2D_SceneBegin(topScreen);
 
         if(fileBrowserOpen || browserSlide.value(osGetTime())>0.0f)
@@ -7790,7 +7882,7 @@ namespace
                     // fotograma no debe dibujarlas antes de ocultarlas.
                     if(hudVisible) drawInfoBars();
                     const u8 coverAlpha=static_cast<u8>((infoFadeElapsed*255)/INFO_FADE_DURATION);
-                    const u32 veil=C2D_Color32(247,245,238,coverAlpha);
+                    const u32 veil=withAlpha(theme().canvas,coverAlpha);
                     C2D_DrawRectSolid(0,0,1.0f,400,16,veil);
                     C2D_DrawRectSolid(0,228,1.0f,400,12,veil);
                 }
@@ -7798,7 +7890,7 @@ namespace
                 {
                     if(hudVisible) drawInfoBars();
                     const u8 coverAlpha=static_cast<u8>(255-(infoFadeElapsed*255)/INFO_FADE_DURATION);
-                    const u32 veil=C2D_Color32(247,245,238,coverAlpha);
+                    const u32 veil=withAlpha(theme().canvas,coverAlpha);
                     C2D_DrawRectSolid(0,0,1.0f,400,16,veil);
                     C2D_DrawRectSolid(0,228,1.0f,400,12,veil);
                 }
@@ -7822,7 +7914,7 @@ namespace
         if(menuFadeAlpha>0)
             C2D_DrawRectSolid(0,0,1.0f,400,240,C2D_Color32(0,0,0,menuFadeAlpha));
 
-        C2D_TargetClear(bottomScreen,fileBrowserOpen?COLOR_PAPEL:COLOR_CREMA);
+        C2D_TargetClear(bottomScreen,fileBrowserOpen?theme().paper:theme().canvas);
         C2D_SceneBegin(bottomScreen);
 
         drawBottomScreen(shift,alt);
@@ -8537,8 +8629,16 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
     }
     // Existing installations keep their valid language preference; only
     // missing/invalid configuration starts the first-run language selector.
+    darkMode=false;
     if(!validLanguage && !runInitialLanguageSelection())
     { releaseEditorResources(); return false; }
+    if(FILE* savedTheme=std::fopen(THEME_PATH,"rb"))
+    {
+        char value[8]={0};
+        const std::size_t n=std::fread(value,1,sizeof(value)-1,savedTheme);
+        std::fclose(savedTheme);
+        darkMode=std::string(value,n)=="DARK";
+    }
     mainMenuNotice=false;
     confirmationAction=0;
     confirmationSelection=1;
@@ -8736,7 +8836,7 @@ void Editor_Run()
                     if(pressed&KEY_B) { setSettingsOpen(false); suppressBUndoUntilRelease=true; }
                     else if(pressed&(KEY_UP|KEY_DOWN))
                     {
-                        settingsFocus=settingsFocus==0?2:0;
+                        settingsFocus=std::max(0,std::min(2,settingsFocus+((pressed&KEY_UP)?-1:1)));
                         settingsTouchArmed=-1;
                     }
                     else if(pressed&KEY_A) activateSettings(settingsFocus);
@@ -8746,7 +8846,7 @@ void Editor_Run()
                         if(t.px>=284 && t.px<=310 && t.py>=13 && t.py<=42) setSettingsOpen(false);
                         else if(t.px>=20 && t.px<=300)
                         {
-                            const int target=t.py>=65 && t.py<=100?0:t.py>=163 && t.py<=198?2:-1;
+                            const int target=t.py>=65 && t.py<=100?0:t.py>=114 && t.py<=149?1:t.py>=163 && t.py<=198?2:-1;
                             if(target>=0)
                             {
                                 if(settingsFocus==target && settingsTouchArmed==target) activateSettings(target);
