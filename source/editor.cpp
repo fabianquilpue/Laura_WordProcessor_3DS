@@ -252,6 +252,9 @@ namespace
     bool formatMenuOpen = false;
     bool mainMenuOpen = false;
     bool saveNameExists=false;
+    bool savePanelOpen=false,saveAsTitle=false,saveAsText=false,saveTextWarning=false;
+    int savePanelFocus=0;
+    std::string saveStem;
     bool mainMenuEnglish = false;
     int mainMenuSelection = 0;
     bool mainMenuNotice = false;
@@ -300,7 +303,7 @@ namespace
         }
         void snap(bool open) { from=to=open?1.0f:0.0f; start=0; duration=1; }
     };
-    MenuSlide startSlide,formatSlide,searchSlide,confirmSlide,browserSlide;
+    MenuSlide startSlide,formatSlide,searchSlide,confirmSlide,browserSlide,savePanelSlide;
     int pendingConfirmationChoice=-2; // -2: none, -1: cancel, 0: yes, 1: no
     void beginConfirmationClose(int choice)
     {
@@ -5480,79 +5483,114 @@ namespace
         fileBrowserAction=0;
     }
 
-    bool beginSaveAs()
+    bool beginSaveAs(bool asTitle=true)
     {
         if(!ensureDocumentDirectory())
         {
             fileBrowserMessage="No se pudo acceder a la carpeta Laura";
-            mainMenuNotice=true;
-            return false;
+            mainMenuNotice=true; return false;
         }
-        SwkbdState keyboardState;
-        char input[64]={0};
+        saveAsTitle=asTitle; saveAsText=plainTextMode; saveStem.clear();
+        if(!currentFilePath.empty())
+        {
+            const std::string name=currentFilePath.substr(currentFilePath.find_last_of('/')+1);
+            if(name.size()>4) saveStem=name.substr(0,name.size()-4);
+        }
+        savePanelOpen=true; savePanelFocus=0;
+        saveTextWarning=false; mainMenuNotice=false;
+        savePanelSlide.set(true,osGetTime(),240);
+        menuTouchLatch=(hidKeysHeld()&KEY_TOUCH)!=0;
+        return true;
+    }
+    void editSaveStem()
+    {
+        SwkbdState keyboardState; char input[192]={0};
         swkbdInit(&keyboardState,SWKBD_TYPE_NORMAL,2,48);
         swkbdSetButton(&keyboardState,SWKBD_BUTTON_LEFT,mainMenuEnglish?"Cancel":"Cancelar",false);
         swkbdSetButton(&keyboardState,SWKBD_BUTTON_RIGHT,mainMenuEnglish?"OK":"Aceptar",true);
         swkbdSetHintText(&keyboardState,uiText("Nombre del archivo"));
         swkbdSetValidation(&keyboardState,SWKBD_ANYTHING,0,0);
-        const SwkbdButton result=swkbdInputText(&keyboardState,input,sizeof(input));
-        menuTouchLatch=(hidKeysHeld()&KEY_TOUCH)!=0;
-        activeTouchKey=-1; nextRepeatTime=0;
-        if(result!=SWKBD_BUTTON_CONFIRM) return false;
-        std::string name=input;
+        if(!saveStem.empty()) swkbdSetInitialText(&keyboardState,saveStem.c_str());
+        const auto result=swkbdInputText(&keyboardState,input,sizeof(input));
+        menuTouchLatch=(hidKeysHeld()&KEY_TOUCH)!=0; activeTouchKey=-1; nextRepeatTime=0;
+        if(result==SWKBD_BUTTON_CONFIRM) saveStem=input;
+    }
+    void requestSaveConfirmation()
+    {
+        std::string name=saveStem;
         while(!name.empty() && std::isspace(static_cast<unsigned char>(name.front()))) name.erase(name.begin());
         while(!name.empty() && std::isspace(static_cast<unsigned char>(name.back()))) name.pop_back();
+        if(name.size()>=4)
+        {
+            std::string extension=name.substr(name.size()-4);
+            std::transform(extension.begin(),extension.end(),extension.begin(),[](unsigned char c){return static_cast<char>(std::tolower(c));});
+            if(extension==".rtf" || extension==".txt") name.resize(name.size()-4);
+        }
         if(name.empty())
         {
-            mainMenuNotice=false;
-            emptySaveNotice=true;
-            emptySaveNoticeStart=osGetTime();
-            confirmSlide.set(true,emptySaveNoticeStart,EMPTY_SAVE_SLIDE_IN_MS);
-            return false;
+            emptySaveNotice=true; emptySaveNoticeStart=osGetTime();
+            confirmSlide.set(true,emptySaveNoticeStart,EMPTY_SAVE_SLIDE_IN_MS); return;
         }
         for(char& ch:name)
             if(ch=='/' || ch=='\\' || ch==':' || ch=='*' || ch=='?' || ch=='"' || ch=='<' || ch=='>' || ch=='|') ch='_';
-        std::string lower=name;
-        std::transform(lower.begin(),lower.end(),lower.begin(),[](unsigned char ch){return static_cast<char>(std::tolower(ch));});
-        if(lower.size()>=4 && lower.substr(lower.size()-4)==".rtf") name=name.substr(0,name.size()-4)+".rtf";
-        else name+=".rtf";
-        pendingSaveName=name;
-        const std::string path=std::string(DOCUMENT_DIRECTORY)+"/"+name;
-        saveNameExists=(access(path.c_str(),F_OK)==0);
-        saveNameSelection=1;
-        saveNameTouchArmed=-1;
-        saveNameConfirmationOpen=true;
-        saveNameJustOpened=true;
+        if(name.front()=='.') name.front()='_';
+        pendingSaveName=name+(saveAsText?".txt":".rtf");
+        if(!safeBrowserName(pendingSaveName))
+        {
+            fileBrowserMessage="Documento no disponible"; mainMenuNotice=true; return;
+        }
+        const std::string path=std::string(DOCUMENT_DIRECTORY)+"/"+pendingSaveName;
+        if(isProtectedLicensePath(path) || path==RECOVERY_PATH)
+        { fileBrowserMessage="Documento no disponible"; mainMenuNotice=true; return; }
+        saveNameExists=access(path.c_str(),F_OK)==0;
+        saveNameSelection=1; saveNameTouchArmed=-1;
+        saveTextWarning=false; saveNameConfirmationOpen=true; saveNameJustOpened=true;
         mainMenuNotice=false;
-        return true;
+        confirmSlide.set(true,osGetTime(),240);
+    }
+    void cancelSavePanel()
+    {
+        savePanelOpen=false; savePanelSlide.set(false,osGetTime(),200);
+        saveStem.clear(); mainMenuNotice=false;
+        menuTouchLatch=(hidKeysHeld()&KEY_TOUCH)!=0;
+    }
+    void activateSavePanel(int action)
+    {
+        savePanelFocus=action;
+        if(action==0) editSaveStem();
+        else if(action==1 || action==2) saveAsText=action==2;
+        else if(action==3) cancelSavePanel();
+        else if(action==4) requestSaveConfirmation();
     }
 
     void finishSaveName(bool confirmed)
     {
         if(!confirmed)
         {
-            saveNameConfirmationOpen=false;
-            pendingSaveName.clear();
-            saveNameTouchArmed=-1;
+            saveNameConfirmationOpen=false; saveTextWarning=false;
+            pendingSaveName.clear(); saveNameTouchArmed=-1;
             saveNameJustOpened=false; saveNameExists=false;
             menuTouchLatch=(hidKeysHeld()&KEY_TOUCH)!=0;
-            mainMenuOpen=true;
             return;
         }
         const std::string path=std::string(DOCUMENT_DIRECTORY)+"/"+pendingSaveName;
         if(!saveNameExists && access(path.c_str(),F_OK)==0)
         {
-            saveNameExists=true; saveNameSelection=1; return;
+            saveNameExists=true; saveTextWarning=false; saveNameSelection=1;
+            saveNameJustOpened=true; confirmSlide.set(true,osGetTime(),240); return;
+        }
+        if(saveAsText && !saveTextWarning)
+        {
+            saveTextWarning=true; saveNameSelection=1; saveNameJustOpened=true;
+            confirmSlide.set(true,osGetTime(),240); return;
         }
         persistDocumentView();
         const bool saved=saveDocumentToPath(path);
-        saveNameConfirmationOpen=false;
-        pendingSaveName.clear();
-        saveNameTouchArmed=-1;
-        saveNameJustOpened=false;
-        saveNameExists=false;
-        mainMenuOpen=true;
-        mainMenuNotice=!saved;
+        saveNameConfirmationOpen=false; saveTextWarning=false;
+        pendingSaveName.clear(); saveNameTouchArmed=-1;
+        saveNameJustOpened=false; saveNameExists=false;
+        savePanelOpen=false; savePanelSlide.snap(false);
+        mainMenuOpen=true; mainMenuNotice=!saved;
         if(saved) showClipboardFeedback(ClipboardFeedback::DocumentSaved);
         menuTouchLatch=(hidKeysHeld()&KEY_TOUCH)!=0;
         if(saved && fileBrowserOpen) closeFileBrowser();
@@ -6521,12 +6559,38 @@ namespace
         if(fadeAlpha>0) C2D_DrawRectSolid(0,0,1.0f,320,240,C2D_Color32(0,0,0,fadeAlpha));
     }
 
+    void drawSavePanel()
+    {
+        drawFullScreenPanel(0.91f);
+        drawMenuBanner(saveAsTitle?(mainMenuEnglish?"SAVE AS":"GUARDAR COMO"):(mainMenuEnglish?"SAVE":"GUARDAR"),12,25,STANDARD_BANNER_SCALE,0.94f);
+        drawBoldText(mainMenuEnglish?"FILE NAME":"NOMBRE DEL ARCHIVO",20,54,0.42f,COLOR_CARBON,0.98f);
+        const u32 border=savePanelFocus==0?C2D_Color32(67,90,70,255):COLOR_INFO_BORDE;
+        C2D_DrawRectSolid(18,72,0.95f,284,30,border);
+        C2D_DrawRectSolid(20,74,0.96f,280,26,savePanelFocus==0?actionFocusFace():COLOR_BLANCO);
+        drawLeftCenteredTextInRect(saveStem.empty()?(mainMenuEnglish?"Tap to enter file name":"Toca para escribir el nombre"):saveStem.c_str(),18,72,284,30,0.46f,saveStem.empty()?COLOR_LAURA:COLOR_CARBON,7);
+        drawRaisedButton(92,121,62,23,".RTF",saveAsText?COLOR_TECLA:COLOR_LAURA,saveAsText?COLOR_CARBON:COLOR_BLANCO,0.46f,0.96f);
+        drawRaisedButton(166,121,62,23,".TXT",saveAsText?COLOR_LAURA:COLOR_TECLA,saveAsText?COLOR_BLANCO:COLOR_CARBON,0.46f,0.96f);
+        if(savePanelFocus==1 || savePanelFocus==2)
+        {
+            const float x=savePanelFocus==1?90:164;
+            C2D_DrawRectSolid(x,119,0.995f,66,2,COLOR_CARBON);
+            C2D_DrawRectSolid(x,144,0.995f,66,2,COLOR_CARBON);
+            C2D_DrawRectSolid(x,119,0.995f,2,27,COLOR_CARBON);
+            C2D_DrawRectSolid(x+64,119,0.995f,2,27,COLOR_CARBON);
+        }
+        drawActionButton(18,188,137,29,mainMenuEnglish?"CANCEL":"CANCELAR",savePanelFocus==3,true,0.98f);
+        drawActionButton(165,188,137,29,mainMenuEnglish?"SAVE":"GUARDAR",savePanelFocus==4,true,0.98f);
+        drawCenteredText(uiText("A: seleccionar   B: volver"),160,222,NAVIGATION_HINT_SCALE,COLOR_LAURA,0.99f);
+    }
+
     void drawSaveNameConfirmationTop()
     {
-        C2D_TargetClear(topScreen,COLOR_BLANCO); C2D_SceneBegin(topScreen);
-        drawRoundedBanner(uiText("NOMBRE DEL ARCHIVO"),28.0f,58.0f,344.0f,28.0f,0.44f,0.24f);
-        const float nameScale=std::min(0.56f,330.0f/std::max(1.0f,measureTextWidthAtScale(pendingSaveName,0.56f)));
-        drawCenteredText(pendingSaveName.c_str(),200,119,nameScale,COLOR_CARBON);
+        const float x=-400.0f*(1.0f-confirmSlide.value(osGetTime()));
+        if(x<=-400.0f) return;
+        C2D_DrawRectSolid(x,0,0.993f,400,240,COLOR_BLANCO);
+        const float width=std::max(1.0f,measureTextWidthAtScale(pendingSaveName,0.65f));
+        const float scale=0.65f*std::min(1.0f,370.0f/width);
+        drawCenteredTextInRect(pendingSaveName.c_str(),x,0,400,240,scale,COLOR_CARBON,0.997f);
     }
 
     void drawSaveNameConfirmation()
@@ -6534,13 +6598,20 @@ namespace
         const float pulse=0.5f+0.5f*std::sin(static_cast<float>(osGetTime()%1200)*6.2831853f/1200.0f);
         const u8 glow=static_cast<u8>(35.0f+70.0f*pulse);
         drawFullScreenPanel(0.96f);
-        drawCenteredText(saveNameExists?(mainMenuEnglish?"REPLACE FILE?":"¿REEMPLAZAR ARCHIVO?"):uiText("¿ESTÁ CORRECTO?"),160,23,0.52f,COLOR_LAURA,0.99f);
-        if(saveNameExists)
+        drawCenteredText(uiText("CONFIRMAR"),160,23,0.58f,COLOR_LAURA,0.99f);
+        if(saveTextWarning)
+        {
+            drawCenteredText(mainMenuEnglish?"The saved document will contain":"El documento guardado sólo",160,65,0.46f,COLOR_CARBON,0.99f);
+            drawCenteredText(mainMenuEnglish?"only the text and will lose its formatting.":"contendrá el texto y perderá su formato.",160,86,0.46f,COLOR_CARBON,0.99f);
+            drawCenteredText(mainMenuEnglish?"Do you want to continue?":"¿Quieres continuar?",160,107,0.46f,COLOR_CARBON,0.99f);
+        }
+        else if(saveNameExists)
         {
             drawCenteredText(mainMenuEnglish?"A file with this name already exists.":"Ya existe un archivo con este nombre.",160,68,0.43f,COLOR_CARBON,0.99f);
             drawCenteredText(mainMenuEnglish?"Its previous contents will be replaced.":"Su contenido anterior será reemplazado.",160,89,0.43f,COLOR_CARBON,0.99f);
-            drawCenteredText(mainMenuEnglish?"Do you want to continue?":"¿Deseas continuar?",160,110,0.43f,COLOR_CARBON,0.99f);
+            drawCenteredText(mainMenuEnglish?"Is this correct?":"¿Está correcto?",160,110,0.43f,COLOR_CARBON,0.99f);
         }
+        else drawCenteredText(mainMenuEnglish?"Is this correct?":"¿Está correcto?",160,100,0.48f,COLOR_CARBON,0.99f);
         const float yesX=57.0f,noX=191.0f,buttonY=142.5f;
         const u32 yesColor=saveNameSelection==0?C2D_Color32(70+glow/5,150+glow/3,91+glow/4,255):C2D_Color32(78,145,94,255);
         const u32 noColor=saveNameSelection==1?C2D_Color32(190+glow/4,68+glow/6,68+glow/6,255):C2D_Color32(190,82,82,255);
@@ -6946,6 +7017,12 @@ namespace
             clipBottomRegion(std::max(browserLeft,confirmRight),0,320,240);
             drawSlidingPanel(drawFileBrowser,browserLeft,0);
         }
+        const int saveLeft=static_cast<int>(std::round(320.0f*(1.0f-savePanelSlide.value(now))));
+        if(saveLeft<320 && confirmRight<320)
+        {
+            clipBottomRegion(std::max(saveLeft,confirmRight),0,320,240);
+            drawSlidingPanel(drawSavePanel,saveLeft,0);
+        }
         if(confirmRight>0 && confirmationVisible())
         {
             clipBottomRegion(0,0,confirmRight,240);
@@ -6971,16 +7048,6 @@ namespace
         if(aboutOpen)
         {
             drawAboutScreen(osGetTime());
-            C3D_FrameEnd(0);
-            return;
-        }
-
-        if(saveNameConfirmationOpen)
-        {
-            drawSaveNameConfirmationTop();
-            drawClipboardFeedback(osGetTime());
-            C2D_TargetClear(bottomScreen,COLOR_CREMA); C2D_SceneBegin(bottomScreen);
-            drawBottomScreen(shift,alt);
             C3D_FrameEnd(0);
             return;
         }
@@ -7035,6 +7102,7 @@ namespace
             }
             drawSizeIndicator(osGetTime());
         }
+        if(saveNameConfirmationOpen) drawSaveNameConfirmationTop();
         drawClipboardFeedback(osGetTime());
 
         const u64 fadeNow=osGetTime();
@@ -7210,7 +7278,7 @@ namespace
         }
         else if(selected==2)
         {
-            if(currentFilePath.empty()) beginSaveAs();
+            if(currentFilePath.empty()) beginSaveAs(false);
             else if(saveDocumentToPath(currentFilePath))
             {
                 mainMenuNotice=false;
@@ -7656,7 +7724,8 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
     activeTouchKey=-1;
     formatMenuOpen=false;
     mainMenuOpen=false;
-    startSlide.snap(false); formatSlide.snap(false); searchSlide.snap(false); confirmSlide.snap(false); browserSlide.snap(false); pendingConfirmationChoice=-2; searchReplaceOpen=false; menuTouchLatch=false;
+    startSlide.snap(false); formatSlide.snap(false); searchSlide.snap(false); confirmSlide.snap(false); browserSlide.snap(false); savePanelSlide.snap(false);
+    savePanelOpen=false; saveTextWarning=false; saveStem.clear(); plainTextMode=false; plainViewSize=12.0f; plainViewFamily=FONT_LIBERATION; plainListStyle=0; pendingConfirmationChoice=-2; searchReplaceOpen=false; menuTouchLatch=false;
     dropdownFadeFrom=dropdownFadeTo=0;
     aboutOpen=false;
     aboutPage=0;
@@ -7802,7 +7871,7 @@ void Editor_Run()
             {
                 emptySaveNotice=false;
                 confirmSlide.snap(false);
-                beginSaveAs();
+                savePanelFocus=0;
             }
             else if(elapsed>=EMPTY_SAVE_NOTICE_MS-EMPTY_SAVE_SLIDE_OUT_MS && confirmSlide.to!=0.0f)
                 confirmSlide.set(false,now,EMPTY_SAVE_SLIDE_OUT_MS);
@@ -8048,6 +8117,29 @@ void Editor_Run()
             }
             drawEditor(false,false);
             continue;
+        }
+
+        if(savePanelOpen || savePanelSlide.moving(now))
+        {
+            if(savePanelOpen && !savePanelSlide.moving(now))
+            {
+                if(pressed&KEY_B) cancelSavePanel();
+                else if(pressed&KEY_A) activateSavePanel(savePanelFocus);
+                else if(pressed&KEY_UP) savePanelFocus=savePanelFocus>=3?savePanelFocus-2:0;
+                else if(pressed&KEY_DOWN) savePanelFocus=savePanelFocus==0?(saveAsText?2:1):savePanelFocus<3?savePanelFocus+2:savePanelFocus;
+                else if(pressed&KEY_LEFT) { if(savePanelFocus==2 || savePanelFocus==4) --savePanelFocus; }
+                else if(pressed&KEY_RIGHT) { if(savePanelFocus==1 || savePanelFocus==3) ++savePanelFocus; }
+                else if(pressed&KEY_TOUCH)
+                {
+                    touchPosition t; hidTouchRead(&t);
+                    if(t.py>=72 && t.py<=102 && t.px>=18 && t.px<=302) activateSavePanel(0);
+                    else if(t.py>=121 && t.py<=144 && t.px>=92 && t.px<=154) activateSavePanel(1);
+                    else if(t.py>=121 && t.py<=144 && t.px>=166 && t.px<=228) activateSavePanel(2);
+                    else if(t.py>=188 && t.py<=217 && t.px>=18 && t.px<=155) activateSavePanel(3);
+                    else if(t.py>=188 && t.py<=217 && t.px>=165 && t.px<=302) activateSavePanel(4);
+                }
+            }
+            drawEditor(false,false); continue;
         }
 
         if(pressed&KEY_START)
