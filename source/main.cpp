@@ -113,11 +113,13 @@ namespace
 
     void drawLogo()
     {
-        if (splashSheet == nullptr)
+        if (splashSheet == nullptr || C2D_SpriteSheetCount(splashSheet)==0)
             return;
 
         const C2D_Image logo =
             C2D_SpriteSheetGetImage(splashSheet, 0);
+        if (!logo.subtex)
+            return;
 
         const float originalWidth =
             static_cast<float>(logo.subtex->width);
@@ -149,7 +151,7 @@ namespace
         );
     }
 
-    void drawWelcome(u64 elapsed, u8 blackAlpha)
+    u32 welcomeBreathingColor(u64 elapsed)
     {
         const float breathPhase =
             static_cast<float>(elapsed % BREATH_DURATION) /
@@ -161,12 +163,15 @@ namespace
         const float breathIntensity =
             0.025f + wave * 0.975f;
 
-        const u32 breathingColor = interpolateColor(
+        return interpolateColor(
             Editor_ThemeCanvas()&255,(Editor_ThemeCanvas()>>8)&255,(Editor_ThemeCanvas()>>16)&255,
             Editor_ThemeHint()&255,(Editor_ThemeHint()>>8)&255,(Editor_ThemeHint()>>16)&255,
             breathIntensity
         );
+    }
 
+    void drawWelcomeFrame(u32 breathingColor,u8 blackAlpha)
+    {
         C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
 
         C2D_TargetClear(topScreen, Editor_ThemeCanvas());
@@ -200,46 +205,14 @@ namespace
         C3D_FrameEnd(0);
     }
 
+    void drawWelcome(u64 elapsed,u8 blackAlpha)
+    {
+        drawWelcomeFrame(welcomeBreathingColor(elapsed),blackAlpha);
+    }
+
     void drawTransition(u8 blackAlpha)
     {
-        C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
-
-        C2D_TargetClear(topScreen, Editor_ThemeCanvas());
-        C2D_SceneBegin(topScreen);
-
-        drawLogo();
-
-        drawCenteredText(
-            &titleText, TOP_WIDTH, 120.0f, WELCOME_TITLE_SCALE, Editor_ThemeInk()
-        );
-
-        drawCenteredText(
-            &subtitleText, TOP_WIDTH, 171.0f, welcomeSubtitleScale, Editor_ThemeInk()
-        );
-
-        drawFadeOverlay(TOP_WIDTH, blackAlpha);
-        Editor_DrawCaptureFeedback();
-
-        C2D_TargetClear(bottomScreen, Editor_ThemeCanvas());
-        C2D_SceneBegin(bottomScreen);
-        drawWelcomeBottomFrame();
-
-        const float transitionWave=(std::sin(
-            static_cast<float>((osGetTime()%BREATH_DURATION))*6.28318530718f/
-            static_cast<float>(BREATH_DURATION))+1.0f)*0.5f;
-        const u32 transitionBreathingColor=interpolateColor(
-            Editor_ThemeCanvas()&255,(Editor_ThemeCanvas()>>8)&255,(Editor_ThemeCanvas()>>16)&255,
-            Editor_ThemeHint()&255,(Editor_ThemeHint()>>8)&255,(Editor_ThemeHint()>>16)&255,0.025f+transitionWave*0.975f
-        );
-        drawCenteredText(
-            &instructionText, BOTTOM_WIDTH,
-            (SCREEN_HEIGHT-30.0f*WELCOME_INSTRUCTION_SCALE)*0.5f,
-            WELCOME_INSTRUCTION_SCALE, transitionBreathingColor
-        );
-
-        drawFadeOverlay(BOTTOM_WIDTH, blackAlpha);
-
-        C3D_FrameEnd(0);
+        drawWelcomeFrame(welcomeBreathingColor(osGetTime()),blackAlpha);
     }
 
     void runWelcome()
