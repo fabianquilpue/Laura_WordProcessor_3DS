@@ -11,6 +11,9 @@ bool Editor_Init(
 );
 
 bool Editor_IsEnglish();
+u32 Editor_ThemeCanvas();
+u32 Editor_ThemeInk();
+u32 Editor_ThemeHint();
 void Editor_RejectCapture();
 void Editor_DrawCaptureFeedback();
 void Editor_Run();
