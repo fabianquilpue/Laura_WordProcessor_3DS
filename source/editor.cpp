@@ -2986,7 +2986,7 @@ namespace
             C2D_DrawText(
                 &t,C2D_WithColor,
                 r.x+(r.width-w)/2,r.y+(r.height-h)/2,
-                0.80f,scale,scale,labelColor==COLOR_CARBON?theme().ink:labelColor
+                0.80f,scale,scale,darkVisual() && active && !monochrome?COLOR_CARBON:labelColor==COLOR_CARBON?theme().ink:labelColor
             );
         }
     }
@@ -3344,7 +3344,7 @@ namespace
         const bool active=typingFamily==family;
         const bool focused=fontMenuSelection==family;
         drawSelectorButton(FONT_BUTTON_X,y,FONT_BUTTON_W,FONT_BUTTON_H,active,focused);
-        TextStyle style; style.family=family; style.color=active?COLOR_BLANCO:theme().ink;
+        TextStyle style; style.family=family; style.color=active?themed(COLOR_BLANCO,COLOR_CARBON):theme().ink;
         const std::string name=FONT_NAMES[family];
         float scale=0.83f,width=0.0f;
         for(std::size_t p=0;p<name.size();p=nextUTF8(name,p))
@@ -3387,7 +3387,7 @@ namespace
                 const bool active=i==current;
                 drawSelectorButton(x,y,GRID_BUTTON_W,GRID_BUTTON_H,active,i==focus);
                 const char* label=lists?listOptionLabel(i):styleOptionLabel(i);
-                const u32 color=active?COLOR_BLANCO:theme().ink;
+                const u32 color=active?themed(COLOR_BLANCO,plainTextMode?COLOR_BLANCO:COLOR_CARBON):theme().ink;
                 if(lists)
                     drawCenteredTextInRect(label,x,y,GRID_BUTTON_W,GRID_BUTTON_H,0.47f,color,0.96f);
                 else
@@ -4035,6 +4035,7 @@ namespace
                 i==5?0.46f:0.45f,i==5?COLOR_MODIFIER_FACE:COLOR_TECLA,theme().ink,plainTextMode && i==5
             );
 
+            const u32 glyphInk=darkVisual() && active?COLOR_CARBON:theme().ink;
             if(i<3)
             {
                 constexpr float scale=0.45f;
@@ -4052,15 +4053,15 @@ namespace
                 const float left=x+(43.0f-glyph.width)*0.5f;
                 const float tx=left-glyph.xOffset;
                 if(i==0)
-                    drawBoldText(label,tx-0.275f,ty,scale,theme().ink,0.80f);
+                    drawBoldText(label,tx-0.275f,ty,scale,glyphInk,0.80f);
                 else if(i==1)
                     // Existing italic renderer shears x by -0.22*y about its origin.
-                    drawItalicText(label,tx+0.22f*ascent*0.5f,ty,scale,theme().ink,0.80f);
+                    drawItalicText(label,tx+0.22f*ascent*0.5f,ty,scale,glyphInk,0.80f);
                 else
                 {
-                    drawText(label,tx,ty,scale,theme().ink,0.80f);
+                    drawText(label,tx,ty,scale,glyphInk,0.80f);
                     C2D_DrawRectSolid(left,std::round(baseline+1.5f),0.81f,
-                                      glyph.width,1.0f,theme().ink);
+                                      glyph.width,1.0f,glyphInk);
                 }
             }
             if(i==1 && typingFamily==FONT_SPECIAL && !hasSelection)
@@ -4068,7 +4069,7 @@ namespace
             if(i==3)
                 drawAlignmentIcon(x+11.0f,8.75f);
             else if(i==6)
-                drawCenteredTextInRect("¶",x,3.0f,43.0f,21.0f,0.56f,theme().ink,0.90f);
+                drawCenteredTextInRect("¶",x,3.0f,43.0f,21.0f,0.56f,glyphInk,0.90f);
             if(plainTextMode && i<5)
             {
                 const u64 elapsed=osGetTime()-plainRejectedAt;
@@ -4145,7 +4146,7 @@ namespace
         const bool raised=std::strcmp(label,"¿")==0 || std::strcmp(label,"¡")==0 ||
                           std::strcmp(label,"«")==0 || std::strcmp(label,"»")==0;
         const float ty=r.y+(r.height-textHeight)*0.5f-(raised?3.0f:(opening||closing)?1.0f:0.0f);
-        C2D_DrawText(&t,C2D_WithColor,tx,ty,0.80f,scale,scale,darkVisual()?(active||modifier?COLOR_BLANCO:labelColor==COLOR_CARBON?theme().ink:theme().secondary):labelColor);
+        C2D_DrawText(&t,C2D_WithColor,tx,ty,0.80f,scale,scale,darkVisual()?(active?COLOR_CARBON:modifier?COLOR_BLANCO:labelColor==COLOR_CARBON?theme().ink:theme().secondary):labelColor);
     }
 
     void drawEnterKey(bool shift,bool alt)
@@ -7222,7 +7223,7 @@ namespace
                     static_cast<u8>(115+glow/8),255);
                 C2D_DrawRectSolid(x+2.0f,y+2.0f,0.85f,w-4.0f,h-4.0f,green);
             }
-            drawSpecialTextInRect(label,x,y,w,h,0.54f,theme().ink);
+            drawSpecialTextInRect(label,x,y,w,h,0.54f,darkVisual() && active?COLOR_CARBON:theme().ink);
         };
         if(hasPrevious)
             drawNavigationButton(leftX,mainMenuEnglish?"Previous":"Anterior",selection==0);
@@ -7451,7 +7452,7 @@ namespace
 
     void drawAboutCentered(const std::string& text,float center,float y,float scale)
     {
-        TextStyle style; style.family=FONT_SPECIAL;
+        TextStyle style; style.family=FONT_SPECIAL; style.color=theme().ink;
         const float width=aboutTextWidth(text,style,scale);
         scale*=std::min(1.0f,376.0f/std::max(1.0f,width));
         const auto metrics=documentGlyphMetrics(style,"M",scale);
@@ -7527,7 +7528,7 @@ namespace
 
     void drawAboutPage(u8 fadeAlpha)
     {
-        C2D_TargetClear(topScreen,COLOR_CREMA);
+        C2D_TargetClear(topScreen,theme().canvas);
         C2D_SceneBegin(topScreen);
         if(aboutLogoSheet)
         {
@@ -8692,6 +8693,9 @@ bool Editor_IsEnglish()
 {
     return mainMenuEnglish;
 }
+u32 Editor_ThemeCanvas() { return theme().canvas; }
+u32 Editor_ThemeInk() { return theme().ink; }
+u32 Editor_ThemeHint() { return theme().hint; }
 
 void Editor_Run()
 {
