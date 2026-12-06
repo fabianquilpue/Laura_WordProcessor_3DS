@@ -36,13 +36,12 @@ namespace
     constexpr float INDENT_WIDTH = 12.0f;
     constexpr float TEXT_WIDTH = 310.0f;
     constexpr float TEXT_BOTTOM = 213.0f;
-    constexpr int VISIBLE_LINES = 15;
     constexpr int MAX_INDENT_LEVEL = 8;
     constexpr float MIN_FONT_SIZE = 8.0f, MAX_FONT_SIZE = 48.0f;
     constexpr float FONT_SIZE_STEPS[] = {8,9,10,11,12,14,16,18,20,24,28,36,48};
 
     constexpr float KEY_WIDTH = 25.0f, KEY_HEIGHT = 24.0f;
-    constexpr float KEY_GAP = 0.0f, KEY_START_X = 19.0f;
+    constexpr float KEY_START_X = 19.0f;
     constexpr float KEY_START_Y = 85.0f, KEY_ROW_STEP = 24.0f;
     constexpr float KEY_SPECIAL_X = KEY_START_X + 10.0f * KEY_WIDTH;
     constexpr float KEY_SPECIAL_WIDTH = 34.0f;
@@ -548,10 +547,9 @@ namespace
             {"Documento no disponible","Document unavailable"},{"El archivo TXT no es texto UTF-8 válido","The TXT file is not valid UTF-8 text"}
         };
         for(const Translation& item:translations)
-            if(std::string(spanish)==item.es) return item.en;
+            if(std::strcmp(spanish,item.es)==0) return item.en;
         return spanish;
     }
-    int saveNameTouchArmed = -1;
 
     constexpr const char* RECOVERY_PATH = "sdmc:/3ds/Laura/recovery.rtf";
     constexpr const char* RECOVERY_META_PATH = "sdmc:/3ds/Laura/recovery.meta";
@@ -592,8 +590,6 @@ namespace
 
     u64 nextNavigationRepeat = 0;
     u32 navigationKey = 0;
-    u32 verticalNavigationKey = 0;
-    u64 nextVerticalNavigationRepeat = 0;
     u64 cursorLastMoved = 0;
     u64 nextMenuNavigationRepeat = 0;
     u64 nextEnterRepeat = 0;
@@ -2710,35 +2706,57 @@ namespace
         const float baselineY=y+metrics.ascent;
         const float underlineY=std::round(baselineY+1.0f);
         const float thickness=std::max(1.0f,std::round(metrics.ascent*0.055f));
-        struct GlyphRun { std::size_t p; float left,right; TextStyle style; };
+        // Resolve visible colors once per glyph, reusing the contrast result
+        // for adjacent glyphs with the same stored ink and visible background.
+        // Never write these display-only colors back to characterStyles.
+        struct GlyphRun { std::size_t p; float left,right; TextStyle style; u32 background; };
         std::vector<GlyphRun> glyphs;
+        const bool dark=darkVisual();
+        const bool selected=!clean && hasSelection;
+        const std::size_t selectionA=selected?selectionStart():0;
+        const std::size_t selectionB=selected?selectionEnd():0;
+        const bool searchHighlight=searchReplaceOpen && searchMatchStart!=std::string::npos;
+        const auto backgroundAt=[&](std::size_t p,const TextStyle& style)
+        {
+            if(selected && p>=selectionA && p<selectionB)
+            {
+                if(searchHighlight) return C2D_Color32(255,232,65,255);
+                const u32 c=style.color;
+                const unsigned luminance=(299u*(c&255)+587u*((c>>8)&255)+114u*((c>>16)&255))/1000u;
+                return luminance>150u?C2D_Color32(22,82,112,255):COLOR_SELECCION;
+            }
+            return style.background==COLOR_BLANCO && dark?theme().paper:style.background;
+        };
         float left=x;
+        u32 previousInk=0,previousBackground=0,previousVisibleInk=0;
+        bool cached=false;
         for(std::size_t p=start;p<end;p=nextUTF8(document,p))
         {
             const auto ch=document.substr(p,nextUTF8(document,p)-p);
             const float right=left+getCharacterWidthAt(p)+(ch==" "?extraSpace:0.0f);
-            glyphs.push_back({p,left,right,getCharacterStyleAt(p)});
+            TextStyle visual=getCharacterStyleAt(p);
+            const u32 background=backgroundAt(p,visual);
+            if(dark)
+            {
+                if(!cached || previousInk!=visual.color || previousBackground!=background)
+                {
+                    previousInk=visual.color;
+                    previousBackground=background;
+                    previousVisibleInk=visibleDocumentInk(visual.color,background);
+                    cached=true;
+                }
+                visual.color=previousVisibleInk;
+            }
+            glyphs.push_back({p,left,right,visual,background});
             left=right;
         }
-        auto backgroundAt=[&](const GlyphRun& g)
-        {
-            if(!clean && hasSelection && g.p>=selectionStart() && g.p<selectionEnd())
-            {
-                if(searchReplaceOpen && searchMatchStart!=std::string::npos)
-                    return C2D_Color32(255,232,65,255);
-                const u32 c=g.style.color;
-                const unsigned luminance=(299u*(c&255)+587u*((c>>8)&255)+114u*((c>>16)&255))/1000u;
-                return luminance>150u?C2D_Color32(22,82,112,255):COLOR_SELECCION;
-            }
-            return g.style.background==COLOR_BLANCO && darkVisual()?theme().paper:g.style.background;
-        };
         // Adjacent equal colors share integer pixel edges, including justified spaces.
         for(std::size_t i=0;i<glyphs.size();)
         {
-            const u32 color=backgroundAt(glyphs[i]);
+            const u32 color=glyphs[i].background;
             std::size_t j=i+1;
-            while(j<glyphs.size() && backgroundAt(glyphs[j])==color) ++j;
-            if(color!=(darkVisual()?theme().paper:COLOR_BLANCO))
+            while(j<glyphs.size() && glyphs[j].background==color) ++j;
+            if(color!=(dark?theme().paper:COLOR_BLANCO))
                 drawHighlightSpan(glyphs[i].left,glyphs[j-1].right,y,lineHeight,color,0.72f);
             i=j;
         }
@@ -2751,17 +2769,15 @@ namespace
                 continue;
             }
             const float scale=TEXT_SCALE*(std::max(MIN_FONT_SIZE,std::min(MAX_FONT_SIZE,g.style.size))/12.0f);
-            TextStyle visual=g.style;
-            visual.color=visibleDocumentInk(visual.color,backgroundAt(g));
-            drawDocumentGlyph(visual,ch,g.left,baselineY,scale);
+            drawDocumentGlyph(g.style,ch,g.left,baselineY,scale);
         }
         // Continuous underlines have a single position and thickness per visual line.
         for(std::size_t i=0;i<glyphs.size();)
         {
             if(!glyphs[i].style.underline) { ++i; continue; }
-            const u32 color=visibleDocumentInk(glyphs[i].style.color,backgroundAt(glyphs[i]));
+            const u32 color=glyphs[i].style.color;
             std::size_t j=i+1;
-            while(j<glyphs.size() && glyphs[j].style.underline && visibleDocumentInk(glyphs[j].style.color,backgroundAt(glyphs[j]))==color) ++j;
+            while(j<glyphs.size() && glyphs[j].style.underline && glyphs[j].style.color==color) ++j;
             drawHighlightSpan(glyphs[i].left,glyphs[j-1].right,underlineY,thickness,color,0.85f);
             i=j;
         }
@@ -2930,7 +2946,7 @@ namespace
     KeyRect getKeyRect(int r,int c)
     {
         return {
-            KEY_START_X+c*(KEY_WIDTH+KEY_GAP),
+            KEY_START_X+c*KEY_WIDTH,
             KEY_START_Y+r*KEY_ROW_STEP,
             KEY_WIDTH,
             KEY_HEIGHT
@@ -6082,7 +6098,7 @@ namespace
         if(isProtectedLicensePath(path) || path==RECOVERY_PATH)
         { fileBrowserMessage="Documento no disponible"; mainMenuNotice=true; return; }
         saveNameExists=access(path.c_str(),F_OK)==0;
-        saveNameSelection=1; saveNameTouchArmed=-1;
+        saveNameSelection=1;
         saveTextWarning=false; saveNameConfirmationOpen=true; saveNameJustOpened=true;
         mainMenuNotice=false;
         confirmSlide.set(true,osGetTime(),240);
@@ -6107,7 +6123,7 @@ namespace
         if(!confirmed)
         {
             saveNameConfirmationOpen=false; saveTextWarning=false;
-            pendingSaveName.clear(); saveNameTouchArmed=-1;
+            pendingSaveName.clear();
             saveNameJustOpened=false; saveNameExists=false;
             menuTouchLatch=(hidKeysHeld()&KEY_TOUCH)!=0;
             return;
@@ -6126,7 +6142,7 @@ namespace
         persistDocumentView();
         const bool saved=saveDocumentToPath(path);
         saveNameConfirmationOpen=false; saveTextWarning=false;
-        pendingSaveName.clear(); saveNameTouchArmed=-1;
+        pendingSaveName.clear();
         saveNameJustOpened=false; saveNameExists=false;
         savePanelOpen=false; savePanelSlide.snap(false);
         mainMenuOpen=true; mainMenuNotice=!saved;
@@ -8666,7 +8682,6 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
     saveNameJustOpened=false;
     pendingSaveName.clear();
     saveNameSelection=1;
-    saveNameTouchArmed=-1;
     manualFadeMode=0;
     manualFadeStart=0;
     formatDropdown=0;
@@ -9504,6 +9519,4 @@ void Editor_Fini()
     navigationKey=0;
     nextNavigationRepeat=0;
     navigationModifier=0;
-    verticalNavigationKey=0;
-    nextVerticalNavigationRepeat=0;
 }
