@@ -3023,13 +3023,17 @@ namespace
 
     void drawRaisedButton(float x,float y,float width,float height,
                           const char* label,u32 faceColor,u32 textColor,
-                          float scale,float depth=0.70f)
+                          float scale,float depth=0.70f,bool confirmation=false)
     {
-        const u32 edge=C2D_Color32(58,68,58,255);
-        const u32 lower=C2D_Color32(75,83,72,255);
-        // Relieve integrado en la superficie: sin sombra ni base desplazada.
-        // En modales cercanos al plano frontal se comprimen las capas de Z.
-        const float layer=depth>0.99f?0.00003f:0.01f;
+        const bool red=(faceColor&0xffu)>((faceColor>>8)&0xffu);
+        const u32 edge=confirmation?(red?C2D_Color32(102,57,57,255):C2D_Color32(53,77,56,255)):
+            C2D_Color32(58,68,58,255);
+        const u32 lower=confirmation?(red?C2D_Color32(135,59,59,255):C2D_Color32(53,99,64,255)):
+            C2D_Color32(75,83,72,255);
+        // Same integrated bevel as Cancel/Save, with color-matched edges.
+        // Give confirmation layers sufficient separation while remaining above their modal.
+        const float layer=confirmation?(depth>0.999f?0.00009f:0.004f):
+            (depth>0.99f?0.00003f:0.01f);
         C2D_DrawRectSolid(x,y,depth-2.0f*layer,width,height,edge);
         C2D_DrawRectSolid(x+1.0f,y+1.0f,depth-layer,width-2.0f,height-2.0f,faceColor);
         C2D_DrawRectSolid(x+2.0f,y+2.0f,depth,width-4.0f,1.5f,
@@ -3037,8 +3041,7 @@ namespace
         C2D_DrawRectSolid(x+1.0f,y+3.0f,depth,width-2.0f,1.0f,
                           C2D_Color32(255,255,255,65));
         C2D_DrawRectSolid(x+1.0f,y+height-2.0f,depth,width-2.0f,1.0f,lower);
-        C2D_DrawRectSolid(x+width-2.0f,y+2.0f,depth,1.0f,height-4.0f,
-                          C2D_Color32(75,83,72,255));
+        C2D_DrawRectSolid(x+width-2.0f,y+2.0f,depth,1.0f,height-4.0f,lower);
         drawCenteredTextInRect(label,x+1.0f,y+1.0f,width-2.0f,height-2.0f,
                                scale,textColor,std::min(0.9999f,depth+layer));
     }
@@ -4010,12 +4013,12 @@ namespace
         const float x=r.x,y=r.y,w=r.width-1.0f,h=r.height-1.0f;
         const float a=std::round(h*0.25f),b=std::round(h*0.65f);
         C2D_DrawRectSolid(x,y,0.50f,r.width,r.height,divider);
-        // Three GPU-interpolated gradient bands, with one-pixel clipped corners.
-        C2D_DrawRectSolid(x+1.0f,y,0.60f,w-2.0f,1.0f,top);
+        // Square pixel corners: the only dark intersection is the shared divider.
+        C2D_DrawRectSolid(x,y,0.60f,w,1.0f,top);
         C2D_DrawRectangle(x,y+1.0f,0.60f,w,a-1.0f,top,top,upper,upper);
         C2D_DrawRectangle(x,y+a,0.60f,w,b-a,upper,upper,lower,lower);
         C2D_DrawRectangle(x,y+b,0.60f,w,h-b-1.0f,lower,lower,bottom,bottom);
-        C2D_DrawRectSolid(x+1.0f,y+h-1.0f,0.60f,w-2.0f,1.0f,bottom);
+        C2D_DrawRectSolid(x,y+h-1.0f,0.60f,w,1.0f,bottom);
         C2D_DrawRectSolid(x+1.0f,y,0.70f,w-2.0f,0.8f,shine);
         C2D_DrawRectangle(x,y+1.0f,0.70f,0.8f,h-2.0f,shine,shine,bottom,bottom);
         C2D_DrawRectangle(x+w-0.8f,y+1.0f,0.70f,0.8f,h-2.0f,upper,upper,shade,shade);
@@ -4048,8 +4051,42 @@ namespace
         drawKeyboardKey(r,label,activeTouchKey==104,0.37f);
     }
 
+    void drawKeyboardFrame()
+    {
+        // Graphite outline only, one physical pixel, radius 5. No fill or bevel.
+        constexpr float x=15.0f,y=81.0f,w=294.0f,h=154.0f;
+        constexpr int radius=5;
+        constexpr u32 graphite=C2D_Color32(48,48,48,255);
+        constexpr float z=0.49f;
+        C2D_DrawRectSolid(x,y+radius,z,1.0f,h-2.0f*radius,graphite);
+        C2D_DrawRectSolid(x+w-1.0f,y+radius,z,1.0f,h-2.0f*radius,graphite);
+        for(int row=0;row<radius;++row)
+        {
+            const float dy=radius-row-0.5f;
+            const int outer=static_cast<int>(std::round(radius-std::sqrt(radius*radius-dy*dy)));
+            const float yt=y+row,yb=y+h-1.0f-row;
+            if(row==0)
+            {
+                C2D_DrawRectSolid(x+outer,yt,z,w-2.0f*outer,1.0f,graphite);
+                C2D_DrawRectSolid(x+outer,yb,z,w-2.0f*outer,1.0f,graphite);
+            }
+            else
+            {
+                const int inner=1+static_cast<int>(std::round(radius-1.0f-
+                    std::sqrt((radius-1.0f)*(radius-1.0f)-dy*dy)));
+                const float length=static_cast<float>(std::max(1,inner-outer));
+                for(const float yy:{yt,yb})
+                {
+                    C2D_DrawRectSolid(x+outer,yy,z,length,1.0f,graphite);
+                    C2D_DrawRectSolid(x+w-outer-length,yy,z,length,1.0f,graphite);
+                }
+            }
+        }
+    }
+
     void drawKeyboard(bool shift,bool alt)
     {
+        drawKeyboardFrame();
         for(int r=0;r<5;++r)
         {
             for(int c=0;c<10;++c)
@@ -5988,8 +6025,8 @@ namespace
         const float yesX=57.0f,noX=191.0f,buttonY=142.5f;
         const u32 yesColor=fileOpenConfirmationSelection==0?C2D_Color32(70+glow/5,150+glow/3,91+glow/4,255):C2D_Color32(78,145,94,255);
         const u32 noColor=fileOpenConfirmationSelection==1?C2D_Color32(190+glow/4,68+glow/6,68+glow/6,255):C2D_Color32(190,82,82,255);
-        drawRaisedButton(yesX,buttonY,72.0f,35.0f,uiText("Sí"),yesColor,COLOR_BLANCO,0.50f,0.9998f);
-        drawRaisedButton(noX,buttonY,72.0f,35.0f,uiText("No"),noColor,COLOR_BLANCO,0.50f,0.9998f);
+        drawRaisedButton(yesX,buttonY,72.0f,35.0f,uiText("Sí"),yesColor,COLOR_BLANCO,0.50f,0.99982f,true);
+        drawRaisedButton(noX,buttonY,72.0f,35.0f,uiText("No"),noColor,COLOR_BLANCO,0.50f,0.99982f,true);
         const float sx=fileOpenConfirmationSelection==0?yesX:noX;
         C2D_DrawRectSolid(sx-3,buttonY-3,0.99985f,78,2,COLOR_CARBON);
         C2D_DrawRectSolid(sx-3,buttonY+36,0.99985f,78,2,COLOR_CARBON);
@@ -6500,8 +6537,8 @@ namespace
             ? C2D_Color32(190+glow/4,68+glow/6,68+glow/6,255)
             : C2D_Color32(190,82,82,255);
 
-        drawRaisedButton(yesX,optionY,72.0f,35.0f,uiText("Sí"),yesFill,COLOR_BLANCO,0.50f,0.995f);
-        drawRaisedButton(noX,optionY,72.0f,35.0f,uiText("No"),noFill,COLOR_BLANCO,0.50f,0.995f);
+        drawRaisedButton(yesX,optionY,72.0f,35.0f,uiText("Sí"),yesFill,COLOR_BLANCO,0.50f,0.995f,true);
+        drawRaisedButton(noX,optionY,72.0f,35.0f,uiText("No"),noFill,COLOR_BLANCO,0.50f,0.995f,true);
 
         const float selectedX=confirmationSelection==0?yesX:noX;
         C2D_DrawRectSolid(selectedX-3,optionY-3,0.99985f,78,2,COLOR_CARBON);
@@ -6970,8 +7007,8 @@ namespace
         const float yesX=57.0f,noX=191.0f,buttonY=142.5f;
         const u32 yesColor=saveNameSelection==0?C2D_Color32(70+glow/5,150+glow/3,91+glow/4,255):C2D_Color32(78,145,94,255);
         const u32 noColor=saveNameSelection==1?C2D_Color32(190+glow/4,68+glow/6,68+glow/6,255):C2D_Color32(190,82,82,255);
-        drawRaisedButton(yesX,buttonY,72.0f,35.0f,uiText("Sí"),yesColor,COLOR_BLANCO,0.50f,0.995f);
-        drawRaisedButton(noX,buttonY,72.0f,35.0f,uiText("No"),noColor,COLOR_BLANCO,0.50f,0.995f);
+        drawRaisedButton(yesX,buttonY,72.0f,35.0f,uiText("Sí"),yesColor,COLOR_BLANCO,0.50f,0.995f,true);
+        drawRaisedButton(noX,buttonY,72.0f,35.0f,uiText("No"),noColor,COLOR_BLANCO,0.50f,0.995f,true);
         const float selectedX=saveNameSelection==0?yesX:noX;
         C2D_DrawRectSolid(selectedX-3,buttonY-3,0.99985f,78,2,COLOR_CARBON);
         C2D_DrawRectSolid(selectedX-3,buttonY+36,0.99985f,78,2,COLOR_CARBON);
@@ -7263,8 +7300,8 @@ namespace
             const float x=captureSelection==0?57.0f:191.0f;
             const u32 yes=captureSelection==0?C2D_Color32(70+glow/5,150+glow/3,91+glow/4,255):C2D_Color32(78,145,94,255);
             const u32 no=captureSelection==1?C2D_Color32(190+glow/4,68+glow/6,68+glow/6,255):C2D_Color32(190,82,82,255);
-            drawRaisedButton(57,142.5f,72,35,uiText("Sí"),yes,COLOR_BLANCO,0.50f,0.995f);
-            drawRaisedButton(191,142.5f,72,35,uiText("No"),no,COLOR_BLANCO,0.50f,0.995f);
+            drawRaisedButton(57,142.5f,72,35,uiText("Sí"),yes,COLOR_BLANCO,0.50f,0.995f,true);
+            drawRaisedButton(191,142.5f,72,35,uiText("No"),no,COLOR_BLANCO,0.50f,0.995f,true);
             C2D_DrawRectSolid(x-3,139.5f,0.99985f,78,2,COLOR_CARBON);
             C2D_DrawRectSolid(x-3,178.5f,0.99985f,78,2,COLOR_CARBON);
             C2D_DrawRectSolid(x-3,139.5f,0.99985f,2,41,COLOR_CARBON);
