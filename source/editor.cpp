@@ -4016,8 +4016,7 @@ namespace
                 // Optical centering of punctuation only in the touch keyboard.
                 // Keep the original glyph and baseline in the document.
                 const bool inverted=std::strcmp(keyLabel,"¿")==0 || std::strcmp(keyLabel,"¡")==0;
-                const bool upright=std::strcmp(keyLabel,"?")==0 || std::strcmp(keyLabel,"!")==0;
-                const float labelYOffset=inverted?-3.0f:upright?-2.0f:0.0f;
+                const float labelYOffset=inverted?-3.0f:0.0f;
                 drawKey(
                     getKeyRect(r,c),keyLabel,
                     activeTouchKey==key || isDeadKeyActive(key),
