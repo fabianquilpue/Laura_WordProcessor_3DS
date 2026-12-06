@@ -2839,7 +2839,7 @@ namespace
 
     void drawKey(const KeyRect&r,const char*label,bool active=false,
                  float scale=0.48f,u32 faceColor=COLOR_TECLA,
-                 u32 labelColor=COLOR_CARBON,bool monochrome=false,float labelYOffset=0.0f)
+                 u32 labelColor=COLOR_CARBON,bool monochrome=false)
     {
         C2D_DrawRectSolid(
             r.x,r.y,0.5f,r.width,r.height,monochrome?C2D_Color32(105,105,105,255):COLOR_TECLA_BORDE
@@ -2885,7 +2885,7 @@ namespace
             // Mantener las etiquetas delante de las caras y bordes.
             C2D_DrawText(
                 &t,C2D_WithColor,
-                r.x+(r.width-w)/2,r.y+(r.height-h)/2+labelYOffset,
+                r.x+(r.width-w)/2,r.y+(r.height-h)/2,
                 0.80f,scale,scale,labelColor
             );
         }
@@ -3988,6 +3988,111 @@ namespace
         return false;
     }
 
+    // Dedicated touch-keyboard rendering: no changes to toolbar or menu buttons.
+    void drawKeyboardKey(const KeyRect& r,const char* label,bool active=false,
+                         float scale=0.60f,u32 faceColor=COLOR_TECLA,u32 labelColor=COLOR_CARBON)
+    {
+        const bool modifier=faceColor==COLOR_MODIFIER_FACE;
+        const u32 divider=C2D_Color32(153,155,147,255);
+        const u32 top=active?C2D_Color32(151,167,153,255):
+            modifier?C2D_Color32(252,229,205,255):C2D_Color32(255,255,253,255);
+        const u32 upper=active?C2D_Color32(133,151,135,255):
+            modifier?C2D_Color32(244,208,172,255):C2D_Color32(248,247,242,255);
+        const u32 lower=active?COLOR_LAURA:
+            modifier?COLOR_MODIFIER_FACE:C2D_Color32(234,233,226,255);
+        const u32 bottom=active?C2D_Color32(86,106,89,255):
+            modifier?C2D_Color32(213,164,121,255):C2D_Color32(210,208,199,255);
+        const u32 shine=active?C2D_Color32(171,184,171,255):
+            modifier?C2D_Color32(255,240,223,255):COLOR_BLANCO;
+        const u32 shade=active?C2D_Color32(76,95,79,255):
+            modifier?C2D_Color32(207,161,123,255):C2D_Color32(194,193,185,255);
+        // Each key owns only its right and bottom separator. All hitboxes stay intact.
+        const float x=r.x,y=r.y,w=r.width-1.0f,h=r.height-1.0f;
+        const float a=std::round(h*0.25f),b=std::round(h*0.65f);
+        C2D_DrawRectSolid(x,y,0.50f,r.width,r.height,divider);
+        // Three GPU-interpolated gradient bands, with one-pixel clipped corners.
+        C2D_DrawRectSolid(x+1.0f,y,0.60f,w-2.0f,1.0f,top);
+        C2D_DrawRectangle(x,y+1.0f,0.60f,w,a-1.0f,top,top,upper,upper);
+        C2D_DrawRectangle(x,y+a,0.60f,w,b-a,upper,upper,lower,lower);
+        C2D_DrawRectangle(x,y+b,0.60f,w,h-b-1.0f,lower,lower,bottom,bottom);
+        C2D_DrawRectSolid(x+1.0f,y+h-1.0f,0.60f,w-2.0f,1.0f,bottom);
+        C2D_DrawRectSolid(x+1.0f,y,0.70f,w-2.0f,0.8f,shine);
+        C2D_DrawRectangle(x,y+1.0f,0.70f,0.8f,h-2.0f,shine,shine,bottom,bottom);
+        C2D_DrawRectangle(x+w-0.8f,y+1.0f,0.70f,0.8f,h-2.0f,upper,upper,shade,shade);
+        C2D_DrawRectSolid(x+1.0f,y+h-1.0f,0.75f,w-2.0f,0.8f,shade);
+
+        if(!label || !label[0]) return;
+        C2D_Text t;
+        C2D_TextParse(&t,textBuffer,label);
+        C2D_TextOptimize(&t);
+        float textWidth=0.0f,textHeight=0.0f;
+        C2D_TextGetDimensions(&t,scale,scale,&textWidth,&textHeight);
+        float tx=r.x+(r.width-textWidth)*0.5f;
+        float ty=r.y+(r.height-textHeight)*0.5f;
+        const auto* info=fontGetGlyphInfo(nullptr);
+        if(info && info->cellHeight)
+        {
+            // Use actual glyph bearings and widths, rather than advance width.
+            const float factor=30.0f*scale/info->cellHeight;
+            float pen=0.0f,left=0.0f,right=0.0f;
+            bool first=true;
+            const std::string chars(label);
+            for(std::size_t i=0;i<chars.size();)
+            {
+                const std::size_t end=nextUTF8(chars,i);
+                const auto lead=static_cast<unsigned char>(chars[i]);
+                u32 cp=lead;
+                if(end-i>1)
+                {
+                    cp=lead&((1u<<(7-(end-i)))-1u);
+                    for(std::size_t j=i+1;j<end;++j)
+                        cp=(cp<<6)|(static_cast<unsigned char>(chars[j])&0x3fu);
+                }
+                const int index=fontGlyphIndexFromCodePoint(nullptr,cp);
+                if(index>=0)
+                {
+                    fontGlyphPos_s glyph{};
+                    fontCalcGlyphPos(&glyph,nullptr,index,0,factor,factor);
+                    if(glyph.width>0.0f && cp!=' ')
+                    {
+                        const float l=pen+glyph.xOffset,rr=l+glyph.width;
+                        if(first) { left=l; right=rr; first=false; }
+                        else { left=std::min(left,l); right=std::max(right,rr); }
+                    }
+                    pen+=glyph.xAdvance;
+                }
+                i=end;
+            }
+            if(!first) tx=r.x+r.width*0.5f-(left+right)*0.5f;
+            // The system font uses a full-height cell. Center the visible
+            // letter shapes approximately around their baseline instead.
+            const float baseline=info->baselinePos*factor;
+            const bool opening=chars=="¿" || chars=="¡" || chars=="«" || chars=="»";
+            const bool closing=chars=="?" || chars=="!";
+            if(opening) ty-=3.0f; // preserve the already requested optical correction
+            else if(!closing)
+            {
+                const bool single=chars.size()==1;
+                const bool lowerCase=single && label[0]>='a' && label[0]<='z';
+                const bool lowerEnye=chars=="ñ";
+                const bool capOrNumber=(!single && chars.size()>2) ||
+                    (single && ((label[0]>='A' && label[0]<='Z') ||
+                                (label[0]>='0' && label[0]<='9'))) || chars=="Ñ";
+                if(lowerCase || lowerEnye)
+                {
+                    const bool ascender=lowerEnye || std::strchr("bdfhklt",label[0]);
+                    const bool descender=std::strchr("gjpqy",label[0])!=nullptr;
+                    const float up=(ascender?20.0f:15.0f)*scale;
+                    const float down=descender?5.0f*scale:0.0f;
+                    ty=r.y+r.height*0.5f-baseline+(up-down)*0.5f;
+                }
+                else if(capOrNumber)
+                    ty=r.y+r.height*0.5f-baseline+10.0f*scale;
+            }
+        }
+        C2D_DrawText(&t,C2D_WithColor,tx,ty,0.80f,scale,scale,labelColor);
+    }
+
     void drawEnterKey(bool shift,bool alt)
     {
         const char* label=alt?(mainMenuEnglish?"PG":"PAG"):(shift?"PAR":(mainMenuEnglish?"RET":"ENT"));
@@ -3999,7 +4104,7 @@ namespace
             KEY_HEIGHT*2.0f
         };
 
-        drawKey(r,label,activeTouchKey==104,0.37f);
+        drawKeyboardKey(r,label,activeTouchKey==104,0.37f);
     }
 
     void drawKeyboard(bool shift,bool alt)
@@ -4013,22 +4118,17 @@ namespace
                 const u32 rowLabelColor=(r==0 || r==4 || (r==3 && c>=7))
                     ? C2D_Color32(112,112,112,255) : COLOR_CARBON;
                 const char* keyLabel=getKeyLabel(keyboard[r][c],shift,alt,capsLock);
-                // Optical centering of punctuation only in the touch keyboard.
-                // Keep the original glyph and baseline in the document.
-                const bool inverted=std::strcmp(keyLabel,"¿")==0 || std::strcmp(keyLabel,"¡")==0;
-                const bool guillemet=std::strcmp(keyLabel,"«")==0 || std::strcmp(keyLabel,"»")==0;
-                const float labelYOffset=inverted?-3.0f:guillemet?-3.0f:0.0f;
-                drawKey(
+                drawKeyboardKey(
                     getKeyRect(r,c),keyLabel,
                     activeTouchKey==key || isDeadKeyActive(key),
-                    0.60f,COLOR_TECLA,rowLabelColor,false,labelYOffset
+                    0.60f,COLOR_TECLA,rowLabelColor
                 );
             }
         }
 
         const char* deleteLabel=alt?"LINE":(shift?"WORD":"DEL");
 
-        drawKey(
+        drawKeyboardKey(
             {KEY_SPECIAL_X,KEY_START_Y,KEY_SPECIAL_WIDTH,KEY_HEIGHT},
             deleteLabel,
             activeTouchKey==103,
@@ -4046,11 +4146,9 @@ namespace
         const float modifierHeight=KEY_HEIGHT+3.0f, modifierY=KEY_BOTTOM_Y-1.5f;
         constexpr float shiftWidth=38.0f, altGrWidth=38.0f, spaceWidth=210.0f;
         const float spaceX=KEY_START_X+shiftWidth, altGrX=spaceX+spaceWidth;
-        drawKey({KEY_START_X,modifierY,shiftWidth,modifierHeight},"SHIFT",shift||capsLock,0.31f,COLOR_MODIFIER_FACE);
-        C2D_DrawRectSolid(spaceX,modifierY+2.5f,0.46f,spaceWidth,modifierHeight-2.5f,COLOR_TECLA_SOMBRA);
-        C2D_DrawRectSolid(altGrX-2.0f,modifierY+2.0f,0.47f,2.0f,modifierHeight-2.0f,COLOR_TECLA_BORDE);
-        drawKey({spaceX,modifierY,spaceWidth,modifierHeight},label,activeTouchKey==101,0.42f);
-        drawKey({altGrX,modifierY,altGrWidth,modifierHeight},"ALT GR",virtualAltGr,0.33f,COLOR_MODIFIER_FACE);
+        drawKeyboardKey({KEY_START_X,modifierY,shiftWidth,modifierHeight},"SHIFT",shift||capsLock,0.31f,COLOR_MODIFIER_FACE);
+        drawKeyboardKey({spaceX,modifierY,spaceWidth,modifierHeight},label,activeTouchKey==101,0.42f);
+        drawKeyboardKey({altGrX,modifierY,altGrWidth,modifierHeight},"ALT GR",virtualAltGr,0.33f,COLOR_MODIFIER_FACE);
     }
 
     void drawFormattedPreview(const std::string& word,float centerX)
