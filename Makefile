@@ -172,6 +172,8 @@ all: $(BUILD) $(GFXBUILD) $(DEPSDIR) \
      $(ROMFS)/manual_controls_en.t3x \
      $(ROMFS)/flag_es.t3x \
      $(ROMFS)/flag_en.t3x \
+     $(ROMFS)/zurdo_es.t3x $(ROMFS)/zurdo_en.t3x \
+     $(ROMFS)/diestro_es.t3x $(ROMFS)/diestro_en.t3x \
      $(ROMFS_T3XFILES) $(T3XHFILES)
 	@$(MAKE) --no-print-directory -C $(BUILD) -f $(CURDIR)/Makefile APP_TITLE="$(APP_TITLE)" APP_DESCRIPTION="$(APP_DESCRIPTION)" APP_AUTHOR="$(APP_AUTHOR)"
 
@@ -263,6 +265,23 @@ $(ROMFS)/flag_en.t3x: assets/flags/flag_en.png
 
 
 # --------------------------------------------------
+# Gráficas de lateralidad: JPG original 800x480, textura 400x240.
+# El PNG intermedio permanece en build, no aumenta el ROMFS.
+# --------------------------------------------------
+
+HANDEDNESS_IMAGES := zurdo_es zurdo_en diestro_es diestro_en
+$(addprefix $(BUILD)/,$(addsuffix .png,$(HANDEDNESS_IMAGES))): $(BUILD)/%.png: assets/handedness/%.jpg | $(BUILD)
+	@if command -v magick >/dev/null 2>&1; then \
+		magick $< -resize 400x240 -strip $@; \
+	else \
+		convert $< -resize 400x240 -strip $@; \
+	fi
+
+$(addprefix $(ROMFS)/,$(addsuffix .t3x,$(HANDEDNESS_IMAGES))): $(ROMFS)/%.t3x: $(BUILD)/%.png
+	@mkdir -p $(ROMFS)
+	@tex3ds -o $@ $<
+
+# --------------------------------------------------
 # Limpiar
 # --------------------------------------------------
 
@@ -275,7 +294,8 @@ clean:
 	        $(ROMFS)/diagram_en.t3x $(ROMFS)/diagram_en_resized.png \
 	        $(ROMFS)/manual_controls_es.t3x $(ROMFS)/manual_controls_en.t3x \
 	        $(ROMFS)/manual_controls_es_resized.png $(ROMFS)/manual_controls_en_resized.png \
-	        $(ROMFS)/flag_es.t3x $(ROMFS)/flag_en.t3x
+	        $(ROMFS)/flag_es.t3x $(ROMFS)/flag_en.t3x \
+	        $(addprefix $(ROMFS)/,$(addsuffix .t3x,$(HANDEDNESS_IMAGES)))
 
 # --------------------------------------------------
 # Conversion de graficos adicionales
