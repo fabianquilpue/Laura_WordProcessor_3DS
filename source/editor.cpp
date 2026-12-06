@@ -47,6 +47,9 @@ namespace
     constexpr float KEY_SPECIAL_X = KEY_START_X + 10.0f * KEY_WIDTH;
     constexpr float KEY_SPECIAL_WIDTH = 34.0f;
     constexpr float KEY_BOTTOM_Y = KEY_START_Y + 4.0f * KEY_ROW_STEP + KEY_HEIGHT;
+    constexpr float KEY_SHIFT_WIDTH=38.0f, KEY_SPACE_X=KEY_START_X+KEY_SHIFT_WIDTH;
+    constexpr float KEY_ALTGR_X=KEY_SPECIAL_X, KEY_SPACE_WIDTH=KEY_ALTGR_X-KEY_SPACE_X;
+    constexpr float KEY_ALTGR_WIDTH=36.0f;
 
     constexpr u64 CURSOR_BLINK_INTERVAL = 500;
     constexpr u64 CAPS_DOUBLE_PRESS_MS = 350;
@@ -3993,7 +3996,8 @@ namespace
 
     // Dedicated touch-keyboard rendering: no changes to toolbar or menu buttons.
     void drawKeyboardKey(const KeyRect& r,const char* label,bool active=false,
-                         float scale=0.60f,u32 faceColor=COLOR_TECLA,u32 labelColor=COLOR_CARBON)
+                         float scale=0.60f,u32 faceColor=COLOR_TECLA,u32 labelColor=COLOR_CARBON,
+                         bool topBorder=false,bool leftBorder=false)
     {
         const bool modifier=faceColor==COLOR_MODIFIER_FACE;
         const u32 divider=C2D_Color32(153,155,147,255);
@@ -4009,7 +4013,7 @@ namespace
             modifier?C2D_Color32(255,240,223,255):COLOR_BLANCO;
         const u32 shade=active?C2D_Color32(76,95,79,255):
             modifier?C2D_Color32(207,161,123,255):C2D_Color32(194,193,185,255);
-        // Each key owns only its right and bottom separator. All hitboxes stay intact.
+        // Shared right/bottom dividers; add matching edge lines only where requested.
         const float x=r.x,y=r.y,w=r.width-1.0f,h=r.height-1.0f;
         const float a=std::round(h*0.25f),b=std::round(h*0.65f);
         C2D_DrawRectSolid(x,y,0.50f,r.width,r.height,divider);
@@ -4023,6 +4027,8 @@ namespace
         C2D_DrawRectangle(x,y+1.0f,0.70f,0.8f,h-2.0f,shine,shine,bottom,bottom);
         C2D_DrawRectangle(x+w-0.8f,y+1.0f,0.70f,0.8f,h-2.0f,upper,upper,shade,shade);
         C2D_DrawRectSolid(x+1.0f,y+h-1.0f,0.75f,w-2.0f,0.8f,shade);
+        if(topBorder) C2D_DrawRectSolid(x,y,0.77f,r.width,1.0f,divider);
+        if(leftBorder) C2D_DrawRectSolid(x,y,0.77f,1.0f,r.height,divider);
 
         if(!label || !label[0]) return;
         C2D_Text t;
@@ -4030,10 +4036,12 @@ namespace
         C2D_TextOptimize(&t);
         float textWidth=0.0f,textHeight=0.0f;
         C2D_TextGetDimensions(&t,scale,scale,&textWidth,&textHeight);
-        const float tx=r.x+(r.width-textWidth)*0.5f;
+        const bool opening=std::strcmp(label,"(")==0 || std::strcmp(label,"[")==0;
+        const bool closing=std::strcmp(label,")")==0 || std::strcmp(label,"]")==0;
+        const float tx=r.x+(r.width-textWidth)*0.5f+(opening?-2.0f:closing?2.0f:0.0f);
         const bool raised=std::strcmp(label,"¿")==0 || std::strcmp(label,"¡")==0 ||
                           std::strcmp(label,"«")==0 || std::strcmp(label,"»")==0;
-        const float ty=r.y+(r.height-textHeight)*0.5f-(raised?3.0f:0.0f);
+        const float ty=r.y+(r.height-textHeight)*0.5f-(raised?3.0f:(opening||closing)?1.0f:0.0f);
         C2D_DrawText(&t,C2D_WithColor,tx,ty,0.80f,scale,scale,labelColor);
     }
 
@@ -4051,42 +4059,8 @@ namespace
         drawKeyboardKey(r,label,activeTouchKey==104,0.37f);
     }
 
-    void drawKeyboardFrame()
-    {
-        // Graphite outline only, one physical pixel, radius 5. No fill or bevel.
-        constexpr float x=15.0f,y=81.0f,w=294.0f,h=154.0f;
-        constexpr int radius=5;
-        constexpr u32 graphite=C2D_Color32(48,48,48,255);
-        constexpr float z=0.49f;
-        C2D_DrawRectSolid(x,y+radius,z,1.0f,h-2.0f*radius,graphite);
-        C2D_DrawRectSolid(x+w-1.0f,y+radius,z,1.0f,h-2.0f*radius,graphite);
-        for(int row=0;row<radius;++row)
-        {
-            const float dy=radius-row-0.5f;
-            const int outer=static_cast<int>(std::round(radius-std::sqrt(radius*radius-dy*dy)));
-            const float yt=y+row,yb=y+h-1.0f-row;
-            if(row==0)
-            {
-                C2D_DrawRectSolid(x+outer,yt,z,w-2.0f*outer,1.0f,graphite);
-                C2D_DrawRectSolid(x+outer,yb,z,w-2.0f*outer,1.0f,graphite);
-            }
-            else
-            {
-                const int inner=1+static_cast<int>(std::round(radius-1.0f-
-                    std::sqrt((radius-1.0f)*(radius-1.0f)-dy*dy)));
-                const float length=static_cast<float>(std::max(1,inner-outer));
-                for(const float yy:{yt,yb})
-                {
-                    C2D_DrawRectSolid(x+outer,yy,z,length,1.0f,graphite);
-                    C2D_DrawRectSolid(x+w-outer-length,yy,z,length,1.0f,graphite);
-                }
-            }
-        }
-    }
-
     void drawKeyboard(bool shift,bool alt)
     {
-        drawKeyboardFrame();
         for(int r=0;r<5;++r)
         {
             for(int c=0;c<10;++c)
@@ -4099,7 +4073,7 @@ namespace
                 drawKeyboardKey(
                     getKeyRect(r,c),keyLabel,
                     activeTouchKey==key || isDeadKeyActive(key),
-                    0.60f,COLOR_TECLA,rowLabelColor
+                    0.60f,COLOR_TECLA,rowLabelColor,r==0,c==0
                 );
             }
         }
@@ -4110,7 +4084,7 @@ namespace
             {KEY_SPECIAL_X,KEY_START_Y,KEY_SPECIAL_WIDTH,KEY_HEIGHT},
             deleteLabel,
             activeTouchKey==103,
-            0.34f
+            0.34f,COLOR_TECLA,COLOR_CARBON,true,false
         );
 
         drawEnterKey(shift,alt);
@@ -4122,11 +4096,9 @@ namespace
         // La fila inferior se divide en tres teclas contiguas: SHIFT, ESPACIO y ALT GR.
         // Los modificadores ocupan los extremos y ceden el ancho central a la barra.
         const float modifierHeight=KEY_HEIGHT+3.0f, modifierY=KEY_BOTTOM_Y-1.5f;
-        constexpr float shiftWidth=38.0f, altGrWidth=38.0f, spaceWidth=210.0f;
-        const float spaceX=KEY_START_X+shiftWidth, altGrX=spaceX+spaceWidth;
-        drawKeyboardKey({KEY_START_X,modifierY,shiftWidth,modifierHeight},"SHIFT",shift||capsLock,0.31f,COLOR_MODIFIER_FACE);
-        drawKeyboardKey({spaceX,modifierY,spaceWidth,modifierHeight},label,activeTouchKey==101,0.42f);
-        drawKeyboardKey({altGrX,modifierY,altGrWidth,modifierHeight},"ALT GR",virtualAltGr,0.33f,COLOR_MODIFIER_FACE);
+        drawKeyboardKey({KEY_START_X,modifierY,KEY_SHIFT_WIDTH,modifierHeight},"SHIFT",shift||capsLock,0.31f,COLOR_MODIFIER_FACE,COLOR_CARBON,true,true);
+        drawKeyboardKey({KEY_SPACE_X,modifierY,KEY_SPACE_WIDTH,modifierHeight},label,activeTouchKey==101,0.42f,COLOR_TECLA,COLOR_CARBON,true,false);
+        drawKeyboardKey({KEY_ALTGR_X,modifierY,KEY_ALTGR_WIDTH,modifierHeight},"ALT GR",alt,0.33f,COLOR_MODIFIER_FACE,COLOR_CARBON,true,false);
     }
 
     void drawFormattedPreview(const std::string& word,float centerX)
@@ -7602,10 +7574,9 @@ namespace
            x>=KEY_SPECIAL_X && x<=KEY_SPECIAL_X+KEY_SPECIAL_WIDTH) return 104;
         if(y>=KEY_BOTTOM_Y-1.5f && y<=KEY_BOTTOM_Y+KEY_HEIGHT+1.5f)
         {
-            if(x>=KEY_START_X && x<=KEY_START_X+38.0f) return 105;
-            if(x>=KEY_START_X+38.0f && x<=KEY_START_X+38.0f+210.0f) return 101;
-            if(x>=KEY_START_X+38.0f+210.0f &&
-               x<=KEY_START_X+38.0f+210.0f+38.0f) return 106;
+            if(x>=KEY_START_X && x<KEY_SPACE_X) return 105;
+            if(x>=KEY_SPACE_X && x<KEY_ALTGR_X) return 101;
+            if(x>=KEY_ALTGR_X && x<=KEY_ALTGR_X+KEY_ALTGR_WIDTH) return 106;
         }
 
         for(int r=0;r<5;++r)
