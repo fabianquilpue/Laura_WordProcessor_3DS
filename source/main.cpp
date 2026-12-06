@@ -162,30 +162,30 @@ namespace
             0.025f + wave * 0.975f;
 
         const u32 breathingColor = interpolateColor(
-            247, 245, 238,
-            112, 133, 115,
+            Editor_ThemeCanvas()&255,(Editor_ThemeCanvas()>>8)&255,(Editor_ThemeCanvas()>>16)&255,
+            Editor_ThemeHint()&255,(Editor_ThemeHint()>>8)&255,(Editor_ThemeHint()>>16)&255,
             breathIntensity
         );
 
         C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
 
-        C2D_TargetClear(topScreen, COLOR_CREMA);
+        C2D_TargetClear(topScreen, Editor_ThemeCanvas());
         C2D_SceneBegin(topScreen);
 
         drawLogo();
 
         drawCenteredText(
-            &titleText, TOP_WIDTH, 120.0f, WELCOME_TITLE_SCALE, COLOR_CARBON
+            &titleText, TOP_WIDTH, 120.0f, WELCOME_TITLE_SCALE, Editor_ThemeInk()
         );
 
         drawCenteredText(
-            &subtitleText, TOP_WIDTH, 171.0f, welcomeSubtitleScale, COLOR_CARBON
+            &subtitleText, TOP_WIDTH, 171.0f, welcomeSubtitleScale, Editor_ThemeInk()
         );
 
         drawFadeOverlay(TOP_WIDTH, blackAlpha);
         Editor_DrawCaptureFeedback();
 
-        C2D_TargetClear(bottomScreen, COLOR_CREMA);
+        C2D_TargetClear(bottomScreen, Editor_ThemeCanvas());
         C2D_SceneBegin(bottomScreen);
         drawWelcomeBottomFrame();
 
@@ -204,23 +204,23 @@ namespace
     {
         C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
 
-        C2D_TargetClear(topScreen, COLOR_CREMA);
+        C2D_TargetClear(topScreen, Editor_ThemeCanvas());
         C2D_SceneBegin(topScreen);
 
         drawLogo();
 
         drawCenteredText(
-            &titleText, TOP_WIDTH, 120.0f, WELCOME_TITLE_SCALE, COLOR_CARBON
+            &titleText, TOP_WIDTH, 120.0f, WELCOME_TITLE_SCALE, Editor_ThemeInk()
         );
 
         drawCenteredText(
-            &subtitleText, TOP_WIDTH, 171.0f, welcomeSubtitleScale, COLOR_CARBON
+            &subtitleText, TOP_WIDTH, 171.0f, welcomeSubtitleScale, Editor_ThemeInk()
         );
 
         drawFadeOverlay(TOP_WIDTH, blackAlpha);
         Editor_DrawCaptureFeedback();
 
-        C2D_TargetClear(bottomScreen, COLOR_CREMA);
+        C2D_TargetClear(bottomScreen, Editor_ThemeCanvas());
         C2D_SceneBegin(bottomScreen);
         drawWelcomeBottomFrame();
 
@@ -228,7 +228,8 @@ namespace
             static_cast<float>((osGetTime()%BREATH_DURATION))*6.28318530718f/
             static_cast<float>(BREATH_DURATION))+1.0f)*0.5f;
         const u32 transitionBreathingColor=interpolateColor(
-            247,245,238,112,133,115,0.025f+transitionWave*0.975f
+            Editor_ThemeCanvas()&255,(Editor_ThemeCanvas()>>8)&255,(Editor_ThemeCanvas()>>16)&255,
+            Editor_ThemeHint()&255,(Editor_ThemeHint()>>8)&255,(Editor_ThemeHint()>>16)&255,0.025f+transitionWave*0.975f
         );
         drawCenteredText(
             &instructionText, BOTTOM_WIDTH,
