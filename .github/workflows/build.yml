@@ -322,7 +322,8 @@ jobs:
           assets = [Path("romfs") / name for name in (
               "diagram_es.t3x", "diagram_en.t3x",
               "manual_controls_es.t3x", "manual_controls_en.t3x",
-              "splash.t3x", "close_red.t3x", "flag_es.t3x", "flag_en.t3x")]
+              "splash.t3x", "close_red.t3x", "flag_es.t3x", "flag_en.t3x",
+              "zurdo_es.t3x", "zurdo_en.t3x", "diestro_es.t3x", "diestro_en.t3x")]
           for path in fonts + assets:
               payload = path.read_bytes()
               if not payload or payload not in romfs:
@@ -416,11 +417,11 @@ jobs:
           assert entries[b".code"], "Ejecutable ausente"
           romfs = ncch[romfs_start * 512:(romfs_start + romfs_size) * 512]
           resources = sorted(Path("romfs/fonts").glob("*.bcfnt")) + sorted(Path("romfs").glob("*.t3x"))
-          assert len(resources) == 21, "Recursos incompletos"
+          assert len(resources) == 25, "Recursos incompletos"
           for path in resources:
               data = path.read_bytes()
               assert data and data in romfs, f"Recurso ausente del CIA: {path}"
-          print(f"Laura.cia: {len(cia)} bytes; banner y 21 recursos verificados")
+          print(f"Laura.cia: {len(cia)} bytes; banner y 25 recursos verificados")
           PY
 
       - name: Generar identificacion de compilacion
