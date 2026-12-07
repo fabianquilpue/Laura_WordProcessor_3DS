@@ -169,6 +169,8 @@ namespace
     C2D_SpriteSheet aboutLogoSheet = nullptr;
     C2D_SpriteSheet manualDiagramES = nullptr;
     C2D_SpriteSheet manualDiagramEN = nullptr;
+    C2D_SpriteSheet manualControlsES = nullptr;
+    C2D_SpriteSheet manualControlsEN = nullptr;
     C2D_SpriteSheet languageFlagES = nullptr;
     C2D_SpriteSheet languageFlagEN = nullptr;
     C2D_SpriteSheet handednessES[2]={nullptr,nullptr}, handednessEN[2]={nullptr,nullptr}; // 0 diestro, 1 zurdo
@@ -370,6 +372,7 @@ namespace
         bool moving(u64 now) const { return active && now-start<duration; }
     };
     PageSlide manualPageSlide,aboutPageSlide;
+    bool manualNavigationHintVisible=true;
     int manualDiagramTarget=-1,manualDiagramPrevious=-1;
     float manualPreviousHighlightOpacity=0;
     float manualPanStartX=0,manualPanStartY=0,manualPanTargetX=0,manualPanTargetY=0;
@@ -384,7 +387,7 @@ namespace
     bool mainMenuFadeActive = false;
     u64 mainMenuFadeStart = 0;
     bool editorExitRequested = false;
-    int manualFadeMode = 0; // 1: entrada, 4: salida
+    int manualFadeMode = 0; // About only: 1 entry, 4 exit
     u64 manualFadeStart = 0;
     int formatDropdown = 0; // 1: listas, 2: fuente, 3: estilo
     // Time-based reversible transitions; logical state is independent of drawing.
@@ -407,7 +410,7 @@ namespace
         void snap(bool open) { from=to=open?1.0f:0.0f; start=0; duration=1; }
     };
     MenuSlide startSlide,formatSlide,searchSlide,confirmSlide,browserSlide,savePanelSlide;
-    MenuSlide settingsSlide,handednessSlide,handednessSwitch;
+    MenuSlide settingsSlide,handednessSlide,handednessSwitch,manualEntrySlide;
     bool settingsOpen=false,handednessOpen=false,leftHanded=false,previousHandedness=false;
     int settingsFocus=0,settingsTouchArmed=-1,handednessFocus=1;
     constexpr const char* HANDEDNESS_PATH="sdmc:/3ds/Laura/handedness.cfg";
@@ -7095,34 +7098,34 @@ namespace
 
             {
                 {{{"«",COLOR_CARBON,false,false,false},{"Laura",COLOR_LAURA,true,false,false},{"» es un procesador de textos diseñado para Nintendo 3DS. Posee herramientas esenciales para la edición básica de texto:",COLOR_CARBON,false,false,false}},
-                 {{"Formato de texto: ",COLOR_CARBON,false,false,false},{"negrita",COLOR_CARBON,true,false,false},{", ",COLOR_CARBON,false,false,false},{"cursiva",COLOR_CARBON,false,true,false},{", ",COLOR_CARBON,false,false,false},{"subrayado",COLOR_CARBON,false,false,true},{", tamaño de texto, color y tipo de fuente.",COLOR_CARBON,false,false,false}}},
-                {{{"Disposición de texto: alineación, interlineado, estilos de texto y lista, marcas de formato (¶).",COLOR_CARBON,false,false,false}},
-                 {{"Navegación avanzada: por carácter, palabra, línea o párrafo; selección de texto, modo para zurdos (menú de ajustes).",COLOR_CARBON,false,false,false}},
-                 {{"Portapapeles: copiar, cortar, pegar, pegar sin formato, deshacer y rehacer.",COLOR_CARBON,false,false,false}}},
-                {{{"Este software ha sido diseñado ergonómicamente en torno a la consola, contando con un teclado táctil de tres capas y funciones de acceso rápido mediante botones físicos. Cuenta con un modo oscuro para mejor visualización en entornos de poca luz (menú de ajustes).",COLOR_CARBON,false,false,false}}},
+                 {{"Formato de texto",COLOR_CARBON,true,false,false},{": ",COLOR_CARBON,false,false,false},{"negrita",COLOR_CARBON,true,false,false},{", ",COLOR_CARBON,false,false,false},{"cursiva",COLOR_CARBON,false,true,false},{", ",COLOR_CARBON,false,false,false},{"subrayado",COLOR_CARBON,false,false,true},{", tamaño de texto, color y tipo de fuente.",COLOR_CARBON,false,false,false}}},
+                {{{"Disposición de texto",COLOR_CARBON,true,false,false},{": alineación, interlineado, estilos de texto y lista, marcas de formato (¶).",COLOR_CARBON,false,false,false}},
+                 {{"Navegación avanzada",COLOR_CARBON,true,false,false},{": por carácter, palabra, línea o párrafo; selección de texto, modo para zurdos (menú de ajustes).",COLOR_CARBON,false,false,false}},
+                 {{"Portapapeles",COLOR_CARBON,true,false,false},{": copiar, cortar, pegar, pegar sin formato, deshacer y rehacer.",COLOR_CARBON,false,false,false}}},
+                {{{"Este software ha sido diseñado ergonómicamente en torno a la consola, contando con un teclado táctil de tres capas y funciones de acceso rápido mediante botones físicos. Cuenta con un ",COLOR_CARBON,false,false,false},{"modo oscuro",COLOR_CARBON,true,false,false},{" para mejor visualización en entornos de poca luz (menú de ajustes).",COLOR_CARBON,false,false,false}}},
                 {{{"Los botones ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" y ",COLOR_CARBON,false,false,false},{"ZL",COLOR_NARANJA,true,false,false},{" sirven como modificadores, tanto para el teclado como para los botones. El diagrama superior muestra las funciones disponibles.",COLOR_CARBON,false,false,false}}}
             },
             {
                 {{{"L",COLOR_NARANJA,true,false,false},{" y ",COLOR_CARBON,false,false,false},{"ZL",COLOR_NARANJA,true,false,false},{" actúan como los modificadores SHIFT y ALT GR, dando acceso a todas las capas del teclado, como también a las funciones alternativas de los botones físicos de la consola.",COLOR_CARBON,false,false,false}}},
-                {{{"El D-Pad y el Circle Pad sirven para navegar a lo largo del documento. Puedes navegar por porciones mayores de texto (palabra, línea, párrafo) utilizando los modificadores ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" y ",COLOR_CARBON,false,false,false},{"ZL",COLOR_NARANJA,true,false,false},{" más cualquier dirección.",COLOR_CARBON,false,false,false}}},
+                {{{"El D-PAD y el CIRCLE PAD sirven para navegar a lo largo del documento. Puedes navegar por porciones mayores de texto (palabra, línea, párrafo) utilizando los modificadores ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" y ",COLOR_CARBON,false,false,false},{"ZL",COLOR_NARANJA,true,false,false},{" más cualquier dirección.",COLOR_CARBON,false,false,false}}},
                 {{{"Los botones de acciones rápidas contienen las funciones básicas del portapapeles (copiar, cortar, pegar, deshacer y rehacer). El botón X muestra o esconde las barras de información de la pantalla superior.",COLOR_CARBON,false,false,false}}},
                 {{{"R y ZR funcionan como Enter y Retroceso, respectivamente. Estos botones amplían su función mediante los modificadores ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" y ",COLOR_CARBON,false,false,false},{"ZL",COLOR_NARANJA,true,false,false},{". De este modo, R permite saltar párrafos y páginas, y ZR permite borrar palabras y líneas de una sola vez.",COLOR_CARBON,false,false,false}}},
                 {{{"El botón START accede al Menú de Inicio, y permite capturar pantalla al utilizarse con el modificador ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{".",COLOR_CARBON,false,false,false}},
                  {{"SELECT inicia o finaliza la selección de texto.",COLOR_CARBON,false,false,false}}},
                 {{{"El 3D Slider permite cambiar el tamaño del texto o de una selección.",COLOR_CARBON,false,false,false}},
-                 {{"El C Stick permite navegar a lo largo de documentos largos sin mover la posición del cursor.",COLOR_CARBON,false,false,false}}}
+                 {{"El C STICK permite navegar a lo largo de documentos largos sin mover la posición del cursor.",COLOR_CARBON,false,false,false}}}
             },
             {
                 {{{"Laura cuenta con las funciones esenciales para la edición de texto en formato plano o enriquecido:",COLOR_CARBON,false,false,false}},
-                 {{"La barra de formato permite aplicar estilos de ",COLOR_CARBON,false,false,false},{"negrita",COLOR_CARBON,true,false,false},{", ",COLOR_CARBON,false,false,false},{"cursiva",COLOR_CARBON,false,true,false},{", ",COLOR_CARBON,false,false,false},{"subrayado",COLOR_CARBON,false,false,true},{", alineación e interlineado.",COLOR_CARBON,false,false,false}}},
-                {{{"El menú de formato te permite cambiar el tamaño de fuente, insertar listas, seleccionar fuente y estilo, como también el color del texto y su fondo.",COLOR_CARBON,false,false,false}},
+                 {{"La ",COLOR_CARBON,false,false,false},{"barra de formato",COLOR_CARBON,true,false,false},{" permite aplicar estilos de ",COLOR_CARBON,false,false,false},{"negrita",COLOR_CARBON,true,false,false},{", ",COLOR_CARBON,false,false,false},{"cursiva",COLOR_CARBON,false,true,false},{", ",COLOR_CARBON,false,false,false},{"subrayado",COLOR_CARBON,false,false,true},{", alineación e interlineado.",COLOR_CARBON,false,false,false}}},
+                {{{"El ",COLOR_CARBON,false,false,false},{"menú de formato",COLOR_CARBON,true,false,false},{" te permite cambiar el tamaño de fuente, insertar listas, seleccionar fuente y estilo, como también el color del texto y su fondo.",COLOR_CARBON,false,false,false}},
                  {{"Puedes aplicar modificaciones de formato sobre el texto seleccionado. No olvides utilizar saltos de párrafo (",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" + ENTER) para separar el formato entre un párrafo y otro.",COLOR_CARBON,false,false,false}}},
-                {{{"Al trabajar con archivos (.TXT), el menú de formato se limita a ofrecer opciones de visualización del texto (tamaño y fuente), y a insertar listas en formato de texto plano.",COLOR_CARBON,false,false,false}}}
+                {{{"Al trabajar con archivos (.TXT), el ",COLOR_CARBON,false,false,false},{"menú de formato",COLOR_CARBON,true,false,false},{" se limita a ofrecer opciones de visualización del texto (tamaño y fuente), y a insertar listas en formato de texto plano.",COLOR_CARBON,false,false,false}}}
             },
             {
-                {{{"Laura permite exportar archivos en formato RTF y TXT mediante las opciones GUARDAR y GUARDAR COMO en el Menú de Inicio.",COLOR_CARBON,false,false,false}},
-                 {{"También puedes realizar capturas de la pantalla superior utilizando ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" + Start. La captura será guardada en formato JPG en la carpeta 3ds/Laura/Capturas, como también en el carrete de la cámara de Nintendo 3DS, ¡para que puedas compartir tus creaciones vía StreetPass!",COLOR_CARBON,false,false,false}}},
-                {{{"Abrir Documento permite además duplicar, renombrar y eliminar documentos de la carpeta 3ds/Laura",COLOR_CARBON,false,false,false}},
+                {{{"Laura permite exportar archivos en formato RTF y TXT mediante las opciones GUARDAR y GUARDAR COMO en el Menú de Inicio (START).",COLOR_CARBON,false,false,false}}},
+                {{{"También puedes realizar capturas de la pantalla superior utilizando ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" + START. La captura será guardada en formato JPG en la carpeta 3ds/Laura/Capturas, como también en el carrete de la cámara de Nintendo 3DS, ¡para que puedas compartir tus creaciones vía StreetPass!",COLOR_CARBON,false,false,false}}},
+                {{{"Abrir Documento permite además duplicar, renombrar y eliminar documentos de la carpeta 3ds/Laura.",COLOR_CARBON,false,false,false}},
                  {{"Laura permite recuperar el contenido de un documento tras un cierre inesperado del programa.",COLOR_CARBON,false,false,false}}}
             }
         
@@ -7131,33 +7134,33 @@ namespace
 
             {
                 {{{"«",COLOR_CARBON,false,false,false},{"Laura",COLOR_LAURA,true,false,false},{"» is a word processor designed for Nintendo 3DS. It includes essential tools for basic text editing:",COLOR_CARBON,false,false,false}},
-                 {{"Text formatting: ",COLOR_CARBON,false,false,false},{"bold",COLOR_CARBON,true,false,false},{", ",COLOR_CARBON,false,false,false},{"italic",COLOR_CARBON,false,true,false},{", ",COLOR_CARBON,false,false,false},{"underline",COLOR_CARBON,false,false,true},{", text size, font color and typeface.",COLOR_CARBON,false,false,false}}},
-                {{{"Text layout: alignment, line spacing, text and list styles, formatting marks (¶).",COLOR_CARBON,false,false,false}},
-                 {{"Advanced navigation: by character, word, line or paragraph; text selection, left-handed mode (Settings menu).",COLOR_CARBON,false,false,false}},
-                 {{"Clipboard: copy, cut, paste, paste without formatting, undo and redo.",COLOR_CARBON,false,false,false}}},
-                {{{"This software has been ergonomically designed around the console, featuring a three-layer touch keyboard and quick-access functions through physical buttons. It includes a dark mode for better visibility in low-light environments (Settings menu).",COLOR_CARBON,false,false,false}}},
+                 {{"Text formatting",COLOR_CARBON,true,false,false},{": ",COLOR_CARBON,false,false,false},{"bold",COLOR_CARBON,true,false,false},{", ",COLOR_CARBON,false,false,false},{"italic",COLOR_CARBON,false,true,false},{", ",COLOR_CARBON,false,false,false},{"underline",COLOR_CARBON,false,false,true},{", text size, font color and typeface.",COLOR_CARBON,false,false,false}}},
+                {{{"Text layout",COLOR_CARBON,true,false,false},{": alignment, line spacing, text and list styles, formatting marks (¶).",COLOR_CARBON,false,false,false}},
+                 {{"Advanced navigation",COLOR_CARBON,true,false,false},{": by character, word, line or paragraph; text selection, left-handed mode (Settings menu).",COLOR_CARBON,false,false,false}},
+                 {{"Clipboard",COLOR_CARBON,true,false,false},{": copy, cut, paste, paste without formatting, undo and redo.",COLOR_CARBON,false,false,false}}},
+                {{{"This software has been ergonomically designed around the console, featuring a three-layer touch keyboard and quick-access functions through physical buttons. It includes a ",COLOR_CARBON,false,false,false},{"dark mode",COLOR_CARBON,true,false,false},{" for better visibility in low-light environments (Settings menu).",COLOR_CARBON,false,false,false}}},
                 {{{"The ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" and ",COLOR_CARBON,false,false,false},{"ZL",COLOR_NARANJA,true,false,false},{" buttons act as modifiers for both the keyboard and physical buttons. The upper diagram shows the available functions.",COLOR_CARBON,false,false,false}}}
             },
             {
                 {{{"L",COLOR_NARANJA,true,false,false},{" and ",COLOR_CARBON,false,false,false},{"ZL",COLOR_NARANJA,true,false,false},{" act as the SHIFT and ALT GR modifiers, providing access to all keyboard layers as well as the alternative functions of the console's physical buttons.",COLOR_CARBON,false,false,false}}},
-                {{{"The D-Pad and Circle Pad are used to navigate throughout the document. You can navigate larger portions of text (word, line, paragraph) using the ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" and ",COLOR_CARBON,false,false,false},{"ZL",COLOR_NARANJA,true,false,false},{" modifiers together with any direction.",COLOR_CARBON,false,false,false}}},
+                {{{"The D-PAD and CIRCLE PAD are used to navigate throughout the document. You can navigate larger portions of text (word, line, paragraph) using the ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" and ",COLOR_CARBON,false,false,false},{"ZL",COLOR_NARANJA,true,false,false},{" modifiers together with any direction.",COLOR_CARBON,false,false,false}}},
                 {{{"The quick-action buttons provide basic clipboard functions (copy, cut, paste, undo and redo). The X button shows or hides the information bars on the upper screen.",COLOR_CARBON,false,false,false}}},
                 {{{"R and ZR act as Enter and Backspace, respectively. These buttons extend their functions through the ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" and ",COLOR_CARBON,false,false,false},{"ZL",COLOR_NARANJA,true,false,false},{" modifiers. Thus, R allows paragraph and page breaks, and ZR allows entire words and lines to be deleted at once.",COLOR_CARBON,false,false,false}}},
                 {{{"The START button opens the Start Menu and allows screenshots to be taken when used with the ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" modifier.",COLOR_CARBON,false,false,false}},
                  {{"SELECT starts or ends text selection.",COLOR_CARBON,false,false,false}}},
                 {{{"The 3D Slider allows you to change the size of text or a selection.",COLOR_CARBON,false,false,false}},
-                 {{"The C-Stick allows you to scroll through long documents without moving the cursor.",COLOR_CARBON,false,false,false}}}
+                 {{"The C STICK allows you to scroll through long documents without moving the cursor.",COLOR_CARBON,false,false,false}}}
             },
             {
                 {{{"Laura includes essential tools for editing plain or rich text:",COLOR_CARBON,false,false,false}},
-                 {{"The format bar allows you to apply ",COLOR_CARBON,false,false,false},{"bold",COLOR_CARBON,true,false,false},{", ",COLOR_CARBON,false,false,false},{"italic",COLOR_CARBON,false,true,false},{", ",COLOR_CARBON,false,false,false},{"underline",COLOR_CARBON,false,false,true},{", alignment and line spacing.",COLOR_CARBON,false,false,false}}},
-                {{{"The Format menu allows you to change the font size, insert lists, select a typeface and style, and change the text and background colors.",COLOR_CARBON,false,false,false}},
+                 {{"The ",COLOR_CARBON,false,false,false},{"format bar",COLOR_CARBON,true,false,false},{" allows you to apply ",COLOR_CARBON,false,false,false},{"bold",COLOR_CARBON,true,false,false},{", ",COLOR_CARBON,false,false,false},{"italic",COLOR_CARBON,false,true,false},{", ",COLOR_CARBON,false,false,false},{"underline",COLOR_CARBON,false,false,true},{", alignment and line spacing.",COLOR_CARBON,false,false,false}}},
+                {{{"The ",COLOR_CARBON,false,false,false},{"Format menu",COLOR_CARBON,true,false,false},{" allows you to change the font size, insert lists, select a typeface and style, and change the text and background colors.",COLOR_CARBON,false,false,false}},
                  {{"You can apply formatting changes to selected text. Remember to use paragraph breaks (",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" + ENTER) to separate formatting between paragraphs.",COLOR_CARBON,false,false,false}}},
-                {{{"When working with (.TXT) files, the Format menu is limited to text display options (size and typeface) and inserting plain-text lists.",COLOR_CARBON,false,false,false}}}
+                {{{"When working with (.TXT) files, the ",COLOR_CARBON,false,false,false},{"Format menu",COLOR_CARBON,true,false,false},{" is limited to text display options (size and typeface) and inserting plain-text lists.",COLOR_CARBON,false,false,false}}}
             },
             {
-                {{{"Laura allows you to export RTF and TXT files using the SAVE and SAVE AS options in the Start Menu.",COLOR_CARBON,false,false,false}},
-                 {{"You can also take screenshots of the upper screen using ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" + Start. The screenshot is saved as a JPG in the 3ds/Laura/Capturas folder and in the Nintendo 3DS camera album, so you can share your creations via StreetPass!",COLOR_CARBON,false,false,false}}},
+                {{{"Laura allows you to export RTF and TXT files using the SAVE and SAVE AS options in the Start Menu (START).",COLOR_CARBON,false,false,false}}},
+                {{{"You can also take screenshots of the upper screen using ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" + START. The screenshot is saved as a JPG in the 3ds/Laura/Capturas folder and in the Nintendo 3DS camera album, so you can share your creations via StreetPass!",COLOR_CARBON,false,false,false}}},
                 {{{"Open Document also allows you to duplicate, rename and delete documents in the 3ds/Laura folder.",COLOR_CARBON,false,false,false}},
                  {{"Laura allows you to recover the contents of a document after an unexpected shutdown of the program.",COLOR_CARBON,false,false,false}}}
             }
@@ -7411,7 +7414,9 @@ namespace
     {
         if(index<0 || opacity<=0) return;
         const auto& focus=diagramFocuses[index];
-        const u32 red=C2D_Color32(190,82,82,static_cast<u8>(std::round(77*opacity)));
+        const float phase=static_cast<float>(osGetTime()%1200)*6.2831853f/1200.0f;
+        const float breath=0.35f+0.20f*std::sin(phase);
+        const u32 red=C2D_Color32(190,82,82,static_cast<u8>(std::round(255.0f*breath*opacity)));
         for(int i=0;i<focus.count;++i)
         {
             const auto& a=focus.rects[i];
@@ -7428,10 +7433,9 @@ namespace
             }
         }
     }
-    void drawManualTop(u64 now,u8 fadeAlpha)
+    void drawManualTop(u64 now)
     {
-        C2D_TargetClear(topScreen,COLOR_CREMA);
-        C2D_SceneBegin(topScreen);
+        C2D_DrawRectSolid(0,0,0.10f,400,240,COLOR_CREMA);
         C2D_Image image{};
         if(getManualDiagram(image))
         {
@@ -7451,8 +7455,39 @@ namespace
         }
         else
             drawCenteredText(uiText("No se pudo cargar el diagrama del manual."),200,110,0.36f,COLOR_CARBON,0.90f);
-        if(fadeAlpha>0) C2D_DrawRectSolid(0,0,0.99f,400,240,C2D_Color32(0,0,0,fadeAlpha));
-        drawClipboardFeedback(now);
+        if(manualNavigationHintVisible && manualSection<0)
+        {
+            // La tarjeta inicial ocupa la pantalla superior: la imagen ya contiene
+            // las instrucciones, por lo que no se superpone texto adicional.
+            C2D_SpriteSheet controls=mainMenuEnglish?manualControlsEN:manualControlsES;
+            C2D_Image controlsImage{};
+            bool controlsReady=getValidFirstSpriteImage(controls,controlsImage);
+            if(!controlsReady)
+            {
+                controls=mainMenuEnglish?manualControlsES:manualControlsEN;
+                controlsReady=getValidFirstSpriteImage(controls,controlsImage);
+            }
+            if(controlsReady)
+            {
+                const float phase=static_cast<float>(osGetTime()%1800)*6.2831853f/1800.0f;
+                const float breath=1.0f+0.012f*std::sin(phase);
+                const u8 edge=static_cast<u8>(65.0f+190.0f*(0.5f+0.5f*std::sin(phase*1.35f)));
+                const float maxW=352.0f,maxH=192.0f;
+                float scale=std::min(maxW/static_cast<float>(controlsImage.subtex->width),
+                                     maxH/static_cast<float>(controlsImage.subtex->height))*breath;
+                const float w=static_cast<float>(controlsImage.subtex->width)*scale;
+                const float h=static_cast<float>(controlsImage.subtex->height)*scale;
+                const float x=(400.0f-w)*0.5f,y=(240.0f-h)*0.5f;
+                const float bx=10.0f,by=10.0f,bw=380.0f,bh=220.0f;
+                C2D_DrawRectSolid(bx,by,0.94f,bw,bh,COLOR_BLANCO);
+                C2D_DrawRectSolid(bx,by,0.95f,bw,3.0f,C2D_Color32(78,122,101,edge));
+                C2D_DrawRectSolid(bx,by+bh-3.0f,0.95f,bw,3.0f,C2D_Color32(78,122,101,edge));
+                C2D_DrawRectSolid(bx,by,0.95f,3.0f,bh,C2D_Color32(78,122,101,edge));
+                C2D_DrawRectSolid(bx+bw-3.0f,by,0.95f,3.0f,bh,C2D_Color32(78,122,101,edge));
+                C2D_DrawImageAt(controlsImage,x,y,0.97f,nullptr,scale,scale);
+            }
+        }
+
     }
     const char* manualSectionTitle(int section)
     {
@@ -7489,6 +7524,7 @@ namespace
         manualPreviousSection=manualSection; manualPreviousPage=manualPage;
         manualPreviousFocus=manualPageActionSelection;
         manualSection=section; manualPage=page;
+        if(section>=0) manualNavigationHintVisible=false;
         manualTotalPages=section<0?1:static_cast<int>(manualContents()[section].size());
         manualPageActionSelection=normalizePageFocus(page,manualTotalPages,direction>0?1:0);
         manualPageSlide.begin(direction,now);
@@ -7502,17 +7538,20 @@ namespace
         manualPageSlide.active=false; manualPanDuration=0;
         manualPanX=manualPanY=0; manualDiagramPrevious=manualDiagramTarget=-1;
         manualPreviousHighlightOpacity=0;
+        manualNavigationHintVisible=true;
+        manualEntrySlide.snap(false);
     }
-    void drawManualPage(u8 fadeAlpha)
+    void drawManualPage(u64 now)
     {
-        const u64 now=osGetTime();
-        drawManualTop(now,fadeAlpha);
+        C2D_TargetClear(topScreen,COLOR_CREMA);
+        C2D_SceneBegin(topScreen);
+        drawManualTop(now);
+        drawClipboardFeedback(now);
         C2D_TargetClear(bottomScreen,theme().canvas);
         C2D_SceneBegin(bottomScreen);
         drawPageSlide(manualPageSlide,now,
             [](){drawManualPanel(manualPreviousSection,manualPreviousPage,manualPreviousFocus);},
             [](){drawManualPanel(manualSection,manualPage,manualPageActionSelection);});
-        if(fadeAlpha>0) C2D_DrawRectSolid(0,0,1.0f,320,240,C2D_Color32(0,0,0,fadeAlpha));
     }
 
     void drawSavePanel()
@@ -7583,30 +7622,6 @@ namespace
         C2D_DrawRectSolid(selectedX+73,buttonY-3,0.99985f,2,41,theme().ink);
         drawCenteredText(uiText("A: confirmar     B: cancelar"),160,212,NAVIGATION_HINT_SCALE,theme().hint,0.99f);
     }
-
-    void drawManualScreen(u64 now)
-    {
-        u8 alpha=0;
-        constexpr u64 HALF_FADE=450,ENTRY_FADE=900;
-        if(manualFadeMode==1)
-        {
-            const u64 elapsed=std::min<u64>(now-manualFadeStart,ENTRY_FADE);
-            alpha=static_cast<u8>(255-(elapsed*255)/ENTRY_FADE);
-            if(elapsed>=ENTRY_FADE) manualFadeMode=0;
-        }
-        else if(manualFadeMode==4)
-        {
-            const u64 elapsed=std::min<u64>(now-manualFadeStart,HALF_FADE);
-            alpha=static_cast<u8>((elapsed*255)/HALF_FADE);
-            if(elapsed>=HALF_FADE)
-            {
-                manualOpen=false; manualFadeMode=0; mainMenuOpen=true;
-                mainMenuFadeActive=true; mainMenuFadeStart=now; mainMenuNotice=false;
-            }
-        }
-        drawManualPage(alpha);
-    }
-
 
     float aboutTextWidth(const std::string& text,const TextStyle& style,float scale)
     {
@@ -8031,12 +8046,26 @@ namespace
 
         C2D_TextBufClear(textBuffer);
 
-        if(manualOpen)
+        const u64 manualNow=osGetTime();
+        float manualProgress=manualOpen?manualEntrySlide.value(manualNow):0.0f;
+        if(manualOpen && !manualEntrySlide.moving(manualNow))
         {
-            drawManualScreen(osGetTime());
-            C3D_FrameEnd(0);
-            return;
+            if(manualEntrySlide.to==0.0f)
+            {
+                manualOpen=false; mainMenuOpen=true; mainMenuNotice=false;
+                startSlide.snap(true); mainMenuFadeActive=false;
+                manualProgress=0.0f;
+            }
+            else
+            {
+                drawManualPage(manualNow);
+                C3D_FrameEnd(0);
+                return;
+            }
         }
+        const bool manualTransition=manualOpen;
+        const int manualTopLeft=static_cast<int>(std::round(400.0f*(1.0f-manualProgress)));
+        const int manualBottomLeft=static_cast<int>(std::round(320.0f*(1.0f-manualProgress)));
         if(aboutOpen)
         {
             drawAboutScreen(osGetTime());
@@ -8046,6 +8075,11 @@ namespace
 
         C2D_TargetClear(topScreen,fileBrowserOpen?theme().paper:theme().canvas);
         C2D_SceneBegin(topScreen);
+        if(manualTransition)
+        {
+            C2D_Flush();
+            C3D_SetScissor(GPU_SCISSOR_NORMAL,0,400-manualTopLeft,240,400);
+        }
 
         if(fileBrowserOpen || browserSlide.value(osGetTime())>0.0f)
         {
@@ -8107,10 +8141,41 @@ namespace
         if(menuFadeAlpha>0)
             C2D_DrawRectSolid(0,0,1.0f,400,240,C2D_Color32(0,0,0,menuFadeAlpha));
 
+        if(manualTransition)
+        {
+            C2D_Flush();
+            if(manualTopLeft<400)
+            {
+                C3D_SetScissor(GPU_SCISSOR_NORMAL,0,0,240,400-manualTopLeft);
+                C3D_Mtx saved; C2D_ViewSave(&saved);
+                C2D_ViewTranslate(static_cast<float>(manualTopLeft),0);
+                drawManualTop(manualNow);
+                C2D_Flush(); C2D_ViewRestore(&saved);
+            }
+            clearBottomClip();
+        }
+
         C2D_TargetClear(bottomScreen,fileBrowserOpen?theme().paper:theme().canvas);
         C2D_SceneBegin(bottomScreen);
 
-        drawBottomScreen(shift,alt);
+        if(manualTransition)
+        {
+            if(manualBottomLeft>0)
+            {
+                clipBottomRegion(0,0,manualBottomLeft,240);
+                drawSlidingPanel(drawMainMenu,0,0);
+            }
+            if(manualBottomLeft<320)
+            {
+                clipBottomRegion(manualBottomLeft,0,320,240);
+                C3D_Mtx saved; C2D_ViewSave(&saved);
+                C2D_ViewTranslate(static_cast<float>(manualBottomLeft),0);
+                drawManualPanel(manualSection,manualPage,manualPageActionSelection);
+                C2D_Flush(); C2D_ViewRestore(&saved);
+            }
+            clearBottomClip();
+        }
+        else drawBottomScreen(shift,alt);
         if(menuFadeAlpha>0)
             C2D_DrawRectSolid(0,0,1.0f,320,240,C2D_Color32(0,0,0,menuFadeAlpha));
 
@@ -8289,8 +8354,8 @@ namespace
         {
             manualOpen=true;
             resetManualNavigation();
-            manualFadeMode=1;
-            manualFadeStart=osGetTime();
+            manualEntrySlide.set(true,osGetTime(),240);
+            mainMenuFadeActive=false;
             mainMenuOpen=false;
             mainMenuNotice=false;
             activeTouchKey=-1;
@@ -8677,7 +8742,7 @@ namespace
 
         C2D_SpriteSheet* const sheets[]={
             &closeIconSheet,&aboutLogoSheet,&manualDiagramES,&manualDiagramEN,
-            &languageFlagES,&languageFlagEN,
+            &manualControlsES,&manualControlsEN,&languageFlagES,&languageFlagEN,
             &handednessES[0],&handednessES[1],&handednessEN[0],&handednessEN[1]
         };
         for(auto* sheet:sheets)
@@ -8710,6 +8775,8 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
     aboutLogoSheet=C2D_SpriteSheetLoad("romfs:/splash.t3x");
     manualDiagramES=C2D_SpriteSheetLoad("romfs:/diagram_es.t3x");
     manualDiagramEN=C2D_SpriteSheetLoad("romfs:/diagram_en.t3x");
+    manualControlsES=C2D_SpriteSheetLoad("romfs:/manual_controls_es.t3x");
+    manualControlsEN=C2D_SpriteSheetLoad("romfs:/manual_controls_en.t3x");
     languageFlagES=C2D_SpriteSheetLoad("romfs:/flag_es.t3x");
     languageFlagEN=C2D_SpriteSheetLoad("romfs:/flag_en.t3x");
     handednessES[0]=C2D_SpriteSheetLoad("romfs:/diestro_es.t3x");
@@ -9084,24 +9151,25 @@ void Editor_Run()
 
         if(manualOpen)
         {
-            if(manualFadeMode==0 && !manualPageSlide.moving(now))
+            if(manualEntrySlide.to==1.0f && !manualEntrySlide.moving(now) && !manualPageSlide.moving(now))
             {
-                touchPosition t{}; if(pressed&KEY_TOUCH) hidTouchRead(&t);
-                const bool back=(pressed&KEY_B) || ((pressed&KEY_TOUCH) && t.px>=286 && t.px<=308 && t.py>=12 && t.py<=42);
+                const u32 manualPressed=pressed & ~static_cast<u32>(KEY_CPAD_UP|KEY_CPAD_DOWN|KEY_CPAD_LEFT|KEY_CPAD_RIGHT|KEY_CSTICK_UP|KEY_CSTICK_DOWN|KEY_CSTICK_LEFT|KEY_CSTICK_RIGHT);
+                touchPosition t{}; if(manualPressed&KEY_TOUCH) hidTouchRead(&t);
+                const bool back=(manualPressed&KEY_B) || ((manualPressed&KEY_TOUCH) && t.px>=286 && t.px<=308 && t.py>=12 && t.py<=42);
                 if(back)
                 {
                     if(manualSection>=0) changeManualPage(-1,0,-1,now);
-                    else { manualFadeMode=4; manualFadeStart=now; }
+                    else { manualEntrySlide.set(false,now,240); suppressBUndoUntilRelease=true; }
                     activeTouchKey=-1; navigationKey=0; nextNavigationRepeat=0;
                 }
                 else if(manualSection<0)
                 {
-                    if((pressed&KEY_LEFT) && manualSectionFocus%2) --manualSectionFocus;
-                    else if((pressed&KEY_RIGHT) && !(manualSectionFocus%2)) ++manualSectionFocus;
-                    else if((pressed&KEY_UP) && manualSectionFocus>=2) manualSectionFocus-=2;
-                    else if((pressed&KEY_DOWN) && manualSectionFocus<2) manualSectionFocus+=2;
-                    else if(pressed&KEY_A) changeManualPage(manualSectionFocus,0,1,now);
-                    else if(pressed&KEY_TOUCH)
+                    if((manualPressed&KEY_LEFT) && manualSectionFocus%2) --manualSectionFocus;
+                    else if((manualPressed&KEY_RIGHT) && !(manualSectionFocus%2)) ++manualSectionFocus;
+                    else if((manualPressed&KEY_UP) && manualSectionFocus>=2) manualSectionFocus-=2;
+                    else if((manualPressed&KEY_DOWN) && manualSectionFocus<2) manualSectionFocus+=2;
+                    else if(manualPressed&KEY_A) changeManualPage(manualSectionFocus,0,1,now);
+                    else if(manualPressed&KEY_TOUCH)
                     {
                         for(int i=0;i<4;++i)
                         {
@@ -9117,7 +9185,7 @@ void Editor_Run()
                 }
                 else
                 {
-                    const int delta=pageNavigationInput(pressed,manualPage,manualTotalPages,manualPageActionSelection);
+                    const int delta=pageNavigationInput(manualPressed,manualPage,manualTotalPages,manualPageActionSelection);
                     if(delta) changeManualPage(manualSection,manualPage+delta,delta,now);
                 }
                 // Manual analog panning remains available after automatic motion.
@@ -9126,6 +9194,9 @@ void Editor_Run()
                 {
                     updateManualPan(now); manualPanDuration=0;
                     circlePosition pad{},stick{}; hidCircleRead(&pad); hidCstickRead(&stick);
+                    if(std::abs(static_cast<int>(pad.dx))>16 || std::abs(static_cast<int>(pad.dy))>16 ||
+                       std::abs(static_cast<int>(stick.dx))>16 || std::abs(static_cast<int>(stick.dy))>16)
+                        manualNavigationHintVisible=false;
                     if(std::abs(static_cast<int>(pad.dx))>16) manualPanX+=pad.dx*0.035f;
                     if(std::abs(static_cast<int>(pad.dy))>16) manualPanY-=pad.dy*0.035f;
                     if(std::abs(static_cast<int>(stick.dx))>16) manualPanX+=stick.dx*0.035f;
