@@ -4292,6 +4292,7 @@ namespace
         drawKeyboardKey({KEY_ALTGR_X,modifierY,KEY_ALTGR_WIDTH,modifierHeight},"ALT GR",alt,0.33f,COLOR_MODIFIER_FACE,COLOR_CARBON,true,false);
     }
 
+    std::vector<std::pair<float,std::size_t>> previewCursorStops;
     void drawFormattedPreview(const std::string& word,float centerX)
     {
         if(word.empty()) return;
@@ -4325,6 +4326,8 @@ namespace
         struct PreviewGlyph { std::size_t p; float left,right,bearing; TextStyle style; u32 background; };
         std::vector<PreviewGlyph> glyphs;
         float x=centerX-width*0.5f;
+        previewCursorStops.clear();
+        previewCursorStops.emplace_back(x,wordStart);
         for(std::size_t p=0;p<word.size();p=nextUTF8(word,p))
         {
             const auto ch=word.substr(p,nextUTF8(word,p)-p);
@@ -4336,6 +4339,7 @@ namespace
             const float right=x+w+bearing;
             glyphs.push_back({p,x,right,bearing,st,background});
             x=right;
+            if(p<word.size()-pendingDeadKey.size()) previewCursorStops.emplace_back(x,std::min(document.size(),wordStart+nextUTF8(word,p)));
         }
         // Draw adjacent equal backgrounds as one span with shared integer edges.
         for(std::size_t i=0;i<glyphs.size();)
@@ -4355,6 +4359,7 @@ namespace
 
     void drawWordViewer()
     {
+        previewCursorStops.clear();
         C2D_DrawRectSolid(
             5,29,0.5f,310,48,themed(C2D_Color32(105,105,105,255),theme().keyEdge)
         );
@@ -5476,12 +5481,12 @@ namespace
         {
             const std::string name=ent->d_name;
             std::string path;
-            std::string folded=name;
-            std::transform(folded.begin(),folded.end(),folded.begin(),[](unsigned char c){return static_cast<char>(std::tolower(c));});
-            if(folded!="recovery.rtf" && browserPath(name,path)) fileBrowserEntries.push_back(name);
+            if(browserPath(name,path)) fileBrowserEntries.push_back(name);
         }
         closedir(dir);
         std::sort(fileBrowserEntries.begin(),fileBrowserEntries.end());
+        const auto recovery=std::find(fileBrowserEntries.begin(),fileBrowserEntries.end(),"recovery.rtf");
+        if(recovery!=fileBrowserEntries.end()) std::rotate(fileBrowserEntries.begin(),recovery,recovery+1);
         fileBrowserMessage=fileBrowserEntries.empty()?"No hay documentos": "Selecciona un documento";
     }
 
@@ -5791,6 +5796,7 @@ namespace
     {
         std::remove(RECOVERY_PATH);
         std::remove(RECOVERY_META_PATH);
+        std::remove((std::string(RECOVERY_PATH)+".laura-meta").c_str());
         std::remove((std::string(RECOVERY_PATH)+".tmp").c_str());
         std::remove((std::string(RECOVERY_PATH)+".bak").c_str());
         std::remove((std::string(RECOVERY_META_PATH)+".tmp").c_str());
@@ -5827,11 +5833,11 @@ namespace
             originalPath.assign(buffer,count);
         }
 
-        currentFilePath=scopedDocumentPath(originalPath)?originalPath:std::string();
+        currentFilePath=scopedDocumentPath(originalPath) && originalPath!=RECOVERY_PATH && !isProtectedLicensePath(originalPath)?originalPath:std::string();
         if(isPlainPath(currentFilePath))
         { setPlainDocumentMode(true); restoreDocumentView(currentFilePath); }
         documentModified=true;
-        lastModified=std::time(nullptr);
+        lastModified=currentFilePath.empty()?0:readDocumentTimestamp(currentFilePath);
         fileBrowserMessage="Documento recuperado";
         buildVisualLines();
         updateScroll();
@@ -5878,24 +5884,13 @@ namespace
     {
         persistDocumentView();
         if(!documentModified || isProtectedLicensePath(currentFilePath)) return;
-        if(!saveRecoverySnapshot()) return;
-        if(!currentFilePath.empty())
-            saveDocumentToPath(currentFilePath);
+        saveRecoverySnapshot();
     }
 
     void finishNormalSession()
     {
         persistDocumentView();
-        if(documentModified && !isProtectedLicensePath(currentFilePath))
-        {
-            if(currentFilePath.empty())
-                saveRecoverySnapshot();
-            else
-            {
-                saveRecoverySnapshot();
-                saveDocumentToPath(currentFilePath);
-            }
-        }
+        removeRecoveryFiles();
         writeSessionState("CLOSED");
         std::remove("sdmc:/3ds/Laura/LICENSE.RTF");
     }
@@ -5971,7 +5966,7 @@ namespace
         std::string path;
         if(!browserPath(fileBrowserEntries[fileBrowserSelection],path))
         { fileBrowserMessage="Documento no disponible"; return; }
-        if(action!=0 && isProtectedLicensePath(path))
+        if((path==RECOVERY_PATH && (action==1 || action==2)) || (action!=0 && isProtectedLicensePath(path)))
         { fileBrowserMessage="LICENSE.RTF es un documento protegido"; return; }
         pendingBrowserName=fileBrowserEntries[fileBrowserSelection]; pendingRenameName.clear();
         if(action==2 && !prepareBrowserRename(pendingBrowserName)) { pendingBrowserName.clear(); return; }
@@ -6053,9 +6048,9 @@ namespace
         fileOpenConfirmationOpen=false; fileOpenConfirmationTouchArmed=-1;
         if(choice!=0) { pendingBrowserName.clear(); pendingRenameName.clear(); return; }
         std::string path;
-        if(!browserPath(pendingBrowserName,path) || path==RECOVERY_PATH)
+        if(!browserPath(pendingBrowserName,path))
         { fileBrowserMessage="Documento no disponible"; pendingBrowserName.clear(); return; }
-        if(fileOperation!=0 && isProtectedLicensePath(path))
+        if((path==RECOVERY_PATH && (fileOperation==1 || fileOperation==4)) || (fileOperation!=0 && isProtectedLicensePath(path)))
         { fileBrowserMessage="LICENSE.RTF es un documento protegido"; pendingBrowserName.clear(); return; }
         if(fileOperation==2)
         {
@@ -6065,7 +6060,7 @@ namespace
         }
         if(fileOperation==0)
         {
-            if(loadDocumentFromPath(path))
+            if(path==RECOVERY_PATH?loadRecoverySnapshot():loadDocumentFromPath(path))
             {
                 removeRecoveryFiles(); browserReturnToEditor=true;
                 closeFileBrowser(); mainMenuNotice=false;
@@ -6100,6 +6095,7 @@ namespace
             const int previous=fileBrowserSelection;
             if(std::remove(path.c_str())==0)
             {
+                if(path==RECOVERY_PATH) removeRecoveryFiles();
                 std::remove((path+".laura-meta").c_str());
                 std::remove((path+".laura-view").c_str());
                 auto folded=[](std::string value){std::transform(value.begin(),value.end(),value.begin(),[](unsigned char c){return static_cast<char>(std::tolower(c));});return value;};
@@ -6443,9 +6439,10 @@ namespace
             mainMenuEnglish?"RENAME":"RENOMBRAR",mainMenuEnglish?"DELETE":"ELIMINAR"};
         const bool valid=count>0 && fileBrowserSelection>=0 && fileBrowserSelection<count;
         const bool protectedFile=valid && isProtectedLicensePath(fileBrowserEntries[fileBrowserSelection]);
+        const bool recoveryFile=valid && fileBrowserEntries[fileBrowserSelection]=="recovery.rtf";
         for(int i=0;i<4;++i)
             drawActionButton(18.0f+(i%2)*147.0f,153.0f+(i/2)*35.0f,137,29,
-                labels[i],fileBrowserAction==i,valid && (i==0 || !protectedFile),0.99f);
+                labels[i],fileBrowserAction==i,valid && (i==0 || (!protectedFile && (!recoveryFile || i==3))),0.99f);
         drawCenteredText(uiText("A: seleccionar   B: volver"),160,222,NAVIGATION_HINT_SCALE,theme().hint,0.99f);
     }
 
@@ -8499,6 +8496,7 @@ namespace
             else if(saveDocumentToPath(currentFilePath))
             {
                 mainMenuNotice=false;
+                removeRecoveryFiles();
                 showClipboardFeedback(ClipboardFeedback::DocumentSaved);
             }
             else mainMenuNotice=true;
@@ -8750,6 +8748,16 @@ namespace
                 fileBrowserMessage="Selecciona un documento";
                 activeTouchKey=-1; nextRepeatTime=0; return;
             }
+        }
+        if(!mainMenuOpen && !searchReplaceOpen && !formatMenuOpen && !formatSlide.moving(osGetTime()) &&
+           (hidKeysDown()&KEY_TOUCH) && t.py>=30 && t.py<76 && t.px>=6 && t.px<314 &&
+           !previewCursorStops.empty())
+        {
+            const auto nearest=std::min_element(previewCursorStops.begin(),previewCursorStops.end(),
+                [&](const auto& a,const auto& b){ return std::fabs(a.first-t.px)<std::fabs(b.first-t.px); });
+            clearSelection(); cursorPosition=nearest->second; selectionAnchor=cursorPosition;
+            preferredVerticalColumn=-1; pendingDeadKey.clear(); finishCursorMovement();
+            activeTouchKey=-1; nextRepeatTime=0; return;
         }
         const int key=getTouchedKey(
             static_cast<float>(t.px),
@@ -9662,7 +9670,17 @@ void Editor_Run()
             saveNameJustOpened=false;
             drawEditor(false,false); continue;
         }
-        const bool selecting=(held&KEY_SELECT)!=0;
+        // Consume the chord before ordinary SELECT can reset its anchor.
+        static bool selectAllLatch=false;
+        if(!(held&KEY_SELECT)) selectAllLatch=false;
+        if(!mainMenuOpen && !formatMenuOpen && (held&KEY_ZL) && (held&KEY_SELECT) &&
+           (pressed&(KEY_ZL|KEY_SELECT)))
+        {
+            selectionAnchor=0; cursorPosition=document.size();
+            selectionMode=false; hasSelection=!document.empty(); preferredVerticalColumn=-1;
+            selectAllLatch=true; finishCursorMovement(); drawEditor(shift,alt); continue;
+        }
+        const bool selecting=(held&KEY_SELECT)!=0 && !selectAllLatch;
         if(!mainMenuOpen)
         {
             if(selecting && !selectionMode)
