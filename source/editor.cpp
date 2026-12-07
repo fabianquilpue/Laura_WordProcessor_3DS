@@ -1149,6 +1149,18 @@ namespace
     GlyphMetrics visualLineGlyphMetrics(std::size_t line)
     {
         auto metrics=rawVisualLineGlyphMetrics(line);
+        // A fixed-size marker must also fit empty or smaller-than-12pt items.
+        if(line<visualLines.size())
+        {
+            const auto start=visualLines[line].first;
+            if(start==getParagraphStart(start) && getParagraphListId(start)>0)
+            {
+                TextStyle markerStyle; markerStyle.family=FONT_NATIVE;
+                const auto marker=documentGlyphMetrics(markerStyle,"M",0.48f);
+                metrics.ascent=std::max(metrics.ascent,marker.ascent);
+                metrics.descent=std::max(metrics.descent,marker.descent);
+            }
+        }
         if(showParagraphMarks && line<visualLines.size())
         {
             const auto end=visualLines[line].second;
@@ -6868,14 +6880,14 @@ namespace
         C2D_Font font=getDocumentFont(style);
         const char* lines[]={first,second};
         C2D_Text texts[2]{};
-        float widths[2]={},heights[2]={};
+        float widths[2]={};
         const int count=second && second[0]?2:1;
         float scale=0.52f, widest=0;
         for(int i=0;i<count;++i)
         {
             C2D_TextFontParse(&texts[i],font,textBuffer,lines[i]);
             C2D_TextOptimize(&texts[i]);
-            C2D_TextGetDimensions(&texts[i],scale,scale,&widths[i],&heights[i]);
+            C2D_TextGetDimensions(&texts[i],scale,scale,&widths[i],nullptr);
             widest=std::max(widest,widths[i]);
         }
         const float fit=std::min({1.0f,w/std::max(1.0f,widest),h/(30.0f*scale*count)});
