@@ -7455,7 +7455,7 @@ namespace
         }
         else
             drawCenteredText(uiText("No se pudo cargar el diagrama del manual."),200,110,0.36f,COLOR_CARBON,0.90f);
-        if(manualNavigationHintVisible && manualSection<0)
+        if(manualNavigationHintVisible && manualSection<=0)
         {
             // La tarjeta inicial ocupa la pantalla superior: la imagen ya contiene
             // las instrucciones, por lo que no se superpone texto adicional.
@@ -7524,11 +7524,13 @@ namespace
         manualPreviousSection=manualSection; manualPreviousPage=manualPage;
         manualPreviousFocus=manualPageActionSelection;
         manualSection=section; manualPage=page;
-        if(section>=0) manualNavigationHintVisible=false;
+        if(section>0) manualNavigationHintVisible=false;
         manualTotalPages=section<0?1:static_cast<int>(manualContents()[section].size());
         manualPageActionSelection=normalizePageFocus(page,manualTotalPages,direction>0?1:0);
         manualPageSlide.begin(direction,now);
-        aimManualDiagram(manualFocusFor(section,page),now);
+        // Overview and the index have no automatic focus: preserve free panning.
+        const int target=manualFocusFor(section,page);
+        if(target>=0 || manualDiagramTarget>=0) aimManualDiagram(target,now);
     }
     void resetManualNavigation()
     {
