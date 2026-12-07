@@ -440,9 +440,15 @@ namespace
     };
     MenuSlide startSlide,formatSlide,searchSlide,confirmSlide,browserSlide,savePanelSlide;
     MenuSlide settingsSlide,handednessSlide,handednessSwitch,manualEntrySlide;
+    MenuSlide preferencesSlide;
+    bool preferencesOpen=false;
+    int preferencesFocus=0,preferencesTouchArmed=-1;
     bool settingsOpen=false,handednessOpen=false,leftHanded=false,previousHandedness=false;
     int settingsFocus=0,settingsTouchArmed=-1,handednessFocus=1;
     constexpr const char* HANDEDNESS_PATH="sdmc:/3ds/Laura/handedness.cfg";
+    constexpr const char* PREFERENCES_PATH="sdmc:/3ds/Laura/editor.cfg";
+    float defaultFontSize=12.0f;
+    int defaultFontFamily=FONT_LIBERATION;
     int pendingConfirmationChoice=-2; // -2: none, -1: cancel, 0: yes, 1: no
     void beginConfirmationClose(int choice)
     {
@@ -5820,6 +5826,29 @@ namespace
         return true;
     }
 
+    void persistEditorPreferences()
+    {
+        char value[64];
+        std::snprintf(value,sizeof(value),"%d %.2f %d %d\n",defaultFontFamily,defaultFontSize,
+                      (hudFadeActive?!hudFadeOut:hudVisible)?1:0,showParagraphMarks?1:0);
+        writeAtomicTextFile(PREFERENCES_PATH,value);
+    }
+    void loadEditorPreferences()
+    {
+        defaultFontFamily=FONT_LIBERATION; defaultFontSize=12.0f;
+        if(FILE* file=std::fopen(PREFERENCES_PATH,"rb"))
+        {
+            int family=FONT_LIBERATION,hud=1,marks=0; float size=12.0f;
+            const int fields=std::fscanf(file,"%d %f %d %d",&family,&size,&hud,&marks);
+            std::fclose(file);
+            if(fields==4)
+            {
+                if(family>=FONT_LIBERATION && family<FONT_COUNT) defaultFontFamily=family;
+                if(std::isfinite(size) && size>=MIN_FONT_SIZE && size<=MAX_FONT_SIZE) defaultFontSize=size;
+                hudVisible=hud!=0; showParagraphMarks=marks!=0;
+            }
+        }
+    }
     void removeRecoveryFiles()
     {
         std::remove(RECOVERY_PATH);
@@ -6837,8 +6866,8 @@ namespace
         hasSelection=selectionMode=false;
         selectionAnchor=0;
         boldEnabled=italicEnabled=underlineEnabled=false;
-        typingFontSize=12.0f;
-        typingFamily=FONT_LIBERATION;
+        typingFontSize=defaultFontSize;
+        typingFamily=defaultFontFamily;
         typingTextColor=COLOR_CARBON;
         typingBackgroundColor=COLOR_BLANCO;
         undoHistory.clear();
@@ -7065,16 +7094,136 @@ namespace
         drawText(label,groupX+(hasFlag?flagW+gap:0.0f),centeredLabelY(y,h,scale),scale,theme().ink,0.92f);
     }
 
+    KeyRect settingsButtonRect(int index)
+    {
+        return {18.0f+(index%2)*147.0f,62.0f+(index/2)*76.0f,137.0f,65.0f};
+    }
+    int hitSettingsButton(float x,float y)
+    {
+        for(int i=0;i<4;++i)
+        {
+            const auto r=settingsButtonRect(i);
+            if(x>=r.x && x<r.x+r.width && y>=r.y && y<r.y+r.height) return i;
+        }
+        return -1;
+    }
+    void drawSettingsIcon(int index,float x,float y,u32 ink,u32 face)
+    {
+        constexpr float z=0.92f;
+        const auto line=[&](float ax,float ay,float bx,float by,float thick=1.7f)
+        { C2D_DrawLine(x+ax,y+ay,ink,x+bx,y+by,ink,thick,z); };
+        if(index==0)
+        {
+            C2D_Image flag{};
+            if(getValidFirstSpriteImage(mainMenuEnglish?languageFlagES:languageFlagEN,flag))
+                C2D_DrawImageAt(flag,x,y+3,z,nullptr,24.0f/flag.subtex->width,18.0f/flag.subtex->height);
+        }
+        else if(index==1)
+        {
+            if(darkMode)
+            {
+                C2D_DrawCircleSolid(x+12,y+12,z,5.5f,ink);
+                for(int i=0;i<8;++i)
+                {
+                    const float a=i*0.7853981634f;
+                    line(12+8*std::cos(a),12+8*std::sin(a),12+11*std::cos(a),12+11*std::sin(a));
+                }
+            }
+            else
+            {
+                C2D_DrawCircleSolid(x+11,y+12,z,10.5f,ink);
+                C2D_DrawCircleSolid(x+17,y+7,z+0.001f,9.0f,face);
+            }
+        }
+        else if(index==2)
+        {
+            const float points[][2]={{7,23},{2,15},{2,12},{5,12},{8,16},{8,4},{10,2},{12,4},{12,11},{12,2},{14,1},{16,3},{16,11},{16,4},{18,3},{20,5},{20,12},{20,7},{22,6},{24,8},{24,16},{21,23},{7,23}};
+            for(std::size_t i=1;i<sizeof(points)/sizeof(points[0]);++i)
+                line(points[i-1][0],points[i-1][1],points[i][0],points[i][1]);
+        }
+        else
+        {
+            const float knobs[]={6,16,10};
+            for(int i=0;i<3;++i)
+            {
+                const float xx=4+i*8.0f;
+                line(xx,1,xx,23);
+                C2D_DrawRectSolid(x+xx-3,y+knobs[i],z+0.001f,6,5,ink);
+            }
+        }
+    }
     void drawSettingsMenu()
     {
         drawFullScreenPanel();
         drawMenuBanner(mainMenuEnglish?"SETTINGS":"AJUSTES",RIGHT_BANNER_Y,RIGHT_BANNER_H,RIGHT_BANNER_SCALE);
         drawBannerCloseButton(RIGHT_BANNER_Y,RIGHT_BANNER_H);
-        drawActionButton(20,65,280,35,"",settingsFocus==0);
-        drawFlagLabel(mainMenuEnglish?"CAMBIAR IDIOMA":"SWITCH LANGUAGE",mainMenuEnglish?languageFlagES:languageFlagEN,65,35,0.46f);
-        drawActionButton(20,114,280,35,darkMode?(mainMenuEnglish?"LIGHT MODE":"MODO CLARO"):(mainMenuEnglish?"DARK MODE":"MODO OSCURO"),settingsFocus==1);
-        drawActionButton(20,163,280,35,mainMenuEnglish?"LEFT-HANDED MODE":"MODO ZURDO",settingsFocus==2);
+        const char* first[]={mainMenuEnglish?"CAMBIAR":"SWITCH",mainMenuEnglish?(darkMode?"LIGHT":"DARK"):"MODO",
+                             mainMenuEnglish?"LEFT-HANDED":"MODO",mainMenuEnglish?"EDITOR":"PREFERENCIAS"};
+        const char* second[]={mainMenuEnglish?"IDIOMA":"LANGUAGE",mainMenuEnglish?"MODE":(darkMode?"CLARO":"OSCURO"),
+                              mainMenuEnglish?"MODE":"ZURDO",mainMenuEnglish?"PREFERENCES":"DEL EDITOR"};
+        for(int i=0;i<4;++i)
+        {
+            const auto r=settingsButtonRect(i);
+            const bool focused=settingsFocus==i;
+            const u32 face=focused?actionFocusFace():theme().key;
+            drawRaisedButton(r.x,r.y,r.width,r.height,"",face,theme().ink,0.40f,0.74f);
+            if(focused)
+            {
+                const u32 border=theme().focusBorder;
+                C2D_DrawRectSolid(r.x-1,r.y-1,0.76f,r.width+2,1.5f,border);
+                C2D_DrawRectSolid(r.x-1,r.y+r.height-0.5f,0.76f,r.width+2,1.5f,border);
+                C2D_DrawRectSolid(r.x-1,r.y,0.76f,1.5f,r.height,border);
+                C2D_DrawRectSolid(r.x+r.width-0.5f,r.y,0.76f,1.5f,r.height,border);
+            }
+            drawStartMenuLabel(first[i],second[i],r.x+7,r.y+1,r.width-42,r.height-2,theme().ink);
+            drawSettingsIcon(i,r.x+r.width-32,r.y+(r.height-24)*0.5f,theme().ink,face);
+        }
         drawCenteredText(uiText("A: seleccionar   B: volver"),160,222,NAVIGATION_HINT_SCALE,theme().hint);
+    }
+    KeyRect preferencesButtonRect(int index)
+    {
+        return {18.0f,65.0f+index*40.0f,284.0f,25.0f};
+    }
+    void drawPreferencesMenu()
+    {
+        drawFullScreenPanel();
+        drawMenuBanner(mainMenuEnglish?"EDITOR PREFERENCES":"PREFERENCIAS DEL EDITOR",RIGHT_BANNER_Y,RIGHT_BANNER_H,RIGHT_BANNER_SCALE);
+        drawBannerCloseButton(RIGHT_BANNER_Y,RIGHT_BANNER_H);
+        const char* labels[]={mainMenuEnglish?"DEFAULT FONT":"FUENTE PREDETERMINADA",
+                             mainMenuEnglish?"DEFAULT SIZE":"TAMAÑO PREDETERMINADO",
+                             mainMenuEnglish?"INFORMATION BARS":"BARRAS DE INFORMACIÓN",
+                             mainMenuEnglish?"FORMATTING MARKS":"MARCAS DE FORMATO"};
+        char size[24]; std::snprintf(size,sizeof(size),"%.0f pt",defaultFontSize);
+        const char* values[]={FONT_NAMES[defaultFontFamily],size,
+            hudVisible?(mainMenuEnglish?"On":"Sí"):(mainMenuEnglish?"Off":"No"),
+            showParagraphMarks?(mainMenuEnglish?"On":"Sí"):(mainMenuEnglish?"Off":"No")};
+        for(int i=0;i<4;++i)
+        {
+            const auto r=preferencesButtonRect(i);
+            drawBoldText(labels[i],r.x,r.y-13,0.36f,theme().ink);
+            drawActionButton(r.x,r.y,r.width,r.height,values[i],preferencesFocus==i);
+            if(i<2) { drawText("<",r.x+8,r.y+5,0.48f,theme().ink,0.92f); drawText(">",r.x+r.width-16,r.y+5,0.48f,theme().ink,0.92f); }
+        }
+        drawCenteredText(uiText("A: seleccionar   B: volver"),160,222,NAVIGATION_HINT_SCALE,theme().hint);
+    }
+    void setPreferencesOpen(bool open)
+    {
+        preferencesOpen=open;
+        if(open) { preferencesFocus=0; preferencesTouchArmed=-1; }
+        preferencesSlide.set(open,osGetTime(),open?240:200);
+        menuTouchLatch=(hidKeysHeld()&KEY_TOUCH)!=0;
+    }
+    void changePreference(int index,int direction)
+    {
+        if(index==0)
+        {
+            const int count=FONT_COUNT-FONT_LIBERATION;
+            defaultFontFamily=FONT_LIBERATION+(defaultFontFamily-FONT_LIBERATION+count+direction)%count;
+        }
+        else if(index==1) defaultFontSize=std::max(MIN_FONT_SIZE,std::min(MAX_FONT_SIZE,defaultFontSize+direction));
+        else if(index==2) { hudVisible=!hudVisible; hudFadeActive=hudFadeOut=false; }
+        else if(index==3) { showParagraphMarks=!showParagraphMarks; updateScroll(); }
+        persistEditorPreferences();
     }
 
     void drawHandednessMenu()
@@ -7189,6 +7338,7 @@ namespace
             settingsTouchArmed=-1;
         }
         else if(selection==2) setHandednessOpen(true);
+        else if(selection==3) setPreferencesOpen(true);
     }
 
     // Initial installation: upper LCD stays white; the names are endonyms.
@@ -8137,13 +8287,15 @@ namespace
         const int saveLeft=static_cast<int>(std::round(320.0f*(1.0f-savePanelSlide.value(now))));
         const int settingsLeft=static_cast<int>(std::round(320.0f*(1.0f-settingsSlide.value(now))));
         const int handednessLeft=static_cast<int>(std::round(320.0f*(1.0f-handednessSlide.value(now))));
-        if(settingsLeft<320 || handednessLeft<320)
+        const int preferencesLeft=static_cast<int>(std::round(320.0f*(1.0f-preferencesSlide.value(now))));
+        if(settingsLeft<320 || handednessLeft<320 || preferencesLeft<320)
         {
             if(settingsLeft>0) { clipBottomRegion(0,0,settingsLeft,240); drawSlidingPanel(drawMainMenu,0,0); }
-            if(handednessLeft>settingsLeft)
-            { clipBottomRegion(settingsLeft,0,handednessLeft,240); drawSlidingPanel(drawSettingsMenu,settingsLeft,0); }
-            if(handednessLeft<320)
-            { clipBottomRegion(handednessLeft,0,320,240); drawSlidingPanel(drawHandednessMenu,handednessLeft,0); }
+            const int childLeft=std::min(handednessLeft,preferencesLeft);
+            if(childLeft>settingsLeft)
+            { clipBottomRegion(settingsLeft,0,childLeft,240); drawSlidingPanel(drawSettingsMenu,settingsLeft,0); }
+            if(childLeft<320)
+            { clipBottomRegion(childLeft,0,320,240); drawSlidingPanel(preferencesLeft<handednessLeft?drawPreferencesMenu:drawHandednessMenu,childLeft,0); }
             clearBottomClip(); return;
         }
         if(saveLeft<320)
@@ -8499,6 +8651,7 @@ namespace
 
             case 116:
                 showParagraphMarks=!showParagraphMarks;
+                persistEditorPreferences();
                 break;
         }
     }
@@ -9045,7 +9198,7 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
     formatMenuOpen=false;
     mainMenuOpen=false;
     startSlide.snap(false); formatSlide.snap(false); searchSlide.snap(false); confirmSlide.snap(false); browserSlide.snap(false); savePanelSlide.snap(false);
-    settingsSlide.snap(false); handednessSlide.snap(false); handednessSwitch.snap(true);
+    settingsSlide.snap(false); handednessSlide.snap(false); handednessSwitch.snap(true); preferencesSlide.snap(false); preferencesOpen=false;
     settingsOpen=handednessOpen=false; settingsFocus=0; settingsTouchArmed=-1;
     savePanelOpen=false; saveTextWarning=false; saveStem.clear(); plainTextMode=false; plainViewSize=12.0f; plainViewFamily=FONT_LIBERATION; plainListStyle=0; pendingConfirmationChoice=-2; searchReplaceOpen=false; menuTouchLatch=false;
     dropdownFadeFrom=dropdownFadeTo=0;
@@ -9114,8 +9267,9 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
     manualFadeMode=0;
     manualFadeStart=0;
     formatDropdown=0;
-    typingFontSize=12.0f;
-    typingFamily=FONT_LIBERATION;
+    loadEditorPreferences();
+    typingFontSize=defaultFontSize;
+    typingFamily=defaultFontFamily;
     typingTextColor=COLOR_CARBON;
     typingBackgroundColor=COLOR_BLANCO;
     sliderCalibrated=false;
@@ -9257,12 +9411,33 @@ void Editor_Run()
             drawEditor(shift,alt); continue;
         }
 
-        if(settingsOpen || handednessOpen || settingsSlide.moving(now) || handednessSlide.moving(now))
+        if(settingsOpen || handednessOpen || preferencesOpen || settingsSlide.moving(now) || handednessSlide.moving(now) || preferencesSlide.moving(now))
         {
             cstickScrollDirection=0; nextCstickScroll=0;
-            if(!settingsSlide.moving(now) && !handednessSlide.moving(now) && !handednessSwitch.moving(now))
+            if(!settingsSlide.moving(now) && !handednessSlide.moving(now) && !handednessSwitch.moving(now) && !preferencesSlide.moving(now))
             {
-                if(handednessOpen)
+                if(preferencesOpen)
+                {
+                    if(pressed&KEY_B) { setPreferencesOpen(false); suppressBUndoUntilRelease=true; }
+                    else if(pressed&(KEY_UP|KEY_DOWN)) { preferencesFocus=std::max(0,std::min(3,preferencesFocus+((pressed&KEY_UP)?-1:1))); preferencesTouchArmed=-1; }
+                    else if(pressed&(KEY_LEFT|KEY_RIGHT|KEY_A)) changePreference(preferencesFocus,(pressed&KEY_LEFT)?-1:1);
+                    else if(pressed&KEY_TOUCH)
+                    {
+                        touchPosition t; hidTouchRead(&t);
+                        if(t.px>=284 && t.px<=310 && t.py>=13 && t.py<=42) setPreferencesOpen(false);
+                        else for(int i=0;i<4;++i)
+                        {
+                            const auto r=preferencesButtonRect(i);
+                            if(t.px>=r.x && t.px<r.x+r.width && t.py>=r.y && t.py<r.y+r.height)
+                            {
+                                if(preferencesFocus==i && preferencesTouchArmed==i) changePreference(i,t.px<r.x+35?-1:1);
+                                else { preferencesFocus=i; preferencesTouchArmed=i; }
+                                break;
+                            }
+                        }
+                    }
+                }
+                else if(handednessOpen)
                 {
                     if(pressed&KEY_B) { setHandednessOpen(false); suppressBUndoUntilRelease=true; }
                     else if(pressed&KEY_LEFT) handednessFocus=0;
@@ -9282,9 +9457,12 @@ void Editor_Run()
                 else if(settingsOpen)
                 {
                     if(pressed&KEY_B) { setSettingsOpen(false); suppressBUndoUntilRelease=true; }
-                    else if(pressed&(KEY_UP|KEY_DOWN))
+                    else if(pressed&(KEY_UP|KEY_DOWN|KEY_LEFT|KEY_RIGHT))
                     {
-                        settingsFocus=std::max(0,std::min(2,settingsFocus+((pressed&KEY_UP)?-1:1)));
+                        if((pressed&KEY_UP) && settingsFocus>=2) settingsFocus-=2;
+                        else if((pressed&KEY_DOWN) && settingsFocus<2) settingsFocus+=2;
+                        else if((pressed&KEY_LEFT) && settingsFocus%2) --settingsFocus;
+                        else if((pressed&KEY_RIGHT) && !(settingsFocus%2)) ++settingsFocus;
                         settingsTouchArmed=-1;
                     }
                     else if(pressed&KEY_A) activateSettings(settingsFocus);
@@ -9292,9 +9470,9 @@ void Editor_Run()
                     {
                         touchPosition t; hidTouchRead(&t);
                         if(t.px>=284 && t.px<=310 && t.py>=13 && t.py<=42) setSettingsOpen(false);
-                        else if(t.px>=20 && t.px<=300)
+                        else
                         {
-                            const int target=t.py>=65 && t.py<=100?0:t.py>=114 && t.py<=149?1:t.py>=163 && t.py<=198?2:-1;
+                            const int target=hitSettingsButton(t.px,t.py);
                             if(target>=0)
                             {
                                 if(settingsFocus==target && settingsTouchArmed==target) activateSettings(target);
@@ -9531,6 +9709,7 @@ void Editor_Run()
                 hudFadeActive=true;
                 hudFadeStart=now;
             }
+            persistEditorPreferences();
         }
 
         if((pressed&KEY_L) && !(held&(KEY_UP|KEY_DOWN|KEY_LEFT|KEY_RIGHT)) && !mainMenuOpen && !formatMenuOpen)
