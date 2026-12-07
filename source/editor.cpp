@@ -7257,7 +7257,7 @@ namespace
         for(int i=0;i<2;++i)
         {
             const auto r=preferencesButtonRect(i);
-            drawInterfaceBold(labels[i],r.x,r.y-21,r.width,18,0.46f,theme().ink,0.80f,false);
+            drawInterfaceBold(labels[i],r.x,r.y-25,r.width,22,0.60f,theme().ink,0.80f,false);
             drawActionButton(r.x,r.y,r.width,r.height,"",preferencesFocus==i);
             drawInterfaceBold(values[i],r.x+32,r.y+1,r.width-64,r.height-2,0.73f,theme().ink,0.92f,true);
             const float cy=r.y+r.height*0.5f;
