@@ -169,8 +169,6 @@ namespace
     C2D_SpriteSheet aboutLogoSheet = nullptr;
     C2D_SpriteSheet manualDiagramES = nullptr;
     C2D_SpriteSheet manualDiagramEN = nullptr;
-    C2D_SpriteSheet manualControlsES = nullptr;
-    C2D_SpriteSheet manualControlsEN = nullptr;
     C2D_SpriteSheet languageFlagES = nullptr;
     C2D_SpriteSheet languageFlagEN = nullptr;
     C2D_SpriteSheet handednessES[2]={nullptr,nullptr}, handednessEN[2]={nullptr,nullptr}; // 0 diestro, 1 zurdo
@@ -353,7 +351,28 @@ namespace
     int manualPageActionSelection = 1; // 0: anterior, 1: siguiente
     int aboutPageActionSelection = 1; // 0: anterior, 1: siguiente
     float manualPanX = 0.0f, manualPanY = 0.0f;
-    bool manualNavigationHintVisible = true;
+    // Manual index is section -1; page numbers are local to each section.
+    int manualSection=-1,manualSectionFocus=0,manualPreviousSection=-1;
+    int manualPreviousPage=0,manualPreviousFocus=1;
+    int aboutPreviousPage=0,aboutPreviousFocus=1;
+    struct PageSlide
+    {
+        int direction=1;
+        u64 start=0;
+        bool active=false;
+        static constexpr u64 duration=240;
+        void begin(int dir,u64 now) { direction=dir; start=now; active=true; }
+        float progress(u64 now) const
+        {
+            const float t=std::min(1.0f,static_cast<float>(now>=start?now-start:0)/duration);
+            return t*t*(3.0f-2.0f*t);
+        }
+        bool moving(u64 now) const { return active && now-start<duration; }
+    };
+    PageSlide manualPageSlide,aboutPageSlide;
+    int manualDiagramTarget=-1,manualDiagramPrevious=-1;
+    float manualPanStartX=0,manualPanStartY=0,manualPanTargetX=0,manualPanTargetY=0;
+    u64 manualPanStart=0,manualPanDuration=0;
     bool saveNameConfirmationOpen = false;
     bool emptySaveNotice=false;
     u64 emptySaveNoticeStart=0;
@@ -7066,137 +7085,144 @@ namespace
         }
     }
 
-    int drawFlowTextPage(const std::vector<std::vector<ManualRun>>& paragraphs,
-                          int targetPage,int desiredPages,int& totalPages,float scale,float lineHeight,
-                          float top,float bottom,float firstParagraphExtraGap=0.0f,
-                          bool oneParagraphPerPage=false)
+    using ManualParagraph=std::vector<ManualRun>;
+    using ManualPageContent=std::vector<ManualParagraph>;
+    using ManualSectionContent=std::vector<ManualPageContent>;
+    const std::array<ManualSectionContent,4>& manualContents()
     {
-        (void)desiredPages; // La cantidad de páginas se determina por el flujo real de párrafos.
-        constexpr float left=20.0f,right=300.0f;
-        const float availableWidth=right-left;
-        const float availableHeight=bottom-top;
-        const float paragraphGap=lineHeight*0.80f;
-        const int paragraphCount=static_cast<int>(paragraphs.size());
-        if(paragraphCount<=0)
-        {
-            totalPages=1;
-            return totalPages;
-        }
+        static const std::array<ManualSectionContent,4> spanish={{
 
-        // Medir cada párrafo con las mismas reglas de ajuste que el dibujado.
-        // Así el paginador conoce su altura real antes de decidir los cortes.
-        std::vector<float> paragraphHeights(paragraphCount,0.0f);
-        for(int p=0;p<paragraphCount;++p)
+            {
+                {{{"«",COLOR_CARBON,false,false,false},{"Laura",COLOR_LAURA,true,false,false},{"» es un procesador de textos diseñado para Nintendo 3DS. Posee herramientas esenciales para la edición básica de texto:",COLOR_CARBON,false,false,false}},
+                 {{"Formato de texto: ",COLOR_CARBON,false,false,false},{"negrita",COLOR_CARBON,true,false,false},{", ",COLOR_CARBON,false,false,false},{"cursiva",COLOR_CARBON,false,true,false},{", ",COLOR_CARBON,false,false,false},{"subrayado",COLOR_CARBON,false,false,true},{", tamaño de texto, color y tipo de fuente.",COLOR_CARBON,false,false,false}}},
+                {{{"Disposición de texto: alineación, interlineado, estilos de texto y lista, marcas de formato (¶).",COLOR_CARBON,false,false,false}},
+                 {{"Navegación avanzada: por carácter, palabra, línea o párrafo; selección de texto, modo para zurdos (menú de ajustes).",COLOR_CARBON,false,false,false}}},
+                {{{"Portapapeles: copiar, cortar, pegar, pegar sin formato, deshacer y rehacer.",COLOR_CARBON,false,false,false}},
+                 {{"Este software ha sido diseñado ergonómicamente en torno a la consola, contando con un teclado táctil de tres capas y funciones de acceso rápido mediante botones físicos.",COLOR_CARBON,false,false,false}}},
+                {{{"Cuenta con un modo oscuro para mejor visualización en entornos de poca luz (menú de ajustes).",COLOR_CARBON,false,false,false}},
+                 {{"Los botones ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" y ",COLOR_CARBON,false,false,false},{"ZL",COLOR_NARANJA,true,false,false},{" sirven como modificadores, tanto para el teclado como para los botones. El diagrama superior muestra las funciones disponibles.",COLOR_CARBON,false,false,false}}}
+            },
+            {
+                {{{"L",COLOR_NARANJA,true,false,false},{" y ",COLOR_CARBON,false,false,false},{"ZL",COLOR_NARANJA,true,false,false},{" actúan como los modificadores SHIFT y ALT GR, dando acceso a todas las capas del teclado, como también a las funciones alternativas de los botones físicos de la consola.",COLOR_CARBON,false,false,false}}},
+                {{{"El D-Pad y el Circle Pad sirven para navegar a lo largo del documento. Puedes navegar por porciones mayores de texto (palabra, línea, párrafo) utilizando los modificadores ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" y ",COLOR_CARBON,false,false,false},{"ZL",COLOR_NARANJA,true,false,false},{" más cualquier dirección.",COLOR_CARBON,false,false,false}}},
+                {{{"Los botones de acciones rápidas contienen las funciones básicas del portapapeles (copiar, cortar, pegar, deshacer y rehacer). El botón X muestra o esconde las barras de información de la pantalla superior.",COLOR_CARBON,false,false,false}}},
+                {{{"R y ZR funcionan como Enter y Retroceso, respectivamente. Estos botones amplían su función mediante los modificadores ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" y ",COLOR_CARBON,false,false,false},{"ZL",COLOR_NARANJA,true,false,false},{". De este modo, R permite saltar párrafos y páginas, y ZR permite borrar palabras y líneas de una sola vez.",COLOR_CARBON,false,false,false}}},
+                {{{"El botón START accede al Menú de Inicio, y permite capturar pantalla al utilizarse con el modificador ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{".",COLOR_CARBON,false,false,false}},
+                 {{"SELECT inicia o finaliza la selección de texto.",COLOR_CARBON,false,false,false}}},
+                {{{"El 3D Slider permite cambiar el tamaño del texto o de una selección.",COLOR_CARBON,false,false,false}},
+                 {{"El C Stick permite navegar a lo largo de documentos largos sin mover la posición del cursor.",COLOR_CARBON,false,false,false}}}
+            },
+            {
+                {{{"Laura cuenta con las funciones esenciales para la edición de texto en formato plano o enriquecido:",COLOR_CARBON,false,false,false}},
+                 {{"La barra de formato permite aplicar estilos de ",COLOR_CARBON,false,false,false},{"negrita",COLOR_CARBON,true,false,false},{", ",COLOR_CARBON,false,false,false},{"cursiva",COLOR_CARBON,false,true,false},{", ",COLOR_CARBON,false,false,false},{"subrayado",COLOR_CARBON,false,false,true},{", alineación e interlineado.",COLOR_CARBON,false,false,false}}},
+                {{{"El menú de formato te permite cambiar el tamaño de fuente, insertar listas, seleccionar fuente y estilo, como también el color del texto y su fondo.",COLOR_CARBON,false,false,false}},
+                 {{"Puedes aplicar modificaciones de formato sobre el texto seleccionado. No olvides utilizar saltos de párrafo (",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" + ENTER) para separar el formato entre un párrafo y otro.",COLOR_CARBON,false,false,false}}},
+                {{{"Al trabajar con archivos (.TXT), el menú de formato se limita a ofrecer opciones de visualización del texto (tamaño y fuente), y a insertar listas en formato de texto plano.",COLOR_CARBON,false,false,false}}}
+            },
+            {
+                {{{"Laura permite exportar archivos en formato RTF y TXT mediante las opciones GUARDAR y GUARDAR COMO en el Menú de Inicio.",COLOR_CARBON,false,false,false}},
+                 {{"También puedes realizar capturas de la pantalla superior utilizando ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" + Start. La captura será guardada en formato JPG en la carpeta 3ds/Laura/Capturas, como también en el carrete de la cámara de Nintendo 3DS, ¡para que puedas compartir tus creaciones vía StreetPass!",COLOR_CARBON,false,false,false}}},
+                {{{"Abrir Documento permite además duplicar, renombrar y eliminar documentos de la carpeta 3ds/Laura",COLOR_CARBON,false,false,false}},
+                 {{"Laura permite recuperar el contenido de un documento tras un cierre inesperado del programa.",COLOR_CARBON,false,false,false}}}
+            }
+        
+        }};
+        static const std::array<ManualSectionContent,4> english={{
+
+            {
+                {{{"«",COLOR_CARBON,false,false,false},{"Laura",COLOR_LAURA,true,false,false},{"» is a word processor designed for Nintendo 3DS. It includes essential tools for basic text editing:",COLOR_CARBON,false,false,false}},
+                 {{"Text formatting: ",COLOR_CARBON,false,false,false},{"bold",COLOR_CARBON,true,false,false},{", ",COLOR_CARBON,false,false,false},{"italic",COLOR_CARBON,false,true,false},{", ",COLOR_CARBON,false,false,false},{"underline",COLOR_CARBON,false,false,true},{", text size, font color and typeface.",COLOR_CARBON,false,false,false}}},
+                {{{"Text layout: alignment, line spacing, text and list styles, formatting marks (¶).",COLOR_CARBON,false,false,false}},
+                 {{"Advanced navigation: by character, word, line or paragraph; text selection, left-handed mode (Settings menu).",COLOR_CARBON,false,false,false}}},
+                {{{"Clipboard: copy, cut, paste, paste without formatting, undo and redo.",COLOR_CARBON,false,false,false}},
+                 {{"This software has been ergonomically designed around the console, featuring a three-layer touch keyboard and quick-access functions through physical buttons.",COLOR_CARBON,false,false,false}}},
+                {{{"It includes a dark mode for better visibility in low-light environments (Settings menu).",COLOR_CARBON,false,false,false}},
+                 {{"The ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" and ",COLOR_CARBON,false,false,false},{"ZL",COLOR_NARANJA,true,false,false},{" buttons act as modifiers for both the keyboard and physical buttons. The upper diagram shows the available functions.",COLOR_CARBON,false,false,false}}}
+            },
+            {
+                {{{"L",COLOR_NARANJA,true,false,false},{" and ",COLOR_CARBON,false,false,false},{"ZL",COLOR_NARANJA,true,false,false},{" act as the SHIFT and ALT GR modifiers, providing access to all keyboard layers as well as the alternative functions of the console's physical buttons.",COLOR_CARBON,false,false,false}}},
+                {{{"The D-Pad and Circle Pad are used to navigate throughout the document. You can navigate larger portions of text (word, line, paragraph) using the ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" and ",COLOR_CARBON,false,false,false},{"ZL",COLOR_NARANJA,true,false,false},{" modifiers together with any direction.",COLOR_CARBON,false,false,false}}},
+                {{{"The quick-action buttons provide basic clipboard functions (copy, cut, paste, undo and redo). The X button shows or hides the information bars on the upper screen.",COLOR_CARBON,false,false,false}}},
+                {{{"R and ZR act as Enter and Backspace, respectively. These buttons extend their functions through the ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" and ",COLOR_CARBON,false,false,false},{"ZL",COLOR_NARANJA,true,false,false},{" modifiers. Thus, R allows paragraph and page breaks, and ZR allows entire words and lines to be deleted at once.",COLOR_CARBON,false,false,false}}},
+                {{{"The START button opens the Start Menu and allows screenshots to be taken when used with the ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" modifier.",COLOR_CARBON,false,false,false}},
+                 {{"SELECT starts or ends text selection.",COLOR_CARBON,false,false,false}}},
+                {{{"The 3D Slider allows you to change the size of text or a selection.",COLOR_CARBON,false,false,false}},
+                 {{"The C-Stick allows you to scroll through long documents without moving the cursor.",COLOR_CARBON,false,false,false}}}
+            },
+            {
+                {{{"Laura includes essential tools for editing plain or rich text:",COLOR_CARBON,false,false,false}},
+                 {{"The format bar allows you to apply ",COLOR_CARBON,false,false,false},{"bold",COLOR_CARBON,true,false,false},{", ",COLOR_CARBON,false,false,false},{"italic",COLOR_CARBON,false,true,false},{", ",COLOR_CARBON,false,false,false},{"underline",COLOR_CARBON,false,false,true},{", alignment and line spacing.",COLOR_CARBON,false,false,false}}},
+                {{{"The Format menu allows you to change the font size, insert lists, select a typeface and style, and change the text and background colors.",COLOR_CARBON,false,false,false}},
+                 {{"You can apply formatting changes to selected text. Remember to use paragraph breaks (",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" + ENTER) to separate formatting between paragraphs.",COLOR_CARBON,false,false,false}}},
+                {{{"When working with (.TXT) files, the Format menu is limited to text display options (size and typeface) and inserting plain-text lists.",COLOR_CARBON,false,false,false}}}
+            },
+            {
+                {{{"Laura allows you to export RTF and TXT files using the SAVE and SAVE AS options in the Start Menu.",COLOR_CARBON,false,false,false}},
+                 {{"You can also take screenshots of the upper screen using ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" + Start. The screenshot is saved as a JPG in the 3ds/Laura/Capturas folder and in the Nintendo 3DS camera album, so you can share your creations via StreetPass!",COLOR_CARBON,false,false,false}}},
+                {{{"Open Document also allows you to duplicate, rename and delete documents in the 3ds/Laura folder.",COLOR_CARBON,false,false,false}},
+                 {{"Laura allows you to recover the contents of a document after an unexpected shutdown of the program.",COLOR_CARBON,false,false,false}}}
+            }
+        
+        }};
+        return mainMenuEnglish?english:spanish;
+    }
+
+    // Lay out whole words, even across color/style boundaries, before drawing.
+    // Only a page that would overflow is reduced slightly in size.
+    struct ManualPiece { std::string text; ManualRun style; float x,y; };
+    float layoutManualContent(const ManualPageContent& paragraphs,float scale,std::vector<ManualPiece>& pieces)
+    {
+        pieces.clear();
+        constexpr float left=20,right=300,top=53;
+        const float lineHeight=scale*34.0f;
+        float x=left,y=top;
+        for(std::size_t p=0;p<paragraphs.size();++p)
         {
-            int lines=1;
-            float used=0.0f;
+            if(p) { x=left; y+=lineHeight*1.55f; }
+            struct Fragment { std::string text; ManualRun style; };
+            std::vector<Fragment> word;
+            float wordWidth=0;
+            bool pendingSpace=false;
+            auto flushWord=[&]()
+            {
+                if(word.empty()) return;
+                float gap=pendingSpace && x>left?measureTextWidthAtScale(" ",scale):0;
+                if(x>left && x+gap+wordWidth>right) { x=left; y+=lineHeight; gap=0; }
+                x+=gap;
+                for(const auto& f:word)
+                {
+                    pieces.push_back({f.text,f.style,x,y});
+                    x+=measureTextWidthAtScale(f.text,scale);
+                }
+                word.clear(); wordWidth=0; pendingSpace=false;
+            };
             for(const auto& run:paragraphs[p])
             {
-                const std::string source=run.text;
-                std::size_t pos=0;
-                while(pos<source.size())
+                const std::string text=run.text;
+                for(std::size_t pos=0;pos<text.size();)
                 {
-                    const std::size_t space=source.find(' ',pos);
-                    const std::size_t finish=space==std::string::npos?source.size():space+1;
-                    std::string token=source.substr(pos,finish-pos);
-                    if(used==0.0f && !token.empty() && token[0]==' ') token.erase(token.begin());
-                    float width=measureTextWidthAtScale(token,scale);
-                    if(used>0.0f && used+width>availableWidth)
-                    {
-                        ++lines;
-                        used=0.0f;
-                        if(!token.empty() && token[0]==' ')
-                        {
-                            token.erase(token.begin());
-                            width=measureTextWidthAtScale(token,scale);
-                        }
-                    }
-                    used+=width;
-                    pos=finish;
+                    if(text[pos]==' ') { flushWord(); pendingSpace=true; ++pos; continue; }
+                    const auto found=text.find(' ',pos);
+                    const std::size_t end=found==std::string::npos?text.size():found;
+                    const std::string fragment=text.substr(pos,end-pos);
+                    wordWidth+=measureTextWidthAtScale(fragment,scale);
+                    word.push_back({fragment,run}); pos=end;
                 }
             }
-            paragraphHeights[p]=static_cast<float>(lines)*lineHeight;
+            flushWord();
         }
-
-        // El Manual aprobado usa exactamente tres pantallas: cada bloque
-        // de contenido ocupa su propia página. Las demás secciones conservan
-        // la paginación secuencial automática.
-        std::vector<std::pair<int,int>> pageRanges;
-        if(oneParagraphPerPage)
-        {
-            for(int p=0;p<paragraphCount;++p)
-                pageRanges.push_back({p,p+1});
-        }
-        else
-        {
-            // Paginación secuencial: conserva el orden original y coloca cada
-            // párrafo completo en la página actual mientras quepa.
-            int pageStart=0;
-            float pageHeight=0.0f;
-            for(int p=0;p<paragraphCount;++p)
-            {
-                const float itemHeight=paragraphHeights[p]+(p>pageStart?paragraphGap:0.0f)+(p==0?firstParagraphExtraGap:0.0f);
-                if(p>pageStart && pageHeight+itemHeight>availableHeight+0.01f)
-                {
-                    pageRanges.push_back({pageStart,p});
-                    pageStart=p;
-                    pageHeight=paragraphHeights[p];
-                }
-                else
-                {
-                    pageHeight+=itemHeight;
-                }
-            }
-            if(pageStart<paragraphCount)
-                pageRanges.push_back({pageStart,paragraphCount});
-        }
-        if(pageRanges.empty())
-            pageRanges.push_back({0,paragraphCount});
-
-        totalPages=static_cast<int>(pageRanges.size());
-        targetPage=std::max(0,std::min(targetPage,totalPages-1));
-        const int pageStartParagraph=pageRanges[targetPage].first;
-        const int pageEnd=pageRanges[targetPage].second;
-
-        float x=left,y=top;
-        for(int paragraphIndex=pageStartParagraph;paragraphIndex<pageEnd;++paragraphIndex)
-        {
-            const auto& paragraph=paragraphs[paragraphIndex];
-            for(const auto& run:paragraph)
-            {
-                const std::string source=run.text;
-                std::size_t pos=0;
-                while(pos<source.size())
-                {
-                    const std::size_t space=source.find(' ',pos);
-                    const std::size_t finish=space==std::string::npos?source.size():space+1;
-                    std::string token=source.substr(pos,finish-pos);
-                    if(x==left && !token.empty() && token[0]==' ') token.erase(token.begin());
-                    float width=measureTextWidthAtScale(token,scale);
-                    if(x>left && x+width>right)
-                    {
-                        x=left;
-                        y+=lineHeight;
-                        if(!token.empty() && token[0]==' ')
-                        {
-                            token.erase(token.begin());
-                            width=measureTextWidthAtScale(token,scale);
-                        }
-                    }
-                    if(!token.empty()) drawManualToken(token,x,y,scale,run);
-                    x+=width;
-                    pos=finish;
-                }
-            }
-            if(paragraphIndex+1<pageEnd)
-            {
-                x=left;
-                y+=paragraphGap;
-                if(paragraphIndex==0) y+=firstParagraphExtraGap;
-            }
-        }
-        return totalPages;
+        return y+30.0f*scale;
     }
+    void drawManualContent(const ManualPageContent& paragraphs)
+    {
+        std::vector<ManualPiece> pieces;
+        float scale=0.44f;
+        while(layoutManualContent(paragraphs,scale,pieces)>172.0f && scale>0.30f)
+            scale-=0.01f;
+        for(const auto& piece:pieces)
+            drawManualToken(piece.text,piece.x,piece.y,scale,piece.style);
+    }
+
     void drawSpecialTextInRect(const char* label,float x,float y,float w,float h,float scale,u32 color,float depth=0.90f,bool leftAligned=false)
     {
         TextStyle style; style.family=FONT_SPECIAL;
@@ -7247,107 +7273,217 @@ namespace
             drawNavigationButton(rightX,mainMenuEnglish?"Next":"Siguiente",selection==1);
     }
 
-    void drawManualPage(u8 fadeAlpha)
+    void clearBottomClip();
+    void clipBottomRegion(int left,int top,int right,int bottom);
+
+    // Shared, clipped, bidirectional page transition for Manual and About.
+    template<class DrawOld,class DrawNew>
+    void drawPageSlide(PageSlide& slide,u64 now,DrawOld oldPage,DrawNew newPage)
     {
-        C2D_SpriteSheet diagram=mainMenuEnglish?manualDiagramEN:manualDiagramES;
-        C2D_Image image{};
-        bool diagramImageReady=getValidFirstSpriteImage(diagram,image);
-        if(!diagramImageReady)
+        if(!slide.moving(now)) { slide.active=false; newPage(); return; }
+        const int distance=static_cast<int>(std::round(320.0f*slide.progress(now)));
+        auto render=[&](int x,int left,int right,auto draw)
         {
-            diagram=mainMenuEnglish?manualDiagramES:manualDiagramEN;
-            diagramImageReady=getValidFirstSpriteImage(diagram,image);
-        }
-        C2D_TargetClear(topScreen,COLOR_CREMA);
-        C2D_SceneBegin(topScreen);
-        if(diagramImageReady)
+            if(right<=left) return;
+            clipBottomRegion(left,0,right,240);
+            C3D_Mtx saved; C2D_ViewSave(&saved);
+            C2D_ViewTranslate(static_cast<float>(x),0);
+            draw(); C2D_Flush(); C2D_ViewRestore(&saved);
+        };
+        if(slide.direction>0)
         {
-            const float scale=0.75f;
-            const float imageWidth=static_cast<float>(image.subtex->width)*scale;
-            const float imageHeight=static_cast<float>(image.subtex->height)*scale;
-            const float x=imageWidth>400.0f?-manualPanX:(400.0f-imageWidth)*0.5f;
-            const float y=imageHeight>240.0f?-manualPanY:(240.0f-imageHeight)*0.5f;
-            C2D_DrawImageAt(image,x,y,0.90f,nullptr,scale,scale);
-        }
-        if(!diagramImageReady)
-        {
-            C2D_DrawRectSolid(12,12,0.20f,376,216,theme().paper);
-            C2D_DrawRectSolid(12,12,0.21f,376,2,COLOR_LAURA);
-            drawText(uiText("No se pudo cargar el diagrama del manual."),24,110,0.36f,theme().secondary,0.90f);
-        }
-        if(fadeAlpha>0) C2D_DrawRectSolid(0,0,0.99f,400,240,C2D_Color32(0,0,0,fadeAlpha));
-
-        if(manualNavigationHintVisible && fadeAlpha==0)
-        {
-            // La tarjeta inicial ocupa la pantalla superior: la imagen ya contiene
-            // las instrucciones, por lo que no se superpone texto adicional.
-            C2D_SpriteSheet controls=mainMenuEnglish?manualControlsEN:manualControlsES;
-            C2D_Image controlsImage{};
-            bool controlsReady=getValidFirstSpriteImage(controls,controlsImage);
-            if(!controlsReady)
-            {
-                controls=mainMenuEnglish?manualControlsES:manualControlsEN;
-                controlsReady=getValidFirstSpriteImage(controls,controlsImage);
-            }
-            if(controlsReady)
-            {
-                const float phase=static_cast<float>(osGetTime()%1800)*6.2831853f/1800.0f;
-                const float breath=1.0f+0.012f*std::sin(phase);
-                const u8 edge=static_cast<u8>(65.0f+190.0f*(0.5f+0.5f*std::sin(phase*1.35f)));
-                const float maxW=352.0f,maxH=192.0f;
-                float scale=std::min(maxW/static_cast<float>(controlsImage.subtex->width),
-                                     maxH/static_cast<float>(controlsImage.subtex->height))*breath;
-                const float w=static_cast<float>(controlsImage.subtex->width)*scale;
-                const float h=static_cast<float>(controlsImage.subtex->height)*scale;
-                const float x=(400.0f-w)*0.5f,y=(240.0f-h)*0.5f;
-                const float bx=10.0f,by=10.0f,bw=380.0f,bh=220.0f;
-                C2D_DrawRectSolid(bx,by,0.94f,bw,bh,COLOR_BLANCO);
-                C2D_DrawRectSolid(bx,by,0.95f,bw,3.0f,C2D_Color32(78,122,101,edge));
-                C2D_DrawRectSolid(bx,by+bh-3.0f,0.95f,bw,3.0f,C2D_Color32(78,122,101,edge));
-                C2D_DrawRectSolid(bx,by,0.95f,3.0f,bh,C2D_Color32(78,122,101,edge));
-                C2D_DrawRectSolid(bx+bw-3.0f,by,0.95f,3.0f,bh,C2D_Color32(78,122,101,edge));
-                C2D_DrawImageAt(controlsImage,x,y,0.97f,nullptr,scale,scale);
-            }
-        }
-
-        drawClipboardFeedback(osGetTime());
-        std::vector<std::vector<ManualRun>> paragraphs;
-        if(!mainMenuEnglish)
-        {
-            paragraphs={
-                {{"«",COLOR_CARBON,false,false,false},{"Laura",COLOR_LAURA,true,false,false},{"» es un procesador de textos diseñado para Nintendo 3DS. Posee herramientas esenciales para la edición básica de texto: ",COLOR_CARBON,false,false,false},{"negrita",COLOR_CARBON,true,false,false},{", ",COLOR_CARBON,false,false,false},{"cursiva",COLOR_CARBON,false,true,false},{", ",COLOR_CARBON,false,false,false},{"subrayado",COLOR_CARBON,false,false,true},{", alineación, interlineado, tamaño, color y tipo de fuente, entre otras. Sus archivos se exportan en formato RTF (Rich Text Format).",COLOR_CARBON,false,false,false}},
-                {{"Este software ha sido diseñado ergonómicamente en torno a la consola, contando con un teclado táctil de tres capas y funciones de acceso rápido mediante botones físicos.",COLOR_CARBON,false,false,false}},
-                {{"Los botones ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" y ",COLOR_CARBON,false,false,false},{"ZL",COLOR_NARANJA,true,false,false},{" sirven como ",COLOR_CARBON,false,false,false},{"modificadores",COLOR_NARANJA,true,false,false},{", tanto para el teclado como para los botones. El diagrama superior muestra las funciones disponibles.",COLOR_CARBON,false,false,false}},
-                {{"L + START",COLOR_NARANJA,true,false,false},{" captura la pantalla superior sin barras de información ni marcas de edición. Está disponible en el editor y el menú principal de Formato. Nombra y confirma la imagen para exportarla al álbum y a /3ds/Laura/Capturas. No se sobrescriben fotografías.",COLOR_CARBON,false,false,false}},
-                {{"Laura admite tamaños de 8 a 48 puntos. Al importar un RTF, los tamaños fuera de ese rango se ajustan al límite correspondiente, lo que puede cambiar su apariencia. Los archivos exportados se guardan automáticamente en /3ds/Laura de la tarjeta SD.",COLOR_CARBON,false,false,false}},
-             };
+            render(-distance,0,320-distance,oldPage);
+            render(320-distance,320-distance,320,newPage);
         }
         else
         {
-            paragraphs={
-                {{"«",COLOR_CARBON,false,false,false},{"Laura",COLOR_LAURA,true,false,false},{"» is a word processor designed for the Nintendo 3DS. It includes essential tools for basic text editing: ",COLOR_CARBON,false,false,false},{"bold",COLOR_CARBON,true,false,false},{", ",COLOR_CARBON,false,false,false},{"italic",COLOR_CARBON,false,true,false},{", ",COLOR_CARBON,false,false,false},{"underline",COLOR_CARBON,false,false,true},{", alignment, line spacing, font size, color and typeface, among others. Documents are exported in RTF (Rich Text Format).",COLOR_CARBON,false,false,false}},
-                {{"This software has been ergonomically designed around the console. It features a three-layer touch keyboard and quick-access functions through physical buttons.",COLOR_CARBON,false,false,false}},
-                {{"The ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" and ",COLOR_CARBON,false,false,false},{"ZL",COLOR_NARANJA,true,false,false},{" buttons act as ",COLOR_CARBON,false,false,false},{"modifiers",COLOR_NARANJA,true,false,false},{" for both the keyboard and physical controls. The upper diagram shows the available functions.",COLOR_CARBON,false,false,false}},
-                {{"L + START",COLOR_NARANJA,true,false,false},{" captures the upper screen without information bars or editing marks. Available in the editor and the main Format menu. Name and confirm the image to export it to the album and /3ds/Laura/Capturas. Photos are never overwritten.",COLOR_CARBON,false,false,false}},
-                {{"Laura supports font sizes from 8 to 48 points. When importing an RTF, sizes outside this range are adjusted to the nearest limit, which may change its appearance. Exported files are automatically saved in /3ds/Laura on the SD card.",COLOR_CARBON,false,false,false}},
-             };
+            render(distance,distance,320,oldPage);
+            render(distance-320,0,distance,newPage);
         }
+        clearBottomClip();
+    }
 
+    int normalizePageFocus(int page,int total,int focus)
+    {
+        if(page==0) return 1;
+        if(page+1>=total) return 0;
+        return focus;
+    }
+    int pageNavigationInput(u32 pressed,int page,int total,int& focus)
+    {
+        focus=normalizePageFocus(page,total,focus);
+        if((pressed&(KEY_LEFT|KEY_UP)) && page>0) focus=0;
+        else if((pressed&(KEY_RIGHT|KEY_DOWN)) && page+1<total) focus=1;
+        else if(pressed&KEY_A) return focus==0?(page>0?-1:0):(page+1<total?1:0);
+        else if(pressed&KEY_TOUCH)
+        {
+            touchPosition t; hidTouchRead(&t);
+            if(t.py>=178 && t.py<=207)
+            {
+                if(t.px>=18 && t.px<=140 && page>0) { focus=0; return -1; }
+                if(t.px>=180 && t.px<=302 && page+1<total) { focus=1; return 1; }
+            }
+        }
+        return 0;
+    }
+
+    struct DiagramRect { float x,y,w,h; };
+    struct DiagramFocus { float panX,panY; int count; DiagramRect rects[2]; };
+    // Coordinates normalized to the original 2762x1504 diagrams, not the
+    // screen. Both localized diagrams share the same hardware geometry.
+    constexpr DiagramFocus diagramFocuses[]={
+        {0,0,1,{{.245f,.043f,.132f,.086f},{}}},
+        {0,1,1,{{.274f,.554f,.074f,.250f},{}}},
+        {1,1,1,{{.641f,.586f,.090f,.166f},{}}},
+        {1,0,1,{{.620f,.043f,.132f,.078f},{}}},
+        {.87f,1,1,{{.650f,.781f,.069f,.096f},{}}},
+        {.68f,.62f,2,{{.719f,.314f,.023f,.102f},{.647f,.550f,.026f,.047f}}},
+        {.50f,.73f,1,{{.352f,.537f,.291f,.090f},{}}},
+        {.50f,.73f,1,{{.550f,.569f,.037f,.043f},{}}},
+        {.87f,1,1,{{.650f,.786f,.047f,.035f},{}}}
+    };
+    constexpr float MANUAL_DIAGRAM_SCALE=0.75f;
+    bool getManualDiagram(C2D_Image& image)
+    {
+        return getValidFirstSpriteImage(mainMenuEnglish?manualDiagramEN:manualDiagramES,image) ||
+               getValidFirstSpriteImage(mainMenuEnglish?manualDiagramES:manualDiagramEN,image);
+    }
+    int manualFocusFor(int section,int page)
+    {
+        if(section==1) return page;
+        if(section==2) return page==0?6:7;
+        if(section==3) return 8;
+        return -1;
+    }
+    float manualPanProgress(u64 now)
+    {
+        return manualPanDuration?std::min(1.0f,static_cast<float>(now-manualPanStart)/manualPanDuration):1.0f;
+    }
+    void updateManualPan(u64 now)
+    {
+        if(!manualPanDuration) return;
+        const float t=manualPanProgress(now),eased=t*t*(3.0f-2.0f*t);
+        manualPanX=manualPanStartX+(manualPanTargetX-manualPanStartX)*eased;
+        manualPanY=manualPanStartY+(manualPanTargetY-manualPanStartY)*eased;
+    }
+    void aimManualDiagram(int target,u64 now)
+    {
+        if(target==manualDiagramTarget) return;
+        updateManualPan(now);
+        manualDiagramPrevious=manualDiagramTarget;
+        manualDiagramTarget=target;
+        manualPanStartX=manualPanX; manualPanStartY=manualPanY;
+        manualPanTargetX=manualPanTargetY=0;
+        C2D_Image image{};
+        if(getManualDiagram(image) && target>=0)
+        {
+            const auto& focus=diagramFocuses[target];
+            manualPanTargetX=std::max(0.0f,image.subtex->width*MANUAL_DIAGRAM_SCALE-400.0f)*focus.panX;
+            manualPanTargetY=std::max(0.0f,image.subtex->height*MANUAL_DIAGRAM_SCALE-240.0f)*focus.panY;
+        }
+        const float dx=manualPanTargetX-manualPanStartX,dy=manualPanTargetY-manualPanStartY;
+        const float distance=std::sqrt(dx*dx+dy*dy);
+        manualPanStart=now;
+        manualPanDuration=static_cast<u64>(std::max(400.0f,std::min(850.0f,400.0f+distance*1.15f)));
+    }
+    void drawManualHighlight(int index,float x,float y,float w,float h,float opacity)
+    {
+        if(index<0 || opacity<=0) return;
+        const auto& focus=diagramFocuses[index];
+        const u32 red=C2D_Color32(190,82,82,static_cast<u8>(std::round(77*opacity)));
+        for(int i=0;i<focus.count;++i)
+        {
+            const auto& a=focus.rects[i];
+            const float rx=x+a.x*w,ry=y+a.y*h,rw=a.w*w,rh=a.h*h;
+            const float radius=std::min(7.0f,std::min(rw,rh)*0.5f);
+            // Non-overlapping horizontal strips: no alpha accumulation at corners.
+            const int rows=std::max(1,static_cast<int>(std::ceil(rh)));
+            for(int row=0;row<rows;++row)
+            {
+                const float dy=std::max(0.0f,std::fabs(row+0.5f-rh*0.5f)-(rh*0.5f-radius));
+                const float inset=radius-std::sqrt(std::max(0.0f,radius*radius-dy*dy));
+                const float height=std::min(1.0f,rh-row);
+                if(height>0) C2D_DrawRectSolid(rx+inset,ry+row,0.92f,rw-2*inset,height,red);
+            }
+        }
+    }
+    void drawManualTop(u64 now,u8 fadeAlpha)
+    {
+        C2D_TargetClear(topScreen,COLOR_CREMA);
+        C2D_SceneBegin(topScreen);
+        C2D_Image image{};
+        if(getManualDiagram(image))
+        {
+            updateManualPan(now);
+            const float w=image.subtex->width*MANUAL_DIAGRAM_SCALE,h=image.subtex->height*MANUAL_DIAGRAM_SCALE;
+            const float x=w>400?-manualPanX:(400-w)*0.5f,y=h>240?-manualPanY:(240-h)*0.5f;
+            C2D_DrawImageAt(image,x,y,0.90f,nullptr,MANUAL_DIAGRAM_SCALE,MANUAL_DIAGRAM_SCALE);
+            const float t=manualPanProgress(now);
+            if(t<0.4f) drawManualHighlight(manualDiagramPrevious,x,y,w,h,1.0f-t/0.4f);
+            drawManualHighlight(manualDiagramTarget,x,y,w,h,std::max(0.0f,(t-0.60f)/0.40f));
+        }
+        else
+            drawCenteredText(uiText("No se pudo cargar el diagrama del manual."),200,110,0.36f,COLOR_CARBON,0.90f);
+        if(fadeAlpha>0) C2D_DrawRectSolid(0,0,0.99f,400,240,C2D_Color32(0,0,0,fadeAlpha));
+        drawClipboardFeedback(now);
+    }
+    const char* manualSectionTitle(int section)
+    {
+        static const char* es[]={"GENERAL","BOTONES","FORMATO","ARCHIVOS"};
+        static const char* en[]={"OVERVIEW","BUTTONS","FORMATTING","FILES"};
+        return section<0?(mainMenuEnglish?"USER MANUAL":"MANUAL DEL USUARIO"):(mainMenuEnglish?en[section]:es[section]);
+    }
+    void drawManualPanel(int section,int page,int focus)
+    {
+        drawFullScreenPanel(0.20f);
+        drawMenuBanner(manualSectionTitle(section),RIGHT_BANNER_Y,RIGHT_BANNER_H,RIGHT_BANNER_SCALE);
+        drawBannerCloseButton(RIGHT_BANNER_Y,RIGHT_BANNER_H,0.99f);
+        if(section<0)
+        {
+            for(int i=0;i<4;++i)
+                drawActionButton(18+(i%2)*147,78+(i/2)*53,137,43,manualSectionTitle(i),i==manualSectionFocus);
+        }
+        else
+        {
+            const auto& pages=manualContents()[section];
+            const int count=static_cast<int>(pages.size());
+            drawManualContent(pages[page]);
+            if(count>1)
+            {
+                drawPageNavigationButtons(page,count,normalizePageFocus(page,count,focus));
+                char label[32]; std::snprintf(label,sizeof(label),"%d/%d",page+1,count);
+                drawCenteredTextInRect(label,140,178,40,29,0.47f,themed(C2D_Color32(120,120,120,255),theme().secondary),0.90f);
+            }
+        }
+        drawCenteredText(uiText("A: seleccionar   B: volver"),160,217,NAVIGATION_HINT_SCALE,theme().hint);
+    }
+    void changeManualPage(int section,int page,int direction,u64 now)
+    {
+        manualPreviousSection=manualSection; manualPreviousPage=manualPage;
+        manualPreviousFocus=manualPageActionSelection;
+        manualSection=section; manualPage=page;
+        manualTotalPages=section<0?1:static_cast<int>(manualContents()[section].size());
+        manualPageActionSelection=normalizePageFocus(page,manualTotalPages,direction>0?1:0);
+        manualPageSlide.begin(direction,now);
+        aimManualDiagram(manualFocusFor(section,page),now);
+    }
+    void resetManualNavigation()
+    {
+        manualSection=manualPreviousSection=-1; manualSectionFocus=0;
+        manualPage=manualPreviousPage=0; manualTotalPages=1;
+        manualPageActionSelection=manualPreviousFocus=1;
+        manualPageSlide.active=false; manualPanDuration=0;
+        manualPanX=manualPanY=0; manualDiagramPrevious=manualDiagramTarget=-1;
+    }
+    void drawManualPage(u8 fadeAlpha)
+    {
+        const u64 now=osGetTime();
+        drawManualTop(now,fadeAlpha);
         C2D_TargetClear(bottomScreen,theme().canvas);
         C2D_SceneBegin(bottomScreen);
-        drawFullScreenPanel(0.20f);
-        drawMenuBanner(mainMenuEnglish?"USER MANUAL":"MANUAL DEL USUARIO",8.0f,27.0f,0.48f);
-        drawBannerCloseButton(8.0f,27.0f,0.99f);
-        // Mantener el segundo párrafo (bold, italic y underline) en la primera
-        // página del User manual: usar solo la separación normal entre párrafos.
-        drawFlowTextPage(paragraphs,manualPage,4,manualTotalPages,0.44f,17.0f,57.0f,188.0f,0.0f,true);
-        manualPage=std::max(0,std::min(manualPage,manualTotalPages-1));
-        if(manualPage==0) manualPageActionSelection=1;
-        else if(manualPage+1>=manualTotalPages) manualPageActionSelection=0;
-        drawPageNavigationButtons(manualPage,manualTotalPages,manualPageActionSelection);
-        char pageLabel[32]; std::snprintf(pageLabel,sizeof(pageLabel),"%d/%d",manualPage+1,manualTotalPages);
-        drawCenteredTextInRect(pageLabel,140.0f,178.0f,40.0f,29.0f,0.47f,themed(C2D_Color32(120,120,120,255),theme().secondary),0.90f);
-        drawCenteredText(uiText("A: seleccionar   B: volver"),160.0f,217.0f,NAVIGATION_HINT_SCALE,theme().hint);
-
+        drawPageSlide(manualPageSlide,now,
+            [](){drawManualPanel(manualPreviousSection,manualPreviousPage,manualPreviousFocus);},
+            [](){drawManualPanel(manualSection,manualPage,manualPageActionSelection);});
         if(fadeAlpha>0) C2D_DrawRectSolid(0,0,1.0f,320,240,C2D_Color32(0,0,0,fadeAlpha));
     }
 
@@ -7601,6 +7737,11 @@ namespace
 
         C2D_TargetClear(bottomScreen,theme().canvas);
         C2D_SceneBegin(bottomScreen);
+        const int targetPage=aboutPage,targetFocus=aboutPageActionSelection;
+        auto panel=[&](int page,int focus)
+        {
+        aboutPage=page;
+        aboutPageActionSelection=focus;
         drawFullScreenPanel(0.20f);
         drawMenuBanner("",8.0f,27.0f,0.44f);
         drawSpecialTextInRect(mainMenuEnglish?"ABOUT LAURA":"ACERCA DE LAURA",18,8,266,27,0.65f,COLOR_PAPEL,0.80f,true);
@@ -7611,6 +7752,13 @@ namespace
         char pageLabel[32]; std::snprintf(pageLabel,sizeof(pageLabel),"%d/%d",aboutPage+1,aboutTotalPages);
         drawSpecialTextInRect(pageLabel,140.0f,178.0f,40.0f,29.0f,0.47f,themed(C2D_Color32(120,120,120,255),theme().secondary));
         drawSpecialTextInRect(uiText("B: volver"),80,211,160,24,NAVIGATION_HINT_SCALE+0.12f,theme().hint);
+
+        };
+        drawPageSlide(aboutPageSlide,osGetTime(),
+            [&](){panel(aboutPreviousPage,aboutPreviousFocus);},
+            [&](){panel(targetPage,normalizePageFocus(targetPage,aboutTotalPages,targetFocus));});
+        aboutPage=std::max(0,std::min(targetPage,aboutTotalPages-1));
+        aboutPageActionSelection=normalizePageFocus(aboutPage,aboutTotalPages,targetFocus);
 
         // El velo cubre toda la pantalla inferior, incluida la tecla circular,
         // durante la entrada y salida para que nada permanezca visible.
@@ -8112,10 +8260,7 @@ namespace
         else if(selected==4)
         {
             manualOpen=true;
-            manualPage=0;
-            manualPageActionSelection=1;
-            manualPanX=manualPanY=0.0f;
-            manualNavigationHintVisible=true;
+            resetManualNavigation();
             manualFadeMode=1;
             manualFadeStart=osGetTime();
             mainMenuOpen=false;
@@ -8131,7 +8276,7 @@ namespace
         else if(selected==6)
         {
             aboutOpen=true;
-            aboutPage=0;
+            aboutPage=0; aboutPageSlide.active=false;
             aboutPageActionSelection=1; manualFadeMode=1; manualFadeStart=osGetTime();
             mainMenuOpen=false; mainMenuNotice=false;
             activeTouchKey=-1; nextRepeatTime=0;
@@ -8504,7 +8649,7 @@ namespace
 
         C2D_SpriteSheet* const sheets[]={
             &closeIconSheet,&aboutLogoSheet,&manualDiagramES,&manualDiagramEN,
-            &manualControlsES,&manualControlsEN,&languageFlagES,&languageFlagEN,
+            &languageFlagES,&languageFlagEN,
             &handednessES[0],&handednessES[1],&handednessEN[0],&handednessEN[1]
         };
         for(auto* sheet:sheets)
@@ -8537,8 +8682,6 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
     aboutLogoSheet=C2D_SpriteSheetLoad("romfs:/splash.t3x");
     manualDiagramES=C2D_SpriteSheetLoad("romfs:/diagram_es.t3x");
     manualDiagramEN=C2D_SpriteSheetLoad("romfs:/diagram_en.t3x");
-    manualControlsES=C2D_SpriteSheetLoad("romfs:/manual_controls_es.t3x");
-    manualControlsEN=C2D_SpriteSheetLoad("romfs:/manual_controls_en.t3x");
     languageFlagES=C2D_SpriteSheetLoad("romfs:/flag_es.t3x");
     languageFlagEN=C2D_SpriteSheetLoad("romfs:/flag_en.t3x");
     handednessES[0]=C2D_SpriteSheetLoad("romfs:/diestro_es.t3x");
@@ -8675,8 +8818,8 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
     currentFilePath.clear();
     documentModified=false;
     manualOpen=false;
-    manualPage=0;
-    manualPanX=manualPanY=0.0f;
+    resetManualNavigation();
+    aboutPageSlide.active=false;
     saveNameConfirmationOpen=false;
     emptySaveNotice=false; emptySaveNoticeStart=0;
     saveNameJustOpened=false;
@@ -8891,107 +9034,79 @@ void Editor_Run()
 
         if(aboutOpen)
         {
-            if((pressed&KEY_B) && manualFadeMode==0)
-            { manualFadeMode=4; manualFadeStart=now; }
-            else if((pressed&KEY_LEFT) && manualFadeMode==0) aboutPageActionSelection=0;
-            else if((pressed&KEY_RIGHT) && manualFadeMode==0) aboutPageActionSelection=1;
-            else if((pressed&KEY_A) && manualFadeMode==0)
+            if(manualFadeMode==0 && !aboutPageSlide.moving(now))
             {
-                if(aboutPageActionSelection==0 && aboutPage>0) --aboutPage;
-                else if(aboutPageActionSelection==1 && aboutPage+1<aboutTotalPages) ++aboutPage;
-            }
-            else if((pressed&KEY_TOUCH) && manualFadeMode==0)
-            {
-                touchPosition touch; hidTouchRead(&touch);
-                const float tx=static_cast<float>(touch.px),ty=static_cast<float>(touch.py);
-                if(tx>=286.0f && tx<=308.0f && ty>=13.0f && ty<=35.0f)
+                touchPosition t{}; if(pressed&KEY_TOUCH) hidTouchRead(&t);
+                if((pressed&KEY_B) || ((pressed&KEY_TOUCH) && t.px>=286 && t.px<=308 && t.py>=8 && t.py<=35))
                 { manualFadeMode=4; manualFadeStart=now; }
-                else if(ty>=190.0f && ty<=235.0f)
+                else
                 {
-                    if(tx>=20.0f && tx<=140.0f && aboutPage>0) --aboutPage;
-                    else if(tx>=182.0f && tx<=300.0f && aboutPage+1<aboutTotalPages) ++aboutPage;
+                    const int delta=pageNavigationInput(pressed,aboutPage,aboutTotalPages,aboutPageActionSelection);
+                    if(delta)
+                    {
+                        aboutPreviousPage=aboutPage; aboutPreviousFocus=aboutPageActionSelection;
+                        aboutPage+=delta;
+                        aboutPageActionSelection=normalizePageFocus(aboutPage,aboutTotalPages,aboutPageActionSelection);
+                        aboutPageSlide.begin(delta,now);
+                    }
                 }
             }
-            drawEditor(false,false);
-            continue;
+            drawEditor(false,false); continue;
         }
 
         if(manualOpen)
         {
-            if((pressed&KEY_B) && manualFadeMode==0)
+            if(manualFadeMode==0 && !manualPageSlide.moving(now))
             {
-                manualFadeMode=4;
-                manualFadeStart=now;
-                activeTouchKey=-1;
-                navigationKey=0;
-                nextNavigationRepeat=0;
-            }
-            else if((pressed&(KEY_LEFT|KEY_UP)) && manualFadeMode==0)
-            {
-                if(manualPage>0) manualPageActionSelection=0;
-            }
-            else if((pressed&(KEY_RIGHT|KEY_DOWN)) && manualFadeMode==0)
-            {
-                if(manualPage+1<manualTotalPages) manualPageActionSelection=1;
-            }
-            else if((pressed&KEY_A) && manualFadeMode==0)
-            {
-                if(manualPageActionSelection==0 && manualPage>0) --manualPage;
-                else if(manualPageActionSelection==1 && manualPage+1<manualTotalPages) ++manualPage;
-            }
-            else if((pressed&KEY_TOUCH) && manualFadeMode==0)
-            {
-                touchPosition touch; hidTouchRead(&touch);
-                const float tx=static_cast<float>(touch.px),ty=static_cast<float>(touch.py);
-                if(tx>=286.0f && tx<=308.0f && ty>=13.0f && ty<=35.0f)
+                touchPosition t{}; if(pressed&KEY_TOUCH) hidTouchRead(&t);
+                const bool back=(pressed&KEY_B) || ((pressed&KEY_TOUCH) && t.px>=286 && t.px<=308 && t.py>=12 && t.py<=42);
+                if(back)
                 {
-                    manualFadeMode=4;
-                    manualFadeStart=now;
+                    if(manualSection>=0) changeManualPage(-1,0,-1,now);
+                    else { manualFadeMode=4; manualFadeStart=now; }
+                    activeTouchKey=-1; navigationKey=0; nextNavigationRepeat=0;
                 }
-                else if(ty>=178.0f && ty<=207.0f)
+                else if(manualSection<0)
                 {
-                    if(tx>=18.0f && tx<=140.0f && manualPage>0)
-                    { manualPageActionSelection=0; --manualPage; }
-                    else if(tx>=180.0f && tx<=302.0f && manualPage+1<manualTotalPages)
-                    { manualPageActionSelection=1; ++manualPage; }
+                    if((pressed&KEY_LEFT) && manualSectionFocus%2) --manualSectionFocus;
+                    else if((pressed&KEY_RIGHT) && !(manualSectionFocus%2)) ++manualSectionFocus;
+                    else if((pressed&KEY_UP) && manualSectionFocus>=2) manualSectionFocus-=2;
+                    else if((pressed&KEY_DOWN) && manualSectionFocus<2) manualSectionFocus+=2;
+                    else if(pressed&KEY_A) changeManualPage(manualSectionFocus,0,1,now);
+                    else if(pressed&KEY_TOUCH)
+                    {
+                        for(int i=0;i<4;++i)
+                        {
+                            const int x=18+(i%2)*147,y=78+(i/2)*53;
+                            if(t.px>=x && t.px<=x+137 && t.py>=y && t.py<=y+43)
+                            {
+                                if(manualSectionFocus==i) changeManualPage(i,0,1,now);
+                                else manualSectionFocus=i;
+                                break;
+                            }
+                        }
+                    }
                 }
-            }
-            C2D_SpriteSheet activeDiagram=mainMenuEnglish?manualDiagramEN:manualDiagramES;
-            C2D_Image image{};
-            bool activeDiagramReady=getValidFirstSpriteImage(activeDiagram,image);
-            if(!activeDiagramReady)
-            {
-                activeDiagram=mainMenuEnglish?manualDiagramES:manualDiagramEN;
-                activeDiagramReady=getValidFirstSpriteImage(activeDiagram,image);
-            }
-            if(manualFadeMode==0 && activeDiagramReady)
-            {
-                circlePosition pad{}, cstick{};
-                hidCircleRead(&pad);
-                hidCstickRead(&cstick);
+                else
                 {
-                const float maxX=std::max(0.0f,static_cast<float>(image.subtex->width)*0.75f-400.0f);
-                const float maxY=std::max(0.0f,static_cast<float>(image.subtex->height)*0.75f-240.0f);
-                // Circle Pad y C-Stick desplazan el diagrama con control analógico.
-                if(std::abs(static_cast<int>(pad.dx))>16) manualPanX+=static_cast<float>(pad.dx)*0.035f;
-                if(std::abs(static_cast<int>(pad.dy))>16) manualPanY-=static_cast<float>(pad.dy)*0.035f;
-                if(std::abs(static_cast<int>(cstick.dx))>16) manualPanX+=static_cast<float>(cstick.dx)*0.035f;
-                if(std::abs(static_cast<int>(cstick.dy))>16) manualPanY-=static_cast<float>(cstick.dy)*0.035f;
-
-                // Solo los controles analógicos desplazan el diagrama.
-                // La cruceta queda reservada a seleccionar Anterior/Siguiente.
-                const bool analogInput=std::abs(static_cast<int>(pad.dx))>16 ||
-                                       std::abs(static_cast<int>(pad.dy))>16 ||
-                                       std::abs(static_cast<int>(cstick.dx))>16 ||
-                                       std::abs(static_cast<int>(cstick.dy))>16;
-                if(manualNavigationHintVisible && analogInput)
-                    manualNavigationHintVisible=false;
-                manualPanX=std::max(0.0f,std::min(maxX,manualPanX));
-                manualPanY=std::max(0.0f,std::min(maxY,manualPanY));
+                    const int delta=pageNavigationInput(pressed,manualPage,manualTotalPages,manualPageActionSelection);
+                    if(delta) changeManualPage(manualSection,manualPage+delta,delta,now);
+                }
+                // Manual analog panning remains available after automatic motion.
+                C2D_Image image{};
+                if(manualPanProgress(now)>=1.0f && getManualDiagram(image))
+                {
+                    updateManualPan(now); manualPanDuration=0;
+                    circlePosition pad{},stick{}; hidCircleRead(&pad); hidCstickRead(&stick);
+                    if(std::abs(static_cast<int>(pad.dx))>16) manualPanX+=pad.dx*0.035f;
+                    if(std::abs(static_cast<int>(pad.dy))>16) manualPanY-=pad.dy*0.035f;
+                    if(std::abs(static_cast<int>(stick.dx))>16) manualPanX+=stick.dx*0.035f;
+                    if(std::abs(static_cast<int>(stick.dy))>16) manualPanY-=stick.dy*0.035f;
+                    manualPanX=std::max(0.0f,std::min(std::max(0.0f,image.subtex->width*MANUAL_DIAGRAM_SCALE-400),manualPanX));
+                    manualPanY=std::max(0.0f,std::min(std::max(0.0f,image.subtex->height*MANUAL_DIAGRAM_SCALE-240),manualPanY));
                 }
             }
-            drawEditor(false,false);
-            continue;
+            drawEditor(false,false); continue;
         }
 
         bool closedMenuWithB=false;
