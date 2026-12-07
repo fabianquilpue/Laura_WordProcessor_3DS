@@ -6995,9 +6995,9 @@ namespace
         for(int i=0;i<8;++i)
         {
             const auto r=startMenuButtonRect(i);
-            drawActionButton(r.x,r.y,r.w,r.h,"",i==mainMenuSelection);
-            drawStartMenuLabel(first[i],second[i],r.x+8,r.y+1,r.w-43,r.h-2,theme().ink);
-            drawStartMenuIcon(i,r.x+r.w-32,r.y+(r.h-24)*0.5f,theme().ink);
+            drawActionButton(r.x,r.y,r.width,r.height,"",i==mainMenuSelection);
+            drawStartMenuLabel(first[i],second[i],r.x+8,r.y+1,r.width-43,r.height-2,theme().ink);
+            drawStartMenuIcon(i,r.x+r.width-32,r.y+(r.height-24)*0.5f,theme().ink);
         }
 
         drawCenteredText(mainMenuEnglish?"A: select   B: close":"A: seleccionar   B: cerrar",
@@ -8357,7 +8357,7 @@ namespace
             for(int i=0;i<8;++i)
             {
                 const auto r=startMenuButtonRect(i);
-                if(x>=r.x && x<r.x+r.w && y>=r.y && y<r.y+r.h) return 300+i;
+                if(x>=r.x && x<r.x+r.width && y>=r.y && y<r.y+r.height) return 300+i;
             }
             return -1;
         }
