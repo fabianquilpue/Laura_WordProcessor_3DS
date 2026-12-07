@@ -371,6 +371,7 @@ namespace
     };
     PageSlide manualPageSlide,aboutPageSlide;
     int manualDiagramTarget=-1,manualDiagramPrevious=-1;
+    float manualPreviousHighlightOpacity=0;
     float manualPanStartX=0,manualPanStartY=0,manualPanTargetX=0,manualPanTargetY=0;
     u64 manualPanStart=0,manualPanDuration=0;
     bool saveNameConfirmationOpen = false;
@@ -7081,7 +7082,7 @@ namespace
         if(run.underline)
         {
             const float width=measureTextWidthAtScale(token,scale);
-            C2D_DrawRectSolid(x,y+11.5f,0.90f,std::max(1.0f,width),1.2f,ink);
+            C2D_DrawRectSolid(x,y+11.5f*scale/0.44f,0.90f,std::max(1.0f,width),std::max(1.0f,1.2f*scale/0.44f),ink);
         }
     }
 
@@ -7096,11 +7097,10 @@ namespace
                 {{{"«",COLOR_CARBON,false,false,false},{"Laura",COLOR_LAURA,true,false,false},{"» es un procesador de textos diseñado para Nintendo 3DS. Posee herramientas esenciales para la edición básica de texto:",COLOR_CARBON,false,false,false}},
                  {{"Formato de texto: ",COLOR_CARBON,false,false,false},{"negrita",COLOR_CARBON,true,false,false},{", ",COLOR_CARBON,false,false,false},{"cursiva",COLOR_CARBON,false,true,false},{", ",COLOR_CARBON,false,false,false},{"subrayado",COLOR_CARBON,false,false,true},{", tamaño de texto, color y tipo de fuente.",COLOR_CARBON,false,false,false}}},
                 {{{"Disposición de texto: alineación, interlineado, estilos de texto y lista, marcas de formato (¶).",COLOR_CARBON,false,false,false}},
-                 {{"Navegación avanzada: por carácter, palabra, línea o párrafo; selección de texto, modo para zurdos (menú de ajustes).",COLOR_CARBON,false,false,false}}},
-                {{{"Portapapeles: copiar, cortar, pegar, pegar sin formato, deshacer y rehacer.",COLOR_CARBON,false,false,false}},
-                 {{"Este software ha sido diseñado ergonómicamente en torno a la consola, contando con un teclado táctil de tres capas y funciones de acceso rápido mediante botones físicos.",COLOR_CARBON,false,false,false}}},
-                {{{"Cuenta con un modo oscuro para mejor visualización en entornos de poca luz (menú de ajustes).",COLOR_CARBON,false,false,false}},
-                 {{"Los botones ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" y ",COLOR_CARBON,false,false,false},{"ZL",COLOR_NARANJA,true,false,false},{" sirven como modificadores, tanto para el teclado como para los botones. El diagrama superior muestra las funciones disponibles.",COLOR_CARBON,false,false,false}}}
+                 {{"Navegación avanzada: por carácter, palabra, línea o párrafo; selección de texto, modo para zurdos (menú de ajustes).",COLOR_CARBON,false,false,false}},
+                 {{"Portapapeles: copiar, cortar, pegar, pegar sin formato, deshacer y rehacer.",COLOR_CARBON,false,false,false}}},
+                {{{"Este software ha sido diseñado ergonómicamente en torno a la consola, contando con un teclado táctil de tres capas y funciones de acceso rápido mediante botones físicos. Cuenta con un modo oscuro para mejor visualización en entornos de poca luz (menú de ajustes).",COLOR_CARBON,false,false,false}}},
+                {{{"Los botones ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" y ",COLOR_CARBON,false,false,false},{"ZL",COLOR_NARANJA,true,false,false},{" sirven como modificadores, tanto para el teclado como para los botones. El diagrama superior muestra las funciones disponibles.",COLOR_CARBON,false,false,false}}}
             },
             {
                 {{{"L",COLOR_NARANJA,true,false,false},{" y ",COLOR_CARBON,false,false,false},{"ZL",COLOR_NARANJA,true,false,false},{" actúan como los modificadores SHIFT y ALT GR, dando acceso a todas las capas del teclado, como también a las funciones alternativas de los botones físicos de la consola.",COLOR_CARBON,false,false,false}}},
@@ -7133,11 +7133,10 @@ namespace
                 {{{"«",COLOR_CARBON,false,false,false},{"Laura",COLOR_LAURA,true,false,false},{"» is a word processor designed for Nintendo 3DS. It includes essential tools for basic text editing:",COLOR_CARBON,false,false,false}},
                  {{"Text formatting: ",COLOR_CARBON,false,false,false},{"bold",COLOR_CARBON,true,false,false},{", ",COLOR_CARBON,false,false,false},{"italic",COLOR_CARBON,false,true,false},{", ",COLOR_CARBON,false,false,false},{"underline",COLOR_CARBON,false,false,true},{", text size, font color and typeface.",COLOR_CARBON,false,false,false}}},
                 {{{"Text layout: alignment, line spacing, text and list styles, formatting marks (¶).",COLOR_CARBON,false,false,false}},
-                 {{"Advanced navigation: by character, word, line or paragraph; text selection, left-handed mode (Settings menu).",COLOR_CARBON,false,false,false}}},
-                {{{"Clipboard: copy, cut, paste, paste without formatting, undo and redo.",COLOR_CARBON,false,false,false}},
-                 {{"This software has been ergonomically designed around the console, featuring a three-layer touch keyboard and quick-access functions through physical buttons.",COLOR_CARBON,false,false,false}}},
-                {{{"It includes a dark mode for better visibility in low-light environments (Settings menu).",COLOR_CARBON,false,false,false}},
-                 {{"The ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" and ",COLOR_CARBON,false,false,false},{"ZL",COLOR_NARANJA,true,false,false},{" buttons act as modifiers for both the keyboard and physical buttons. The upper diagram shows the available functions.",COLOR_CARBON,false,false,false}}}
+                 {{"Advanced navigation: by character, word, line or paragraph; text selection, left-handed mode (Settings menu).",COLOR_CARBON,false,false,false}},
+                 {{"Clipboard: copy, cut, paste, paste without formatting, undo and redo.",COLOR_CARBON,false,false,false}}},
+                {{{"This software has been ergonomically designed around the console, featuring a three-layer touch keyboard and quick-access functions through physical buttons. It includes a dark mode for better visibility in low-light environments (Settings menu).",COLOR_CARBON,false,false,false}}},
+                {{{"The ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" and ",COLOR_CARBON,false,false,false},{"ZL",COLOR_NARANJA,true,false,false},{" buttons act as modifiers for both the keyboard and physical buttons. The upper diagram shows the available functions.",COLOR_CARBON,false,false,false}}}
             },
             {
                 {{{"L",COLOR_NARANJA,true,false,false},{" and ",COLOR_CARBON,false,false,false},{"ZL",COLOR_NARANJA,true,false,false},{" act as the SHIFT and ALT GR modifiers, providing access to all keyboard layers as well as the alternative functions of the console's physical buttons.",COLOR_CARBON,false,false,false}}},
@@ -7215,12 +7214,17 @@ namespace
     }
     void drawManualContent(const ManualPageContent& paragraphs)
     {
-        std::vector<ManualPiece> pieces;
-        float scale=0.44f;
-        while(layoutManualContent(paragraphs,scale,pieces)>172.0f && scale>0.30f)
-            scale-=0.01f;
-        for(const auto& piece:pieces)
-            drawManualToken(piece.text,piece.x,piece.y,scale,piece.style);
+        struct Layout { float scale=0.44f; std::vector<ManualPiece> pieces; };
+        static std::map<const ManualPageContent*,Layout> layouts;
+        auto entry=layouts.try_emplace(&paragraphs);
+        auto& layout=entry.first->second;
+        if(entry.second)
+        {
+            while(layoutManualContent(paragraphs,layout.scale,layout.pieces)>172.0f && layout.scale>0.30f)
+                layout.scale-=0.01f;
+        }
+        for(const auto& piece:layout.pieces)
+            drawManualToken(piece.text,piece.x,piece.y,layout.scale,piece.style);
     }
 
     void drawSpecialTextInRect(const char* label,float x,float y,float w,float h,float scale,u32 color,float depth=0.90f,bool leftAligned=false)
@@ -7368,9 +7372,25 @@ namespace
     }
     void aimManualDiagram(int target,u64 now)
     {
-        if(target==manualDiagramTarget) return;
         updateManualPan(now);
-        manualDiagramPrevious=manualDiagramTarget;
+        const float progress=manualPanProgress(now);
+        if(target!=manualDiagramTarget)
+        {
+            // If the user changes pages during a pan, preserve only the
+            // currently visible highlight and its actual opacity.
+            if(progress<0.4f && manualDiagramPrevious>=0)
+                manualPreviousHighlightOpacity*=1.0f-progress/0.4f;
+            else
+            {
+                manualDiagramPrevious=manualDiagramTarget;
+                manualPreviousHighlightOpacity=std::max(0.0f,(progress-0.60f)/0.40f);
+            }
+        }
+        else
+        {
+            manualDiagramPrevious=target;
+            manualPreviousHighlightOpacity=1.0f;
+        }
         manualDiagramTarget=target;
         manualPanStartX=manualPanX; manualPanStartY=manualPanY;
         manualPanTargetX=manualPanTargetY=0;
@@ -7384,7 +7404,8 @@ namespace
         const float dx=manualPanTargetX-manualPanStartX,dy=manualPanTargetY-manualPanStartY;
         const float distance=std::sqrt(dx*dx+dy*dy);
         manualPanStart=now;
-        manualPanDuration=static_cast<u64>(std::max(400.0f,std::min(850.0f,400.0f+distance*1.15f)));
+        manualPanDuration=distance<0.5f && manualDiagramPrevious==manualDiagramTarget?0:
+            static_cast<u64>(std::max(400.0f,std::min(850.0f,400.0f+distance*1.15f)));
     }
     void drawManualHighlight(int index,float x,float y,float w,float h,float opacity)
     {
@@ -7419,8 +7440,14 @@ namespace
             const float x=w>400?-manualPanX:(400-w)*0.5f,y=h>240?-manualPanY:(240-h)*0.5f;
             C2D_DrawImageAt(image,x,y,0.90f,nullptr,MANUAL_DIAGRAM_SCALE,MANUAL_DIAGRAM_SCALE);
             const float t=manualPanProgress(now);
-            if(t<0.4f) drawManualHighlight(manualDiagramPrevious,x,y,w,h,1.0f-t/0.4f);
-            drawManualHighlight(manualDiagramTarget,x,y,w,h,std::max(0.0f,(t-0.60f)/0.40f));
+            if(manualDiagramPrevious==manualDiagramTarget)
+                drawManualHighlight(manualDiagramTarget,x,y,w,h,manualPreviousHighlightOpacity+
+                    (1.0f-manualPreviousHighlightOpacity)*t);
+            else
+            {
+                if(t<0.4f) drawManualHighlight(manualDiagramPrevious,x,y,w,h,manualPreviousHighlightOpacity*(1.0f-t/0.4f));
+                drawManualHighlight(manualDiagramTarget,x,y,w,h,std::max(0.0f,(t-0.60f)/0.40f));
+            }
         }
         else
             drawCenteredText(uiText("No se pudo cargar el diagrama del manual."),200,110,0.36f,COLOR_CARBON,0.90f);
@@ -7474,6 +7501,7 @@ namespace
         manualPageActionSelection=manualPreviousFocus=1;
         manualPageSlide.active=false; manualPanDuration=0;
         manualPanX=manualPanY=0; manualDiagramPrevious=manualDiagramTarget=-1;
+        manualPreviousHighlightOpacity=0;
     }
     void drawManualPage(u8 fadeAlpha)
     {
