@@ -3182,6 +3182,34 @@ namespace
         const float x=compact?289.0f:287.0f;
         drawCloseButton(x,y+(h-size)*0.5f,depth,size);
     }
+    void drawInterfaceBold(const char* label,float x,float y,float w,float h,float scale,u32 color,float depth,bool centered,const char* second=nullptr)
+    {
+        if(!label || !label[0]) return;
+        TextStyle style; style.family=FONT_LIBERATION; style.bold=true;
+        C2D_Font font=getDocumentFont(style);
+        const char* lines[]={label,second};
+        C2D_Text texts[2]{};
+        float widths[2]={},widest=0;
+        const int count=second && second[0]?2:1;
+        for(int i=0;i<count;++i)
+        {
+            C2D_TextFontParse(&texts[i],font,textBuffer,lines[i]);
+            C2D_TextOptimize(&texts[i]);
+            C2D_TextGetDimensions(&texts[i],scale,scale,&widths[i],nullptr);
+            widest=std::max(widest,widths[i]);
+        }
+        const float fit=std::min({1.0f,w/std::max(1.0f,widest),h/(30.0f*scale*count)});
+        scale*=fit;
+        const float lineHeight=30.0f*scale;
+        const float top=y+(h-lineHeight*count)*0.5f;
+        for(int i=0;i<count;++i)
+        {
+            const float tx=centered?x+(w-widths[i]*fit)*0.5f:x;
+            const float ty=top+i*lineHeight;
+            C2D_DrawText(&texts[i],C2D_WithColor,tx,ty,depth,scale,scale,color);
+            if(!font) C2D_DrawText(&texts[i],C2D_WithColor,tx+0.45f,ty,std::min(0.99999f,depth+0.00001f),scale,scale,color);
+        }
+    }
     void drawRoundedBanner(const char* title,float x,float y,float w,float h,float scale,float depth)
     {
         const float radius=h*0.5f;
@@ -3202,24 +3230,7 @@ namespace
                                   std::min(2.0f,w-2.0f*inset),1.0f,lowerFace);
             }
         }
-        C2D_Text titleText; C2D_TextParse(&titleText,textBuffer,title); C2D_TextOptimize(&titleText);
-        float titleWidth=0.0f,titleHeight=0.0f;
-        C2D_TextGetDimensions(&titleText,scale,scale,&titleWidth,&titleHeight);
-        drawText(title,x+(w-titleWidth)*0.5f,y+(h-titleHeight)*0.5f,scale,COLOR_PAPEL,depth+0.01f);
-    }
-    void drawInterfaceBold(const char* label,float x,float y,float w,float h,float scale,u32 color,float depth,bool centered)
-    {
-        if(!label || !label[0]) return;
-        TextStyle style; style.family=FONT_LIBERATION; style.bold=true;
-        C2D_Font font=getDocumentFont(style);
-        C2D_Text t;
-        C2D_TextFontParse(&t,font,textBuffer,label); C2D_TextOptimize(&t);
-        float tw=0; C2D_TextGetDimensions(&t,scale,scale,&tw,nullptr);
-        const float fit=std::min({1.0f,w/std::max(1.0f,tw),h/(30.0f*scale)});
-        scale*=fit; tw*=fit;
-        const float tx=centered?x+(w-tw)*0.5f:x;
-        C2D_DrawText(&t,C2D_WithColor,tx,centeredLabelY(y,h,scale),depth,scale,scale,color);
-        if(!font) C2D_DrawText(&t,C2D_WithColor,tx+0.45f,centeredLabelY(y,h,scale),std::min(0.99999f,depth+0.00001f),scale,scale,color);
+        drawInterfaceBold(title,x+8,y,w-16,h,scale,COLOR_PAPEL,depth+0.01f,true);
     }
     void drawMenuBanner(const char* title,float y=29.0f,float h=24.0f,float scale=0.40f,float depth=0.24f,bool legacy=false)
     {
@@ -3363,13 +3374,21 @@ namespace
         clearSelection(); searchCursor=cursorPosition; searchMatchStart=std::string::npos;
         searchReplacementCount=-1; refreshSearchMatches();
     }
+    void applySearchReplacement(std::size_t at)
+    {
+        const auto style=getCharacterStyleAt(at);
+        cursorPosition=at+searchText.size(); selectionAnchor=at; hasSelection=true; selectionMode=false;
+        deleteSelection();
+        boldEnabled=style.bold; italicEnabled=style.italic; underlineEnabled=style.underline;
+        typingFontSize=style.size; typingFamily=style.family; typingTextColor=style.color; typingBackgroundColor=style.background;
+        insertDocumentText(at,replaceText);
+    }
     bool replaceCurrentSearchMatch()
     {
         if(!std::binary_search(searchMatches.begin(),searchMatches.end(),searchMatchStart) && !findNextSearchMatch())
         { searchReplacementCount=0; return false; }
         const auto at=searchMatchStart;
-        cursorPosition=at+searchText.size(); selectionAnchor=at; hasSelection=true; selectionMode=false;
-        pushUndo(); deleteSelection(); insertDocumentText(at,replaceText);
+        pushUndo(); applySearchReplacement(at);
         cursorPosition=at+replaceText.size(); clearSelection(); searchCursor=cursorPosition; searchMatchStart=std::string::npos;
         buildVisualLines(); updateScroll(); markModified(); refreshSearchMatches();
         searchReplacementCount=1; return true;
@@ -3383,9 +3402,7 @@ namespace
             // Reverse order preserves original offsets and never searches inserted text.
             for(auto it=searchMatches.rbegin();it!=searchMatches.rend();++it)
             {
-                const auto at=*it;
-                cursorPosition=at+searchText.size(); selectionAnchor=at; hasSelection=true; selectionMode=false;
-                deleteSelection(); insertDocumentText(at,replaceText);
+                applySearchReplacement(*it);
             }
             cursorPosition=searchMatches.front()+replaceText.size();
             clearSelection(); buildVisualLines(); updateScroll(); markModified();
@@ -3405,7 +3422,7 @@ namespace
             const bool focused=searchFocus==index;
             const float edge=focused?2.0f:1.8f;
             const u32 border=focused?theme().focusBorder:theme().infoBorder;
-            drawBoldText(title,20.0f,y-15.0f,0.42f,theme().ink);
+            drawInterfaceBold(title,18,y-15,140,14,0.42f,theme().ink,0.80f,false);
             C2D_DrawRectSolid(18,y,0.70f,284,25,focused?actionFocusFace():theme().field);
             C2D_DrawRectSolid(18,y,0.71f,284,edge,border);
             C2D_DrawRectSolid(18,y+25-edge,0.71f,284,edge,border);
@@ -3625,7 +3642,7 @@ namespace
         if(plainTextMode)
         {
             C2D_DrawRectSolid(8,29,0.23f,304,24,themed(C2D_Color32(145,145,145,255),C2D_Color32(100,100,100,255)));
-            drawText(banner,18,centeredLabelY(29,24,STANDARD_BANNER_SCALE),STANDARD_BANNER_SCALE,COLOR_BLANCO,0.29f);
+            drawInterfaceBold(banner,18,29,264,24,STANDARD_BANNER_SCALE,COLOR_BLANCO,0.29f,false);
             C2D_DrawRectSolid(8,53,0.22f,3,184,themed(C2D_Color32(145,145,145,255),C2D_Color32(100,100,100,255)));
             C2D_DrawRectSolid(309,53,0.22f,3,184,themed(C2D_Color32(145,145,145,255),C2D_Color32(100,100,100,255)));
             C2D_DrawRectSolid(8,234,0.22f,304,3,themed(C2D_Color32(145,145,145,255),C2D_Color32(100,100,100,255)));
@@ -3636,13 +3653,11 @@ namespace
         // Match LISTAS/ESTILO at 0.38, shrinking only when the first column requires it.
         auto drawReadingHeading=[&](const char* label,float y)
         {
-            constexpr float base=0.38f,maxWidth=140.0f;
-            const float fit=base*std::min(1.0f,maxWidth/std::max(1.0f,measureTextWidthAtScale(label,base)+0.55f));
-            drawBoldText(label,18,y,fit,theme().ink);
+            drawInterfaceBold(label,18,y,140,14,0.38f,theme().ink,0.80f,false);
         };
         if(plainTextMode) drawReadingHeading(mainMenuEnglish?"SIZE (READING)":"TAMAÑO (LECTURA)",55);
-        else drawBoldText(uiText("TAMAÑO DE TEXTO"),18,55,0.38f,theme().ink);
-        drawBoldText(uiText("LISTAS"),170,55,0.38f,theme().ink);
+        else drawInterfaceBold(uiText("TAMAÑO DE TEXTO"),18,55,140,14,0.38f,theme().ink,0.80f,false);
+        drawInterfaceBold(uiText("LISTAS"),170,55,132,14,0.38f,theme().ink,0.80f,false);
         drawKey({18,71,28,23},"-",false,0.48f,COLOR_TECLA,theme().ink,plainTextMode);
         char sizeLabel[32];
         float displayedSize=hasSelection?getCursorStyle().size:typingFontSize;
@@ -3662,14 +3677,14 @@ namespace
         };
         dropdownButton(170,71,132,listOptionLabel(plainTextMode?displayedPlainListStyle():listStyleOf(getParagraphListId(cursorPosition))));
         if(plainTextMode) drawReadingHeading(mainMenuEnglish?"FONT (READING)":"FUENTE (LECTURA)",102);
-        else drawBoldText(uiText("FUENTE"),18,102,0.38f,theme().ink);
-        drawBoldText(uiText("ESTILO"),170,102,0.38f,plainTextMode?themed(C2D_Color32(165,165,165,255),theme().secondary):theme().ink);
+        else drawInterfaceBold(uiText("FUENTE"),18,102,140,14,0.38f,theme().ink,0.80f,false);
+        drawInterfaceBold(uiText("ESTILO"),170,102,132,14,0.38f,plainTextMode?themed(C2D_Color32(165,165,165,255),theme().secondary):theme().ink,0.80f,false);
         dropdownButton(18,118,140,fontOptionLabel(typingFamily));
         dropdownButton(170,118,132,styleOptionLabel(getParagraphTextStyle(cursorPosition)));
 
         if(plainTextMode) C2D_DrawRectSolid(170,118,0.91f,132,23,themed(C2D_Color32(235,235,235,195),C2D_Color32(32,32,30,150)));
-        drawBoldText(uiText("COLOR DE TEXTO"),18,151,0.38f,plainTextMode?themed(C2D_Color32(165,165,165,255),theme().secondary):theme().ink);
-        drawBoldText(uiText("FONDO DE TEXTO"),18,191,0.38f,plainTextMode?themed(C2D_Color32(165,165,165,255),theme().secondary):theme().ink);
+        drawInterfaceBold(uiText("COLOR DE TEXTO"),18,151,284,14,0.38f,plainTextMode?themed(C2D_Color32(165,165,165,255),theme().secondary):theme().ink,0.80f,false);
+        drawInterfaceBold(uiText("FONDO DE TEXTO"),18,191,284,14,0.38f,plainTextMode?themed(C2D_Color32(165,165,165,255),theme().secondary):theme().ink,0.80f,false);
 
         // El indicador representa el formato que se aplicará al próximo carácter.
         // getCursorStyle() puede devolver el carácter anterior al cursor y ocultar
@@ -5887,11 +5902,13 @@ namespace
         const std::string originalPath=currentFilePath;
         const bool originalModified=documentModified;
         const std::time_t originalModifiedTime=lastModified;
+        const std::string originalMessage=fileBrowserMessage;
 
         const bool saved=saveDocumentToPath(RECOVERY_PATH);
         currentFilePath=originalPath;
         documentModified=originalModified;
         lastModified=originalModifiedTime;
+        fileBrowserMessage=originalMessage;
         if(!saved) return false;
 
         return writeAtomicTextFile(RECOVERY_META_PATH,originalPath);
@@ -6256,7 +6273,7 @@ namespace
             fileBrowserMessage="Documento no disponible"; mainMenuNotice=true; return;
         }
         const std::string path=std::string(DOCUMENT_DIRECTORY)+"/"+pendingSaveName;
-        if(isProtectedLicensePath(path) || path==RECOVERY_PATH)
+        if(isProtectedLicensePath(path) || foldBrowserName(pendingSaveName)=="recovery.rtf")
         { fileBrowserMessage="Documento no disponible"; mainMenuNotice=true; return; }
         saveNameExists=access(path.c_str(),F_OK)==0;
         saveNameSelection=1;
@@ -6961,33 +6978,10 @@ namespace
         return {10.0f+(index%2)*152.0f,40.0f+(index/2)*43.0f,148.0f,39.0f};
     }
 
-    // Use Laura's bundled real bold face rather than the console's native UI font.
+    // Shared bold renderer also handles the two-line labels in Start and Settings.
     void drawStartMenuLabel(const char* first,const char* second,float x,float y,float w,float h,u32 color)
     {
-        TextStyle style; style.family=FONT_LIBERATION; style.bold=true;
-        C2D_Font font=getDocumentFont(style);
-        const char* lines[]={first,second};
-        C2D_Text texts[2]{};
-        float widths[2]={};
-        const int count=second && second[0]?2:1;
-        float scale=0.52f, widest=0;
-        for(int i=0;i<count;++i)
-        {
-            C2D_TextFontParse(&texts[i],font,textBuffer,lines[i]);
-            C2D_TextOptimize(&texts[i]);
-            C2D_TextGetDimensions(&texts[i],scale,scale,&widths[i],nullptr);
-            widest=std::max(widest,widths[i]);
-        }
-        const float fit=std::min({1.0f,w/std::max(1.0f,widest),h/(30.0f*scale*count)});
-        scale*=fit;
-        const float lineHeight=30.0f*scale;
-        const float top=y+(h-lineHeight*count)*0.5f;
-        for(int i=0;i<count;++i)
-        {
-            const float lineY=top+i*lineHeight;
-            C2D_DrawText(&texts[i],C2D_WithColor,x,lineY,0.92f,scale,scale,color);
-            if(!font) C2D_DrawText(&texts[i],C2D_WithColor,x+0.45f,lineY,0.921f,scale,scale,color);
-        }
+        drawInterfaceBold(first,x,y,w,h,0.52f,color,0.92f,false,second);
     }
 
     // All eight pictograms are drawn in a common 24x24 pixel box, using
@@ -7226,7 +7220,7 @@ namespace
         for(int i=0;i<4;++i)
         {
             const auto r=preferencesButtonRect(i);
-            drawBoldText(labels[i],r.x,r.y-13,0.36f,theme().ink);
+            drawInterfaceBold(labels[i],r.x,r.y-13,r.width,13,0.36f,theme().ink,0.80f,false);
             drawActionButton(r.x,r.y,r.width,r.height,values[i],preferencesFocus==i);
             if(i<2) { drawText("<",r.x+8,r.y+5,0.48f,theme().ink,0.92f); drawText(">",r.x+r.width-16,r.y+5,0.48f,theme().ink,0.92f); }
         }
@@ -7914,7 +7908,7 @@ namespace
         drawFullScreenPanel(0.20f);
         drawMenuBanner(saveAsTitle?(mainMenuEnglish?"SAVE AS":"GUARDAR COMO"):(mainMenuEnglish?"SAVE":"GUARDAR"),RIGHT_BANNER_Y,RIGHT_BANNER_H,RIGHT_BANNER_SCALE,0.94f);
         drawBannerCloseButton(RIGHT_BANNER_Y,RIGHT_BANNER_H,0.99f);
-        drawBoldText(mainMenuEnglish?"FILE NAME":"NOMBRE DEL ARCHIVO",20,54,0.42f,theme().ink,0.98f);
+        drawInterfaceBold(mainMenuEnglish?"FILE NAME":"NOMBRE DEL ARCHIVO",20,54,280,14,0.42f,theme().ink,0.98f,false);
         const u32 border=savePanelFocus==0?theme().focusBorder:theme().infoBorder;
         C2D_DrawRectSolid(18,72,0.95f,284,30,border);
         C2D_DrawRectSolid(20,74,0.96f,280,26,savePanelFocus==0?actionFocusFace():theme().field);
@@ -8960,7 +8954,7 @@ namespace
         {
             const auto nearest=std::min_element(previewCursorStops.begin(),previewCursorStops.end(),
                 [&](const auto& a,const auto& b){ return std::fabs(a.first-t.px)<std::fabs(b.first-t.px); });
-            clearSelection(); cursorPosition=nearest->second; selectionAnchor=cursorPosition;
+            clearSelection(); cursorPosition=std::min(nearest->second,document.size()); selectionAnchor=cursorPosition;
             preferredVerticalColumn=-1; pendingDeadKey.clear(); finishCursorMovement();
             activeTouchKey=-1; nextRepeatTime=0; return;
         }
