@@ -313,10 +313,39 @@ namespace
     std::string captureName;
     u64 capturePreviewStart=0;
     int captureSelection=1,captureTouchArmed=-1;
+    // The notification MCU plays this one-shot pattern independently of the editor.
+    void pulseSaveNotificationLed()
+    {
+        Handle service=0;
+        if(R_FAILED(srvGetServiceHandle(&service,"ptm:sysm"))) return;
+
+        // PTM SetInfoLEDPattern: duration in sixteenths of a second,
+        // smoothing, loop delay (0xFF = once), blink speed, then 32 RGB samples.
+        // Start and finish at zero intensity so the last retained sample is off.
+        std::array<u8,100> pattern{};
+        pattern[0]=24; // 1.5 seconds
+        pattern[2]=0xFF;
+        for(std::size_t i=1;i<31;++i)
+        {
+            constexpr float pi=3.14159265358979323846f;
+            const float intensity=std::sin(pi*static_cast<float>(i)/31.0f);
+            pattern[36+i]=static_cast<u8>(std::lround(255.0f*intensity*intensity));
+        }
+
+        u32* command=getThreadCommandBuffer();
+        command[0]=IPC_MakeHeader(0x0801,25,0);
+        std::memcpy(command+1,pattern.data(),pattern.size());
+        // LED feedback is optional: an unavailable service must not fail a save.
+        svcSendSyncRequest(service);
+        svcCloseHandle(service);
+    }
+
     void showClipboardFeedback(ClipboardFeedback operation)
     {
         clipboardFeedback=operation;
         clipboardFeedbackFirstFrame=true;
+        if(operation==ClipboardFeedback::DocumentSaved || operation==ClipboardFeedback::CameraSaved)
+            pulseSaveNotificationLed();
     }
 
     bool capsLock = false;
