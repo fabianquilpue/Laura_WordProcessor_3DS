@@ -2950,15 +2950,22 @@ namespace
             const float x=getAlignedLineX(a,lineWidth);
             const float extraSpace=getJustificationExtra(a,b,lineWidth);
 
+            const auto lineMetrics=visualLineGlyphMetrics(li);
             const std::size_t paragraphStart=getParagraphStart(a);
             if(a==paragraphStart && getParagraphListId(paragraphStart)>0)
             {
                 const std::string marker=getNumberedListMarker(paragraphStart);
                 const float markerX=TEXT_X+getParagraphIndent(paragraphStart)*INDENT_WIDTH;
-                const float markerTextWidth=measureTextWidthAtScale(marker,0.48f);
-                drawText(marker.c_str(),markerX+getNumberedListMarkerWidth(a)-6.0f-markerTextWidth,y+0.5f,0.48f,theme().ink,0.80f);
+                constexpr float scale=0.48f;
+                C2D_Text text;
+                C2D_TextParse(&text,textBuffer,marker.c_str());
+                C2D_TextOptimize(&text);
+                float markerWidth=0;
+                C2D_TextGetDimensions(&text,scale,scale,&markerWidth,nullptr);
+                C2D_DrawText(&text,C2D_WithColor|C2D_AtBaseline,
+                    markerX+getNumberedListMarkerWidth(a)-6.0f-markerWidth,
+                    y+lineMetrics.ascent,0.80f,scale,scale,theme().ink);
             }
-            const auto lineMetrics=visualLineGlyphMetrics(li);
             drawStyledLine(a,b,x,y,extraSpace,lineHeight,lineMetrics,clean);
 
             if(!clean && showParagraphMarks && b<document.size() &&
@@ -4303,6 +4310,8 @@ namespace
         dimensions(scale,width,metrics);
         const float height=metrics.ascent+metrics.descent;
         const float y=30.0f+(46.0f-height)*0.5f,baseline=y+metrics.ascent;
+        struct PreviewGlyph { std::size_t p; float left,right,bearing; TextStyle style; u32 background; };
+        std::vector<PreviewGlyph> glyphs;
         float x=centerX-width*0.5f;
         for(std::size_t p=0;p<word.size();p=nextUTF8(word,p))
         {
@@ -4312,10 +4321,23 @@ namespace
             st.color=visibleDocumentInk(st.color,background);
             float w=0; measureDocumentGlyph(st,ch,scale,&w,nullptr);
             const float bearing=st.italic && st.family==FONT_NATIVE?1.0f:0.0f;
-            drawHighlightSpan(x,x+w+bearing,y-2.0f,height+4.0f,background,0.86f);
-            drawDocumentGlyph(st,ch,x+bearing,baseline,scale,0.91f);
-            if(st.underline) drawHighlightSpan(x,x+w+bearing,std::round(baseline+1.0f),1.0f,st.color,0.93f);
-            x+=w+bearing;
+            const float right=x+w+bearing;
+            glyphs.push_back({p,x,right,bearing,st,background});
+            x=right;
+        }
+        // Draw adjacent equal backgrounds as one span with shared integer edges.
+        for(std::size_t i=0;i<glyphs.size();)
+        {
+            std::size_t j=i+1;
+            while(j<glyphs.size() && glyphs[j].background==glyphs[i].background) ++j;
+            drawHighlightSpan(glyphs[i].left,glyphs[j-1].right,y-2.0f,height+4.0f,glyphs[i].background,0.86f);
+            i=j;
+        }
+        for(const auto& g:glyphs)
+        {
+            const auto ch=word.substr(g.p,nextUTF8(word,g.p)-g.p);
+            drawDocumentGlyph(g.style,ch,g.left+g.bearing,baseline,scale,0.91f);
+            if(g.style.underline) drawHighlightSpan(g.left,g.right,std::round(baseline+1.0f),1.0f,g.style.color,0.93f);
         }
     }
 
@@ -6833,71 +6855,158 @@ namespace
         drawCenteredText(uiText("A: confirmar     B: cancelar"),160,212,NAVIGATION_HINT_SCALE,theme().hint,0.99f);
     }
 
+    // One geometry source for rendering and stylus hit testing.
+    KeyRect startMenuButtonRect(int index)
+    {
+        return {10.0f+(index%2)*152.0f,40.0f+(index/2)*43.0f,148.0f,39.0f};
+    }
+
+    // Use Laura's bundled real bold face rather than the console's native UI font.
+    void drawStartMenuLabel(const char* first,const char* second,float x,float y,float w,float h,u32 color)
+    {
+        TextStyle style; style.family=FONT_LIBERATION; style.bold=true;
+        C2D_Font font=getDocumentFont(style);
+        const char* lines[]={first,second};
+        C2D_Text texts[2]{};
+        float widths[2]={},heights[2]={};
+        const int count=second && second[0]?2:1;
+        float scale=0.52f, widest=0;
+        for(int i=0;i<count;++i)
+        {
+            C2D_TextFontParse(&texts[i],font,textBuffer,lines[i]);
+            C2D_TextOptimize(&texts[i]);
+            C2D_TextGetDimensions(&texts[i],scale,scale,&widths[i],&heights[i]);
+            widest=std::max(widest,widths[i]);
+        }
+        const float fit=std::min({1.0f,w/std::max(1.0f,widest),h/(30.0f*scale*count)});
+        scale*=fit;
+        const float lineHeight=30.0f*scale;
+        const float top=y+(h-lineHeight*count)*0.5f;
+        for(int i=0;i<count;++i)
+        {
+            const float lineY=top+i*lineHeight;
+            C2D_DrawText(&texts[i],C2D_WithColor,x,lineY,0.92f,scale,scale,color);
+            if(!font) C2D_DrawText(&texts[i],C2D_WithColor,x+0.45f,lineY,0.921f,scale,scale,color);
+        }
+    }
+
+    // All eight pictograms are drawn in a common 24x24 pixel box, using
+    // the same ink as the label; no external textures or extra font assets.
+    void drawStartMenuIcon(int index,float x,float y,u32 ink)
+    {
+        constexpr float z=0.92f;
+        const auto line=[&](float ax,float ay,float bx,float by,float thick=1.7f)
+        { C2D_DrawLine(x+ax,y+ay,ink,x+bx,y+by,ink,thick,z); };
+        const auto rect=[&](float ax,float ay,float w,float h)
+        { C2D_DrawRectSolid(x+ax,y+ay,z,w,h,ink); };
+        const auto circle=[&](float cx,float cy,float radius)
+        {
+            constexpr int sides=24;
+            constexpr float tau=6.28318530718f;
+            for(int i=0;i<sides;++i)
+            {
+                const float a=tau*i/sides,b=tau*(i+1)/sides;
+                line(cx+radius*std::cos(a),cy+radius*std::sin(a),
+                     cx+radius*std::cos(b),cy+radius*std::sin(b));
+            }
+        };
+        if(index==0)
+        {
+            line(5,1,15,1); line(15,1,20,6); line(20,6,20,23); line(20,23,5,23); line(5,23,5,1);
+            line(15,1,15,6); line(15,6,20,6);
+            line(9,13,16,13,2); line(12.5f,9.5f,12.5f,16.5f,2);
+        }
+        else if(index==1)
+        {
+            // Page projecting above the folder's open front.
+            line(7,1,16,1); line(16,1,20,5); line(20,5,20,11); line(7,1,7,10);
+            line(16,1,16,5); line(16,5,20,5);
+            line(10,6,13,6,1.2f); line(10,9,17,9,1.2f);
+            line(1,9,5,9); line(5,9,7,12); line(1,9,1,22);
+            line(1,22,5,12); line(5,12,23,12); line(23,12,19,22); line(19,22,1,22);
+        }
+        else if(index==2 || index==3)
+        {
+            line(2,1,18,1); line(18,1,22,5); line(22,5,22,23); line(22,23,2,23); line(2,23,2,1);
+            line(6,1,6,9); line(6,9,17,9); line(17,9,17,1); rect(13,3,2,4);
+            line(6,23,6,14); line(6,14,18,14); line(18,14,18,23);
+            line(9,18,15,18,1.2f); line(9,20,15,20,1.2f);
+        }
+        else if(index==4)
+        {
+            line(1,3,6,2); line(6,2,12,4); line(12,4,18,2); line(18,2,23,3);
+            line(1,3,1,21); line(23,3,23,21); line(1,21,6,20); line(6,20,12,22);
+            line(12,22,18,20); line(18,20,23,21); line(12,4,12,22);
+            for(int i=0;i<3;++i)
+            {
+                const float yy=7.0f+i*4.0f;
+                line(4,yy,9,yy+1,1.25f); line(15,yy+1,20,yy,1.25f);
+            }
+        }
+        else if(index==5)
+        {
+            constexpr float tau=6.28318530718f;
+            for(int i=0;i<32;++i)
+            {
+                const float a=tau*i/32,b=tau*(i+1)/32;
+                const float ra=(i%4==1 || i%4==2)?11.0f:8.0f;
+                const int next=(i+1)%4;
+                const float rb=(next==1 || next==2)?11.0f:8.0f;
+                line(12+ra*std::cos(a),12+ra*std::sin(a),12+rb*std::cos(b),12+rb*std::sin(b),1.8f);
+            }
+            circle(12,12,3.6f);
+        }
+        else if(index==6)
+        {
+            circle(12,12,10.5f);
+            C2D_DrawCircleSolid(x+12,y+6.8f,z,1.35f,ink);
+            rect(10.8f,10,2.4f,8); rect(9.5f,10,2,1.4f); rect(9.5f,17,5,1.5f);
+        }
+        else if(index==7)
+        {
+            line(14,2,2,2,2); line(2,2,2,22,2); line(2,22,14,22,2);
+            line(14,2,14,7,2); line(14,17,14,22,2);
+            line(9,12,23,12,2); line(17,6,23,12,2); line(23,12,17,18,2);
+        }
+    }
+
     void drawMainMenu()
     {
         drawFullScreenPanel(0.20f);
-        drawMenuBanner(mainMenuEnglish?"START MENU":"MENÚ DE INICIO",8.0f,27.0f,0.49f);
+        drawMenuBanner("",8.0f,27.0f,0.49f);
+        drawStartMenuLabel(mainMenuEnglish?"START MENU":"MENÚ DE INICIO",nullptr,
+                           18,8,260,27,COLOR_PAPEL);
         drawBannerCloseButton(8.0f,27.0f);
 
-        const char* items[]={
+        const char* first[]={
             mainMenuEnglish?"NEW FILE":"NUEVO ARCHIVO",
-            mainMenuEnglish?"OPEN DOCUMENT":"ABRIR DOCUMENTO",
+            mainMenuEnglish?"OPEN":"ABRIR",
             mainMenuEnglish?"SAVE":"GUARDAR",
             mainMenuEnglish?"SAVE AS":"GUARDAR COMO",
-            mainMenuEnglish?"USER MANUAL":"MANUAL DEL USUARIO",
+            mainMenuEnglish?"USER MANUAL":"MANUAL DEL",
             mainMenuEnglish?"SETTINGS":"AJUSTES",
             mainMenuEnglish?"ABOUT":"ACERCA DE",
-            mainMenuEnglish?"EXIT PROGRAM":"SALIR DEL PROGRAMA"
+            mainMenuEnglish?"EXIT PROGRAM":"SALIR DEL"
         };
-
-        const float menuPulse=0.5f+0.5f*std::sin(
-            static_cast<float>(osGetTime()%1200)*6.2831853f/1200.0f
-        );
-        const u8 menuGlow=static_cast<u8>(35.0f+70.0f*menuPulse);
+        const char* second[]={nullptr,mainMenuEnglish?"DOCUMENT":"DOCUMENTO",nullptr,nullptr,
+                              mainMenuEnglish?nullptr:"USUARIO",nullptr,nullptr,
+                              mainMenuEnglish?nullptr:"PROGRAMA"};
 
         for(int i=0;i<8;++i)
         {
-            const float y=40.0f+i*21.5f;
-            const bool active=(i==mainMenuSelection);
-            const u32 rowFill=active
-                ? (darkVisual()?actionFocusFace():C2D_Color32(
-                    static_cast<u8>(190-menuGlow/5),
-                    static_cast<u8>(218+menuGlow/5),
-                    static_cast<u8>(194-menuGlow/7),
-                    255
-                  ))
-                : theme().paper;
-
-            C2D_DrawRectSolid(18.0f,y,0.30f,284.0f,20.0f,rowFill);
-            C2D_DrawRectSolid(18.0f,y,0.31f,284.0f,1.0f,theme().border);
-            C2D_DrawRectSolid(18.0f,y+19.0f,0.31f,284.0f,1.0f,theme().border);
-            C2D_DrawRectSolid(18.0f,y,0.31f,1.0f,20.0f,theme().border);
-            C2D_DrawRectSolid(301.0f,y,0.31f,1.0f,20.0f,theme().border);
-
-            if(active)
-            {
-                const u32 borderColor=darkVisual()?theme().focusBorder:C2D_Color32(
-                    static_cast<u8>(35+menuGlow/5),
-                    static_cast<u8>(105+menuGlow/3),
-                    static_cast<u8>(55+menuGlow/5),
-                    255
-                );
-                C2D_DrawRectSolid(17.0f,y-1.0f,0.33f,286.0f,1.5f,borderColor);
-                C2D_DrawRectSolid(17.0f,y+19.5f,0.33f,286.0f,1.5f,borderColor);
-                C2D_DrawRectSolid(17.0f,y-1.0f,0.33f,1.5f,22.0f,borderColor);
-                C2D_DrawRectSolid(301.5f,y-1.0f,0.33f,1.5f,22.0f,borderColor);
-            }
-
-            drawCenteredTextInRect(items[i],18,y,284,20,0.42f,theme().ink,0.90f);
+            const auto r=startMenuButtonRect(i);
+            drawActionButton(r.x,r.y,r.w,r.h,"",i==mainMenuSelection);
+            drawStartMenuLabel(first[i],second[i],r.x+8,r.y+1,r.w-43,r.h-2,theme().ink);
+            drawStartMenuIcon(i,r.x+r.w-32,r.y+(r.h-24)*0.5f,theme().ink);
         }
 
-        drawCenteredText(uiText("B: cerrar"),160.0f,216.0f,NAVIGATION_HINT_SCALE,theme().hint);
+        drawCenteredText(mainMenuEnglish?"A: select   B: close":"A: seleccionar   B: cerrar",
+                         160.0f,216.0f,NAVIGATION_HINT_SCALE,theme().hint);
         if(mainMenuNotice)
-            drawText(uiText(fileBrowserMessage.empty()?"Accion no disponible":fileBrowserMessage.c_str()),18.0f,225.0f,0.25f,theme().hint);
-        // The file browser is rendered only by drawBottomScreen, as a translated
-        // panel. Drawing it here would also put a static copy behind the slide.
+            drawCenteredText(uiText(fileBrowserMessage.empty()?"Accion no disponible":fileBrowserMessage.c_str()),
+                             160.0f,229.0f,0.25f,theme().hint);
+        // File browser is drawn separately by drawBottomScreen.
     }
-
 
     // Settings owns its own panel stack; Start remains underneath it.
     bool persistLanguage(bool english)
@@ -8244,9 +8353,12 @@ namespace
                 return -1;
             }
             if(confirmationAction!=0) return -1;
-            if(x>=286.0f && x<=308.0f && y>=20.0f && y<=42.0f) return 310;
-            if(x>=18.0f && x<=302.0f && y>=47.0f && y<=215.0f)
-                return 300+std::min(7,static_cast<int>((y-47.0f)/21.0f));
+            if(x>=286.0f && x<=308.0f && y>=10.0f && y<=33.0f) return 310;
+            for(int i=0;i<8;++i)
+            {
+                const auto r=startMenuButtonRect(i);
+                if(x>=r.x && x<r.x+r.w && y>=r.y && y<r.y+r.h) return 300+i;
+            }
             return -1;
         }
 
@@ -9496,18 +9608,22 @@ void Editor_Run()
             }
             else
             {
-                if(pressed&(KEY_UP|KEY_DOWN))
+                constexpr u32 directions=KEY_UP|KEY_DOWN|KEY_LEFT|KEY_RIGHT;
+                const auto moveStartFocus=[&](u32 keys)
                 {
-                    const bool up=(pressed&KEY_UP)!=0;
-                    mainMenuSelection=(mainMenuSelection+(up?7:1))%8;
+                    if(keys&KEY_UP) mainMenuSelection=(mainMenuSelection+6)%8;
+                    else if(keys&KEY_DOWN) mainMenuSelection=(mainMenuSelection+2)%8;
+                    else if(keys&(KEY_LEFT|KEY_RIGHT)) mainMenuSelection^=1;
                     mainMenuTouchArmed=-1;
+                };
+                if(pressed&directions)
+                {
+                    moveStartFocus(pressed);
                     nextMenuNavigationRepeat=now+PHYSICAL_REPEAT_DELAY;
                 }
-                else if((held&(KEY_UP|KEY_DOWN)) && now>=nextMenuNavigationRepeat)
+                else if((held&directions) && now>=nextMenuNavigationRepeat)
                 {
-                    const bool up=(held&KEY_UP)!=0;
-                    mainMenuSelection=(mainMenuSelection+(up?7:1))%8;
-                    mainMenuTouchArmed=-1;
+                    moveStartFocus(held);
                     nextMenuNavigationRepeat=now+PHYSICAL_REPEAT_INTERVAL;
                 }
                 if(pressed&KEY_A)
