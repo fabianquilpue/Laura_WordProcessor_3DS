@@ -501,25 +501,30 @@ namespace
             formatDropdown=dropdownFadeFrom=dropdownFadeTo=0;
     }
     bool searchReplaceOpen=false;
-    int searchFocus=0; // Search field, replacement field, previous, next, replace, replace all.
+    int searchFocus=0;
+    bool searchCaseSensitive=false,searchWholeWord=false;
+    int searchReplacementCount=-1;
+    std::vector<std::size_t> searchMatches;
+    void refreshSearchMatches();
     int searchActionForFocus()
     {
-        constexpr int actions[]={320,321,322,323,324,326};
+        constexpr int actions[]={320,321,322,323,324,326,327,328};
         return actions[searchFocus];
     }
     void moveSearchFocus(u32 directions)
     {
+        const int current=searchFocus;
         if(directions&KEY_UP)
-            searchFocus=searchFocus>=4?searchFocus-2:searchFocus>=2?1:0;
+            searchFocus=current>=6?0:current==1?6:current>=4?current-2:current>=2?1:0;
         else if(directions&KEY_DOWN)
-            searchFocus=searchFocus<2?searchFocus+1:searchFocus<4?searchFocus+2:searchFocus;
-        else if((directions&KEY_LEFT) && searchFocus>=2 && searchFocus%2==1) --searchFocus;
-        else if((directions&KEY_RIGHT) && searchFocus>=2 && searchFocus%2==0) ++searchFocus;
+            searchFocus=current==0?6:current>=6?1:current==1?2:current<4?current+2:current;
+        else if((directions&KEY_LEFT) && (current==3 || current==5 || current==7)) --searchFocus;
+        else if((directions&KEY_RIGHT) && (current==2 || current==4 || current==6)) ++searchFocus;
     }
     void setSearchMenu(bool open)
     {
         searchReplaceOpen=open;
-        if(open) searchFocus=0;
+        if(open) { searchFocus=0; searchReplacementCount=-1; refreshSearchMatches(); }
         searchSlide.set(open,osGetTime(),open?240:200);
         menuTouchLatch=(hidKeysHeld()&KEY_TOUCH)!=0;
     }
@@ -3280,81 +3285,85 @@ namespace
         return folded;
     }
 
+    bool searchWordCharacter(std::size_t p)
+    {
+        if(p>=document.size()) return false;
+        const u32 cp=glyphCodepoint(document.substr(p,nextUTF8(document,p)-p));
+        if(cp<128) return std::isalnum(static_cast<unsigned char>(cp)) || cp=='_';
+        return (cp>=0xC0 && cp<=0x2AF && cp!=0xD7 && cp!=0xF7) ||
+               (cp>=0x300 && cp<=0x1FFF) || (cp>=0x2C00 && cp<=0xD7FF);
+    }
+    void refreshSearchMatches()
+    {
+        searchMatches.clear();
+        if(searchText.empty()) return;
+        const std::string haystack=searchCaseSensitive?document:foldSearchText(document);
+        const std::string needle=searchCaseSensitive?searchText:foldSearchText(searchText);
+        for(std::size_t p=0;p<haystack.size();)
+        {
+            const auto at=haystack.find(needle,p);
+            if(at==std::string::npos) break;
+            const auto end=at+needle.size();
+            const bool boundary=!searchWholeWord ||
+                ((at==0 || !searchWordCharacter(previousUTF8(document,at))) && !searchWordCharacter(end));
+            if(boundary) { searchMatches.push_back(at); p=end; }
+            else p=nextUTF8(document,at);
+        }
+    }
+    bool selectSearchMatch(std::size_t at)
+    {
+        searchMatchStart=at; searchCursor=at+searchText.size();
+        cursorPosition=at; selectionAnchor=searchCursor;
+        hasSelection=true; selectionMode=false; preferredVerticalColumn=-1;
+        ensureVisualLines(); finishCursorMovement(); searchReplacementCount=-1; return true;
+    }
     bool findNextSearchMatch()
     {
-        searchMatchStart=std::string::npos;
-        if(searchText.empty() || document.empty()) return false;
-        const std::string haystack=foldSearchText(document),needle=foldSearchText(searchText);
-        const std::size_t from=std::min(searchCursor,document.size());
-        std::size_t found=haystack.find(needle,from);
-        if(found==std::string::npos && from>0) found=haystack.find(needle,0);
-        if(found==std::string::npos) return false;
-        searchMatchStart=found; searchCursor=found+needle.size();
-        cursorPosition=found; selectionAnchor=found+searchText.size();
-        hasSelection=true; selectionMode=false; preferredVerticalColumn=-1;
-        ensureVisualLines(); updateScroll(); cursorLastMoved=osGetTime();
-        return true;
+        if(searchMatches.empty()) { searchMatchStart=std::string::npos; return false; }
+        auto it=std::lower_bound(searchMatches.begin(),searchMatches.end(),searchCursor);
+        return selectSearchMatch(it==searchMatches.end()?searchMatches.front():*it);
     }
-
     bool findPreviousSearchMatch()
     {
-        const std::size_t previousMatch=searchMatchStart;
-        searchMatchStart=std::string::npos;
-        if(searchText.empty() || document.empty()) return false;
-        const std::string haystack=foldSearchText(document);
-        const std::string needle=foldSearchText(searchText);
-        const std::size_t from=previousMatch!=std::string::npos
-            ? (previousMatch>0?previousMatch-1:haystack.size()-1)
-            : (searchCursor>0?searchCursor-1:haystack.size()-1);
-        std::size_t found=haystack.rfind(needle,from);
-        if(found==std::string::npos) found=haystack.rfind(needle);
-        if(found==std::string::npos) return false;
-        searchMatchStart=found;
-        searchCursor=found;
-        cursorPosition=found;
-        selectionAnchor=found+searchText.size();
-        hasSelection=true;
-        selectionMode=false;
-        preferredVerticalColumn=-1;
-        ensureVisualLines();
-        updateScroll();
-        cursorLastMoved=osGetTime();
-        return true;
+        if(searchMatches.empty()) { searchMatchStart=std::string::npos; return false; }
+        const auto from=searchMatchStart==std::string::npos?searchCursor:searchMatchStart;
+        auto it=std::lower_bound(searchMatches.begin(),searchMatches.end(),from);
+        return selectSearchMatch(it==searchMatches.begin()?searchMatches.back():*(it-1));
     }
-
+    void resetSearchResults()
+    {
+        clearSelection(); searchCursor=cursorPosition; searchMatchStart=std::string::npos;
+        searchReplacementCount=-1; refreshSearchMatches();
+    }
     bool replaceCurrentSearchMatch()
     {
-        if(searchText.empty()) return false;
-        if(searchMatchStart==std::string::npos && !findNextSearchMatch()) return false;
-        const std::string haystack=foldSearchText(document),needle=foldSearchText(searchText);
-        if(haystack.compare(searchMatchStart,needle.size(),needle)!=0)
-            if(!findNextSearchMatch()) return false;
-        if(searchMatchStart==std::string::npos) return false;
-        const std::size_t at=searchMatchStart;
+        if(!std::binary_search(searchMatches.begin(),searchMatches.end(),searchMatchStart) && !findNextSearchMatch())
+        { searchReplacementCount=0; return false; }
+        const auto at=searchMatchStart;
         cursorPosition=at+searchText.size(); selectionAnchor=at; hasSelection=true; selectionMode=false;
         pushUndo(); deleteSelection(); insertDocumentText(at,replaceText);
         cursorPosition=at+replaceText.size(); clearSelection(); searchCursor=cursorPosition; searchMatchStart=std::string::npos;
-        buildVisualLines(); updateScroll(); markModified();
-        return true;
+        buildVisualLines(); updateScroll(); markModified(); refreshSearchMatches();
+        searchReplacementCount=1; return true;
     }
-
     int replaceAllSearchMatches()
     {
-        if(searchText.empty()) return 0;
-        const std::string needle=foldSearchText(searchText);
-        std::size_t pos=0; int count=0;
-        while(pos<document.size())
+        const int count=static_cast<int>(searchMatches.size());
+        if(count)
         {
-            const std::string haystack=foldSearchText(document);
-            const std::size_t found=haystack.find(needle,pos);
-            if(found==std::string::npos) break;
-            cursorPosition=found+searchText.size(); selectionAnchor=found; hasSelection=true; selectionMode=false;
-            if(count==0) pushUndo();
-            deleteSelection(); insertDocumentText(found,replaceText);
-            pos=found+replaceText.size(); ++count;
+            pushUndo();
+            // Reverse order preserves original offsets and never searches inserted text.
+            for(auto it=searchMatches.rbegin();it!=searchMatches.rend();++it)
+            {
+                const auto at=*it;
+                cursorPosition=at+searchText.size(); selectionAnchor=at; hasSelection=true; selectionMode=false;
+                deleteSelection(); insertDocumentText(at,replaceText);
+            }
+            cursorPosition=searchMatches.front()+replaceText.size();
+            clearSelection(); buildVisualLines(); updateScroll(); markModified();
         }
-        if(count){ clearSelection(); cursorPosition=std::min(pos,document.size()); buildVisualLines(); updateScroll(); markModified(); }
-        searchCursor=0; searchMatchStart=std::string::npos; return count;
+        searchCursor=cursorPosition; searchMatchStart=std::string::npos;
+        refreshSearchMatches(); searchReplacementCount=count; return count;
     }
 
     void drawSearchReplace()
@@ -3369,20 +3378,39 @@ namespace
             const float edge=focused?2.0f:1.8f;
             const u32 border=focused?theme().focusBorder:theme().infoBorder;
             drawBoldText(title,20.0f,y-15.0f,0.42f,theme().ink);
-            C2D_DrawRectSolid(18,y,0.70f,284,30,focused?actionFocusFace():theme().field);
+            C2D_DrawRectSolid(18,y,0.70f,284,25,focused?actionFocusFace():theme().field);
             C2D_DrawRectSolid(18,y,0.71f,284,edge,border);
-            C2D_DrawRectSolid(18,y+30-edge,0.71f,284,edge,border);
-            C2D_DrawRectSolid(18,y+edge,0.71f,edge,30-2*edge,border);
-            C2D_DrawRectSolid(302-edge,y+edge,0.71f,edge,30-2*edge,border);
-            drawLeftCenteredTextInRect(value.empty()?hint:value.c_str(),18,y,284,30,0.46f,
+            C2D_DrawRectSolid(18,y+25-edge,0.71f,284,edge,border);
+            C2D_DrawRectSolid(18,y+edge,0.71f,edge,25-2*edge,border);
+            C2D_DrawRectSolid(302-edge,y+edge,0.71f,edge,25-2*edge,border);
+            drawLeftCenteredTextInRect(value.empty()?hint:value.c_str(),18,y,284,25,0.46f,
                 value.empty()?theme().hint:theme().ink,7.0f);
         };
         drawField(0,61,uiText("BUSCAR"),searchText,uiText("Toca para escribir el texto que buscas"));
-        drawField(1,110,uiText("REEMPLAZAR POR"),replaceText,uiText("Toca para escribir el reemplazo"));
+        const auto match=std::lower_bound(searchMatches.begin(),searchMatches.end(),searchMatchStart);
+        const int ordinal=match!=searchMatches.end() && *match==searchMatchStart?static_cast<int>(match-searchMatches.begin())+1:0;
+        char status[64];
+        if(searchReplacementCount>=0)
+            std::snprintf(status,sizeof(status),mainMenuEnglish?"%d replaced / %u matches":"%d reempl. / %u coincid.",searchReplacementCount,static_cast<unsigned>(searchMatches.size()));
+        else std::snprintf(status,sizeof(status),mainMenuEnglish?"%d of %u matches":"%d de %u coincidencias",ordinal,static_cast<unsigned>(searchMatches.size()));
+        const float statusScale=0.37f*std::min(1.0f,206.0f/std::max(1.0f,measureTextWidthAtScale(status,0.37f)));
+        drawText(status,302-measureTextWidthAtScale(status,statusScale),46,statusScale,theme().hint,0.92f);
+        for(int i=0;i<2;++i)
+        {
+            const float x=18+i*147.0f;
+            const bool active=i==0?searchCaseSensitive:searchWholeWord;
+            const bool focused=searchFocus==6+i;
+            C2D_DrawRectSolid(x,94,0.80f,137,15,focused?actionFocusFace():theme().paper);
+            C2D_DrawRectSolid(x+2,96,0.81f,11,11,theme().focusBorder);
+            C2D_DrawRectSolid(x+3,97,0.82f,9,9,active?COLOR_LAURA:theme().field);
+            if(active) { C2D_DrawLine(x+5,101,COLOR_BLANCO,x+7,104,COLOR_BLANCO,1.2f,0.83f); C2D_DrawLine(x+7,104,COLOR_BLANCO,x+10,99,COLOR_BLANCO,1.2f,0.83f); }
+            drawText(i==0?(mainMenuEnglish?"Match case":"Mayús./minús."):(mainMenuEnglish?"Whole word":"Palabra completa"),x+17,95,0.37f,theme().ink,0.84f);
+        }
+        drawField(1,125,uiText("REEMPLAZAR POR"),replaceText,uiText("Toca para escribir el reemplazo"));
         const char* labels[]={mainMenuEnglish?"PREVIOUS":"ANTERIOR",mainMenuEnglish?"NEXT":"SIGUIENTE",
             mainMenuEnglish?"REPLACE":"REEMPLAZAR",mainMenuEnglish?"REPLACE ALL":"REEMPLAZAR TODOS"};
         for(int i=0;i<4;++i)
-            drawActionButton(18.0f+(i%2)*147.0f,153.0f+(i/2)*35.0f,137,29,labels[i],searchFocus==i+2);
+            drawActionButton(18.0f+(i%2)*147.0f,157.0f+(i/2)*31.0f,137,27,labels[i],searchFocus==i+2);
         drawCenteredText(uiText("A: seleccionar   B: volver"),160.0f,222.0f,NAVIGATION_HINT_SCALE,theme().hint);
     }
 
@@ -8000,11 +8028,7 @@ namespace
         if(result==SWKBD_BUTTON_CONFIRM)
         {
             target=input;
-            if(searching)
-            {
-                searchCursor=cursorPosition;
-                searchMatchStart=std::string::npos;
-            }
+            if(searching) resetSearchResults();
         }
     }
 
@@ -8374,12 +8398,13 @@ namespace
         if(searchReplaceOpen)
         {
             if(x>=286.0f && x<=308.0f && y>=13.0f && y<=42.0f) return 325;
-            if(x>=18.0f && x<=302.0f && y>=61.0f && y<=90.0f) return 320;
-            if(x>=18.0f && x<=302.0f && y>=111.0f && y<=140.0f) return 321;
-            if(x>=18.0f && x<=155.0f && y>=153.0f && y<=182.0f) return 322;
-            if(x>=165.0f && x<=302.0f && y>=153.0f && y<=182.0f) return 323;
-            if(x>=18.0f && x<=155.0f && y>=188.0f && y<=217.0f) return 324;
-            if(x>=165.0f && x<=302.0f && y>=188.0f && y<=217.0f) return 326;
+            if(x>=18 && x<=302 && y>=61 && y<86) return 320;
+            if(y>=94 && y<110) { if(x>=18 && x<155) return 327; if(x>=165 && x<302) return 328; }
+            if(x>=18 && x<=302 && y>=125 && y<150) return 321;
+            if(x>=18 && x<=155 && y>=157 && y<184) return 322;
+            if(x>=165 && x<=302 && y>=157 && y<184) return 323;
+            if(x>=18 && x<=155 && y>=188 && y<215) return 324;
+            if(x>=165 && x<=302 && y>=188 && y<215) return 326;
             return -1;
         }
 
@@ -8568,15 +8593,16 @@ namespace
             mainMenuNotice=false;
             return;
         }
-        if(searchReplaceOpen && key>=320 && key<=326)
+        if(searchReplaceOpen && key>=320 && key<=328)
         {
-            if(key!=325) searchFocus=key==326?5:key-320;
+            if(key!=325) searchFocus=key>=326?key-321:key-320;
             if(key==320) editSearchField(true);
             else if(key==321) editSearchField(false);
             else if(key==322) findPreviousSearchMatch();
             else if(key==323) findNextSearchMatch();
             else if(key==324) replaceCurrentSearchMatch();
             else if(key==326) replaceAllSearchMatches();
+            else if(key==327 || key==328) { if(key==327) searchCaseSensitive=!searchCaseSensitive; else searchWholeWord=!searchWholeWord; resetSearchResults(); }
             else { setSearchMenu(false); searchMatchStart=std::string::npos; clearSelection(); }
             return;
         }
