@@ -4425,10 +4425,12 @@ namespace
         float x=centerX-width*0.5f;
         previewCursorStops.clear();
         previewCursorStops.emplace_back(x,wordStart);
-        for(std::size_t p=0;p<word.size();p=nextUTF8(word,p))
+        const std::size_t sourceBytes=word.size()-std::min(word.size(),pendingDeadKey.size());
+        for(std::size_t p=0;p<word.size();)
         {
-            const auto ch=word.substr(p,nextUTF8(word,p)-p);
-            auto st=getCharacterStyleAt(wordStart+p);
+            const auto next=nextUTF8(word,p);
+            const auto ch=word.substr(p,next-p);
+            auto st=getCharacterStyleAt(wordStart+std::min(p,sourceBytes));
             const u32 background=darkVisual() && st.background==COLOR_BLANCO?theme().paper:st.background;
             st.color=visibleDocumentInk(st.color,background);
             float w=0; measureDocumentGlyph(st,ch,scale,&w,nullptr);
@@ -4436,7 +4438,8 @@ namespace
             const float right=x+w+bearing;
             glyphs.push_back({p,x,right,bearing,st,background});
             x=right;
-            if(p<word.size()-pendingDeadKey.size()) previewCursorStops.emplace_back(x,std::min(document.size(),wordStart+nextUTF8(word,p)));
+            if(next<=sourceBytes) previewCursorStops.emplace_back(x,std::min(document.size(),wordStart+next));
+            p=next;
         }
         // Draw adjacent equal backgrounds as one span with shared integer edges.
         for(std::size_t i=0;i<glyphs.size();)
@@ -7258,8 +7261,14 @@ namespace
             drawActionButton(r.x,r.y,r.width,r.height,"",preferencesFocus==i);
             drawInterfaceBold(values[i],r.x+32,r.y+1,r.width-64,r.height-2,0.73f,theme().ink,0.92f,true);
             const float cy=r.y+r.height*0.5f;
-            C2D_DrawTriangleSolid(r.x+12,cy,r.x+24,cy-7,r.x+24,cy+7,0.92f,theme().ink);
-            C2D_DrawTriangleSolid(r.x+r.width-12,cy,r.x+r.width-24,cy-7,r.x+r.width-24,cy+7,0.92f,theme().ink);
+            // Citro2D's supported solid rectangle primitive: rasterized arrowheads.
+            const u32 ink=theme().ink;
+            for(int row=-7;row<=7;++row)
+            {
+                const float width=std::max(1.0f,13.0f*(1.0f-std::abs(row)/7.0f));
+                C2D_DrawRectSolid(r.x+25-width,cy+row,0.92f,width,1.0f,ink);
+                C2D_DrawRectSolid(r.x+r.width-25,cy+row,0.92f,width,1.0f,ink);
+            }
         }
         drawCenteredText(uiText("A: seleccionar   B: volver"),160,222,NAVIGATION_HINT_SCALE,theme().hint);
     }
@@ -9518,6 +9527,7 @@ void Editor_Run()
 
         if(settingsOpen || handednessOpen || preferencesOpen || preferencesFontOpen || settingsSlide.moving(now) || handednessSlide.moving(now) || preferencesSlide.moving(now) || preferencesFontSlide.moving(now))
         {
+            if(!(held&KEY_TOUCH)) menuTouchLatch=false;
             cstickScrollDirection=0; nextCstickScroll=0;
             if(!settingsSlide.moving(now) && !handednessSlide.moving(now) && !handednessSwitch.moving(now) && !preferencesSlide.moving(now) && !preferencesFontSlide.moving(now))
             {
@@ -9553,7 +9563,7 @@ void Editor_Run()
                     else if(pressed&(KEY_UP|KEY_DOWN)) preferencesFocus=(pressed&KEY_UP)?0:1;
                     else if(pressed&(KEY_LEFT|KEY_RIGHT)) changePreference(preferencesFocus,(pressed&KEY_LEFT)?-1:1);
                     else if(pressed&KEY_A) activatePreference(preferencesFocus);
-                    else if(pressed&KEY_TOUCH)
+                    else if((pressed&KEY_TOUCH) && !menuTouchLatch)
                     {
                         touchPosition t; hidTouchRead(&t);
                         if(t.px>=284 && t.px<=310 && t.py>=13 && t.py<=42) setPreferencesOpen(false);
