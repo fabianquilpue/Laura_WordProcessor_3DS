@@ -312,6 +312,7 @@ namespace
     std::vector<u8> capturePixels;
     std::string captureName;
     u64 capturePreviewStart=0;
+    constexpr u64 CAPTURE_ICON_HOLD=1500,CAPTURE_ICON_FADE=500;
     int captureSelection=1,captureTouchArmed=-1;
     // The notification MCU plays this one-shot pattern independently of the editor.
     void pulseSaveNotificationLed()
@@ -440,9 +441,9 @@ namespace
     };
     MenuSlide startSlide,formatSlide,searchSlide,confirmSlide,browserSlide,savePanelSlide;
     MenuSlide settingsSlide,handednessSlide,handednessSwitch,manualEntrySlide;
-    MenuSlide preferencesSlide;
-    bool preferencesOpen=false;
-    int preferencesFocus=0,preferencesTouchArmed=-1;
+    MenuSlide preferencesSlide,preferencesFontSlide;
+    bool preferencesOpen=false,preferencesFontOpen=false;
+    int preferencesFocus=0,preferencesFontFocus=FONT_LIBERATION,preferencesFontTouchArmed=-1;
     bool settingsOpen=false,handednessOpen=false,leftHanded=false,previousHandedness=false;
     int settingsFocus=0,settingsTouchArmed=-1,handednessFocus=1;
     constexpr const char* HANDEDNESS_PATH="sdmc:/3ds/Laura/handedness.cfg";
@@ -655,6 +656,7 @@ namespace
     u64 nextNavigationRepeat = 0;
     u32 navigationKey = 0;
     u64 cursorLastMoved = 0;
+    bool cursorVisibleThisFrame=true;
     u64 nextMenuNavigationRepeat = 0;
     u64 nextEnterRepeat = 0;
 
@@ -2778,6 +2780,29 @@ namespace
         if(x1>x0 && y1>y0) C2D_DrawRectSolid(x0,y0,depth,x1-x0,y1-y0,color);
     }
 
+    // Resolve the actual painted background, without changing document colors.
+    u32 displayedGlyphBackground(std::size_t p,const TextStyle& style,bool clean=false)
+    {
+        if(!clean && hasSelection && p>=selectionStart() && p<selectionEnd())
+        {
+            if(searchReplaceOpen && searchMatchStart!=std::string::npos) return C2D_Color32(255,232,65,255);
+            const u32 c=style.color;
+            const unsigned luminance=(299u*(c&255)+587u*((c>>8)&255)+114u*((c>>16)&255))/1000u;
+            return luminance>150u?C2D_Color32(22,82,112,255):COLOR_SELECCION;
+        }
+        return style.background==COLOR_BLANCO && darkVisual()?theme().paper:style.background;
+    }
+    u32 cursorInkForBackground(u32 background)
+    {
+        if(contrastRatio(theme().hint,background)>=4.5f) return theme().hint;
+        return contrastRatio(COLOR_BLANCO,background)>=contrastRatio(COLOR_CARBON,background)?COLOR_BLANCO:COLOR_CARBON;
+    }
+    void drawInsertionCursor(float x,float y,float height,u32 background)
+    {
+        if(cursorVisibleThisFrame && height>0)
+            C2D_DrawRectSolid(std::round(x),y,0.97f,1.5f,height,cursorInkForBackground(background));
+    }
+
     void drawStyledLine(std::size_t start,std::size_t end,float x,float y,
                         float extraSpace,float lineHeight,const GlyphMetrics& metrics,bool clean=false)
     {
@@ -2793,18 +2818,6 @@ namespace
         const bool selected=!clean && hasSelection;
         const std::size_t selectionA=selected?selectionStart():0;
         const std::size_t selectionB=selected?selectionEnd():0;
-        const bool searchHighlight=searchReplaceOpen && searchMatchStart!=std::string::npos;
-        const auto backgroundAt=[&](std::size_t p,const TextStyle& style)
-        {
-            if(selected && p>=selectionA && p<selectionB)
-            {
-                if(searchHighlight) return C2D_Color32(255,232,65,255);
-                const u32 c=style.color;
-                const unsigned luminance=(299u*(c&255)+587u*((c>>8)&255)+114u*((c>>16)&255))/1000u;
-                return luminance>150u?C2D_Color32(22,82,112,255):COLOR_SELECCION;
-            }
-            return style.background==COLOR_BLANCO && dark?theme().paper:style.background;
-        };
         float left=x;
         u32 previousInk=0,previousBackground=0,previousVisibleInk=0;
         bool cached=false;
@@ -2813,7 +2826,7 @@ namespace
             const auto ch=document.substr(p,nextUTF8(document,p)-p);
             const float right=left+getCharacterWidthAt(p)+(ch==" "?extraSpace:0.0f);
             TextStyle visual=getCharacterStyleAt(p);
-            const u32 background=backgroundAt(p,visual);
+            const u32 background=displayedGlyphBackground(p,visual,clean);
             if(dark)
             {
                 if(!cached || previousInk!=visual.color || previousBackground!=background)
@@ -3018,13 +3031,10 @@ namespace
             const auto lineMetrics=visualLineGlyphMetrics(line);
             const float baselineY=y+std::max(lineMetrics.ascent,cursorMetrics.ascent);
             const float cursorY=baselineY-cursorMetrics.ascent;
-            const u64 blinkNow=osGetTime();
-            const bool recentlyMoved=blinkNow-cursorLastMoved<700;
-            const bool cursorVisible=recentlyMoved ||
-                (blinkNow/CURSOR_BLINK_INTERVAL)%2==0;
-            if(cursorY>=TEXT_Y && cursorY<TEXT_BOTTOM && cursorVisible)
-                C2D_DrawRectSolid(x,cursorY,0.96f,1.5f,
-                    std::min(cursorHeight,TEXT_BOTTOM-cursorY),theme().hint);
+            const u32 background=cursorPosition<visualLines[line].second
+                ?displayedGlyphBackground(cursorPosition,getCharacterStyleAt(cursorPosition)):theme().paper;
+            if(cursorY>=TEXT_Y && cursorY<TEXT_BOTTOM)
+                drawInsertionCursor(x,cursorY,std::min(cursorHeight,TEXT_BOTTOM-cursorY),background);
         }
     }
 
@@ -3288,10 +3298,10 @@ namespace
 
     // Shared document-action style: integrated bevel, no projected shadow.
     void drawActionButton(float x,float y,float w,float h,const char* label,
-                          bool focused,bool enabled=true,float depth=0.74f,bool legacy=false)
+                          bool focused,bool enabled=true,float depth=0.74f,bool legacy=false,float labelScale=0.40f)
     {
         const u32 face=enabled && focused?actionFocusFace():theme().key;
-        drawRaisedButton(x,y,w,h,label,face,enabled?theme().ink:theme().secondary,0.40f,depth,false,legacy);
+        drawRaisedButton(x,y,w,h,label,face,enabled?theme().ink:theme().secondary,labelScale,depth,false,legacy);
         if(enabled && focused)
         {
             const u32 border=theme().focusBorder;
@@ -3445,17 +3455,25 @@ namespace
             const float x=18+i*147.0f;
             const bool active=i==0?searchCaseSensitive:searchWholeWord;
             const bool focused=searchFocus==6+i;
-            C2D_DrawRectSolid(x,94,0.80f,137,15,focused?actionFocusFace():theme().paper);
-            C2D_DrawRectSolid(x+2,96,0.81f,11,11,theme().focusBorder);
-            C2D_DrawRectSolid(x+3,97,0.82f,9,9,active?COLOR_LAURA:theme().field);
-            if(active) { C2D_DrawLine(x+5,101,COLOR_BLANCO,x+7,104,COLOR_BLANCO,1.2f,0.83f); C2D_DrawLine(x+7,104,COLOR_BLANCO,x+10,99,COLOR_BLANCO,1.2f,0.83f); }
-            drawText(i==0?(mainMenuEnglish?"Match case":"Mayús./minús."):(mainMenuEnglish?"Whole word":"Palabra completa"),x+17,95,0.37f,theme().ink,0.84f);
+            C2D_DrawRectSolid(x,91,0.80f,137,19,focused?actionFocusFace():theme().paper);
+            C2D_DrawRectSolid(x+1,93,0.81f,15,15,theme().focusBorder);
+            C2D_DrawRectSolid(x+2,94,0.82f,13,13,active?COLOR_LAURA:theme().field);
+            if(active) { C2D_DrawLine(x+4,100,COLOR_BLANCO,x+8,104,COLOR_BLANCO,1.8f,0.83f); C2D_DrawLine(x+8,104,COLOR_BLANCO,x+13,96,COLOR_BLANCO,1.8f,0.83f); }
+            drawInterfaceBold(i==0?(mainMenuEnglish?"Match case":"Mayús./minús."):(mainMenuEnglish?"Whole word":"Palabra completa"),x+20,91,117,19,0.46f,theme().ink,0.84f,false);
         }
         drawField(1,125,uiText("REEMPLAZAR POR"),replaceText,uiText("Toca para escribir el reemplazo"));
         const char* labels[]={mainMenuEnglish?"PREVIOUS":"ANTERIOR",mainMenuEnglish?"NEXT":"SIGUIENTE",
             mainMenuEnglish?"REPLACE":"REEMPLAZAR",mainMenuEnglish?"REPLACE ALL":"REEMPLAZAR TODOS"};
         for(int i=0;i<4;++i)
-            drawActionButton(18.0f+(i%2)*147.0f,157.0f+(i/2)*31.0f,137,27,labels[i],searchFocus==i+2);
+        {
+            const float x=18.0f+(i%2)*147.0f,y=157.0f+(i/2)*31.0f;
+            if(i==3 && !mainMenuEnglish)
+            {
+                drawActionButton(x,y,137,27,"",searchFocus==i+2);
+                drawInterfaceBold("REEMPLAZAR",x+4,y+1,129,25,0.55f,theme().ink,0.92f,true,"TODOS");
+            }
+            else drawActionButton(x,y,137,27,labels[i],searchFocus==i+2,true,0.74f,false,0.55f);
+        }
         drawCenteredText(uiText("A: seleccionar   B: volver"),160.0f,222.0f,NAVIGATION_HINT_SCALE,theme().hint);
     }
 
@@ -3487,23 +3505,24 @@ namespace
         const float height=GRID_BUTTON_H+(rows-1)*GRID_BUTTON_DY;
         return DROPDOWN_CONTENT_CENTER-height*0.5f+(index/2)*GRID_BUTTON_DY;
     }
-    void drawSelectorButton(float x,float y,float w,float h,bool active,bool focused)
+    void drawSelectorButton(float x,float y,float w,float h,bool active,bool focused,bool richPreferences=false)
     {
+        const bool monochrome=plainTextMode && !richPreferences;
         const float pulse=0.5f+0.5f*std::sin(static_cast<float>(osGetTime()%1200)*6.2831853f/1200.0f);
         const u8 glow=static_cast<u8>(35.0f+70.0f*pulse);
-        const u32 border=darkVisual()?(focused?theme().focusBorder:theme().keyEdge):plainTextMode?C2D_Color32(focused?80:150,focused?80:150,focused?80:150,255):focused?C2D_Color32(35+glow/5,105+glow/3,55+glow/5,255):COLOR_TECLA_BORDE;
-        const u32 fill=darkVisual()?(plainTextMode?(active?C2D_Color32(100,100,100,255):focused?actionFocusFace():theme().key):active?COLOR_LAURA:focused?actionFocusFace():theme().key):plainTextMode?C2D_Color32(active?110:focused?static_cast<u8>(185+glow/3):220,active?110:focused?static_cast<u8>(185+glow/3):220,active?110:focused?static_cast<u8>(185+glow/3):220,255):focused?(active?C2D_Color32(100+glow/7,122+glow/6,103+glow/7,255):
+        const u32 border=darkVisual()?(focused?theme().focusBorder:theme().keyEdge):monochrome?C2D_Color32(focused?80:150,focused?80:150,focused?80:150,255):focused?C2D_Color32(35+glow/5,105+glow/3,55+glow/5,255):COLOR_TECLA_BORDE;
+        const u32 fill=darkVisual()?(monochrome?(active?C2D_Color32(100,100,100,255):focused?actionFocusFace():theme().key):active?COLOR_LAURA:focused?actionFocusFace():theme().key):monochrome?C2D_Color32(active?110:focused?static_cast<u8>(185+glow/3):220,active?110:focused?static_cast<u8>(185+glow/3):220,active?110:focused?static_cast<u8>(185+glow/3):220,255):focused?(active?C2D_Color32(100+glow/7,122+glow/6,103+glow/7,255):
             C2D_Color32(190-glow/5,218+glow/5,194-glow/7,255)):(active?COLOR_LAURA:COLOR_TECLA);
         const float edge=focused?2.0f:1.0f;
         C2D_DrawRectSolid(x,y,0.93f,w,h,border);
         C2D_DrawRectSolid(x+edge,y+edge,0.94f,w-2*edge,h-2*edge,fill);
     }
 
-    void drawFontButton(int family,float y)
+    void drawFontButton(int family,float y,int activeFamily,int focusedFamily,bool richPreferences=false)
     {
-        const bool active=typingFamily==family;
-        const bool focused=fontMenuSelection==family;
-        drawSelectorButton(FONT_BUTTON_X,y,FONT_BUTTON_W,FONT_BUTTON_H,active,focused);
+        const bool active=activeFamily==family;
+        const bool focused=focusedFamily==family;
+        drawSelectorButton(FONT_BUTTON_X,y,FONT_BUTTON_W,FONT_BUTTON_H,active,focused,richPreferences);
         TextStyle style; style.family=family; style.color=active?themed(COLOR_BLANCO,COLOR_CARBON):theme().ink;
         const std::string name=FONT_NAMES[family];
         float scale=0.83f,width=0.0f;
@@ -3533,7 +3552,7 @@ namespace
         if(visibleDropdown==2)
         {
             for(int i=0;i<FONT_COUNT-FONT_LIBERATION;++i)
-                drawFontButton(FONT_LIBERATION+i,FONT_BUTTON_Y+i*FONT_BUTTON_STEP);
+                drawFontButton(FONT_LIBERATION+i,FONT_BUTTON_Y+i*FONT_BUTTON_STEP,typingFamily,fontMenuSelection);
         }
         else
         {
@@ -4026,7 +4045,7 @@ namespace
         cursorLastMoved=osGetTime();
     }
 
-    void editFontSizeManually()
+    void editFontSizeManually(bool editDefault=false)
     {
         // La selección real del editor es la autoridad: no inferirla únicamente
         // comparando cursorPosition y selectionAnchor.
@@ -4039,8 +4058,15 @@ namespace
 
         char input[8]={0};
         SwkbdState keyboardState;
-        swkbdInit(&keyboardState,SWKBD_TYPE_NUMPAD,1,5);
-        swkbdSetHintText(&keyboardState,uiText("Tamaño en puntos (8–48)"));
+        swkbdInit(&keyboardState,SWKBD_TYPE_NUMPAD,editDefault?2:1,5);
+        swkbdSetHintText(&keyboardState,mainMenuEnglish?"Size in points (8-48)":"Tamaño en puntos (8–48)");
+        if(editDefault)
+        {
+            char initial[16]; std::snprintf(initial,sizeof(initial),"%g",static_cast<double>(defaultFontSize));
+            swkbdSetInitialText(&keyboardState,initial);
+            swkbdSetButton(&keyboardState,SWKBD_BUTTON_LEFT,mainMenuEnglish?"Cancel":"Cancelar",false);
+            swkbdSetButton(&keyboardState,SWKBD_BUTTON_RIGHT,mainMenuEnglish?"OK":"Aceptar",true);
+        }
         const SwkbdButton result=swkbdInputText(&keyboardState,input,sizeof(input));
 
         // Restaurar el estado de edición inmediatamente al volver del teclado.
@@ -4059,6 +4085,7 @@ namespace
            value<MIN_FONT_SIZE || value>MAX_FONT_SIZE)
             return;
 
+        if(editDefault) { defaultFontSize=value; return; }
         if(plainTextMode)
         {
             plainViewSize=value; syncTypingStyleToCursor(); reset3DSliderAnchor();
@@ -4425,6 +4452,17 @@ namespace
             const auto ch=word.substr(g.p,nextUTF8(word,g.p)-g.p);
             drawDocumentGlyph(g.style,ch,g.left+g.bearing,baseline,scale,0.91f);
             if(g.style.underline) drawHighlightSpan(g.left,g.right,std::round(baseline+1.0f),1.0f,g.style.color,0.93f);
+        }
+        const auto stop=std::find_if(previewCursorStops.begin(),previewCursorStops.end(),
+            [](const auto& s){return s.second==cursorPosition;});
+        if(stop!=previewCursorStops.end())
+        {
+            u32 background=theme().paper;
+            for(const auto& g:glyphs)
+                if(std::round(stop->first)>=std::round(g.left) && std::round(stop->first)<std::round(g.right))
+                { background=g.background; break; }
+            const float top=std::max(31.0f,y-1.0f);
+            drawInsertionCursor(stop->first,top,std::min(75.0f,y+height+1.0f)-top,background);
         }
     }
 
@@ -6653,8 +6691,9 @@ namespace
     {
         if(clipboardFeedback==ClipboardFeedback::None) return;
         const bool screenshotSaved=clipboardFeedback==ClipboardFeedback::CameraSaved;
-        const u64 hold=screenshotSaved?1100:0;
-        const u64 fade=clipboardFeedback==ClipboardFeedback::DocumentSaved?1300:650;
+        const bool cameraPreview=clipboardFeedback==ClipboardFeedback::Camera;
+        const u64 hold=cameraPreview?CAPTURE_ICON_HOLD:screenshotSaved?1100:0;
+        const u64 fade=cameraPreview?CAPTURE_ICON_FADE:clipboardFeedback==ClipboardFeedback::DocumentSaved?1300:650;
         const u64 duration=hold+fade;
         if(clipboardFeedbackFirstFrame)
         {
@@ -6935,7 +6974,7 @@ namespace
             drawCenteredText(mainMenuEnglish?"Save before exiting?":"¿Guardar antes de salir?",160,99,0.45f,theme().ink,0.99f);
             const char* labels[]={mainMenuEnglish?"SAVE":"GUARDAR",mainMenuEnglish?"DISCARD":"DESCARTAR",mainMenuEnglish?"CANCEL":"CANCELAR"};
             for(int i=0;i<3;++i)
-                drawActionButton(12+i*100.0f,142,96,35,labels[i],confirmationSelection==i,true,0.99f);
+                drawActionButton(12+i*100.0f,142,96,35,labels[i],confirmationSelection==i,true,0.99f,false,0.58f);
             drawCenteredText(uiText("A: confirmar     B: cancelar"),160,212,NAVIGATION_HINT_SCALE,theme().hint,0.99f);
             return;
         }
@@ -7202,36 +7241,57 @@ namespace
     }
     KeyRect preferencesButtonRect(int index)
     {
-        return {18.0f,65.0f+index*40.0f,284.0f,25.0f};
+        return {18.0f,72.0f+index*82.0f,284.0f,49.0f};
     }
     void drawPreferencesMenu()
     {
         drawFullScreenPanel();
         drawMenuBanner(mainMenuEnglish?"EDITOR PREFERENCES":"PREFERENCIAS DEL EDITOR",RIGHT_BANNER_Y,RIGHT_BANNER_H,RIGHT_BANNER_SCALE);
         drawBannerCloseButton(RIGHT_BANNER_Y,RIGHT_BANNER_H);
-        const char* labels[]={mainMenuEnglish?"DEFAULT FONT":"FUENTE PREDETERMINADA",
-                             mainMenuEnglish?"DEFAULT SIZE":"TAMAÑO PREDETERMINADO",
-                             mainMenuEnglish?"INFORMATION BARS":"BARRAS DE INFORMACIÓN",
-                             mainMenuEnglish?"FORMATTING MARKS":"MARCAS DE FORMATO"};
-        char size[24]; std::snprintf(size,sizeof(size),"%.0f pt",defaultFontSize);
-        const char* values[]={FONT_NAMES[defaultFontFamily],size,
-            hudVisible?(mainMenuEnglish?"On":"Sí"):(mainMenuEnglish?"Off":"No"),
-            showParagraphMarks?(mainMenuEnglish?"On":"Sí"):(mainMenuEnglish?"Off":"No")};
-        for(int i=0;i<4;++i)
+        const char* labels[]={mainMenuEnglish?"Default font":"Fuente predeterminada",
+                             mainMenuEnglish?"Default font size":"Tamaño de fuente predeterminado"};
+        char size[24]; std::snprintf(size,sizeof(size),"%g pt",static_cast<double>(defaultFontSize));
+        const char* values[]={FONT_NAMES[defaultFontFamily],size};
+        for(int i=0;i<2;++i)
         {
             const auto r=preferencesButtonRect(i);
-            drawInterfaceBold(labels[i],r.x,r.y-13,r.width,13,0.36f,theme().ink,0.80f,false);
-            drawActionButton(r.x,r.y,r.width,r.height,values[i],preferencesFocus==i);
-            if(i<2) { drawText("<",r.x+8,r.y+5,0.48f,theme().ink,0.92f); drawText(">",r.x+r.width-16,r.y+5,0.48f,theme().ink,0.92f); }
+            drawInterfaceBold(labels[i],r.x,r.y-21,r.width,18,0.46f,theme().ink,0.80f,false);
+            drawActionButton(r.x,r.y,r.width,r.height,"",preferencesFocus==i);
+            drawInterfaceBold(values[i],r.x+32,r.y+1,r.width-64,r.height-2,0.73f,theme().ink,0.92f,true);
+            const float cy=r.y+r.height*0.5f;
+            C2D_DrawTriangleSolid(r.x+12,cy,r.x+24,cy-7,r.x+24,cy+7,0.92f,theme().ink);
+            C2D_DrawTriangleSolid(r.x+r.width-12,cy,r.x+r.width-24,cy-7,r.x+r.width-24,cy+7,0.92f,theme().ink);
         }
+        drawCenteredText(uiText("A: seleccionar   B: volver"),160,222,NAVIGATION_HINT_SCALE,theme().hint);
+    }
+    void drawPreferencesFontMenu()
+    {
+        drawFullScreenPanel();
+        drawMenuBanner(uiText("FUENTE"),RIGHT_BANNER_Y,RIGHT_BANNER_H,RIGHT_BANNER_SCALE);
+        drawBannerCloseButton(RIGHT_BANNER_Y,RIGHT_BANNER_H);
+        for(int i=FONT_LIBERATION;i<FONT_COUNT;++i)
+            drawFontButton(i,FONT_BUTTON_Y+(i-FONT_LIBERATION)*FONT_BUTTON_STEP,defaultFontFamily,preferencesFontFocus,true);
         drawCenteredText(uiText("A: seleccionar   B: volver"),160,222,NAVIGATION_HINT_SCALE,theme().hint);
     }
     void setPreferencesOpen(bool open)
     {
         preferencesOpen=open;
-        if(open) { preferencesFocus=0; preferencesTouchArmed=-1; }
+        if(open) preferencesFocus=0;
         preferencesSlide.set(open,osGetTime(),open?240:200);
         menuTouchLatch=(hidKeysHeld()&KEY_TOUCH)!=0;
+    }
+    void setPreferencesFontOpen(bool open)
+    {
+        preferencesFontOpen=open;
+        if(open) { preferencesFontFocus=defaultFontFamily; preferencesFontTouchArmed=-1; }
+        preferencesFontSlide.set(open,osGetTime(),open?240:200);
+        menuTouchLatch=(hidKeysHeld()&KEY_TOUCH)!=0;
+    }
+    void confirmPreferencesFont()
+    {
+        defaultFontFamily=preferencesFontFocus;
+        persistEditorPreferences();
+        setPreferencesFontOpen(false);
     }
     void changePreference(int index,int direction)
     {
@@ -7241,9 +7301,17 @@ namespace
             defaultFontFamily=FONT_LIBERATION+(defaultFontFamily-FONT_LIBERATION+count+direction)%count;
         }
         else if(index==1) defaultFontSize=std::max(MIN_FONT_SIZE,std::min(MAX_FONT_SIZE,defaultFontSize+direction));
-        else if(index==2) { hudVisible=!hudVisible; hudFadeActive=hudFadeOut=false; }
-        else if(index==3) { showParagraphMarks=!showParagraphMarks; updateScroll(); }
         persistEditorPreferences();
+    }
+    void activatePreference(int index)
+    {
+        if(index==0) setPreferencesFontOpen(true);
+        else
+        {
+            editFontSizeManually(true);
+            persistEditorPreferences();
+            menuTouchLatch=(hidKeysHeld()&KEY_TOUCH)!=0;
+        }
     }
 
     void drawHandednessMenu()
@@ -7599,9 +7667,9 @@ namespace
         if(!special)
         {
             if(hasPrevious)
-                drawActionButton(leftX,y,w,h,mainMenuEnglish?"PREVIOUS":"ANTERIOR",selection==0,true,0.74f,true);
+                drawActionButton(leftX,y,w,h,mainMenuEnglish?"PREVIOUS":"ANTERIOR",selection==0,true,0.74f,false,0.56f);
             if(hasNext)
-                drawActionButton(rightX,y,w,h,mainMenuEnglish?"NEXT":"SIGUIENTE",selection==1,true,0.74f,true);
+                drawActionButton(rightX,y,w,h,mainMenuEnglish?"NEXT":"SIGUIENTE",selection==1,true,0.74f,false,0.56f);
             return;
         }
         const float pulse=0.5f+0.5f*std::sin(
@@ -7850,7 +7918,7 @@ namespace
         if(section<0)
         {
             for(int i=0;i<4;++i)
-                drawActionButton(18+(i%2)*147,78+(i/2)*53,137,43,manualSectionTitle(i),i==manualSectionFocus,true,0.74f,true);
+                drawActionButton(18+(i%2)*147,78+(i/2)*53,137,43,manualSectionTitle(i),i==manualSectionFocus,true,0.74f,false,0.62f);
         }
         else
         {
@@ -8308,14 +8376,17 @@ namespace
         const int settingsLeft=static_cast<int>(std::round(320.0f*(1.0f-settingsSlide.value(now))));
         const int handednessLeft=static_cast<int>(std::round(320.0f*(1.0f-handednessSlide.value(now))));
         const int preferencesLeft=static_cast<int>(std::round(320.0f*(1.0f-preferencesSlide.value(now))));
-        if(settingsLeft<320 || handednessLeft<320 || preferencesLeft<320)
+        const int preferencesFontLeft=static_cast<int>(std::round(320.0f*(1.0f-preferencesFontSlide.value(now))));
+        if(settingsLeft<320 || handednessLeft<320 || preferencesLeft<320 || preferencesFontLeft<320)
         {
             if(settingsLeft>0) { clipBottomRegion(0,0,settingsLeft,240); drawSlidingPanel(drawMainMenu,0,0); }
             const int childLeft=std::min(handednessLeft,preferencesLeft);
             if(childLeft>settingsLeft)
             { clipBottomRegion(settingsLeft,0,childLeft,240); drawSlidingPanel(drawSettingsMenu,settingsLeft,0); }
-            if(childLeft<320)
-            { clipBottomRegion(childLeft,0,320,240); drawSlidingPanel(preferencesLeft<handednessLeft?drawPreferencesMenu:drawHandednessMenu,childLeft,0); }
+            if(childLeft<preferencesFontLeft)
+            { clipBottomRegion(childLeft,0,preferencesFontLeft,240); drawSlidingPanel(preferencesLeft<handednessLeft?drawPreferencesMenu:drawHandednessMenu,childLeft,0); }
+            if(preferencesFontLeft<320)
+            { clipBottomRegion(preferencesFontLeft,0,320,240); drawSlidingPanel(drawPreferencesFontMenu,preferencesFontLeft,0); }
             clearBottomClip(); return;
         }
         if(saveLeft<320)
@@ -8394,6 +8465,7 @@ namespace
         C2D_TextBufClear(textBuffer);
 
         const u64 manualNow=osGetTime();
+        cursorVisibleThisFrame=manualNow-cursorLastMoved<700 || (manualNow/CURSOR_BLINK_INTERVAL)%2==0;
         float manualProgress=manualOpen?manualEntrySlide.value(manualNow):0.0f;
         if(manualOpen && !manualEntrySlide.moving(manualNow))
         {
@@ -8571,7 +8643,7 @@ namespace
         {
             if(x>=286.0f && x<=308.0f && y>=13.0f && y<=42.0f) return 325;
             if(x>=18 && x<=302 && y>=61 && y<86) return 320;
-            if(y>=94 && y<110) { if(x>=18 && x<155) return 327; if(x>=165 && x<302) return 328; }
+            if(y>=91 && y<110) { if(x>=18 && x<155) return 327; if(x>=165 && x<302) return 328; }
             if(x>=18 && x<=302 && y>=125 && y<150) return 321;
             if(x>=18 && x<=155 && y>=157 && y<184) return 322;
             if(x>=165 && x<=302 && y>=157 && y<184) return 323;
@@ -9218,7 +9290,7 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
     formatMenuOpen=false;
     mainMenuOpen=false;
     startSlide.snap(false); formatSlide.snap(false); searchSlide.snap(false); confirmSlide.snap(false); browserSlide.snap(false); savePanelSlide.snap(false);
-    settingsSlide.snap(false); handednessSlide.snap(false); handednessSwitch.snap(true); preferencesSlide.snap(false); preferencesOpen=false;
+    settingsSlide.snap(false); handednessSlide.snap(false); handednessSwitch.snap(true); preferencesSlide.snap(false); preferencesFontSlide.snap(false); preferencesOpen=preferencesFontOpen=false;
     settingsOpen=handednessOpen=false; settingsFocus=0; settingsTouchArmed=-1;
     savePanelOpen=false; saveTextWarning=false; saveStem.clear(); plainTextMode=false; plainViewSize=12.0f; plainViewFamily=FONT_LIBERATION; plainListStyle=0; pendingConfirmationChoice=-2; searchReplaceOpen=false; menuTouchLatch=false;
     dropdownFadeFrom=dropdownFadeTo=0;
@@ -9403,7 +9475,8 @@ void Editor_Run()
 
         if(captureStage==CaptureStage::Preview)
         {
-            if(now-capturePreviewStart>=650) requestCaptureName();
+            if(now-capturePreviewStart>=CAPTURE_ICON_HOLD+CAPTURE_ICON_FADE &&
+               (clipboardFeedback!=ClipboardFeedback::Camera || (!clipboardFeedbackFirstFrame && now-clipboardFeedbackStart>=CAPTURE_ICON_HOLD+CAPTURE_ICON_FADE))) requestCaptureName();
             drawEditor(shift,alt); continue;
         }
         if(captureModalVisible())
@@ -9444,27 +9517,56 @@ void Editor_Run()
             drawEditor(shift,alt); continue;
         }
 
-        if(settingsOpen || handednessOpen || preferencesOpen || settingsSlide.moving(now) || handednessSlide.moving(now) || preferencesSlide.moving(now))
+        if(settingsOpen || handednessOpen || preferencesOpen || preferencesFontOpen || settingsSlide.moving(now) || handednessSlide.moving(now) || preferencesSlide.moving(now) || preferencesFontSlide.moving(now))
         {
             cstickScrollDirection=0; nextCstickScroll=0;
-            if(!settingsSlide.moving(now) && !handednessSlide.moving(now) && !handednessSwitch.moving(now) && !preferencesSlide.moving(now))
+            if(!settingsSlide.moving(now) && !handednessSlide.moving(now) && !handednessSwitch.moving(now) && !preferencesSlide.moving(now) && !preferencesFontSlide.moving(now))
             {
-                if(preferencesOpen)
+                if(preferencesFontOpen)
+                {
+                    if(pressed&KEY_B) { setPreferencesFontOpen(false); suppressBUndoUntilRelease=true; }
+                    else if(pressed&(KEY_UP|KEY_DOWN))
+                    {
+                        preferencesFontFocus=std::max(static_cast<int>(FONT_LIBERATION),std::min(static_cast<int>(FONT_COUNT)-1,preferencesFontFocus+((pressed&KEY_UP)?-1:1)));
+                        preferencesFontTouchArmed=-1;
+                    }
+                    else if(pressed&KEY_A) confirmPreferencesFont();
+                    else if(pressed&KEY_TOUCH)
+                    {
+                        touchPosition t; hidTouchRead(&t);
+                        if(t.px>=284 && t.px<=310 && t.py>=13 && t.py<=42) setPreferencesFontOpen(false);
+                        else if(t.px>=FONT_BUTTON_X && t.px<FONT_BUTTON_X+FONT_BUTTON_W)
+                            for(int i=FONT_LIBERATION;i<FONT_COUNT;++i)
+                            {
+                                const float y=FONT_BUTTON_Y+(i-FONT_LIBERATION)*FONT_BUTTON_STEP;
+                                if(t.py>=y && t.py<y+FONT_BUTTON_H)
+                                {
+                                    if(preferencesFontFocus==i && preferencesFontTouchArmed==i) confirmPreferencesFont();
+                                    else { preferencesFontFocus=i; preferencesFontTouchArmed=i; }
+                                    break;
+                                }
+                            }
+                    }
+                }
+                else if(preferencesOpen)
                 {
                     if(pressed&KEY_B) { setPreferencesOpen(false); suppressBUndoUntilRelease=true; }
-                    else if(pressed&(KEY_UP|KEY_DOWN)) { preferencesFocus=std::max(0,std::min(3,preferencesFocus+((pressed&KEY_UP)?-1:1))); preferencesTouchArmed=-1; }
-                    else if(pressed&(KEY_LEFT|KEY_RIGHT|KEY_A)) changePreference(preferencesFocus,(pressed&KEY_LEFT)?-1:1);
+                    else if(pressed&(KEY_UP|KEY_DOWN)) preferencesFocus=(pressed&KEY_UP)?0:1;
+                    else if(pressed&(KEY_LEFT|KEY_RIGHT)) changePreference(preferencesFocus,(pressed&KEY_LEFT)?-1:1);
+                    else if(pressed&KEY_A) activatePreference(preferencesFocus);
                     else if(pressed&KEY_TOUCH)
                     {
                         touchPosition t; hidTouchRead(&t);
                         if(t.px>=284 && t.px<=310 && t.py>=13 && t.py<=42) setPreferencesOpen(false);
-                        else for(int i=0;i<4;++i)
+                        else for(int i=0;i<2;++i)
                         {
                             const auto r=preferencesButtonRect(i);
                             if(t.px>=r.x && t.px<r.x+r.width && t.py>=r.y && t.py<r.y+r.height)
                             {
-                                if(preferencesFocus==i && preferencesTouchArmed==i) changePreference(i,t.px<r.x+35?-1:1);
-                                else { preferencesFocus=i; preferencesTouchArmed=i; }
+                                preferencesFocus=i;
+                                if(t.px<r.x+32) changePreference(i,-1);
+                                else if(t.px>=r.x+r.width-32) changePreference(i,1);
+                                else activatePreference(i);
                                 break;
                             }
                         }
