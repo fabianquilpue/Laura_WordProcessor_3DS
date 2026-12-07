@@ -449,6 +449,7 @@ namespace
     constexpr const char* PREFERENCES_PATH="sdmc:/3ds/Laura/editor.cfg";
     float defaultFontSize=12.0f;
     int defaultFontFamily=FONT_LIBERATION;
+    bool exitAfterSave=false;
     int pendingConfirmationChoice=-2; // -2: none, -1: cancel, 0: yes, 1: no
     void beginConfirmationClose(int choice)
     {
@@ -2431,6 +2432,8 @@ namespace
 
     TextStyle getCursorStyle()
     {
+        if(document.empty() && currentFilePath.empty() && !plainTextMode)
+            return {boldEnabled,italicEnabled,underlineEnabled,typingFontSize,typingTextColor,typingBackgroundColor,typingFamily};
         if(plainTextMode) return {false,false,false,plainViewSize,COLOR_CARBON,COLOR_BLANCO,plainViewFamily};
         const std::size_t paragraph=getParagraphStart(cursorPosition);
         if(explicitParagraphStyle(paragraph)>=0 && getParagraphEnd(paragraph)==paragraph)
@@ -3204,7 +3207,21 @@ namespace
         C2D_TextGetDimensions(&titleText,scale,scale,&titleWidth,&titleHeight);
         drawText(title,x+(w-titleWidth)*0.5f,y+(h-titleHeight)*0.5f,scale,COLOR_PAPEL,depth+0.01f);
     }
-    void drawMenuBanner(const char* title,float y=29.0f,float h=24.0f,float scale=0.40f,float depth=0.24f)
+    void drawInterfaceBold(const char* label,float x,float y,float w,float h,float scale,u32 color,float depth,bool centered)
+    {
+        if(!label || !label[0]) return;
+        TextStyle style; style.family=FONT_LIBERATION; style.bold=true;
+        C2D_Font font=getDocumentFont(style);
+        C2D_Text t;
+        C2D_TextFontParse(&t,font,textBuffer,label); C2D_TextOptimize(&t);
+        float tw=0; C2D_TextGetDimensions(&t,scale,scale,&tw,nullptr);
+        const float fit=std::min({1.0f,w/std::max(1.0f,tw),h/(30.0f*scale)});
+        scale*=fit; tw*=fit;
+        const float tx=centered?x+(w-tw)*0.5f:x;
+        C2D_DrawText(&t,C2D_WithColor,tx,centeredLabelY(y,h,scale),depth,scale,scale,color);
+        if(!font) C2D_DrawText(&t,C2D_WithColor,tx+0.45f,centeredLabelY(y,h,scale),std::min(0.99999f,depth+0.00001f),scale,scale,color);
+    }
+    void drawMenuBanner(const char* title,float y=29.0f,float h=24.0f,float scale=0.40f,float depth=0.24f,bool legacy=false)
     {
         const float x=8.0f,w=304.0f;
         const u32 topLight=C2D_Color32(151,167,153,255),sideLight=C2D_Color32(133,151,135,255);
@@ -3217,12 +3234,16 @@ namespace
         C2D_DrawRectSolid(x+w-2.0f,y+2.0f,depth+layer,2.0f,h-4.0f,sideDark);
         C2D_DrawRectSolid(x+2.0f,y+h-3.0f,depth+layer,w-4.0f,2.0f,bottomDark);
         if(title && title[0])
-            drawText(title,18.0f,centeredLabelY(y,h,scale),scale,COLOR_PAPEL,std::min(depth+5*layer,depth>0.999f?0.99995f:0.999f));
+        {
+            const float z=std::min(depth+5*layer,depth>0.999f?0.99995f:0.999f);
+            if(legacy) drawText(title,18.0f,centeredLabelY(y,h,scale),scale,COLOR_PAPEL,z);
+            else drawInterfaceBold(title,18,y,264,h,scale,COLOR_PAPEL,z,false);
+        }
     }
 
     void drawRaisedButton(float x,float y,float width,float height,
                           const char* label,u32 faceColor,u32 textColor,
-                          float scale,float depth=0.70f,bool confirmation=false)
+                          float scale,float depth=0.70f,bool confirmation=false,bool legacy=false)
     {
         const bool red=(faceColor&0xffu)>((faceColor>>8)&0xffu);
         const u32 edge=confirmation?(red?C2D_Color32(102,57,57,255):C2D_Color32(53,77,56,255)):
@@ -3241,8 +3262,9 @@ namespace
                           C2D_Color32(255,255,255,darkVisual()&&!confirmation?20:65));
         C2D_DrawRectSolid(x+1.0f,y+height-2.0f,depth,width-2.0f,1.0f,lower);
         C2D_DrawRectSolid(x+width-2.0f,y+2.0f,depth,1.0f,height-4.0f,lower);
-        drawCenteredTextInRect(label,x+1.0f,y+1.0f,width-2.0f,height-2.0f,
-                               scale,textColor,std::min(0.9999f,depth+layer));
+        const float z=std::min(0.9999f,depth+layer);
+        if(legacy) drawCenteredTextInRect(label,x+1.0f,y+1.0f,width-2.0f,height-2.0f,scale,textColor,z);
+        else drawInterfaceBold(label,x+4,y+1,width-8,height-2,scale,textColor,z,true);
     }
 
     u32 actionFocusFace()
@@ -3255,10 +3277,10 @@ namespace
 
     // Shared document-action style: integrated bevel, no projected shadow.
     void drawActionButton(float x,float y,float w,float h,const char* label,
-                          bool focused,bool enabled=true,float depth=0.74f)
+                          bool focused,bool enabled=true,float depth=0.74f,bool legacy=false)
     {
         const u32 face=enabled && focused?actionFocusFace():theme().key;
-        drawRaisedButton(x,y,w,h,label,face,enabled?theme().ink:theme().secondary,0.40f,depth);
+        drawRaisedButton(x,y,w,h,label,face,enabled?theme().ink:theme().secondary,0.40f,depth,false,legacy);
         if(enabled && focused)
         {
             const u32 border=theme().focusBorder;
@@ -6245,7 +6267,7 @@ namespace
     void cancelSavePanel()
     {
         savePanelOpen=false; savePanelSlide.set(false,osGetTime(),200);
-        saveStem.clear(); mainMenuNotice=false;
+        saveStem.clear(); mainMenuNotice=false; exitAfterSave=false;
         menuTouchLatch=(hidKeysHeld()&KEY_TOUCH)!=0;
     }
     void activateSavePanel(int action)
@@ -6285,7 +6307,8 @@ namespace
         saveNameJustOpened=false; saveNameExists=false;
         savePanelOpen=false; savePanelSlide.snap(false);
         mainMenuOpen=true; mainMenuNotice=!saved;
-        if(saved) { removeRecoveryFiles(); showClipboardFeedback(ClipboardFeedback::DocumentSaved); }
+        if(saved) { removeRecoveryFiles(); showClipboardFeedback(ClipboardFeedback::DocumentSaved); if(exitAfterSave) editorExitRequested=true; }
+        exitAfterSave=false;
         menuTouchLatch=(hidKeysHeld()&KEY_TOUCH)!=0;
         if(saved && fileBrowserOpen) closeFileBrowser();
     }
@@ -6888,6 +6911,17 @@ namespace
         C2D_DrawRectSolid(0,0,0.94f,320,240,C2D_Color32(18,24,20,238));
         drawFullScreenPanel(0.96f);
 
+        if(confirmationAction==3 && documentModified)
+        {
+            drawMenuBanner(mainMenuEnglish?"EXIT PROGRAM":"SALIR DEL PROGRAMA",RIGHT_BANNER_Y,RIGHT_BANNER_H,RIGHT_BANNER_SCALE,0.98f);
+            drawCenteredText(mainMenuEnglish?"There are unsaved changes.":"Hay cambios sin guardar.",160,72,0.48f,theme().ink,0.99f);
+            drawCenteredText(mainMenuEnglish?"Save before exiting?":"¿Guardar antes de salir?",160,99,0.45f,theme().ink,0.99f);
+            const char* labels[]={mainMenuEnglish?"SAVE":"GUARDAR",mainMenuEnglish?"DISCARD":"DESCARTAR",mainMenuEnglish?"CANCEL":"CANCELAR"};
+            for(int i=0;i<3;++i)
+                drawActionButton(12+i*100.0f,142,96,35,labels[i],confirmationSelection==i,true,0.99f);
+            drawCenteredText(uiText("A: confirmar     B: cancelar"),160,212,NAVIGATION_HINT_SCALE,theme().hint,0.99f);
+            return;
+        }
         if(confirmationAction==4)
         {
             drawMenuBanner(uiText("RECUPERAR DOCUMENTO"),RIGHT_BANNER_Y,RIGHT_BANNER_H,RIGHT_BANNER_SCALE,0.98f);
@@ -7166,15 +7200,7 @@ namespace
             const auto r=settingsButtonRect(i);
             const bool focused=settingsFocus==i;
             const u32 face=focused?actionFocusFace():theme().key;
-            drawRaisedButton(r.x,r.y,r.width,r.height,"",face,theme().ink,0.40f,0.74f);
-            if(focused)
-            {
-                const u32 border=theme().focusBorder;
-                C2D_DrawRectSolid(r.x-1,r.y-1,0.76f,r.width+2,1.5f,border);
-                C2D_DrawRectSolid(r.x-1,r.y+r.height-0.5f,0.76f,r.width+2,1.5f,border);
-                C2D_DrawRectSolid(r.x-1,r.y,0.76f,1.5f,r.height,border);
-                C2D_DrawRectSolid(r.x+r.width-0.5f,r.y,0.76f,1.5f,r.height,border);
-            }
+            drawActionButton(r.x,r.y,r.width,r.height,"",focused);
             drawStartMenuLabel(first[i],second[i],r.x+7,r.y+1,r.width-42,r.height-2,theme().ink);
             drawSettingsIcon(i,r.x+r.width-32,r.y+(r.height-24)*0.5f,theme().ink,face);
         }
@@ -7579,9 +7605,9 @@ namespace
         if(!special)
         {
             if(hasPrevious)
-                drawActionButton(leftX,y,w,h,mainMenuEnglish?"PREVIOUS":"ANTERIOR",selection==0);
+                drawActionButton(leftX,y,w,h,mainMenuEnglish?"PREVIOUS":"ANTERIOR",selection==0,true,0.74f,true);
             if(hasNext)
-                drawActionButton(rightX,y,w,h,mainMenuEnglish?"NEXT":"SIGUIENTE",selection==1);
+                drawActionButton(rightX,y,w,h,mainMenuEnglish?"NEXT":"SIGUIENTE",selection==1,true,0.74f,true);
             return;
         }
         const float pulse=0.5f+0.5f*std::sin(
@@ -7825,12 +7851,12 @@ namespace
     void drawManualPanel(int section,int page,int focus)
     {
         drawFullScreenPanel(0.20f);
-        drawMenuBanner(manualSectionTitle(section),RIGHT_BANNER_Y,RIGHT_BANNER_H,RIGHT_BANNER_SCALE);
+        drawMenuBanner(manualSectionTitle(section),RIGHT_BANNER_Y,RIGHT_BANNER_H,RIGHT_BANNER_SCALE,0.24f,true);
         drawBannerCloseButton(RIGHT_BANNER_Y,RIGHT_BANNER_H,0.99f);
         if(section<0)
         {
             for(int i=0;i<4;++i)
-                drawActionButton(18+(i%2)*147,78+(i/2)*53,137,43,manualSectionTitle(i),i==manualSectionFocus);
+                drawActionButton(18+(i%2)*147,78+(i/2)*53,137,43,manualSectionTitle(i),i==manualSectionFocus,true,0.74f,true);
         }
         else
         {
@@ -8664,7 +8690,7 @@ namespace
         else if(selected==0 || selected==7)
         {
             confirmationAction=selected==0 ? 1 : 3;
-            confirmationSelection=1;
+            confirmationSelection=(selected==7 && documentModified)?2:1;
             confirmationTouchArmed=-1;
             mainMenuNotice=false;
         }
@@ -9351,7 +9377,20 @@ void Editor_Run()
             {
                 const int action=confirmationAction;
                 confirmationAction=0; confirmationTouchArmed=-1;
-                if(choice>=0 && (choice==0 || action==4))
+                if(action==3 && documentModified)
+                {
+                    if(choice==0)
+                    {
+                        if(currentFilePath.empty()) { exitAfterSave=beginSaveAs(false); }
+                        else if(saveDocumentToPath(currentFilePath))
+                        {
+                            removeRecoveryFiles(); showClipboardFeedback(ClipboardFeedback::DocumentSaved); editorExitRequested=true;
+                        }
+                        else mainMenuNotice=true;
+                    }
+                    else if(choice==1) editorExitRequested=true;
+                }
+                else if(choice>=0 && (choice==0 || action==4))
                 {
                     confirmationSelection=choice;
                     performConfirmedAction(action);
@@ -9791,12 +9830,12 @@ void Editor_Run()
             {
                 if(pressed&(KEY_UP|KEY_DOWN|KEY_LEFT|KEY_RIGHT))
                 {
-                    confirmationSelection=1-confirmationSelection;
+                    confirmationSelection=confirmationAction==3 && documentModified?(confirmationSelection+((held&(KEY_LEFT|KEY_UP))?2:1))%3:1-confirmationSelection;
                     nextMenuNavigationRepeat=now+PHYSICAL_REPEAT_DELAY;
                 }
                 else if((held&(KEY_UP|KEY_DOWN)) && now>=nextMenuNavigationRepeat)
                 {
-                    confirmationSelection=1-confirmationSelection;
+                    confirmationSelection=confirmationAction==3 && documentModified?(confirmationSelection+((held&(KEY_LEFT|KEY_UP))?2:1))%3:1-confirmationSelection;
                     nextMenuNavigationRepeat=now+PHYSICAL_REPEAT_INTERVAL;
                 }
 
@@ -9812,8 +9851,14 @@ void Editor_Run()
                 {
                     touchPosition touch;
                     hidTouchRead(&touch);
-                    const int target=(touch.px>=54 && touch.px<=132 && touch.py>=139 && touch.py<=181) ? 0 :
-                                     (touch.px>=188 && touch.px<=266 && touch.py>=139 && touch.py<=181) ? 1 : -1;
+                    int target=-1;
+                    if(confirmationAction==3 && documentModified)
+                    {
+                        if(touch.py>=142 && touch.py<177)
+                            for(int i=0;i<3;++i) if(touch.px>=12+i*100 && touch.px<108+i*100) target=i;
+                    }
+                    else target=(touch.px>=54 && touch.px<=132 && touch.py>=139 && touch.py<=181) ? 0 :
+                                (touch.px>=188 && touch.px<=266 && touch.py>=139 && touch.py<=181) ? 1 : -1;
                     if(target>=0)
                     {
                         if(confirmationTouchArmed==target)
@@ -9911,7 +9956,8 @@ void Editor_Run()
         if(!mainMenuOpen)
         {
             const u32 editorPressed=formatMenuOpen?analogPressed:((pressed&dirs)?pressed:analogPressed);
-            const u32 editorHeld=formatMenuOpen?((held&~dirs)|analogHeld):((held&dirs)?held:(held|analogHeld));
+            const u32 rawEditorHeld=formatMenuOpen?((held&~dirs)|analogHeld):((held&dirs)?held:(held|analogHeld));
+            const u32 editorHeld=selectAllLatch?(rawEditorHeld&~KEY_SELECT):rawEditorHeld;
             processPhysicalNavigation(editorPressed,editorHeld,shift,alt,now);
         }
         if(!mainMenuOpen && formatMenuOpen && !formatDropdown && !dropdownFading(now))
