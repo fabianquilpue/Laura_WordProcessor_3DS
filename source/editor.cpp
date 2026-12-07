@@ -2794,7 +2794,8 @@ namespace
     }
     u32 cursorInkForBackground(u32 background)
     {
-        if(contrastRatio(theme().hint,background)>=4.5f) return theme().hint;
+        // Keep Laura's original green when it remains distinguishable (non-text contrast).
+        if(contrastRatio(theme().hint,background)>=3.0f) return theme().hint;
         return contrastRatio(COLOR_BLANCO,background)>=contrastRatio(COLOR_CARBON,background)?COLOR_BLANCO:COLOR_CARBON;
     }
     void drawInsertionCursor(float x,float y,float height,u32 background)
@@ -2815,9 +2816,6 @@ namespace
         struct GlyphRun { std::size_t p; float left,right; TextStyle style; u32 background; };
         std::vector<GlyphRun> glyphs;
         const bool dark=darkVisual();
-        const bool selected=!clean && hasSelection;
-        const std::size_t selectionA=selected?selectionStart():0;
-        const std::size_t selectionB=selected?selectionEnd():0;
         float left=x;
         u32 previousInk=0,previousBackground=0,previousVisibleInk=0;
         bool cached=false;
@@ -3031,8 +3029,9 @@ namespace
             const auto lineMetrics=visualLineGlyphMetrics(line);
             const float baselineY=y+std::max(lineMetrics.ascent,cursorMetrics.ascent);
             const float cursorY=baselineY-cursorMetrics.ascent;
-            const u32 background=cursorPosition<visualLines[line].second
+            u32 background=cursorPosition<visualLines[line].second
                 ?displayedGlyphBackground(cursorPosition,getCharacterStyleAt(cursorPosition)):theme().paper;
+            if(background==COLOR_BLANCO) background=theme().paper;
             if(cursorY>=TEXT_Y && cursorY<TEXT_BOTTOM)
                 drawInsertionCursor(x,cursorY,std::min(cursorHeight,TEXT_BOTTOM-cursorY),background);
         }
