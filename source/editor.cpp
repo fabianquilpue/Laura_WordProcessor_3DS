@@ -3407,6 +3407,15 @@ namespace
             if(index==5) { line(1,1,27,1); line(27,1,27,23); line(1,24,27,24); }
         }
     }
+    // Shared field focus for every editor-owned text entry panel.
+    void drawFocusableTextField(float x,float y,float w,float h,bool focused)
+    {
+        const u32 edge=focused?theme().focusBorder:theme().infoBorder;
+        const u32 fill=focused?blendRgb(theme().field,actionFocusFace(),0.45f):theme().field;
+        const float inset=focused?2.0f:1.0f;
+        drawStartRoundedFace(x,y,w,h,5,edge,edge,0.70f);
+        drawStartRoundedFace(x+inset,y+inset,w-2*inset,h-2*inset,5-inset,fill,fill,0.74f);
+    }
     void drawSearchPanel(bool results)
     {
         C2D_DrawRectSolid(0,0,0.20f,320,240,theme().paper);
@@ -3414,12 +3423,7 @@ namespace
         const float fieldY=results?53.0f:37.0f;
         const std::string& value=results?replaceText:searchText;
         drawInterfaceBold(results?(mainMenuEnglish?"Replace with":"Reemplazar por"):(mainMenuEnglish?"Find":"Buscar"),8,results?27.0f:8.0f,304,25,0.72f,theme().ink,0.92f,false);
-        const bool focused=searchFocus==field;
-        const u32 edge=focused?theme().focusBorder:theme().infoBorder;
-        const u32 fill=focused?blendRgb(theme().field,actionFocusFace(),0.45f):theme().field;
-        const float inset=focused?2.0f:1.0f;
-        drawStartRoundedFace(7,fieldY,306,36,5,edge,edge,0.70f);
-        drawStartRoundedFace(7+inset,fieldY+inset,306-2*inset,36-2*inset,5-inset,fill,fill,0.74f);
+        drawFocusableTextField(7,fieldY,306,36,searchFocus==field);
         const char* label=value.empty()?(mainMenuEnglish?"Tap to type":"Toca para escribir"):value.c_str();
         const float fieldScale=0.76f*std::min(1.0f,288.0f/std::max(1.0f,measureTextWidthAtScale(label,0.76f)));
         drawLeftCenteredTextInRect(label,7,fieldY,306,36,fieldScale,value.empty()?theme().hint:theme().ink,8.0f,0.92f);
@@ -8436,9 +8440,7 @@ namespace
         drawStartRoundedFace(4,1,312,27,5,COLOR_LAURA,COLOR_LAURA,0.26f);
         drawInterfaceBold(saveAsTitle?(mainMenuEnglish?"Save As":"Guardar Como"):(mainMenuEnglish?"Save":"Guardar"),8,0,304,29,0.90f,COLOR_PAPEL,0.92f,true);
         drawInterfaceBold(mainMenuEnglish?"File name":"Nombre del archivo",8,34,304,29,0.82f,theme().ink,0.92f,false);
-        const u32 border=savePanelFocus==0?theme().focusBorder:theme().infoBorder;
-        drawStartRoundedFace(SAVE_FIELD_X,SAVE_FIELD_Y,SAVE_FIELD_W,SAVE_FIELD_H,5,border,border,0.70f);
-        drawStartRoundedFace(SAVE_FIELD_X+1,SAVE_FIELD_Y+1,SAVE_FIELD_W-2,SAVE_FIELD_H-2,4,theme().field,theme().field,0.74f);
+        drawFocusableTextField(SAVE_FIELD_X,SAVE_FIELD_Y,SAVE_FIELD_W,SAVE_FIELD_H,savePanelFocus==0);
         const std::string field=saveStem.empty()?(mainMenuEnglish?"Tap to enter file name":"Toca para escribir el nombre"):saveStem;
         const float fieldScale=0.78f*std::min(1.0f,286.0f/std::max(1.0f,measureTextWidthAtScale(field,0.78f)));
         drawLeftCenteredTextInRect(field.c_str(),SAVE_FIELD_X,SAVE_FIELD_Y,SAVE_FIELD_W,SAVE_FIELD_H,fieldScale,saveStem.empty()?theme().hint:theme().ink,8,0.92f);
