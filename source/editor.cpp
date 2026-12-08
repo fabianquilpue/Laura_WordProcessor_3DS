@@ -373,7 +373,6 @@ namespace
     std::string saveStem;
     bool mainMenuEnglish = false;
     int mainMenuSelection = 0;
-    bool mainMenuNotice = false;
     int confirmationAction = 0; // 1: nuevo, 3: salir, 4: recuperar
     int confirmationSelection = 1; // No seleccionado por defecto
     int confirmationTouchArmed = -1;
@@ -411,10 +410,10 @@ namespace
     float manualPanStartX=0,manualPanStartY=0,manualPanTargetX=0,manualPanTargetY=0;
     u64 manualPanStart=0,manualPanDuration=0;
     bool saveNameConfirmationOpen = false;
-    bool emptySaveNotice=false;
+    bool noticeOpen=false;
     std::string noticeMessage;
-    u64 emptySaveNoticeStart=0;
-    constexpr u64 EMPTY_SAVE_NOTICE_MS=3000,EMPTY_SAVE_SLIDE_IN_MS=240,EMPTY_SAVE_SLIDE_OUT_MS=200;
+    u64 noticeStart=0;
+    constexpr u64 NOTICE_DURATION_MS=3000,NOTICE_SLIDE_IN_MS=240,NOTICE_SLIDE_OUT_MS=200;
     constexpr u64 SD_PROBE_MS=1000,SD_LED_INTERVAL_MS=60000;
     bool sdMissing=false,automaticSaveInProgress=false;
     u64 lastSdProbe=0,lastSdPulse=0;
@@ -1334,21 +1333,21 @@ namespace
         preferredVerticalColumn=-1;
     }
 
-    void restoreSnapshot(const EditorSnapshot& s)
+    void restoreSnapshot(EditorSnapshot&& s)
     {
-        document=s.document;
+        document=std::move(s.document);
         cursorPosition=std::min(s.cursor,document.size());
         selectionAnchor=std::min(s.anchor,document.size());
 
         hasSelection=s.selection;
         selectionMode=s.selectionMode;
 
-        paragraphIndents=s.paragraphIndents;
-        paragraphAlignments=s.paragraphAlignments;
-        paragraphLineSpacing=s.paragraphLineSpacing;
-        paragraphListIds=s.paragraphListIds;
-        paragraphTextStyles=s.paragraphTextStyles;
-        characterStyles=s.characterStyles;
+        paragraphIndents=std::move(s.paragraphIndents);
+        paragraphAlignments=std::move(s.paragraphAlignments);
+        paragraphLineSpacing=std::move(s.paragraphLineSpacing);
+        paragraphListIds=std::move(s.paragraphListIds);
+        paragraphTextStyles=std::move(s.paragraphTextStyles);
+        characterStyles=std::move(s.characterStyles);
 
         boldEnabled=s.bold;
         italicEnabled=s.italic;
@@ -1373,10 +1372,10 @@ namespace
         {
             redoHistory.push_back(makeSnapshot());
 
-            EditorSnapshot s=undoHistory.back();
+            EditorSnapshot s=std::move(undoHistory.back());
             undoHistory.pop_back();
 
-            restoreSnapshot(s);
+            restoreSnapshot(std::move(s));
         }
     }
 
@@ -1386,10 +1385,10 @@ namespace
 
         undoHistory.push_back(makeSnapshot());
 
-        EditorSnapshot s=redoHistory.back();
+        EditorSnapshot s=std::move(redoHistory.back());
         redoHistory.pop_back();
 
-        restoreSnapshot(s);
+        restoreSnapshot(std::move(s));
     }
 
     void insertDocumentText(std::size_t p,const std::string& value)
@@ -4822,10 +4821,10 @@ namespace
         fileBrowserMessage=message;
         if(automaticSaveInProgress) return;
         noticeMessage=message;
-        emptySaveNotice=true;
-        emptySaveNoticeStart=osGetTime();
-        confirmSlide.set(true,emptySaveNoticeStart,EMPTY_SAVE_SLIDE_IN_MS);
-        mainMenuNotice=false;
+        noticeOpen=true;
+        noticeStart=osGetTime();
+        confirmSlide.set(true,noticeStart,NOTICE_SLIDE_IN_MS);
+
         if(kind==NoticeKind::Protected) showClipboardFeedback(ClipboardFeedback::Locked);
         if(kind==NoticeKind::WriteError || kind==NoticeKind::Protected || kind==NoticeKind::Invalid)
             pulseNotificationLed(true);
@@ -4847,13 +4846,18 @@ namespace
             pulseNotificationLed(true);
             lastSdPulse=now;
         }
+        if(missing && !sdMissing && !noticeOpen && !confirmationAction && !manualOpen && !aboutOpen)
+            showNotice("Error: tarjeta SD no disponible",NoticeKind::MissingSD);
         sdMissing=missing;
     }
     void reportFileError(const char* message,NoticeKind kind=NoticeKind::Ordinary)
     {
         if(!sdCardDetected())
         {
-            pollSdCard(osGetTime());
+            const u64 now=osGetTime();
+            if(!sdMissing || now-lastSdPulse>=SD_LED_INTERVAL_MS)
+            { pulseNotificationLed(true); lastSdPulse=now; }
+            sdMissing=true; lastSdProbe=now;
             showNotice("Error: tarjeta SD no disponible",NoticeKind::MissingSD);
         }
         else showNotice(message,kind);
@@ -5233,7 +5237,8 @@ namespace
                           std::map<std::size_t,int>& listIds,
                           std::map<std::size_t,int>& textStyleIds)
     {
-        const auto header=input.find_first_not_of(" \r\n\t");
+        const std::size_t bom=input.compare(0,3,"\xef\xbb\xbf")==0?3:0;
+        const auto header=input.find_first_not_of(" \r\n\t",bom);
         if(header==std::string::npos || input.compare(header,5,"{\\rtf")!=0) return false;
         const auto importedListStyles=readRtfListStyles(input);
         const auto importedTextStyles=readRtfParagraphStyleIds(input);
@@ -5281,13 +5286,17 @@ namespace
             else textStyleIds.erase(start);
         };
         int fallback=0;
-        for(std::size_t i=0;i<input.size();)
+        for(std::size_t i=header;i<input.size();)
         {
             if(out.size()>MAX_DECODED_DOCUMENT_BYTES || stack.size()>256) return false;
             char c=input[i++];
             if(c=='{') { stack.push_back(st); continue; }
             if(c=='}') { if(stack.empty()) return false; st=stack.back(); stack.pop_back(); continue; }
-            if(st.skip) continue;
+            if(st.skip)
+            {
+                if(c=='\\' && i<input.size() && (input[i]=='{' || input[i]=='}' || input[i]=='\\')) ++i;
+                continue;
+            }
             if(c!='\\') { if(c=='\r'||c=='\n') continue; const std::size_t pos=out.size(); out.push_back(c); styles[pos]=st.style; continue; }
             if(i>=input.size()) break;
             char sym=input[i++];
@@ -5409,7 +5418,7 @@ namespace
                 if(word=="par") { out.push_back('\n'); indents[pos+1]=st.indent; alignments[pos+1]=st.align; spacings[pos+1]=st.spacing; if(st.listId>0) listIds[pos+1]=st.listId; else listIds.erase(pos+1); if(st.paragraphStyle>=0) textStyleIds[pos+1]=st.paragraphStyle; else textStyleIds.erase(pos+1); }
                 else if(word=="line") out.push_back('\v');
                 else if(word=="page") { out.push_back('\f'); indents[pos+1]=st.indent; alignments[pos+1]=st.align; spacings[pos+1]=st.spacing; if(st.listId>0) listIds[pos+1]=st.listId; else listIds.erase(pos+1); if(st.paragraphStyle>=0) textStyleIds[pos+1]=st.paragraphStyle; else textStyleIds.erase(pos+1); }
-                else out.push_back('\t');
+                else { out.push_back('\t'); styles[pos]=st.style; }
             }
             if(fallback>0 && i<input.size() && input[i]!='\\') { ++i; --fallback; }
         }
@@ -5824,12 +5833,14 @@ namespace
             return false;
         }
         if(!ensureDocumentDirectory()) { reportFileError("Error: tarjeta SD no disponible",NoticeKind::WriteError); return false; }
+        if(document.size()>MAX_DECODED_DOCUMENT_BYTES)
+        { showNotice("Archivo demasiado grande"); return false; }
         const bool toPlain=isPlainPath(path);
         std::size_t mappedCursor=cursorPosition;
         std::string rtf;
         if(toPlain) rtf=plainDocument(mappedCursor);
         else buildRtfDocument(rtf);
-        if(rtf.size()>MAX_DOCUMENT_FILE_BYTES || document.size()>MAX_DECODED_DOCUMENT_BYTES)
+        if(rtf.size()>MAX_DOCUMENT_FILE_BYTES || (toPlain && rtf.size()>MAX_DECODED_DOCUMENT_BYTES))
         { showNotice("Archivo demasiado grande"); return false; }
         const std::string temporaryPath=path+".tmp";
         FILE* file=std::fopen(temporaryPath.c_str(),"wb");
@@ -5897,7 +5908,11 @@ namespace
         std::map<std::size_t,int> listIds,textStyleIds;
         const bool fromPlain=isPlainPath(path);
         if(fromPlain?!parsePlainDocument(data,loaded):!parseRtfDocument(data,loaded,styles,indents,alignments,spacings,listIds,textStyleIds))
-        { reportFileError(loaded.size()>MAX_DECODED_DOCUMENT_BYTES?"Archivo demasiado grande":fromPlain?"El archivo TXT no es texto UTF-8 válido":"El archivo no parece ser RTF válido",NoticeKind::Invalid); return false; }
+        {
+            if(loaded.size()>MAX_DECODED_DOCUMENT_BYTES) showNotice("Archivo demasiado grande");
+            else reportFileError(fromPlain?"El archivo TXT no es texto UTF-8 válido":"El archivo no parece ser RTF válido",NoticeKind::Invalid);
+            return false;
+        }
         if(loaded.size()>MAX_DECODED_DOCUMENT_BYTES) { showNotice("Archivo demasiado grande"); return false; }
         persistDocumentView();
         plainTextMode=fromPlain; plainViewSize=12.0f; plainViewFamily=FONT_LIBERATION; plainListStyle=0; plainRejectedButton=-1;
@@ -6138,7 +6153,9 @@ namespace
         { showNotice("Nombre de archivo no válido",NoticeKind::Invalid); return false; }
         name+=oldName.substr(oldName.size()-4);
         if(name==oldName) return false;
-        if(!safeBrowserName(name) || isProtectedLicensePath(name) || foldBrowserName(name)=="recovery.rtf")
+        if(isProtectedLicensePath(name) || foldBrowserName(name)=="recovery.rtf")
+        { showNotice("Documento protegido",NoticeKind::Protected); return false; }
+        if(!safeBrowserName(name))
         { showNotice("Nombre de archivo no válido",NoticeKind::Invalid); return false; }
         const std::string destination=std::string(DOCUMENT_DIRECTORY)+"/"+name;
         if(access(destination.c_str(),F_OK)==0 || foldBrowserName(name)==foldBrowserName(oldName))
@@ -6251,7 +6268,7 @@ namespace
             if(path==RECOVERY_PATH?loadRecoverySnapshot():loadDocumentFromPath(path))
             {
                 removeRecoveryFiles(); browserReturnToEditor=true;
-                closeFileBrowser(); mainMenuNotice=false;
+                closeFileBrowser();
             }
         }
         else if(fileOperation==1)
@@ -6277,7 +6294,7 @@ namespace
                 if(it!=fileBrowserEntries.end()) selectBrowserEntry(static_cast<int>(it-fileBrowserEntries.begin()));
                 fileBrowserMessage="Documento renombrado";
             }
-            else if(!emptySaveNotice) reportFileError("No se pudo renombrar el documento",NoticeKind::WriteError);
+            else if(!noticeOpen) reportFileError("No se pudo renombrar el documento",NoticeKind::WriteError);
         }
         else if(fileOperation==3)
         {
@@ -6322,7 +6339,7 @@ namespace
             if(name.size()>4) saveStem=name.substr(0,name.size()-4);
         }
         savePanelOpen=true; savePanelFocus=0;
-        saveTextWarning=false; mainMenuNotice=false;
+        saveTextWarning=false;
         savePanelSlide.set(true,osGetTime(),240);
         menuTouchLatch=(hidKeysHeld()&KEY_TOUCH)!=0;
         return true;
@@ -6338,7 +6355,7 @@ namespace
         if(!saveStem.empty()) swkbdSetInitialText(&keyboardState,saveStem.c_str());
         const auto result=swkbdInputText(&keyboardState,input,sizeof(input));
         menuTouchLatch=(hidKeysHeld()&KEY_TOUCH)!=0; activeTouchKey=-1; nextRepeatTime=0;
-        if(result==SWKBD_BUTTON_CONFIRM) { saveStem=input; mainMenuNotice=false; }
+        if(result==SWKBD_BUTTON_CONFIRM) { saveStem=input;  }
     }
     void requestSaveConfirmation()
     {
@@ -6369,13 +6386,13 @@ namespace
         saveNameExists=access(path.c_str(),F_OK)==0;
         saveNameSelection=1;
         saveTextWarning=false; saveNameConfirmationOpen=true; saveNameJustOpened=true;
-        mainMenuNotice=false;
+
         confirmSlide.set(true,osGetTime(),240);
     }
     void cancelSavePanel()
     {
         savePanelOpen=false; savePanelSlide.set(false,osGetTime(),200);
-        saveStem.clear(); mainMenuNotice=false; exitAfterSave=false;
+        saveStem.clear();  exitAfterSave=false;
         menuTouchLatch=(hidKeysHeld()&KEY_TOUCH)!=0;
     }
     void activateSavePanel(int action)
@@ -6414,7 +6431,7 @@ namespace
         pendingSaveName.clear();
         saveNameJustOpened=false; saveNameExists=false;
         savePanelOpen=false; savePanelSlide.snap(false);
-        mainMenuOpen=true; mainMenuNotice=!saved;
+        mainMenuOpen=true;
         if(saved) { removeRecoveryFiles(); showClipboardFeedback(ClipboardFeedback::DocumentSaved); if(exitAfterSave) editorExitRequested=true; }
         exitAfterSave=false;
         menuTouchLatch=(hidKeysHeld()&KEY_TOUCH)!=0;
@@ -6438,20 +6455,20 @@ namespace
                 if(loadRecoverySnapshot())
                 {
                     mainMenuOpen=false;
-                    mainMenuNotice=false;
+
                 }
                 else
                 {
                     mainMenuOpen=true;
-                    mainMenuNotice=true;
-                    if(!emptySaveNotice) reportFileError("No se pudo recuperar el documento");
+
+                    if(!noticeOpen) reportFileError("No se pudo recuperar el documento");
                 }
             }
             else
             {
                 removeRecoveryFiles();
                 mainMenuOpen=true;
-                mainMenuNotice=false;
+
             }
         }
     }
@@ -7607,7 +7624,7 @@ namespace
                 {{{"Abrir Documento permite además duplicar, renombrar y eliminar documentos de la carpeta 3ds/Laura.",COLOR_CARBON,false,false,false}},
                  {{"Laura permite recuperar el contenido de un documento tras un cierre inesperado del programa.",COLOR_CARBON,false,false,false}}}
             }
-        
+
         }};
         static const std::array<ManualSectionContent,4> english={{
 
@@ -7644,7 +7661,7 @@ namespace
                 {{{"Open Document also allows you to duplicate, rename and delete documents in the 3ds/Laura folder.",COLOR_CARBON,false,false,false}},
                  {{"Laura allows you to recover the contents of a document after an unexpected shutdown of the program.",COLOR_CARBON,false,false,false}}}
             }
-        
+
         }};
         return mainMenuEnglish?english:spanish;
     }
@@ -8307,7 +8324,7 @@ namespace
             if(elapsed>=HALF_FADE)
             {
                 aboutOpen=false; manualFadeMode=0; mainMenuOpen=true;
-                mainMenuFadeActive=true; mainMenuFadeStart=now; mainMenuNotice=false;
+                mainMenuFadeActive=true; mainMenuFadeStart=now;
             }
         }
         drawAboutPage(alpha);
@@ -8356,7 +8373,7 @@ namespace
     }
     bool confirmationVisible()
     {
-        return emptySaveNotice || captureModalVisible() || saveNameConfirmationOpen || fileOpenConfirmationOpen || confirmationAction!=0;
+        return noticeOpen || captureModalVisible() || saveNameConfirmationOpen || fileOpenConfirmationOpen || confirmationAction!=0;
     }
     void drawCaptureConfirmation()
     {
@@ -8409,7 +8426,7 @@ namespace
             drawRaisedButton(105,143,110,35,mainMenuEnglish?"OK":"Aceptar",COLOR_LAURA,COLOR_BLANCO,0.50f,0.995f);
         }
     }
-    void drawEmptySaveNotice()
+    void drawNotice()
     {
         C2D_DrawRectSolid(0,0,0.9995f,320,240,theme().paper);
         drawMenuBanner(uiText("AVISO"),0,32,0.82f,0.99972f,false,true);
@@ -8435,7 +8452,7 @@ namespace
 
     void syncConfirmationSlide(u64 now)
     {
-        if(emptySaveNotice) return;
+        if(noticeOpen) return;
         if(confirmationVisible() && pendingConfirmationChoice==-2 && confirmSlide.to==0.0f)
             confirmSlide.set(true,now,240);
         else if(!confirmationVisible() && pendingConfirmationChoice==-2)
@@ -8532,7 +8549,7 @@ namespace
         if(confirmRight>0 && confirmationVisible())
         {
             clipBottomRegion(0,0,confirmRight,240);
-            drawSlidingPanel(emptySaveNotice?drawEmptySaveNotice:captureModalVisible()?drawCaptureConfirmation:saveNameConfirmationOpen?drawSaveNameConfirmation:
+            drawSlidingPanel(noticeOpen?drawNotice:captureModalVisible()?drawCaptureConfirmation:saveNameConfirmationOpen?drawSaveNameConfirmation:
                 fileOpenConfirmationOpen?drawFileOpenConfirmation:drawConfirmationDialog,
                 confirmRight-320,0);
         }
@@ -8552,7 +8569,7 @@ namespace
         {
             if(manualEntrySlide.to==0.0f)
             {
-                manualOpen=false; mainMenuOpen=true; mainMenuNotice=false;
+                manualOpen=false; mainMenuOpen=true;
                 startSlide.snap(true); mainMenuFadeActive=false;
                 manualProgress=0.0f;
             }
@@ -8840,18 +8857,18 @@ namespace
             confirmationAction=selected==0 ? 1 : 3;
             confirmationSelection=(selected==7 && documentModified)?2:1;
             confirmationTouchArmed=-1;
-            mainMenuNotice=false;
+
         }
         else if(selected==2)
         {
             if(currentFilePath.empty()) beginSaveAs(false);
             else if(saveDocumentToPath(currentFilePath))
             {
-                mainMenuNotice=false;
+
                 removeRecoveryFiles();
                 showClipboardFeedback(ClipboardFeedback::DocumentSaved);
             }
-            else mainMenuNotice=true;
+
         }
         else if(selected==3)
         {
@@ -8864,13 +8881,13 @@ namespace
             manualEntrySlide.set(true,osGetTime(),240);
             mainMenuFadeActive=false;
             mainMenuOpen=false;
-            mainMenuNotice=false;
+
             activeTouchKey=-1;
             nextRepeatTime=0;
         }
         else if(selected==5)
         {
-            mainMenuNotice=false;
+
             setSettingsOpen(true);
         }
         else if(selected==6)
@@ -8878,11 +8895,11 @@ namespace
             aboutOpen=true;
             aboutPage=0; aboutPageSlide.active=false;
             aboutPageActionSelection=1; manualFadeMode=1; manualFadeStart=osGetTime();
-            mainMenuOpen=false; mainMenuNotice=false;
+            mainMenuOpen=false;
             activeTouchKey=-1; nextRepeatTime=0;
         }
         else
-            mainMenuNotice=true;
+            showNotice("Accion no disponible");
     }
 
     void activateKeyboardKey(int key,bool shift,bool alt)
@@ -8909,7 +8926,7 @@ namespace
                 mainMenuSelection=selected;
                 activateMainMenuAction(selected);
             }
-            else { mainMenuSelection=selected; mainMenuTouchArmed=selected; mainMenuNotice=false; }
+            else { mainMenuSelection=selected; mainMenuTouchArmed=selected;  }
             return;
         }
         if(mainMenuOpen && key==310)
@@ -8917,7 +8934,7 @@ namespace
             if(fileBrowserOpen) { closeFileBrowser(); return; }
             setStartMenu(false);
             mainMenuTouchArmed=-1;
-            mainMenuNotice=false;
+
             return;
         }
         if(searchReplaceOpen && key>=320 && key<=328)
@@ -9412,7 +9429,7 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
         std::fclose(savedTheme);
         darkMode=std::string(value,n)=="DARK";
     }
-    mainMenuNotice=false;
+
     confirmationAction=0;
     confirmationSelection=1;
     confirmationTouchArmed=-1;
@@ -9434,7 +9451,7 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
     resetManualNavigation();
     aboutPageSlide.active=false;
     saveNameConfirmationOpen=false;
-    emptySaveNotice=false; emptySaveNoticeStart=0; noticeMessage.clear();
+    noticeOpen=false; noticeStart=0; noticeMessage.clear();
     sdMissing=false; lastSdProbe=lastSdPulse=0; automaticSaveInProgress=false;
     saveNameJustOpened=false;
     pendingSaveName.clear();
@@ -9489,24 +9506,24 @@ void Editor_Run()
         const u64 now=osGetTime();
         pollSdCard(now);
 
-        if((pressed&KEY_START) && (held&KEY_L) && !emptySaveNotice)
+        if((pressed&KEY_START) && (held&KEY_L) && !noticeOpen)
         {
             if(captureAllowed(now)) takeDocumentCapture();
             else showClipboardFeedback(ClipboardFeedback::CameraDenied);
             drawEditor(shift,alt); continue;
         }
 
-        if(emptySaveNotice)
+        if(noticeOpen)
         {
-            const u64 elapsed=now-emptySaveNoticeStart;
-            if(elapsed>=EMPTY_SAVE_NOTICE_MS)
+            const u64 elapsed=now-noticeStart;
+            if(elapsed>=NOTICE_DURATION_MS)
             {
-                emptySaveNotice=false;
+                noticeOpen=false;
                 noticeMessage.clear();
                 confirmSlide.snap(false);
             }
-            else if(elapsed>=EMPTY_SAVE_NOTICE_MS-EMPTY_SAVE_SLIDE_OUT_MS && confirmSlide.to!=0.0f)
-                confirmSlide.set(false,now,EMPTY_SAVE_SLIDE_OUT_MS);
+            else if(elapsed>=NOTICE_DURATION_MS-NOTICE_SLIDE_OUT_MS && confirmSlide.to!=0.0f)
+                confirmSlide.set(false,now,NOTICE_SLIDE_OUT_MS);
             drawEditor(shift,alt); continue;
         }
 
@@ -9536,7 +9553,7 @@ void Editor_Run()
                         {
                             removeRecoveryFiles(); showClipboardFeedback(ClipboardFeedback::DocumentSaved); editorExitRequested=true;
                         }
-                        else mainMenuNotice=true;
+
                     }
                     else if(choice==1) editorExitRequested=true;
                 }
@@ -9545,7 +9562,7 @@ void Editor_Run()
                     confirmationSelection=choice;
                     performConfirmedAction(action);
                 }
-                else if(choice<0) mainMenuNotice=false;
+
             }
             suppressBUndoUntilRelease=(held&KEY_B)!=0;
             menuTouchLatch=(held&KEY_TOUCH)!=0;
@@ -9875,14 +9892,14 @@ void Editor_Run()
             {
                 setStartMenu(false);
                 mainMenuTouchArmed=-1;
-                mainMenuNotice=false;
+
             }
             else if(!mainMenuOpen && !searchReplaceOpen)
             {
                 // El menú de formato permanece abierto detrás del menú de inicio.
                 setStartMenu(true);
                 mainMenuTouchArmed=-1;
-                mainMenuNotice=false;
+
             }
             activeTouchKey=-1;
             nextRepeatTime=0;
@@ -9906,7 +9923,7 @@ void Editor_Run()
                 setStartMenu(false);
                 mainMenuTouchArmed=-1;
             }
-            mainMenuNotice=false;
+
             closedMenuWithB=true;
             suppressBUndoUntilRelease=true;
             activeTouchKey=-1;
@@ -10065,7 +10082,7 @@ void Editor_Run()
                     else if(keys&KEY_DOWN) mainMenuSelection=(mainMenuSelection+2)%8;
                     else if(keys&(KEY_LEFT|KEY_RIGHT)) mainMenuSelection^=1;
                     mainMenuTouchArmed=-1;
-                    mainMenuNotice=false;
+
                 };
                 if(pressed&directions)
                 {
@@ -10096,7 +10113,7 @@ void Editor_Run()
             drawEditor(false,false);
             continue;
         }
-        if(saveNameConfirmationOpen || emptySaveNotice)
+        if(saveNameConfirmationOpen || noticeOpen)
         {
             saveNameJustOpened=false;
             drawEditor(false,false); continue;
