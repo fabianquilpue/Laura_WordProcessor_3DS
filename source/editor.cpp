@@ -7256,18 +7256,23 @@ namespace
                 drawInterfaceBold(mainMenuEnglish?"Document saved.":"Documento guardado.",x+10,y+73,w-20,70,0.84f,ink,0.985f,true);
                 return;
             }
-            drawInterfaceBold(pendingSaveName.c_str(),x+9,y+48,w-18,33,0.78f,ink,0.985f,true);
+            const bool overwriting=!saveTextWarning && saveNameConfirmed && saveNameExists && !saveOverwriteConfirmed;
+            if(!overwriting)
+                drawInterfaceBold(pendingSaveName.c_str(),x+9,y+48,w-18,33,0.78f,ink,0.985f,true);
             if(saveTextWarning)
             {
                 drawInterfaceBold(mainMenuEnglish?"The saved document will contain":"El documento guardado sólo",x+9,y+85,w-18,44,0.56f,ink,0.985f,true,
                                   mainMenuEnglish?"only the text and lose its formatting.":"contendrá el texto y perderá su formato.");
                 drawInterfaceBold(mainMenuEnglish?"Do you want to continue?":"¿Quieres continuar?",x+9,y+132,w-18,24,0.61f,ink,0.985f,true);
             }
-            else if(saveNameConfirmed && saveNameExists && !saveOverwriteConfirmed)
+            else if(overwriting)
             {
-                drawInterfaceBold(mainMenuEnglish?"A file with this name already exists.":"Ya existe un archivo con este nombre.",x+9,y+85,w-18,25,0.55f,ink,0.985f,true);
-                drawInterfaceBold(mainMenuEnglish?"Its previous contents will be replaced.":"Su contenido anterior será reemplazado.",x+9,y+112,w-18,25,0.55f,ink,0.985f,true);
-                drawInterfaceBold(mainMenuEnglish?"Is this correct?":"¿Está correcto?",x+9,y+137,w-18,20,0.57f,ink,0.985f,true);
+                drawInterfaceBold(mainMenuEnglish?"A file with this name":"Ya existe un archivo",
+                    x+12,y+48,w-24,49,0.78f,ink,0.985f,true,
+                    mainMenuEnglish?"already exists.":"con este nombre.");
+                drawInterfaceBold(mainMenuEnglish?"Its previous contents":"Su contenido anterior",
+                    x+12,y+104,w-24,49,0.78f,ink,0.985f,true,
+                    mainMenuEnglish?"will be replaced.":"será reemplazado.");
             }
             else drawInterfaceBold(mainMenuEnglish?"Is this correct?":"¿Está correcto?",x+9,y+100,w-18,34,0.75f,ink,0.985f,true);
         }
@@ -7578,7 +7583,7 @@ namespace
         }
         return -1;
     }
-    void drawSettingsIcon(int index,float x,float y,u32 ink,u32 face,float scale=1.0f)
+    void drawSettingsIcon(int index,float x,float y,u32 ink,float scale=1.0f)
     {
         constexpr float z=0.92f;
         const auto line=[&](float ax,float ay,float bx,float by,float thick=1.7f)
@@ -7602,8 +7607,28 @@ namespace
             }
             else
             {
-                C2D_DrawCircleSolid(x+11*scale,y+12*scale,z,10.5f*scale,ink);
-                C2D_DrawCircleSolid(x+17*scale,y+7*scale,z+0.001f,9.0f*scale,face);
+                // Draw only the crescent: subtract the inner disk geometrically.
+                // The button's gradient and focus color remain untouched.
+                const float outerX=x+11*scale,outerY=y+12*scale,outerR=10.5f*scale;
+                const float innerX=x+17*scale,innerY=y+7*scale,innerR=9.0f*scale;
+                for(int row=static_cast<int>(std::floor(outerY-outerR));
+                    row<static_cast<int>(std::ceil(outerY+outerR));++row)
+                {
+                    const float dy=row+0.5f-outerY;
+                    if(std::fabs(dy)>=outerR) continue;
+                    const float half=std::sqrt(outerR*outerR-dy*dy);
+                    const float left=outerX-half,right=outerX+half;
+                    const float cutDy=row+0.5f-innerY;
+                    if(std::fabs(cutDy)>=innerR)
+                        C2D_DrawRectSolid(left,row,z,right-left,1,ink);
+                    else
+                    {
+                        const float cutHalf=std::sqrt(innerR*innerR-cutDy*cutDy);
+                        const float a=std::min(right,innerX-cutHalf),b=std::max(left,innerX+cutHalf);
+                        if(a>left) C2D_DrawRectSolid(left,row,z,a-left,1,ink);
+                        if(right>b) C2D_DrawRectSolid(b,row,z,right-b,1,ink);
+                    }
+                }
             }
         }
         else if(index==2)
@@ -7635,9 +7660,8 @@ namespace
         {
             const auto r=settingsButtonRect(i);
             const bool focused=settingsFocus==i;
-            const u32 face=focused?actionFocusFace():theme().key;
             drawStartTile(r,focused);
-            drawSettingsIcon(i,r.x+9,r.y+(r.height-32.4f)*0.5f,themed(COLOR_LAURA,theme().hint),face,1.35f);
+            drawSettingsIcon(i,r.x+9,r.y+(r.height-32.4f)*0.5f,themed(COLOR_LAURA,theme().hint),1.35f);
             C2D_DrawRectSolid(r.x+49,r.y+14,0.90f,1,r.height-28,theme().infoBorder);
             drawInterfaceBold(first[i],r.x+54,r.y+2,r.width-58,r.height-4,0.73f,theme().ink,0.92f,true,second[i]);
         }
@@ -8702,48 +8726,10 @@ namespace
         C2D_TargetClear(bottomScreen,theme().canvas);
         C2D_SceneBegin(bottomScreen);
         const int targetPage=aboutPage,targetFocus=aboutPageActionSelection;
-        if(!aboutPageSlide.moving(now))
-        {
-            aboutPageSlide.active=false;
-            drawAboutPanel(targetPage,targetFocus);
-        }
-        else
-        {
-            const float t=aboutPageSlide.progress(now);
-            const bool forward=aboutPageSlide.direction>0;
-            const int edge=std::max(0,std::min(320,static_cast<int>(std::round(320.0f*(forward?1.0f-t:t)))));
-            // Fixed chrome; the paper content alone turns.
-            clipBottomRegion(0,0,320,35); drawAboutPanel(targetPage,targetFocus);
-            clipBottomRegion(0,204,320,240); drawAboutPanel(targetPage,targetFocus);
-            if(edge>0)
-            {
-                clipBottomRegion(0,35,edge,204);
-                drawAboutPanel(forward?aboutPreviousPage:targetPage,forward?aboutPreviousFocus:targetFocus);
-            }
-            if(edge<320)
-            {
-                clipBottomRegion(edge,35,320,204);
-                drawAboutPanel(forward?targetPage:aboutPreviousPage,forward?targetFocus:aboutPreviousFocus);
-            }
-            clearBottomClip();
-            const int curl=static_cast<int>(std::round(42.0f*std::sin(t*3.14159265f)));
-            for(int row=35;row<204;row+=3)
-            {
-                const float bend=std::sin((row-35)*3.14159265f/169.0f);
-                const int span=static_cast<int>(curl*(0.55f+0.45f*bend));
-                for(int k=0;k<5;++k)
-                {
-                    const float a=k/5.0f,b=(k+1)/5.0f;
-                    const float x=forward?edge-span*b:edge+span*a;
-                    const float left=std::max(0.0f,x),right=std::min(320.0f,x+span*(b-a));
-                    if(right>left) C2D_DrawRectSolid(left,row,0.99f,right-left,std::min(3,204-row),
-                        blendRgb(theme().paper,themed(C2D_Color32(170,165,151,255),C2D_Color32(80,80,75,255)),0.65f*std::sin(a*3.14159265f)));
-                }
-            }
-            const float shadow=static_cast<float>(curl)*0.22f;
-            if(shadow>0) C2D_DrawRectSolid(forward?edge:std::max(0.0f,edge-shadow),35,0.991f,
-                std::min(shadow,forward?320.0f-edge:static_cast<float>(edge)),169,C2D_Color32(0,0,0,45));
-        }
+        drawPageSlide(aboutPageSlide,now,
+            [](){drawAboutPanel(aboutPreviousPage,aboutPreviousFocus);},
+            [targetPage,targetFocus](){drawAboutPanel(targetPage,targetFocus);});
+        // Rendering the outgoing page updates pagination state; retain the target.
         aboutPage=std::max(0,std::min(targetPage,aboutTotalPages-1));
         aboutPageActionSelection=normalizePageFocus(aboutPage,aboutTotalPages,targetFocus);
     }
