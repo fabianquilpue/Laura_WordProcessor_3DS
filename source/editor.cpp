@@ -3266,9 +3266,9 @@ namespace
                           float scale,float depth=0.70f,bool confirmation=false,bool legacy=false)
     {
         const bool red=(faceColor&0xffu)>((faceColor>>8)&0xffu);
-        const u32 edge=confirmation?(red?C2D_Color32(102,57,57,255):C2D_Color32(53,77,56,255)):
+        const u32 edge=confirmation?(red?C2D_Color32(102,57,57,255):C2D_Color32(42,58,27,255)):
             themed(C2D_Color32(58,68,58,255),C2D_Color32(23,25,22,255));
-        const u32 lower=confirmation?(red?C2D_Color32(135,59,59,255):C2D_Color32(53,99,64,255)):
+        const u32 lower=confirmation?(red?C2D_Color32(135,59,59,255):C2D_Color32(54,72,35,255)):
             themed(C2D_Color32(75,83,72,255),C2D_Color32(38,40,36,255));
         // Same integrated bevel as Cancel/Save, with color-matched edges.
         // Give confirmation layers sufficient separation while remaining above their modal.
@@ -6447,7 +6447,7 @@ namespace
         if(warning[0]) drawCenteredText(warning,160,96,std::min(0.46f,290.0f/std::max(1.0f,measureTextWidthAtScale(warning,0.46f))),theme().ink,0.9999f);
         }
         const float yesX=57.0f,noX=191.0f,buttonY=fileOperation==4?162.0f:142.5f;
-        const u32 yesColor=fileOpenConfirmationSelection==0?C2D_Color32(70+glow/5,150+glow/3,91+glow/4,255):C2D_Color32(78,145,94,255);
+        const u32 yesColor=fileOpenConfirmationSelection==0?C2D_Color32(83+glow/8,107+glow/8,54+glow/8,255):COLOR_LAURA;
         const u32 noColor=fileOpenConfirmationSelection==1?C2D_Color32(190+glow/4,68+glow/6,68+glow/6,255):C2D_Color32(190,82,82,255);
         drawRaisedButton(yesX,buttonY,72.0f,35.0f,uiText("Sí"),yesColor,COLOR_BLANCO,0.50f,0.99982f,true);
         drawRaisedButton(noX,buttonY,72.0f,35.0f,uiText("No"),noColor,COLOR_BLANCO,0.50f,0.99982f,true);
@@ -6994,8 +6994,8 @@ namespace
 
         const float yesX=57.0f, noX=191.0f, optionY=142.5f;
         const u32 yesFill=confirmationSelection==0
-            ? C2D_Color32(70+glow/5,150+glow/3,91+glow/4,255)
-            : C2D_Color32(78,145,94,255);
+            ? C2D_Color32(83+glow/8,107+glow/8,54+glow/8,255)
+            : COLOR_LAURA;
         const u32 noFill=confirmationSelection==1
             ? C2D_Color32(190+glow/4,68+glow/6,68+glow/6,255)
             : C2D_Color32(190,82,82,255);
@@ -8037,7 +8037,7 @@ namespace
         }
         else drawCenteredText(mainMenuEnglish?"Is this correct?":"¿Está correcto?",160,100,0.48f,theme().ink,0.99f);
         const float yesX=57.0f,noX=191.0f,buttonY=142.5f;
-        const u32 yesColor=saveNameSelection==0?C2D_Color32(70+glow/5,150+glow/3,91+glow/4,255):C2D_Color32(78,145,94,255);
+        const u32 yesColor=saveNameSelection==0?C2D_Color32(83+glow/8,107+glow/8,54+glow/8,255):COLOR_LAURA;
         const u32 noColor=saveNameSelection==1?C2D_Color32(190+glow/4,68+glow/6,68+glow/6,255):C2D_Color32(190,82,82,255);
         drawRaisedButton(yesX,buttonY,72.0f,35.0f,uiText("Sí"),yesColor,COLOR_BLANCO,0.50f,0.995f,true);
         drawRaisedButton(noX,buttonY,72.0f,35.0f,uiText("No"),noColor,COLOR_BLANCO,0.50f,0.995f,true);
@@ -8314,7 +8314,7 @@ namespace
             const float pulse=0.5f+0.5f*std::sin(static_cast<float>(osGetTime()%1200)*6.2831853f/1200.0f);
             const u8 glow=static_cast<u8>(35.0f+70.0f*pulse);
             const float x=captureSelection==0?57.0f:191.0f;
-            const u32 yes=captureSelection==0?C2D_Color32(70+glow/5,150+glow/3,91+glow/4,255):C2D_Color32(78,145,94,255);
+            const u32 yes=captureSelection==0?C2D_Color32(83+glow/8,107+glow/8,54+glow/8,255):COLOR_LAURA;
             const u32 no=captureSelection==1?C2D_Color32(190+glow/4,68+glow/6,68+glow/6,255):C2D_Color32(190,82,82,255);
             drawRaisedButton(57,142.5f,72,35,uiText("Sí"),yes,COLOR_BLANCO,0.50f,0.995f,true);
             drawRaisedButton(191,142.5f,72,35,uiText("No"),no,COLOR_BLANCO,0.50f,0.995f,true);
@@ -8351,7 +8351,7 @@ namespace
             drawCenteredText(line1,160,60,0.48f,theme().ink,0.99f);
             drawCenteredText(line2,160,83,0.48f,theme().ink,0.99f);
             if(line3[0])drawCenteredText(line3,160,106,0.48f,theme().ink,0.99f);
-            drawRaisedButton(105,143,110,35,mainMenuEnglish?"OK":"Aceptar",C2D_Color32(78,145,94,255),COLOR_BLANCO,0.50f,0.995f);
+            drawRaisedButton(105,143,110,35,mainMenuEnglish?"OK":"Aceptar",COLOR_LAURA,COLOR_BLANCO,0.50f,0.995f);
         }
     }
     void drawEmptySaveNotice()
