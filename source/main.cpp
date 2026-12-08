@@ -386,8 +386,8 @@ int main(int argc, char* argv[])
         // Editor_Init already resolves first-install defaults and the persisted language.
         const bool english=Editor_IsEnglish();
         prepareText(&subtitleText,english?
-            "Minimalist word processor for the Nintendo 3DS":
-            "Procesador de texto minimalista para Nintendo 3DS");
+            "Word processor for Nintendo 3DS":
+            "Procesador de textos para Nintendo 3DS");
         prepareText(&instructionText,english?"Touch to continue":"Toca para continuar");
         float subtitleWidth=0.0f;
         C2D_TextGetDimensions(&subtitleText,welcomeSubtitleScale,welcomeSubtitleScale,&subtitleWidth,nullptr);
