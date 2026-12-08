@@ -164,7 +164,7 @@ endif
 .PHONY: all clean
 
 all: $(BUILD) $(GFXBUILD) $(DEPSDIR) \
-     $(ROMFS)/splash.t3x \
+     $(ROMFS)/splash.t3x $(ROMFS)/about_audio.pcm \
      $(ROMFS)/diagram_es.t3x \
      $(ROMFS)/diagram_en.t3x \
      $(ROMFS)/manual_controls_es.t3x \
@@ -192,6 +192,10 @@ endif
 # --------------------------------------------------
 # Conversion del splash original
 # --------------------------------------------------
+
+$(ROMFS)/about_audio.pcm: assets/banner.bin tools/extract_about_audio.py
+	@echo "Extrayendo sonido original del banner..."
+	@python3 tools/extract_about_audio.py $< $@
 
 $(ROMFS)/splash.t3x: assets/splash.png
 	@echo "Convirtiendo splash original a formato T3X..."
@@ -283,7 +287,7 @@ clean:
 	@echo "Limpiando compilacion..."
 	@rm -fr $(BUILD) $(TARGET).3dsx \
 	        $(TARGET).smdh $(TARGET).elf \
-	        $(ROMFS)/splash.t3x $(ROMFS)/close_red.t3x \
+	        $(ROMFS)/splash.t3x $(ROMFS)/close_red.t3x $(ROMFS)/about_audio.pcm \
 	        $(ROMFS)/diagram_es.t3x $(ROMFS)/diagram_es_resized.png \
 	        $(ROMFS)/diagram_en.t3x $(ROMFS)/diagram_en_resized.png \
 	        $(ROMFS)/manual_controls_es.t3x $(ROMFS)/manual_controls_en.t3x \

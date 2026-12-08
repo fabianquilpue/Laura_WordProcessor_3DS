@@ -392,7 +392,7 @@ namespace
         int direction=1;
         u64 start=0;
         bool active=false;
-        static constexpr u64 duration=240;
+        u64 duration=240;
         void begin(int dir,u64 now) { direction=dir; start=now; active=true; }
         float progress(u64 now) const
         {
@@ -402,6 +402,17 @@ namespace
         bool moving(u64 now) const { return active && now-start<duration; }
     };
     PageSlide manualPageSlide,aboutPageSlide;
+    constexpr u32 ABOUT_AUDIO_RATE=44100,ABOUT_AUDIO_SAMPLES=130095;
+    constexpr u64 ABOUT_VISUAL_DELAY_MS=25,ABOUT_RETURN_MS=2390;
+    constexpr u64 ABOUT_REVEAL_MS=400;
+    constexpr u64 ABOUT_KEY_MS[]={533,845,975,1204,1417};
+    u64 aboutIntroStart=0,aboutIntroElapsed=0;
+    bool aboutAudioReady=false,aboutAudioAttempted=false,aboutAudioPlaying=false;
+    s16* aboutAudioPCM=nullptr;
+    ndspWaveBuf aboutAudioWave{};
+    C3D_Tex aboutTurnTexture{};
+    C3D_RenderTarget* aboutTurnTarget=nullptr;
+    bool aboutTurnCaptured=false;
     bool manualNavigationHintVisible=true;
     int manualDiagramTarget=-1,manualDiagramPrevious=-1;
     float manualPreviousHighlightOpacity=0;
@@ -8566,9 +8577,74 @@ namespace
         }
     }
 
-    void drawAboutCentered(const std::string& text,float center,float y,float scale)
+    void stopAboutAudio()
     {
-        TextStyle style; style.family=FONT_SPECIAL; style.color=theme().ink;
+        if(aboutAudioReady) ndspChnWaveBufClear(0);
+        aboutAudioPlaying=false;
+    }
+    void beginAboutIntro(u64 now)
+    {
+        stopAboutAudio();
+        if(!aboutAudioAttempted)
+        {
+            aboutAudioAttempted=true;
+            constexpr std::size_t bytes=ABOUT_AUDIO_SAMPLES*2u*sizeof(s16);
+            FILE* file=std::fopen("romfs:/about_audio.pcm","rb");
+            if(file)
+            {
+                aboutAudioPCM=static_cast<s16*>(linearAlloc(bytes));
+                const bool loaded=aboutAudioPCM && std::fread(aboutAudioPCM,1,bytes,file)==bytes && std::fgetc(file)==EOF;
+                std::fclose(file);
+                if(loaded && R_SUCCEEDED(ndspInit()))
+                {
+                    aboutAudioReady=true;
+                    DSP_FlushDataCache(aboutAudioPCM,bytes);
+                    ndspChnReset(0);
+                    ndspChnSetInterp(0,NDSP_INTERP_LINEAR);
+                    ndspChnSetRate(0,ABOUT_AUDIO_RATE);
+                    ndspChnSetFormat(0,NDSP_FORMAT_STEREO_PCM16);
+                    float mix[12]={1.0f,1.0f};
+                    ndspChnSetMix(0,mix);
+                }
+                else if(aboutAudioPCM) { linearFree(aboutAudioPCM); aboutAudioPCM=nullptr; }
+            }
+        }
+        aboutIntroStart=osGetTime();
+        aboutIntroElapsed=0;
+        if(aboutAudioReady)
+        {
+            aboutAudioWave={};
+            aboutAudioWave.data_pcm16=aboutAudioPCM;
+            aboutAudioWave.nsamples=ABOUT_AUDIO_SAMPLES;
+            aboutAudioWave.looping=false;
+            ndspChnWaveBufAdd(0,&aboutAudioWave);
+            aboutAudioPlaying=true;
+        }
+        (void)now;
+    }
+    u64 aboutIntroTime(u64 now)
+    {
+        if(!aboutIntroStart) return 3000;
+        const u64 wall=now>=aboutIntroStart?now-aboutIntroStart:0;
+        u64 elapsed=wall;
+        if(aboutAudioPlaying)
+        {
+            if(aboutAudioWave.status==NDSP_WBUF_PLAYING)
+                elapsed=static_cast<u64>(ndspChnGetSamplePos(0))*1000u/ABOUT_AUDIO_RATE;
+            else if(aboutAudioWave.status==NDSP_WBUF_DONE)
+            {
+                aboutAudioPlaying=false;
+                elapsed=std::max<u64>(wall,ABOUT_RETURN_MS+ABOUT_VISUAL_DELAY_MS+ABOUT_REVEAL_MS);
+            }
+            else if(wall<250) elapsed=0;
+        }
+        // The DSP clock is authoritative during playback; never rewind the visual.
+        aboutIntroElapsed=std::max(aboutIntroElapsed,elapsed);
+        return aboutIntroElapsed;
+    }
+    void drawAboutCentered(const std::string& text,float center,float y,float scale,u8 alpha=255)
+    {
+        TextStyle style; style.family=FONT_SPECIAL; style.color=withAlpha(theme().ink,alpha);
         const float width=aboutTextWidth(text,style,scale);
         scale*=std::min(1.0f,376.0f/std::max(1.0f,width));
         const auto metrics=documentGlyphMetrics(style,"M",scale);
@@ -8642,7 +8718,7 @@ namespace
             drawAboutText(lines[line.index].text,left,line.baseline,scale,style);
     }
 
-    void drawAboutTop()
+    void drawAboutTop(u64 now)
     {
         C2D_DrawRectSolid(0,0,0.10f,400,240,theme().canvas);
         if(aboutLogoSheet)
@@ -8659,8 +8735,28 @@ namespace
                 C2D_DrawImageAt(logo,(400.0f-width)/2.0f,28.0f,0.80f,nullptr,scale,scale);
             }
         }
-        drawAboutCentered("Laura v1.0",200.0f,118.0f,1.02f);
-        drawAboutCentered(mainMenuEnglish?"Word processor for Nintendo 3DS.":"Procesador de textos para Nintendo 3DS",200.0f,177.0f,0.58f);
+        const u64 elapsed=aboutIntroTime(now);
+        TextStyle style; style.family=FONT_SPECIAL; style.color=theme().ink;
+        constexpr float titleScale=1.02f;
+        const float fullWidth=aboutTextWidth("Laura v1.0",style,titleScale);
+        const float scale=titleScale*std::min(1.0f,376.0f/std::max(1.0f,fullWidth));
+        const float left=200.0f-aboutTextWidth("Laura v1.0",style,scale)*0.5f;
+        const float baseline=118.0f+documentGlyphMetrics(style,"M",scale).ascent;
+        std::size_t letters=0;
+        for(u64 attack:ABOUT_KEY_MS)
+            if(elapsed>=attack+ABOUT_VISUAL_DELAY_MS) ++letters;
+        if(letters) drawAboutText(std::string("Laura",letters),left,baseline,scale,style);
+        const u64 revealStart=ABOUT_RETURN_MS+ABOUT_VISUAL_DELAY_MS;
+        if(elapsed>=revealStart)
+        {
+            const float t=std::min(1.0f,static_cast<float>(elapsed-revealStart)/ABOUT_REVEAL_MS);
+            const float ease=t*t*(3.0f-2.0f*t);
+            const float versionX=left+aboutTextWidth("Laura ",style,scale);
+            // Version stays fully opaque and slides from beyond the right edge.
+            drawAboutText("v1.0",versionX+(400.0f-versionX)*(1.0f-ease),baseline,scale,style);
+            drawAboutCentered(mainMenuEnglish?"Word processor for Nintendo 3DS.":"Procesador de textos para Nintendo 3DS",
+                200.0f,177.0f,0.58f,static_cast<u8>(255.0f*ease));
+        }
     }
 
     void drawAboutPanel(int page,int focus)
@@ -8717,19 +8813,116 @@ namespace
         }
     }
 
+    bool ensureAboutTurnTexture()
+    {
+        if(aboutTurnTarget) return true;
+        if(!C3D_TexInitVRAM(&aboutTurnTexture,512,256,GPU_RGBA8)) return false;
+        C3D_TexSetFilter(&aboutTurnTexture,GPU_LINEAR,GPU_LINEAR);
+        C3D_TexSetWrap(&aboutTurnTexture,GPU_CLAMP_TO_EDGE,GPU_CLAMP_TO_EDGE);
+        aboutTurnTarget=C3D_RenderTargetCreateFromTex(&aboutTurnTexture,GPU_TEXFACE_2D,0,GPU_RB_DEPTH16);
+        if(!aboutTurnTarget) { C3D_TexDelete(&aboutTurnTexture); return false; }
+        return true;
+    }
+    void captureAboutTurn(int targetPage,int targetFocus)
+    {
+        clearBottomClip();
+        C2D_TargetClear(aboutTurnTarget,theme().paper);
+        C2D_SceneBegin(aboutTurnTarget);
+        drawAboutPanel(aboutPreviousPage,aboutPreviousFocus);
+        C2D_Flush();
+        aboutPage=targetPage; aboutPageActionSelection=targetFocus;
+        aboutTurnCaptured=true;
+    }
+    void drawAboutPaperStrip(float sourceLeft,float sourceRight,float destLeft,float destRight,
+                             float inset,float shade,bool forward)
+    {
+        constexpr float top=35,bottom=204,height=bottom-top;
+        if(sourceRight<=sourceLeft || destRight<=destLeft) return;
+        if(!forward)
+        {
+            const float sl=320-sourceRight,sr=320-sourceLeft;
+            const float dl=320-destRight,dr=320-destLeft;
+            sourceLeft=sl; sourceRight=sr; destLeft=dl; destRight=dr;
+        }
+        Tex3DS_SubTexture region{};
+        region.width=static_cast<u16>(std::max(1.0f,std::ceil(sourceRight-sourceLeft)));
+        region.height=static_cast<u16>(height);
+        region.left=sourceLeft/512.0f; region.right=sourceRight/512.0f;
+        region.top=1.0f-top/256.0f; region.bottom=1.0f-bottom/256.0f;
+        C2D_Image image{&aboutTurnTexture,&region};
+        C2D_ImageTint tint;
+        C2D_PlainImageTint(&tint,C2D_Color32(26,24,20,255),shade);
+        C2D_DrawImageAt(image,destLeft,top+inset,0.94f,&tint,
+            (destRight-destLeft)/region.width,(height-2*inset)/height);
+    }
+    void drawAboutTurn(float t,bool forward)
+    {
+        constexpr float pi=3.14159265f,top=35,bottom=204;
+        const float fold=320.0f*(1.0f-t);
+        const float band=std::min(320.0f-fold,72.0f*std::sin(pi*t));
+        const float tip=fold+band*0.60f;
+        const float shadow=std::min(28.0f,band*0.50f);
+        // Shadow lies on the newly revealed page, not over the outgoing text.
+        for(int i=0;i<12;++i)
+        {
+            const float a=tip+shadow*i/12.0f,b=std::min(320.0f,tip+shadow*(i+1)/12.0f);
+            if(b>a)
+                C2D_DrawRectSolid(forward?a:320-b,top,0.91f,b-a,bottom-top,
+                    C2D_Color32(0,0,0,static_cast<u8>(90.0f*(1.0f-i/12.0f))));
+        }
+        drawAboutPaperStrip(0,fold,0,fold,0,0,forward);
+        // Each texture strip carries the actual printed glyphs around the bend.
+        constexpr int strips=24;
+        for(int i=0;i<strips;++i)
+        {
+            const float a=static_cast<float>(i)/strips,b=static_cast<float>(i+1)/strips;
+            const float left=fold+band*0.60f*std::sin(a*pi*0.5f);
+            const float right=fold+band*0.60f*std::sin(b*pi*0.5f);
+            const float inset=std::min(8.0f,band*0.10f)*a*a;
+            drawAboutPaperStrip(fold+band*a,fold+band*b,left,right,inset,0.30f*a,forward);
+        }
+        // The unprinted reverse of the folded sheet curves back toward its crease.
+        // A tapered back, shaded with vertex colors, follows the same moving tip.
+        if(band>0.5f)
+        {
+            const auto xx=[&](float v){return forward?v:320.0f-v;};
+            const float back=std::max(0.0f,tip-band*0.44f);
+            const u32 pale=blendRgb(theme().paper,theme().ink,0.08f);
+            const u32 edge=blendRgb(theme().paper,theme().ink,0.32f);
+            const float inset=std::min(8.0f,band*0.10f);
+            C2D_DrawTriangle(xx(tip),top+inset,edge,xx(tip),bottom-inset,edge,
+                xx(back),bottom-2.0f,pale,0.955f);
+            C2D_DrawTriangle(xx(tip),top+inset,edge,xx(back),bottom-2.0f,pale,
+                xx(back+band*0.18f),top+inset+band*0.22f,pale,0.955f);
+        }
+    }
     void drawAboutScreen(u64 now)
     {
         C2D_TargetClear(topScreen,theme().canvas);
         C2D_SceneBegin(topScreen);
-        drawAboutTop();
+        drawAboutTop(now);
         drawClipboardFeedback(now);
+        const int targetPage=aboutPage,targetFocus=aboutPageActionSelection;
+        const bool turning=aboutPageSlide.moving(now);
+        const bool textured=turning && aboutTurnTarget;
+        if(textured && !aboutTurnCaptured) captureAboutTurn(targetPage,targetFocus);
         C2D_TargetClear(bottomScreen,theme().canvas);
         C2D_SceneBegin(bottomScreen);
-        const int targetPage=aboutPage,targetFocus=aboutPageActionSelection;
-        drawPageSlide(aboutPageSlide,now,
-            [](){drawAboutPanel(aboutPreviousPage,aboutPreviousFocus);},
-            [targetPage,targetFocus](){drawAboutPanel(targetPage,targetFocus);});
-        // Rendering the outgoing page updates pagination state; retain the target.
+        if(textured)
+        {
+            drawAboutPanel(targetPage,targetFocus);
+            drawAboutTurn(aboutPageSlide.progress(now),aboutPageSlide.direction>0);
+        }
+        else if(turning)
+            drawPageSlide(aboutPageSlide,now,
+                [](){drawAboutPanel(aboutPreviousPage,aboutPreviousFocus);},
+                [targetPage,targetFocus](){drawAboutPanel(targetPage,targetFocus);});
+        else
+        {
+            aboutPageSlide.active=false;
+            aboutTurnCaptured=false;
+            drawAboutPanel(targetPage,targetFocus);
+        }
         aboutPage=std::max(0,std::min(targetPage,aboutTotalPages-1));
         aboutPageActionSelection=normalizePageFocus(aboutPage,aboutTotalPages,targetFocus);
     }
@@ -9158,7 +9351,7 @@ namespace
                 C3D_SetScissor(GPU_SCISSOR_NORMAL,0,0,240,400-sectionTopLeft);
                 C3D_Mtx saved; C2D_ViewSave(&saved);
                 C2D_ViewTranslate(static_cast<float>(sectionTopLeft),0);
-                if(aboutOpen) drawAboutTop();
+                if(aboutOpen) drawAboutTop(manualNow);
                 else drawManualTop(manualNow);
                 C2D_Flush(); C2D_ViewRestore(&saved);
             }
@@ -9394,6 +9587,7 @@ namespace
             aboutOpen=true;
             aboutPage=0; aboutPageSlide.active=false;
             aboutPageActionSelection=1;
+            beginAboutIntro(osGetTime());
             aboutEntrySlide.snap(false); aboutEntrySlide.set(true,osGetTime(),240);
             mainMenuOpen=false;
             activeTouchKey=-1; nextRepeatTime=0;
@@ -9773,6 +9967,16 @@ namespace
     // Shared teardown for normal exit and partial initialization failure.
     void releaseEditorResources()
     {
+        stopAboutAudio();
+        if(aboutAudioReady) { ndspExit(); aboutAudioReady=false; }
+        if(aboutAudioPCM) { linearFree(aboutAudioPCM); aboutAudioPCM=nullptr; }
+        aboutAudioAttempted=false;
+        if(aboutTurnTarget)
+        {
+            C3D_FrameSync();
+            C3D_RenderTargetDelete(aboutTurnTarget); aboutTurnTarget=nullptr;
+            C3D_TexDelete(&aboutTurnTexture);
+        }
         releaseDocumentFonts();
         if(fontMeasureBuffer) C2D_TextBufDelete(fontMeasureBuffer);
         if(textBuffer) C2D_TextBufDelete(textBuffer);
@@ -10264,6 +10468,7 @@ void Editor_Run()
                 touchPosition t{}; if(pressed&KEY_TOUCH) hidTouchRead(&t);
                 if((pressed&KEY_B) || ((pressed&KEY_TOUCH) && t.px>=288 && t.px<315 && t.py<29))
                 {
+                    stopAboutAudio();
                     aboutEntrySlide.set(false,now,240);
                     suppressBUndoUntilRelease=true;
                     activeTouchKey=-1; navigationKey=0; nextNavigationRepeat=0;
@@ -10276,7 +10481,10 @@ void Editor_Run()
                         aboutPreviousPage=aboutPage; aboutPreviousFocus=aboutPageActionSelection;
                         aboutPage+=delta;
                         aboutPageActionSelection=normalizePageFocus(aboutPage,aboutTotalPages,aboutPageActionSelection);
-                        aboutPageSlide.begin(delta,now);
+                        aboutTurnCaptured=false;
+                        ensureAboutTurnTexture();
+                        aboutPageSlide.duration=420;
+                        aboutPageSlide.begin(delta,osGetTime());
                     }
                 }
             }

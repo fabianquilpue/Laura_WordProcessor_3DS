@@ -322,7 +322,8 @@ jobs:
               "diagram_es.t3x", "diagram_en.t3x",
               "manual_controls_es.t3x", "manual_controls_en.t3x",
               "splash.t3x", "flag_es.t3x", "flag_en.t3x",
-              "zurdo_es.t3x", "zurdo_en.t3x", "diestro_es.t3x", "diestro_en.t3x")]
+              "zurdo_es.t3x", "zurdo_en.t3x", "diestro_es.t3x", "diestro_en.t3x", "about_audio.pcm")]
+          assert Path("romfs/about_audio.pcm").stat().st_size == 130095 * 4, "Audio incompleto"
           for path in fonts + assets:
               payload = path.read_bytes()
               if not payload or payload not in romfs:
@@ -415,8 +416,8 @@ jobs:
                   assert value == expected, f"Metadatos CIA incorrectos: {value!r}"
           assert entries[b".code"], "Ejecutable ausente"
           romfs = ncch[romfs_start * 512:(romfs_start + romfs_size) * 512]
-          resources = sorted(Path("romfs/fonts").glob("*.bcfnt")) + sorted(Path("romfs").glob("*.t3x"))
-          assert len(resources) == 24, f"Recursos incompletos: se esperaban 24, hay {len(resources)}"
+          resources = sorted(Path("romfs/fonts").glob("*.bcfnt")) + sorted(Path("romfs").glob("*.t3x")) + [Path("romfs/about_audio.pcm")]
+          assert len(resources) == 25, f"Recursos incompletos: se esperaban 25, hay {len(resources)}"
           for path in resources:
               data = path.read_bytes()
               assert data and data in romfs, f"Recurso ausente del CIA: {path}"
