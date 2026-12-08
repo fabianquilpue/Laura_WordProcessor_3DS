@@ -55,6 +55,9 @@ namespace
     constexpr u64 KEY_REPEAT_DELAY = 350, KEY_REPEAT_INTERVAL = 65;
     constexpr u64 PHYSICAL_REPEAT_DELAY = 350, PHYSICAL_REPEAT_INTERVAL = 65;
     constexpr std::size_t MAX_HISTORY = 100;
+    constexpr std::size_t MAX_DOCUMENT_FILE_BYTES=8u*1024u*1024u;
+    constexpr std::size_t MAX_DECODED_DOCUMENT_BYTES=512u*1024u;
+    constexpr std::size_t HISTORY_BUDGET_BYTES=8u*1024u*1024u;
 
     constexpr u32 COLOR_CREMA = C2D_Color32(247,245,238,255);
     constexpr u32 COLOR_PAPEL = C2D_Color32(252,251,247,255);
@@ -303,7 +306,7 @@ namespace
     };
 
     ClipboardData clipboard;
-    enum class ClipboardFeedback { None, Copy, Cut, Paste, Camera, CameraDenied, CameraSaved, DocumentSaved, PlainText };
+    enum class ClipboardFeedback { None, Copy, Cut, Paste, Camera, CameraDenied, CameraSaved, DocumentSaved, PlainText, Locked };
     ClipboardFeedback clipboardFeedback=ClipboardFeedback::None;
     u64 clipboardFeedbackStart=0;
     bool clipboardFeedbackFirstFrame=false;
@@ -315,7 +318,7 @@ namespace
     constexpr u64 CAPTURE_ICON_HOLD=1500,CAPTURE_ICON_FADE=500;
     int captureSelection=1,captureTouchArmed=-1;
     // The notification MCU plays this one-shot pattern independently of the editor.
-    void pulseSaveNotificationLed()
+    void pulseNotificationLed(bool error=false)
     {
         Handle service=0;
         if(R_FAILED(srvGetServiceHandle(&service,"ptm:sysm"))) return;
@@ -330,7 +333,7 @@ namespace
         {
             constexpr float pi=3.14159265358979323846f;
             const float intensity=std::sin(pi*static_cast<float>(i)/31.0f);
-            pattern[36+i]=static_cast<u8>(std::lround(255.0f*intensity*intensity));
+            pattern[(error?4:36)+i]=static_cast<u8>(std::lround(255.0f*intensity*intensity));
         }
 
         u32* command=getThreadCommandBuffer();
@@ -346,7 +349,7 @@ namespace
         clipboardFeedback=operation;
         clipboardFeedbackFirstFrame=true;
         if(operation==ClipboardFeedback::DocumentSaved || operation==ClipboardFeedback::CameraSaved)
-            pulseSaveNotificationLed();
+            pulseNotificationLed();
     }
 
     bool capsLock = false;
@@ -409,8 +412,12 @@ namespace
     u64 manualPanStart=0,manualPanDuration=0;
     bool saveNameConfirmationOpen = false;
     bool emptySaveNotice=false;
+    std::string noticeMessage;
     u64 emptySaveNoticeStart=0;
-    constexpr u64 EMPTY_SAVE_NOTICE_MS=1800,EMPTY_SAVE_SLIDE_IN_MS=240,EMPTY_SAVE_SLIDE_OUT_MS=200;
+    constexpr u64 EMPTY_SAVE_NOTICE_MS=3000,EMPTY_SAVE_SLIDE_IN_MS=240,EMPTY_SAVE_SLIDE_OUT_MS=200;
+    constexpr u64 SD_PROBE_MS=1000,SD_LED_INTERVAL_MS=60000;
+    bool sdMissing=false,automaticSaveInProgress=false;
+    u64 lastSdProbe=0,lastSdPulse=0;
     bool saveNameJustOpened = false;
     std::string pendingSaveName;
     int saveNameSelection = 1;
@@ -609,6 +616,8 @@ namespace
             {"Documento renombrado","Document renamed"},{"No se pudo renombrar el documento","Could not rename the document"},
             {"Nombre de archivo no válido","Invalid file name"},{"Ya existe un archivo con ese nombre","A file with that name already exists"},
             {"No se pudo duplicar el documento","Could not duplicate the document"},{"No se pudo eliminar el documento","Could not delete the document"},
+            {"AVISO","NOTICE"},{"Documento protegido","Protected document"},
+            {"No puedes introducir un nombre vacío.","You cannot enter an empty file name."},
             {"Documento no disponible","Document unavailable"},{"El archivo TXT no es texto UTF-8 válido","The TXT file is not valid UTF-8 text"}
         };
         for(const Translation& item:translations)
@@ -978,12 +987,20 @@ namespace
 
     void pushUndo()
     {
-        undoHistory.push_back(makeSnapshot());
-
-        if(undoHistory.size()>MAX_HISTORY)
-            undoHistory.erase(undoHistory.begin());
-
+        // Full snapshots include a per-character map; bound cumulative history on Old 3DS.
+        const auto estimatedBytes=[](const auto& s)
+        { return s.document.size()+s.characterStyles.size()*64u; };
         redoHistory.clear();
+        const std::size_t nextBytes=document.size()+characterStyles.size()*64u;
+        std::size_t total=nextBytes;
+        for(const auto& s:undoHistory) total+=estimatedBytes(s);
+        while(!undoHistory.empty() && (total>HISTORY_BUDGET_BYTES || undoHistory.size()>=MAX_HISTORY))
+        {
+            total-=estimatedBytes(undoHistory.front());
+            undoHistory.erase(undoHistory.begin());
+        }
+        // Keep at least one undo step even for a larger document.
+        undoHistory.push_back(makeSnapshot());
     }
 
     float getCharacterWidthAt(std::size_t position);
@@ -4798,6 +4815,50 @@ namespace
     }
 
 
+    // One transient notice, shared by the existing left-slide confirmation layer.
+    enum class NoticeKind { Ordinary, MissingSD, WriteError, Protected, Invalid };
+    void showNotice(const char* message,NoticeKind kind=NoticeKind::Ordinary)
+    {
+        fileBrowserMessage=message;
+        if(automaticSaveInProgress) return;
+        noticeMessage=message;
+        emptySaveNotice=true;
+        emptySaveNoticeStart=osGetTime();
+        confirmSlide.set(true,emptySaveNoticeStart,EMPTY_SAVE_SLIDE_IN_MS);
+        mainMenuNotice=false;
+        if(kind==NoticeKind::Protected) showClipboardFeedback(ClipboardFeedback::Locked);
+        if(kind==NoticeKind::WriteError || kind==NoticeKind::Protected || kind==NoticeKind::Invalid)
+            pulseNotificationLed(true);
+    }
+    bool sdCardDetected()
+    {
+        bool detected=false;
+        if(R_SUCCEEDED(FSUSER_IsSdmcDetected(&detected))) return detected;
+        struct stat st{};
+        return stat("sdmc:/",&st)==0;
+    }
+    void pollSdCard(u64 now)
+    {
+        if(lastSdProbe && now-lastSdProbe<SD_PROBE_MS) return;
+        lastSdProbe=now;
+        const bool missing=!sdCardDetected();
+        if(missing && (!sdMissing || now-lastSdPulse>=SD_LED_INTERVAL_MS))
+        {
+            pulseNotificationLed(true);
+            lastSdPulse=now;
+        }
+        sdMissing=missing;
+    }
+    void reportFileError(const char* message,NoticeKind kind=NoticeKind::Ordinary)
+    {
+        if(!sdCardDetected())
+        {
+            pollSdCard(osGetTime());
+            showNotice("Error: tarjeta SD no disponible",NoticeKind::MissingSD);
+        }
+        else showNotice(message,kind);
+    }
+
     void resetDocumentForNewFile();
 
     std::string rtfEscapeText(const std::string& input)
@@ -4832,32 +4893,6 @@ namespace
             i+=n;
         }
         return out;
-    }
-
-    std::uint32_t decodeRtfCodepoint(const std::string& s,std::size_t& p)
-    {
-        if(p>=s.size()) return 0;
-        const unsigned char c=static_cast<unsigned char>(s[p++]);
-        if(c<0x80) return c;
-        if((c&0xE0)==0xC0 && p<s.size())
-        {
-            const unsigned char c1=static_cast<unsigned char>(s[p++]);
-            return ((c&0x1F)<<6)|(c1&0x3F);
-        }
-        if((c&0xF0)==0xE0 && p+1<s.size())
-        {
-            const unsigned char c1=static_cast<unsigned char>(s[p++]);
-            const unsigned char c2=static_cast<unsigned char>(s[p++]);
-            return ((c&0x0F)<<12)|((c1&0x3F)<<6)|(c2&0x3F);
-        }
-        if((c&0xF8)==0xF0 && p+2<s.size())
-        {
-            const unsigned char c1=static_cast<unsigned char>(s[p++]);
-            const unsigned char c2=static_cast<unsigned char>(s[p++]);
-            const unsigned char c3=static_cast<unsigned char>(s[p++]);
-            return ((c&7)<<18)|((c1&0x3F)<<12)|((c2&0x3F)<<6)|(c3&0x3F);
-        }
-        return '?';
     }
 
     void appendUtf8(std::string& out,std::uint32_t cp)
@@ -4977,6 +5012,20 @@ namespace
             }
             if(std::fabs(spacing-lastSpacing)>0.001f) { out+="\\sl"+std::to_string(static_cast<int>(spacing*240.0f))+"\\slmult1 "; lastSpacing=spacing; }
         };
+        auto styleIt=characterStyles.cbegin();
+        const TextStyle fallbackStyle{boldEnabled,italicEnabled,underlineEnabled,typingFontSize,
+                                      typingTextColor,typingBackgroundColor,typingFamily};
+        const auto styleAt=[&](std::size_t p)
+        {
+            if(plainTextMode) return TextStyle{};
+            while(styleIt!=characterStyles.cend() && styleIt->first<p) ++styleIt;
+            return styleIt!=characterStyles.cend() && styleIt->first==p?styleIt->second:fallbackStyle;
+        };
+        const auto sameStyle=[](const TextStyle& a,const TextStyle& b)
+        {
+            return a.bold==b.bold && a.italic==b.italic && a.underline==b.underline &&
+                   a.size==b.size && a.family==b.family && a.color==b.color && a.background==b.background;
+        };
         for(std::size_t p=0;p<document.size();)
         {
             if(p==paragraph) appendParagraphFormat(p);
@@ -4986,25 +5035,21 @@ namespace
             }
             if(document[p]=='\v') { out+="\\line "; ++p; continue; }
             if(document[p]=='\f') { out+="\\page "; ++p; paragraph=p; lastAlign=-1; lastIndent=-1; lastListId=-1; lastSpacing=-1.0f; continue; }
-            TextStyle st;
-            auto it=characterStyles.find(p);
-            if(plainTextMode) st=TextStyle{};
-            else if(it!=characterStyles.end()) st=it->second;
-            else { st.bold=boldEnabled; st.italic=italicEnabled; st.underline=underlineEnabled; st.size=typingFontSize; st.color=typingTextColor; st.background=typingBackgroundColor; st.family=typingFamily; }
+            const TextStyle st=styleAt(p);
+            std::size_t q=nextUTF8(document,p);
+            while(q<document.size() && !isSeparator(document[q]) && sameStyle(st,styleAt(q)))
+                q=nextUTF8(document,q);
             out+="{\\f"+std::to_string(validFamily(st.family))+" ";
             out+=(st.bold?"\\b ":"\\b0 ");
             out+=(st.italic && st.family!=FONT_SPECIAL?"\\i ":"\\i0 ");
             out+=(st.underline?"\\ul ":"\\ulnone ");
-            out+="\\fs"+std::to_string(std::max(
-                static_cast<int>(MIN_FONT_SIZE*2.0f),
-                std::min(static_cast<int>(MAX_FONT_SIZE*2.0f),
-                         static_cast<int>(st.size*2.0f))));
+            out+="\\fs"+std::to_string(std::max(static_cast<int>(MIN_FONT_SIZE*2.0f),
+                std::min(static_cast<int>(MAX_FONT_SIZE*2.0f),static_cast<int>(st.size*2.0f))));
             out+="\\cf"+std::to_string(rtfColorIndex(colors,st.color));
             out+="\\highlight"+std::to_string(rtfColorIndex(colors,st.background))+" ";
-            const std::size_t next=decodeRtfCodepoint(document,p);
-            const std::string one=document.substr(p-(next<0x80?1:next<=0x7FF?2:next<=0xFFFF?3:4), (next<0x80?1:next<=0x7FF?2:next<=0xFFFF?3:4));
-            out+=rtfEscapeText(one);
+            out+=rtfEscapeText(document.substr(p,q-p));
             out+="}";
+            p=q;
         }
         if(document.empty())
         {
@@ -5188,7 +5233,8 @@ namespace
                           std::map<std::size_t,int>& listIds,
                           std::map<std::size_t,int>& textStyleIds)
     {
-        if(input.find("{\\rtf") == std::string::npos) return false;
+        const auto header=input.find_first_not_of(" \r\n\t");
+        if(header==std::string::npos || input.compare(header,5,"{\\rtf")!=0) return false;
         const auto importedListStyles=readRtfListStyles(input);
         const auto importedTextStyles=readRtfParagraphStyleIds(input);
         const auto importedFontFamilies=readRtfFontFamilies(input);
@@ -5237,9 +5283,10 @@ namespace
         int fallback=0;
         for(std::size_t i=0;i<input.size();)
         {
+            if(out.size()>MAX_DECODED_DOCUMENT_BYTES || stack.size()>256) return false;
             char c=input[i++];
             if(c=='{') { stack.push_back(st); continue; }
-            if(c=='}') { if(!stack.empty()) { st=stack.back(); stack.pop_back(); } continue; }
+            if(c=='}') { if(stack.empty()) return false; st=stack.back(); stack.pop_back(); continue; }
             if(st.skip) continue;
             if(c!='\\') { if(c=='\r'||c=='\n') continue; const std::size_t pos=out.size(); out.push_back(c); styles[pos]=st.style; continue; }
             if(i>=input.size()) break;
@@ -5366,6 +5413,7 @@ namespace
             }
             if(fallback>0 && i<input.size() && input[i]!='\\') { ++i; --fallback; }
         }
+        if(!stack.empty() || out.size()>MAX_DECODED_DOCUMENT_BYTES) return false;
         for(auto& e:styles)
             if(e.second.family==FONT_SPECIAL) e.second.italic=false;
         return true;
@@ -5583,9 +5631,9 @@ namespace
     void refreshFileBrowser()
     {
         fileBrowserEntries.clear(); fileBrowserSelection=0; fileBrowserFirstVisible=0; fileBrowserTouchArmed=-1;
-        if(!ensureDocumentDirectory()) { fileBrowserMessage="No se pudo acceder a la SD"; return; }
+        if(!ensureDocumentDirectory()) { reportFileError("No se pudo acceder a la SD"); return; }
         DIR* dir=opendir(DOCUMENT_DIRECTORY);
-        if(!dir) { fileBrowserMessage="No se pudo abrir la carpeta"; return; }
+        if(!dir) { reportFileError("No se pudo abrir la carpeta"); return; }
         dirent* ent;
         while((ent=readdir(dir))!=nullptr)
         {
@@ -5769,27 +5817,29 @@ namespace
 
     bool saveDocumentToPath(const std::string& path)
     {
-        if(!scopedDocumentPath(path)) { fileBrowserMessage="Documento no disponible"; return false; }
+        if(!scopedDocumentPath(path)) { reportFileError("Documento no disponible"); return false; }
         if(isProtectedLicensePath(path))
         {
-            fileBrowserMessage="LICENSE.RTF es un documento protegido";
+            reportFileError("LICENSE.RTF es un documento protegido",NoticeKind::Protected);
             return false;
         }
-        if(!ensureDocumentDirectory()) { fileBrowserMessage="Error: tarjeta SD no disponible"; return false; }
+        if(!ensureDocumentDirectory()) { reportFileError("Error: tarjeta SD no disponible",NoticeKind::WriteError); return false; }
         const bool toPlain=isPlainPath(path);
         std::size_t mappedCursor=cursorPosition;
         std::string rtf;
         if(toPlain) rtf=plainDocument(mappedCursor);
         else buildRtfDocument(rtf);
+        if(rtf.size()>MAX_DOCUMENT_FILE_BYTES || document.size()>MAX_DECODED_DOCUMENT_BYTES)
+        { showNotice("Archivo demasiado grande"); return false; }
         const std::string temporaryPath=path+".tmp";
         FILE* file=std::fopen(temporaryPath.c_str(),"wb");
-        if(!file) { fileBrowserMessage="No se pudo crear el archivo"; return false; }
+        if(!file) { reportFileError("No se pudo crear el archivo",NoticeKind::WriteError); return false; }
         const std::size_t written=std::fwrite(rtf.data(),1,rtf.size(),file);
         const int closeResult=std::fclose(file);
         if(written!=rtf.size() || closeResult!=0)
         {
             std::remove(temporaryPath.c_str());
-            fileBrowserMessage="Error al escribir el documento";
+            reportFileError("Error al escribir el documento",NoticeKind::WriteError);
             return false;
         }
         const std::string backupPath=path+".bak";
@@ -5798,14 +5848,14 @@ namespace
         if(hadPreviousFile && std::rename(path.c_str(),backupPath.c_str())!=0)
         {
             std::remove(temporaryPath.c_str());
-            fileBrowserMessage="No se pudo preparar el reemplazo del archivo";
+            reportFileError("No se pudo preparar el reemplazo del archivo",NoticeKind::WriteError);
             return false;
         }
         if(std::rename(temporaryPath.c_str(),path.c_str())!=0)
         {
             if(hadPreviousFile) std::rename(backupPath.c_str(),path.c_str());
             std::remove(temporaryPath.c_str());
-            fileBrowserMessage="Error al reemplazar el documento";
+            reportFileError("Error al reemplazar el documento",NoticeKind::WriteError);
             return false;
         }
         if(hadPreviousFile) std::remove(backupPath.c_str());
@@ -5831,15 +5881,15 @@ namespace
 
     bool loadDocumentFromPath(const std::string& path)
     {
-        if(!scopedDocumentPath(path)) { fileBrowserMessage="Documento no disponible"; return false; }
+        if(!scopedDocumentPath(path)) { reportFileError("Documento no disponible"); return false; }
         FILE* file=std::fopen(path.c_str(),"rb");
-        if(!file) { fileBrowserMessage="No se pudo abrir el archivo"; return false; }
+        if(!file) { reportFileError("No se pudo abrir el archivo"); return false; }
         if(std::fseek(file,0,SEEK_END)!=0) { std::fclose(file); return false; }
         const long length=std::ftell(file);
-        if(length<0||length>2*1024*1024) { std::fclose(file); fileBrowserMessage="Archivo demasiado grande"; return false; }
+        if(length<0 || static_cast<unsigned long>(length)>MAX_DOCUMENT_FILE_BYTES) { std::fclose(file); reportFileError("Archivo demasiado grande"); return false; }
         std::rewind(file); std::string data(static_cast<std::size_t>(length),'\0');
         const std::size_t got=std::fread(&data[0],1,data.size(),file); std::fclose(file);
-        if(got!=data.size()) { fileBrowserMessage="Lectura incompleta"; return false; }
+        if(got!=data.size()) { reportFileError("Lectura incompleta"); return false; }
         std::string loaded;
         std::map<std::size_t,TextStyle> styles;
         std::map<std::size_t,int> indents,alignments;
@@ -5847,7 +5897,8 @@ namespace
         std::map<std::size_t,int> listIds,textStyleIds;
         const bool fromPlain=isPlainPath(path);
         if(fromPlain?!parsePlainDocument(data,loaded):!parseRtfDocument(data,loaded,styles,indents,alignments,spacings,listIds,textStyleIds))
-        { fileBrowserMessage=fromPlain?"El archivo TXT no es texto UTF-8 válido":"El archivo no parece ser RTF válido"; return false; }
+        { reportFileError(loaded.size()>MAX_DECODED_DOCUMENT_BYTES?"Archivo demasiado grande":fromPlain?"El archivo TXT no es texto UTF-8 válido":"El archivo no parece ser RTF válido",NoticeKind::Invalid); return false; }
+        if(loaded.size()>MAX_DECODED_DOCUMENT_BYTES) { showNotice("Archivo demasiado grande"); return false; }
         persistDocumentView();
         plainTextMode=fromPlain; plainViewSize=12.0f; plainViewFamily=FONT_LIBERATION; plainListStyle=0; plainRejectedButton=-1;
         document.swap(loaded); characterStyles.swap(styles);
@@ -6019,7 +6070,9 @@ namespace
     {
         persistDocumentView();
         if(!documentModified || isProtectedLicensePath(currentFilePath)) return;
+        automaticSaveInProgress=true;
         saveRecoverySnapshot();
+        automaticSaveInProgress=false;
     }
 
     void finishNormalSession()
@@ -6082,14 +6135,14 @@ namespace
             if(ext==".rtf" || ext==".txt") name.resize(name.size()-4);
         }
         if(name.empty() || name.back()=='.' || name.back()==' ')
-        { fileBrowserMessage="Nombre de archivo no válido"; return false; }
+        { showNotice("Nombre de archivo no válido",NoticeKind::Invalid); return false; }
         name+=oldName.substr(oldName.size()-4);
         if(name==oldName) return false;
         if(!safeBrowserName(name) || isProtectedLicensePath(name) || foldBrowserName(name)=="recovery.rtf")
-        { fileBrowserMessage="Nombre de archivo no válido"; return false; }
+        { showNotice("Nombre de archivo no válido",NoticeKind::Invalid); return false; }
         const std::string destination=std::string(DOCUMENT_DIRECTORY)+"/"+name;
         if(access(destination.c_str(),F_OK)==0 || foldBrowserName(name)==foldBrowserName(oldName))
-        { fileBrowserMessage="Ya existe un archivo con ese nombre"; return false; }
+        { showNotice("Ya existe un archivo con ese nombre"); return false; }
         pendingRenameName=name;
         return true;
     }
@@ -6100,9 +6153,9 @@ namespace
            fileBrowserSelection>=static_cast<int>(fileBrowserEntries.size())) return;
         std::string path;
         if(!browserPath(fileBrowserEntries[fileBrowserSelection],path))
-        { fileBrowserMessage="Documento no disponible"; return; }
+        { reportFileError("Documento no disponible"); return; }
         if((path==RECOVERY_PATH && (action==1 || action==2)) || (action!=0 && isProtectedLicensePath(path)))
-        { fileBrowserMessage="LICENSE.RTF es un documento protegido"; return; }
+        { reportFileError("LICENSE.RTF es un documento protegido",NoticeKind::Protected); return; }
         pendingBrowserName=fileBrowserEntries[fileBrowserSelection]; pendingRenameName.clear();
         if(action==2 && !prepareBrowserRename(pendingBrowserName)) { pendingBrowserName.clear(); return; }
         fileOperation=action==2?4:action==3?2:action; fileOpenConfirmationOpen=true;
@@ -6143,7 +6196,7 @@ namespace
            isProtectedLicensePath(newName) || foldBrowserName(newName)=="recovery.rtf") return false;
         const std::string destination=std::string(DOCUMENT_DIRECTORY)+"/"+newName;
         if(access(destination.c_str(),F_OK)==0)
-        { fileBrowserMessage="Ya existe un archivo con ese nombre"; return false; }
+        { showNotice("Ya existe un archivo con ese nombre"); return false; }
         const bool current=foldBrowserName(currentFilePath)==foldBrowserName(source);
         if(current) persistDocumentView();
         const char* suffixes[]={".laura-meta",".laura-view"};
@@ -6184,9 +6237,9 @@ namespace
         if(choice!=0) { pendingBrowserName.clear(); pendingRenameName.clear(); return; }
         std::string path;
         if(!browserPath(pendingBrowserName,path))
-        { fileBrowserMessage="Documento no disponible"; pendingBrowserName.clear(); return; }
+        { reportFileError("Documento no disponible"); pendingBrowserName.clear(); return; }
         if((path==RECOVERY_PATH && (fileOperation==1 || fileOperation==4)) || (fileOperation!=0 && isProtectedLicensePath(path)))
-        { fileBrowserMessage="LICENSE.RTF es un documento protegido"; pendingBrowserName.clear(); return; }
+        { reportFileError("LICENSE.RTF es un documento protegido",NoticeKind::Protected); pendingBrowserName.clear(); return; }
         if(fileOperation==2)
         {
             fileOperation=3; fileOpenConfirmationOpen=true;
@@ -6211,7 +6264,7 @@ namespace
                 if(it!=fileBrowserEntries.end()) selectBrowserEntry(static_cast<int>(it-fileBrowserEntries.begin()));
                 fileBrowserMessage="Documento duplicado";
             }
-            else fileBrowserMessage="No se pudo duplicar el documento";
+            else reportFileError("No se pudo duplicar el documento",NoticeKind::WriteError);
         }
         else if(fileOperation==4)
         {
@@ -6224,6 +6277,7 @@ namespace
                 if(it!=fileBrowserEntries.end()) selectBrowserEntry(static_cast<int>(it-fileBrowserEntries.begin()));
                 fileBrowserMessage="Documento renombrado";
             }
+            else if(!emptySaveNotice) reportFileError("No se pudo renombrar el documento",NoticeKind::WriteError);
         }
         else if(fileOperation==3)
         {
@@ -6243,7 +6297,7 @@ namespace
                 selectBrowserEntry(std::min(previous,static_cast<int>(fileBrowserEntries.size())-1));
                 fileBrowserMessage="Documento eliminado";
             }
-            else fileBrowserMessage="No se pudo eliminar el documento";
+            else reportFileError("No se pudo eliminar el documento",NoticeKind::WriteError);
         }
         pendingBrowserName.clear(); pendingRenameName.clear();
     }
@@ -6259,8 +6313,7 @@ namespace
     {
         if(!ensureDocumentDirectory())
         {
-            fileBrowserMessage="No se pudo acceder a la carpeta Laura";
-            mainMenuNotice=true; return false;
+            reportFileError("No se pudo acceder a la carpeta Laura",NoticeKind::WriteError); return false;
         }
         saveAsTitle=asTitle; saveAsText=plainTextMode; saveStem.clear();
         if(!currentFilePath.empty())
@@ -6300,8 +6353,7 @@ namespace
         }
         if(name.empty())
         {
-            emptySaveNotice=true; emptySaveNoticeStart=osGetTime();
-            confirmSlide.set(true,emptySaveNoticeStart,EMPTY_SAVE_SLIDE_IN_MS); return;
+            showNotice("No puedes introducir un nombre vacío."); return;
         }
         for(char& ch:name)
             if(ch=='/' || ch=='\\' || ch==':' || ch=='*' || ch=='?' || ch=='"' || ch=='<' || ch=='>' || ch=='|') ch='_';
@@ -6309,11 +6361,11 @@ namespace
         pendingSaveName=name+(saveAsText?".txt":".rtf");
         if(!safeBrowserName(pendingSaveName))
         {
-            fileBrowserMessage="Documento no disponible"; mainMenuNotice=true; return;
+            showNotice("Nombre de archivo no válido",NoticeKind::Invalid); return;
         }
         const std::string path=std::string(DOCUMENT_DIRECTORY)+"/"+pendingSaveName;
         if(isProtectedLicensePath(path) || foldBrowserName(pendingSaveName)=="recovery.rtf")
-        { fileBrowserMessage="Documento no disponible"; mainMenuNotice=true; return; }
+        { showNotice("Documento protegido",NoticeKind::Protected); return; }
         saveNameExists=access(path.c_str(),F_OK)==0;
         saveNameSelection=1;
         saveTextWarning=false; saveNameConfirmationOpen=true; saveNameJustOpened=true;
@@ -6392,7 +6444,7 @@ namespace
                 {
                     mainMenuOpen=true;
                     mainMenuNotice=true;
-                    fileBrowserMessage="No se pudo recuperar el documento";
+                    if(!emptySaveNotice) reportFileError("No se pudo recuperar el documento");
                 }
             }
             else
@@ -6693,8 +6745,8 @@ namespace
         if(clipboardFeedback==ClipboardFeedback::None) return;
         const bool screenshotSaved=clipboardFeedback==ClipboardFeedback::CameraSaved;
         const bool cameraPreview=clipboardFeedback==ClipboardFeedback::Camera;
-        const u64 hold=cameraPreview?CAPTURE_ICON_HOLD:screenshotSaved?1100:0;
-        const u64 fade=cameraPreview?CAPTURE_ICON_FADE:clipboardFeedback==ClipboardFeedback::DocumentSaved?1300:650;
+        const u64 hold=(cameraPreview || clipboardFeedback==ClipboardFeedback::Locked)?CAPTURE_ICON_HOLD:screenshotSaved?1100:0;
+        const u64 fade=(cameraPreview || clipboardFeedback==ClipboardFeedback::Locked)?CAPTURE_ICON_FADE:clipboardFeedback==ClipboardFeedback::DocumentSaved?1300:650;
         const u64 duration=hold+fade;
         if(clipboardFeedbackFirstFrame)
         {
@@ -6750,8 +6802,8 @@ namespace
         using Mask=std::array<std::array<bool,side>,side>;
         static const auto masks=[]()
         {
-            std::array<Mask,6> result{};
-            for(int type=0;type<6;++type)
+            std::array<Mask,7> result{};
+            for(int type=0;type<7;++type)
                 for(int y=0;y<side;++y)
                     for(int x=0;x<side;++x)
                     {
@@ -6797,6 +6849,14 @@ namespace
                             mark=line(-4,-9,-9,-9)||line(-9,-9,-9,11)||line(-9,11,9,11)||
                                  line(9,11,9,-9)||line(9,-9,4,-9)||rect(-4,-11.5f,8,5.5f)||
                                  line(-5,-1,5,-1)||line(-5,4,5,4);
+                        else if(type==6)
+                        {
+                            const bool shackle=py<=0 && std::fabs(std::sqrt(px*px+(py+3)*(py+3))-6.0f)<=1.2f;
+                            const bool legs=std::fabs(std::fabs(px)-6.0f)<=1.1f && py>=-3 && py<=1;
+                            const bool body=px>=-9 && px<=9 && py>=0 && py<=10;
+                            const bool keyhole=std::fabs(px)<=1.1f && py>=3 && py<=7;
+                            mark=shackle||legs||(body&&!keyhole);
+                        }
                         else if(type==5)
                         {
                             const bool body=px>=-11 && px<=11 && py>=-11 && py<=11 && px+py>=-18;
@@ -6817,7 +6877,7 @@ namespace
                     }
             return result;
         }();
-        const int maskIndex=documentSaved?5:static_cast<int>(saved?ClipboardFeedback::Camera:clipboardFeedback)-1;
+        const int maskIndex=clipboardFeedback==ClipboardFeedback::Locked?6:documentSaved?5:static_cast<int>(saved?ClipboardFeedback::Camera:clipboardFeedback)-1;
         const auto& mask=masks[maskIndex];
         for(int y=0;y<side;++y)
             for(int x=0;x<side;)
@@ -7111,11 +7171,7 @@ namespace
     {
         C2D_DrawRectSolid(0,0,0.20f,320,240,theme().paper);
         drawMenuBanner("",START_BANNER_Y,START_BANNER_H,0.49f,0.24f,false,true);
-        if(mainMenuNotice)
-            drawInterfaceBold(uiText(fileBrowserMessage.empty()?"Accion no disponible":fileBrowserMessage.c_str()),
-                              8,START_BANNER_Y,278,START_BANNER_H,0.54f,COLOR_PAPEL,0.92f,false);
-        else
-            drawInterfaceBold(mainMenuEnglish?"START MENU":"MENÚ DE INICIO",
+        drawInterfaceBold(mainMenuEnglish?"START MENU":"MENÚ DE INICIO",
                               8,START_BANNER_Y,278,START_BANNER_H,0.82f,COLOR_PAPEL,0.92f,false);
         drawCloseButton(START_CLOSE_X,START_CLOSE_Y,0.90f,START_CLOSE_SIZE);
 
@@ -8002,7 +8058,6 @@ namespace
             C2D_DrawRectSolid(x,119,0.995f,2,27,theme().ink);
             C2D_DrawRectSolid(x+64,119,0.995f,2,27,theme().ink);
         }
-        if(mainMenuNotice) drawCenteredText(mainMenuEnglish?"Invalid or protected file name":"Nombre de archivo no válido o protegido",160,154,0.38f,themed(C2D_Color32(190,82,82,255),C2D_Color32(235,130,130,255)),0.99f);
         drawActionButton(18,178,137,29,mainMenuEnglish?"CANCEL":"CANCELAR",savePanelFocus==3,true,0.98f);
         drawActionButton(165,178,137,29,mainMenuEnglish?"SAVE":"GUARDAR",savePanelFocus==4,true,0.98f);
         drawCenteredText(uiText("A: seleccionar   B: volver"),160,222,NAVIGATION_HINT_SCALE,theme().hint,0.99f);
@@ -8356,9 +8411,26 @@ namespace
     }
     void drawEmptySaveNotice()
     {
-        drawFullScreenPanel(0.96f);
-        drawCenteredText(mainMenuEnglish?"You cannot enter":"No puedes introducir",160,105,0.50f,theme().ink,0.99f);
-        drawCenteredText(mainMenuEnglish?"an empty file name.":"un nombre vacío.",160,123,0.50f,theme().ink,0.99f);
+        C2D_DrawRectSolid(0,0,0.9995f,320,240,theme().paper);
+        drawMenuBanner(uiText("AVISO"),0,32,0.82f,0.99972f,false,true);
+        const std::string message=uiText(noticeMessage.c_str());
+        // Wrap by measured pixel width, not by byte count.
+        std::vector<std::string> lines;
+        std::string line,word;
+        const auto addWord=[&]()
+        {
+            if(word.empty()) return;
+            const std::string candidate=line.empty()?word:line+" "+word;
+            if(!line.empty() && measureTextWidthAtScale(candidate,0.70f)>292.0f)
+            { lines.push_back(line); line=word; }
+            else line=candidate;
+            word.clear();
+        };
+        for(char ch:message) { if(ch==' ') addWord(); else word+=ch; }
+        addWord(); if(!line.empty()) lines.push_back(line);
+        const float step=25.0f,top=136.0f-step*lines.size()*0.5f;
+        for(std::size_t i=0;i<lines.size();++i)
+            drawInterfaceBold(lines[i].c_str(),14,top+i*step,292,step,0.70f,theme().ink,0.99995f,true);
     }
 
     void syncConfirmationSlide(u64 now)
@@ -9362,7 +9434,8 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
     resetManualNavigation();
     aboutPageSlide.active=false;
     saveNameConfirmationOpen=false;
-    emptySaveNotice=false; emptySaveNoticeStart=0;
+    emptySaveNotice=false; emptySaveNoticeStart=0; noticeMessage.clear();
+    sdMissing=false; lastSdProbe=lastSdPulse=0; automaticSaveInProgress=false;
     saveNameJustOpened=false;
     pendingSaveName.clear();
     saveNameSelection=1;
@@ -9414,8 +9487,9 @@ void Editor_Run()
         const bool alt=(held&KEY_ZL)!=0 || virtualAltGr;
 
         const u64 now=osGetTime();
+        pollSdCard(now);
 
-        if((pressed&KEY_START) && (held&KEY_L))
+        if((pressed&KEY_START) && (held&KEY_L) && !emptySaveNotice)
         {
             if(captureAllowed(now)) takeDocumentCapture();
             else showClipboardFeedback(ClipboardFeedback::CameraDenied);
@@ -9428,8 +9502,8 @@ void Editor_Run()
             if(elapsed>=EMPTY_SAVE_NOTICE_MS)
             {
                 emptySaveNotice=false;
+                noticeMessage.clear();
                 confirmSlide.snap(false);
-                savePanelFocus=0;
             }
             else if(elapsed>=EMPTY_SAVE_NOTICE_MS-EMPTY_SAVE_SLIDE_OUT_MS && confirmSlide.to!=0.0f)
                 confirmSlide.set(false,now,EMPTY_SAVE_SLIDE_OUT_MS);
