@@ -3202,15 +3202,9 @@ namespace
         C2D_DrawCircleSolid(center,y+radius,depth-0.01f,radius-1.0f,C2D_Color32(205,76,72,255));
         C2D_DrawCircleSolid(center,y+radius-0.5f,depth,radius-2.0f,C2D_Color32(225,91,84,255));
         const float iconDepth=std::min(0.998f,depth+0.01f);
-        const float scale=size*0.023f;
-        const auto* info=fontGetGlyphInfo(nullptr);
-        const float factor=30.0f*scale/info->cellHeight;
-        fontGlyphPos_s glyph{};
-        fontCalcGlyphPos(&glyph,nullptr,fontGlyphIndexFromCodePoint(nullptr,'B'),0,factor,factor);
-        const float ascent=info->baselinePos*factor;
-        const float tx=center-(glyph.width+0.55f)*0.5f-glyph.xOffset;
-        const float ty=y+(size-ascent)*0.5f;
-        drawBoldText("B",tx,ty,scale,COLOR_BLANCO,iconDepth);
+        const float cy=y+radius-0.5f,d=size*0.19f;
+        C2D_DrawLine(center-d,cy-d,COLOR_BLANCO,center+d,cy+d,COLOR_BLANCO,size*0.12f,iconDepth);
+        C2D_DrawLine(center+d,cy-d,COLOR_BLANCO,center-d,cy+d,COLOR_BLANCO,size*0.12f,iconDepth);
     }
 
     void drawBannerCloseButton(float y,float h,float depth=0.90f)
@@ -3479,15 +3473,13 @@ namespace
     void drawSearchPanel(bool results)
     {
         C2D_DrawRectSolid(0,0,0.20f,320,240,theme().paper);
-        drawStartRoundedFace(3,0,314,29,6,C2D_Color32(140,156,111,255),C2D_Color32(54,72,35,255),0.24f);
-        drawStartRoundedFace(4,1,312,27,5,COLOR_LAURA,COLOR_LAURA,0.26f);
-        drawInterfaceBold(mainMenuEnglish?"Search":"Buscar",8,0,304,29,0.82f,COLOR_PAPEL,0.92f,true);
         const int field=results?1:0;
+        const float fieldY=results?53.0f:37.0f;
         const std::string& value=results?replaceText:searchText;
-        drawInterfaceBold(results?(mainMenuEnglish?"Replace with":"Reemplazar por"):(mainMenuEnglish?"Find":"Buscar"),8,33,304,30,0.83f,theme().ink,0.92f,false);
+        drawInterfaceBold(results?(mainMenuEnglish?"Replace with":"Reemplazar por"):(mainMenuEnglish?"Find":"Buscar"),8,results?27.0f:8.0f,304,25,0.72f,theme().ink,0.92f,false);
         const u32 edge=searchFocus==field?theme().focusBorder:theme().infoBorder;
-        drawStartRoundedFace(7,66,306,36,5,edge,edge,0.70f);
-        drawStartRoundedFace(8,67,304,34,4,theme().field,theme().field,0.74f);
+        drawStartRoundedFace(7,fieldY,306,36,5,edge,edge,0.70f);
+        drawStartRoundedFace(8,fieldY+1,304,34,4,theme().field,theme().field,0.74f);
         const char* label=value.empty()?(mainMenuEnglish?"Tap to type":"Toca para escribir"):value.c_str();
         const float fieldScale=0.76f*std::min(1.0f,288.0f/std::max(1.0f,measureTextWidthAtScale(label,0.76f)));
         drawLeftCenteredTextInRect(label,7,66,306,36,fieldScale,value.empty()?theme().hint:theme().ink,8.0f,0.92f);
@@ -3495,21 +3487,21 @@ namespace
         {
             for(int i=0;i<2;++i)
             {
-                const float y=110+i*45;
-                drawStartTile({7,y,187,41},searchFocus==6+i);
+                const float y=84+i*57;
+                drawStartTile({7,y,187,53},searchFocus==6+i);
                 const bool active=i==0?searchCaseSensitive:searchWholeWord;
-                C2D_DrawRectSolid(14,y+11,0.89f,19,19,theme().focusBorder);
-                C2D_DrawRectSolid(15,y+12,0.90f,17,17,active?COLOR_LAURA:theme().field);
+                C2D_DrawRectSolid(14,y+17,0.89f,19,19,theme().focusBorder);
+                C2D_DrawRectSolid(15,y+18,0.90f,17,17,active?COLOR_LAURA:theme().field);
                 if(active)
                 {
-                    C2D_DrawLine(17,y+21,COLOR_BLANCO,22,y+26,COLOR_BLANCO,2,0.93f);
-                    C2D_DrawLine(22,y+26,COLOR_BLANCO,30,y+14,COLOR_BLANCO,2,0.93f);
+                    C2D_DrawLine(17,y+27,COLOR_BLANCO,22,y+32,COLOR_BLANCO,2,0.93f);
+                    C2D_DrawLine(22,y+32,COLOR_BLANCO,30,y+20,COLOR_BLANCO,2,0.93f);
                 }
-                drawInterfaceBold(i==0?(mainMenuEnglish?"Match case":"Mayús / minús"):(mainMenuEnglish?"Whole word":"Palabra completa"),39,y+2,151,37,0.70f,theme().ink,0.92f,false);
+                drawInterfaceBold(i==0?(mainMenuEnglish?"Match case":"Mayús / minús"):(mainMenuEnglish?"Whole word":"Palabra completa"),39,y+2,151,49,0.70f,theme().ink,0.92f,false);
             }
-            drawStartTile({201,110,112,86},searchFocus==8);
-            drawSearchActionIcon(8,244,122,themed(COLOR_LAURA,theme().hint));
-            drawInterfaceBold(mainMenuEnglish?"SEARCH":"BUSCAR",205,151,104,36,0.79f,theme().ink,0.92f,true);
+            drawStartTile({201,84,112,110},searchFocus==8);
+            drawSearchActionIcon(8,244,105,themed(COLOR_LAURA,theme().hint));
+            drawInterfaceBold(mainMenuEnglish?"SEARCH":"BUSCAR",205,138,104,43,0.79f,theme().ink,0.92f,true);
         }
         else
         {
@@ -3517,16 +3509,16 @@ namespace
             const auto match=std::lower_bound(searchMatches.begin(),searchMatches.end(),searchMatchStart);
             const int ordinal=match!=searchMatches.end() && *match==searchMatchStart?static_cast<int>(match-searchMatches.begin())+1:0;
             char status[48];
-            if(searchReplacementCount>=0) std::snprintf(status,sizeof(status),mainMenuEnglish?"%d replaced / %u":"%d reempl. / %u",searchReplacementCount,static_cast<unsigned>(searchMatches.size()));
-            else std::snprintf(status,sizeof(status),mainMenuEnglish?"%d / %u matches":"%d / %u coincid.",ordinal,static_cast<unsigned>(searchMatches.size()));
-            drawInterfaceBold(status,8,102,304,12,0.40f,theme().hint,0.92f,true);
+            if(searchReplacementCount>=0) std::snprintf(status,sizeof(status),mainMenuEnglish?"Replaced: %d / %u matches":"Reemplazadas: %d / %u coincidencias",searchReplacementCount,static_cast<unsigned>(searchMatches.size()));
+            else std::snprintf(status,sizeof(status),mainMenuEnglish?"Matches: %d / %u":"Coincidencias: %d / %u",ordinal,static_cast<unsigned>(searchMatches.size()));
+            drawInterfaceBold(status,8,2,304,25,0.65f,themed(COLOR_LAURA,theme().hint),0.92f,true);
             for(int i=0;i<4;++i)
             {
-                const float x=4+(i%2)*157.0f,y=115+(i/2)*45.0f;
-                drawStartTile({x,y,155,43},searchFocus==i+2);
-                drawSearchActionIcon(i+2,x+8,y+9,themed(COLOR_LAURA,theme().hint));
-                C2D_DrawRectSolid(x+42,y+6,0.90f,1,31,theme().infoBorder);
-                drawInterfaceBold(labels[i],x+46,y+1,105,41,0.65f,theme().ink,0.92f,true,i==3?(mainMenuEnglish?"all":"todos"):nullptr);
+                const float x=4+(i%2)*157.0f,y=95+(i/2)*54.0f;
+                drawStartTile({x,y,155,51},searchFocus==i+2);
+                drawSearchActionIcon(i+2,x+8,y+13,themed(COLOR_LAURA,theme().hint));
+                C2D_DrawRectSolid(x+42,y+7,0.90f,1,37,theme().infoBorder);
+                drawInterfaceBold(labels[i],x+46,y+1,105,49,0.65f,theme().ink,0.92f,true,i==3?(mainMenuEnglish?"all":"todos"):nullptr);
             }
         }
         drawStartCloseBar(true);
@@ -7645,13 +7637,14 @@ namespace
     }
     KeyRect preferencesButtonRect(int index)
     {
-        return {18.0f,72.0f+index*82.0f,284.0f,49.0f};
+        return {8.0f,61.0f+index*86.0f,304.0f,53.0f};
     }
     void drawPreferencesMenu()
     {
-        drawFullScreenPanel();
-        drawMenuBanner(mainMenuEnglish?"EDITOR PREFERENCES":"PREFERENCIAS DEL EDITOR",RIGHT_BANNER_Y,RIGHT_BANNER_H,RIGHT_BANNER_SCALE);
-        drawBannerCloseButton(RIGHT_BANNER_Y,RIGHT_BANNER_H);
+        C2D_DrawRectSolid(0,0,0.20f,320,240,theme().paper);
+        drawStartRoundedFace(3,0,314,29,6,C2D_Color32(140,156,111,255),C2D_Color32(54,72,35,255),0.24f);
+        drawStartRoundedFace(4,1,312,27,5,COLOR_LAURA,COLOR_LAURA,0.26f);
+        drawInterfaceBold(mainMenuEnglish?"Editor Preferences":"Preferencias del Editor",8,0,304,29,0.82f,COLOR_PAPEL,0.92f,true);
         const char* labels[]={mainMenuEnglish?"Default font":"Fuente predeterminada",
                              mainMenuEnglish?"Default font size":"Tamaño de fuente predeterminado"};
         char size[24]; std::snprintf(size,sizeof(size),"%g pt",static_cast<double>(defaultFontSize));
@@ -7659,8 +7652,8 @@ namespace
         for(int i=0;i<2;++i)
         {
             const auto r=preferencesButtonRect(i);
-            drawInterfaceBold(labels[i],r.x,r.y-25,r.width,22,0.60f,theme().ink,0.80f,false);
-            drawActionButton(r.x,r.y,r.width,r.height,"",preferencesFocus==i);
+            drawInterfaceBold(labels[i],r.x,r.y-25,r.width,22,0.69f,theme().ink,0.80f,false);
+            drawStartTile(r,preferencesFocus==i);
             drawInterfaceBold(values[i],r.x+32,r.y+1,r.width-64,r.height-2,0.73f,theme().ink,0.92f,true);
             const float cy=r.y+r.height*0.5f;
             // Citro2D's supported solid rectangle primitive: rasterized arrowheads.
@@ -7672,7 +7665,7 @@ namespace
                 C2D_DrawRectSolid(r.x+r.width-25,cy+row,0.92f,width,1.0f,ink);
             }
         }
-        drawCenteredText(uiText("A: seleccionar   B: volver"),160,222,NAVIGATION_HINT_SCALE,theme().hint);
+        drawStartCloseBar(true);
     }
     void drawPreferencesFontMenu()
     {
@@ -7768,7 +7761,8 @@ namespace
         for(int i=0;i<2;++i)
         {
             const bool active=i==(leftHanded?0:1);
-            const float amount=active?0.35f:i==handednessFocus?0.15f:0;
+            const float pulse=0.5f+0.5f*std::sin(static_cast<float>(osGetTime()%1200)*6.2831853f/1200.0f);
+            const float amount=i==handednessFocus?0.26f+0.28f*pulse:active?0.20f:0.0f;
             const u32 a=blendRgb(top,COLOR_LAURA,amount),b=blendRgb(bottom,COLOR_LAURA,amount);
             for(int row=0;row<37;++row)
             {
@@ -8451,7 +8445,7 @@ namespace
         {
             const auto r=saveFormatRect(action);
             const bool selected=action==1?!saveAsText:action==2?saveAsText:false;
-            drawStartTile(r,selected || savePanelFocus==action);
+            drawStartTile(r,selected);
             if(action==4)
             {
                 drawStartMenuIcon(2,r.x+7,r.y+(r.height-24)*0.5f,themed(COLOR_LAURA,theme().hint));
@@ -8466,8 +8460,8 @@ namespace
                 C2D_DrawText(&t,C2D_WithColor,r.x+(r.width-tw)*0.5f,r.y+(r.height-th)*0.5f,0.92f,0.90f,0.90f,theme().ink);
             }
             else drawCenteredTextInRect("TXT",r.x,r.y,r.width,r.height,0.90f,theme().ink,0.92f);
-            if(savePanelFocus==action)
-                C2D_DrawRectSolid(r.x+12,r.y+r.height-5,0.93f,r.width-24,2,theme().focusBorder);
+            if(savePanelFocus==action && !selected)
+                C2D_DrawRectSolid(r.x+12,r.y+r.height-5,0.93f,r.width-24,2,theme().ink);
         }
         drawStartCloseBar(true);
     }
@@ -8664,9 +8658,48 @@ namespace
         C2D_TargetClear(bottomScreen,theme().canvas);
         C2D_SceneBegin(bottomScreen);
         const int targetPage=aboutPage,targetFocus=aboutPageActionSelection;
-        drawPageSlide(aboutPageSlide,now,
-            [](){drawAboutPanel(aboutPreviousPage,aboutPreviousFocus);},
-            [&](){drawAboutPanel(targetPage,targetFocus);});
+        if(!aboutPageSlide.moving(now))
+        {
+            aboutPageSlide.active=false;
+            drawAboutPanel(targetPage,targetFocus);
+        }
+        else
+        {
+            const float t=aboutPageSlide.progress(now);
+            const bool forward=aboutPageSlide.direction>0;
+            const int edge=std::max(0,std::min(320,static_cast<int>(std::round(320.0f*(forward?1.0f-t:t)))));
+            // Fixed chrome; the paper content alone turns.
+            clipBottomRegion(0,0,320,35); drawAboutPanel(targetPage,targetFocus);
+            clipBottomRegion(0,204,320,240); drawAboutPanel(targetPage,targetFocus);
+            if(edge>0)
+            {
+                clipBottomRegion(0,35,edge,204);
+                drawAboutPanel(forward?aboutPreviousPage:targetPage,forward?aboutPreviousFocus:targetFocus);
+            }
+            if(edge<320)
+            {
+                clipBottomRegion(edge,35,320,204);
+                drawAboutPanel(forward?targetPage:aboutPreviousPage,forward?targetFocus:aboutPreviousFocus);
+            }
+            clearBottomClip();
+            const int curl=static_cast<int>(std::round(42.0f*std::sin(t*3.14159265f)));
+            for(int row=35;row<204;++row)
+            {
+                const float bend=std::sin((row-35)*3.14159265f/169.0f);
+                const int span=static_cast<int>(curl*(0.55f+0.45f*bend));
+                for(int k=0;k<5;++k)
+                {
+                    const float a=k/5.0f,b=(k+1)/5.0f;
+                    const float x=forward?edge-span*b:edge+span*a;
+                    const float left=std::max(0.0f,x),right=std::min(320.0f,x+span*(b-a));
+                    if(right>left) C2D_DrawRectSolid(left,row,0.99f,right-left,1,
+                        blendRgb(theme().paper,themed(C2D_Color32(170,165,151,255),C2D_Color32(80,80,75,255)),0.65f*std::sin(a*3.14159265f)));
+                }
+            }
+            const float shadow=static_cast<float>(curl)*0.22f;
+            if(shadow>0) C2D_DrawRectSolid(forward?edge:std::max(0.0f,edge-shadow),35,0.991f,
+                std::min(shadow,forward?320.0f-edge:static_cast<float>(edge)),169,C2D_Color32(0,0,0,45));
+        }
         aboutPage=std::max(0,std::min(targetPage,aboutTotalPages-1));
         aboutPageActionSelection=normalizePageFocus(aboutPage,aboutTotalPages,targetFocus);
     }
@@ -9017,6 +9050,15 @@ namespace
                 drawInfoBars();
             }
             drawSizeIndicator(osGetTime());
+            const float searchProgress=searchSlide.value(manualNow),formatProgress=formatSlide.value(manualNow);
+            const float bannerProgress=std::max(searchProgress,formatProgress);
+            if(bannerProgress>0.0f)
+            {
+                const float y=240.0f-29.0f*bannerProgress;
+                C2D_DrawRectSolid(0,y,1.0f,400,29,COLOR_LAURA);
+                drawInterfaceBold(searchProgress>=formatProgress?(mainMenuEnglish?"Search and Replace":"Buscar y reemplazar"):(mainMenuEnglish?"FORMAT":"FORMATO"),
+                    6,y,388,29,0.80f,COLOR_BLANCO,1.0f,true);
+            }
         }
         if(browserTopLeft<400)
         {
@@ -9123,17 +9165,17 @@ namespace
         {
             if(searchResultSlide.moving(now)) return -1;
             if(y>=208 && y<240) return 325;
-            if(x>=7 && x<313 && y>=66 && y<102) return searchResultsOpen?321:320;
+            if(x>=7 && x<313 && y>=(searchResultsOpen?53:37) && y<(searchResultsOpen?89:73)) return searchResultsOpen?321:320;
             if(!searchResultsOpen)
             {
-                if(x>=7 && x<194 && y>=110 && y<151) return 327;
-                if(x>=7 && x<194 && y>=155 && y<196) return 328;
-                if(x>=201 && x<313 && y>=110 && y<196) return 329;
+                if(x>=7 && x<194 && y>=84 && y<137) return 327;
+                if(x>=7 && x<194 && y>=141 && y<194) return 328;
+                if(x>=201 && x<313 && y>=84 && y<194) return 329;
             }
             else for(int i=0;i<4;++i)
             {
-                const float bx=4+(i%2)*157.0f,by=115+(i/2)*45.0f;
-                if(x>=bx && x<bx+155 && y>=by && y<by+43) return i==3?326:322+i;
+                const float bx=4+(i%2)*157.0f,by=95+(i/2)*54.0f;
+                if(x>=bx && x<bx+155 && y>=by && y<by+51) return i==3?326:322+i;
             }
             return -1;
         }
@@ -10051,7 +10093,7 @@ void Editor_Run()
                     else if((pressed&KEY_TOUCH) && !menuTouchLatch)
                     {
                         touchPosition t; hidTouchRead(&t);
-                        if(t.px>=284 && t.px<=310 && t.py>=13 && t.py<=42) setPreferencesOpen(false);
+                        if(t.py>=208) setPreferencesOpen(false);
                         else for(int i=0;i<2;++i)
                         {
                             const auto r=preferencesButtonRect(i);
@@ -10274,8 +10316,8 @@ void Editor_Run()
                 else if(pressed&KEY_A) activateSavePanel(savePanelFocus);
                 else if(pressed&KEY_UP) savePanelFocus=savePanelFocus==3?(saveAsText?2:1):0;
                 else if(pressed&KEY_DOWN) savePanelFocus=savePanelFocus==0?(saveAsText?2:1):3;
-                else if(pressed&KEY_LEFT) { if(savePanelFocus==4) savePanelFocus=2; else if(savePanelFocus==2) savePanelFocus=1; }
-                else if(pressed&KEY_RIGHT) { if(savePanelFocus==1) savePanelFocus=2; else if(savePanelFocus==2) savePanelFocus=4; }
+                else if(pressed&KEY_LEFT) { if(savePanelFocus==4) savePanelFocus=2; else if(savePanelFocus==2) savePanelFocus=1; if(savePanelFocus==1 || savePanelFocus==2) saveAsText=savePanelFocus==2; }
+                else if(pressed&KEY_RIGHT) { if(savePanelFocus==1) savePanelFocus=2; else if(savePanelFocus==2) savePanelFocus=4; if(savePanelFocus==1 || savePanelFocus==2) saveAsText=savePanelFocus==2; }
                 else if(pressed&KEY_TOUCH)
                 {
                     touchPosition t; hidTouchRead(&t);
