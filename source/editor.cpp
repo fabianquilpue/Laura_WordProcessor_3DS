@@ -281,13 +281,13 @@ namespace
     };
     constexpr ParagraphStylePreset PARAGRAPH_STYLES[]={
         {"Normal","Normal",12,false,false,0,0,0,-1},
-        {"Título","Title",24,true,false,2,0,0,-1},
-        {"Subtítulo","Subtitle",18,false,true,2,0,0,-1},
-        {"Encabezado 1","Heading 1",20,true,false,0,0,0,0},
-        {"Encabezado 2","Heading 2",16,true,false,0,0,0,1},
-        {"Encabezado 3","Heading 3",14,true,false,0,0,0,2},
-        {"Cita","Quote",12,false,true,0,1,6,-1},
-        {"Nota","Note",10,false,false,0,0,7,-1}
+        {"Título","Title",30,true,false,2,0,0,-1},
+        {"Subtítulo","Subtitle",22,false,true,2,0,0,-1},
+        {"Encabezado 1","Heading 1",26,true,false,0,0,0,0},
+        {"Encabezado 2","Heading 2",18,true,false,0,0,0,1},
+        {"Encabezado 3","Heading 3",15,true,false,0,0,0,2},
+        {"Cita","Quote",11,false,true,0,1,6,-1},
+        {"Nota","Note",9,false,false,0,0,7,-1}
     };
     constexpr int PARAGRAPH_STYLE_COUNT=sizeof(PARAGRAPH_STYLES)/sizeof(PARAGRAPH_STYLES[0]);
     const ParagraphStylePreset& paragraphStylePreset(int id)
@@ -3667,7 +3667,10 @@ namespace
                 else
                 {
                     const auto& preset=paragraphStylePreset(i);
-                    const float base=0.27f+preset.size*0.024f;
+                    // Preserve the original menu typography independently of document point sizes.
+                    constexpr float menuScale[]={0.492f,0.564f,0.528f,0.540f,0.516f,0.504f,0.492f,0.480f};
+                    static_assert(sizeof(menuScale)/sizeof(menuScale[0])==PARAGRAPH_STYLE_COUNT,"Style menu scale count");
+                    const float base=menuScale[i];
                     const float fit=std::min({1.0f,(GRID_BUTTON_W-12)/std::max(1.0f,measureTextWidthAtScale(label,base)),
                         (buttonHeight-5)/std::max(1.0f,measureTextHeightAtScale(label,base))});
                     const float scale=base*fit;
