@@ -7956,8 +7956,8 @@ namespace
     float layoutManualContent(const ManualPageContent& paragraphs,float scale,std::vector<ManualPiece>& pieces)
     {
         pieces.clear();
-        constexpr float left=20,right=300,top=53;
-        const float lineHeight=scale*34.0f;
+        constexpr float left=9,right=311,top=35;
+        const float lineHeight=scale*32.0f;
         float x=left,y=top;
         for(std::size_t p=0;p<paragraphs.size();++p)
         {
@@ -7998,14 +7998,16 @@ namespace
     }
     void drawManualContent(const ManualPageContent& paragraphs)
     {
-        struct Layout { float scale=0.44f; std::vector<ManualPiece> pieces; };
+        struct Layout { float scale=0.62f; std::vector<ManualPiece> pieces; };
         static std::map<const ManualPageContent*,Layout> layouts;
         auto entry=layouts.try_emplace(&paragraphs);
         auto& layout=entry.first->second;
         if(entry.second)
         {
-            while(layoutManualContent(paragraphs,layout.scale,layout.pieces)>172.0f && layout.scale>0.30f)
+            // Fit the original page content in the expanded body; never drop text.
+            while(layoutManualContent(paragraphs,layout.scale,layout.pieces)>204.0f && layout.scale>0.25f)
                 layout.scale-=0.01f;
+            layoutManualContent(paragraphs,layout.scale,layout.pieces);
         }
         for(const auto& piece:layout.pieces)
             drawManualToken(piece.text,piece.x,piece.y,layout.scale,piece.style);
@@ -8097,7 +8099,8 @@ namespace
         if(page+1>=total) return 0;
         return focus;
     }
-    int pageNavigationInput(u32 pressed,int page,int total,int& focus)
+    constexpr int MANUAL_NAV_Y=208,MANUAL_NAV_W=121;
+    int pageNavigationInput(u32 pressed,int page,int total,int& focus,bool manual=false)
     {
         focus=normalizePageFocus(page,total,focus);
         if((pressed&(KEY_LEFT|KEY_UP)) && page>0) focus=0;
@@ -8106,7 +8109,15 @@ namespace
         else if(pressed&KEY_TOUCH)
         {
             touchPosition t; hidTouchRead(&t);
-            if(t.py>=178 && t.py<=207)
+            if(manual)
+            {
+                if(t.py>=MANUAL_NAV_Y && t.py<240)
+                {
+                    if(t.px<MANUAL_NAV_W && page>0) { focus=0; return -1; }
+                    if(t.px>=320-MANUAL_NAV_W && page+1<total) { focus=1; return 1; }
+                }
+            }
+            else if(t.py>=178 && t.py<=207)
             {
                 if(t.px>=18 && t.px<=140 && page>0) { focus=0; return -1; }
                 if(t.px>=180 && t.px<=302 && page+1<total) { focus=1; return 1; }
@@ -8272,33 +8283,94 @@ namespace
     }
     const char* manualSectionTitle(int section)
     {
-        static const char* es[]={"GENERAL","BOTONES","FORMATO","ARCHIVOS"};
-        static const char* en[]={"OVERVIEW","BUTTONS","FORMATTING","FILES"};
-        return section<0?(mainMenuEnglish?"USER MANUAL":"MANUAL DEL USUARIO"):(mainMenuEnglish?en[section]:es[section]);
+        static const char* es[]={"General","Botones","Formato","Archivos"};
+        static const char* en[]={"Overview","Buttons","Formatting","Files"};
+        return section<0?(mainMenuEnglish?"User Manual":"Manual del Usuario"):(mainMenuEnglish?en[section]:es[section]);
+    }
+    KeyRect manualSectionRect(int index)
+    {
+        return {2.0f+(index%2)*159.0f,33.0f+(index/2)*87.0f,157.0f,84.0f};
+    }
+    void drawManualSectionIcon(int index,float x,float y)
+    {
+        const u32 ink=themed(COLOR_LAURA,theme().hint);
+        if(index==0) drawStartMenuIcon(6,x,y,ink);
+        else if(index==3) drawStartMenuIcon(1,x,y,ink);
+        else if(index==2) drawInterfaceBold("Aa",x-2,y-1,28,26,0.74f,ink,0.92f,true);
+        else
+        {
+            constexpr float z=0.92f;
+            // Console outline, hinge, D-pad and face buttons.
+            const auto rect=[&](float a,float b,float w,float h){C2D_DrawRectSolid(x+a,y+b,z,w,h,ink);};
+            rect(2,1,20,2); rect(2,3,2,9); rect(20,3,2,9); rect(2,11,20,2);
+            rect(1,13,22,2); rect(1,15,2,7); rect(21,15,2,7); rect(1,22,22,2);
+            rect(5,17,7,2); rect(7.5f,14.5f,2,7);
+            C2D_DrawCircleSolid(x+16,y+17,z,1.2f,ink);
+            C2D_DrawCircleSolid(x+19,y+19,z,1.2f,ink);
+        }
+    }
+    // Native-style edge tabs: only the upper inside corner is rounded.
+    // They terminate flush with the outer edge and the bottom of the LCD.
+    void drawManualNavigationTab(bool next,bool selected)
+    {
+        constexpr float w=MANUAL_NAV_W,h=240-MANUAL_NAV_Y,r=27;
+        const float x=next?320-w:0,y=MANUAL_NAV_Y;
+        const float pulse=0.5f+0.5f*std::sin(static_cast<float>(osGetTime()%1200)*6.2831853f/1200.0f);
+        const u32 edge=C2D_Color32(104,106,117,255);
+        const u32 top=selected?blendRgb(C2D_Color32(161,164,177,255),COLOR_LAURA,0.35f+0.25f*pulse):C2D_Color32(161,164,177,255);
+        const u32 bottom=selected?blendRgb(C2D_Color32(88,91,103,255),COLOR_LAURA,0.35f+0.25f*pulse):C2D_Color32(88,91,103,255);
+        for(int row=0;row<static_cast<int>(h);++row)
+        {
+            const float dy=std::max(0.0f,r-row-0.5f);
+            const float inset=std::ceil(r-std::sqrt(std::max(0.0f,r*r-dy*dy)));
+            const float left=next?x+inset:x;
+            C2D_DrawRectSolid(left,y+row,0.75f,w-inset,1,edge);
+            if(row>0)
+            {
+                const float inner=std::max(0.0f,r-1-row+0.5f);
+                const float inset2=std::ceil(r-std::sqrt(std::max(0.0f,(r-1)*(r-1)-inner*inner)));
+                const float shift=std::max(inset+1.0f,inset2);
+                const u32 face=row==1?C2D_Color32(205,207,216,255):blendRgb(top,bottom,row/(h-1));
+                C2D_DrawRectSolid(next?x+shift:x,y+row,0.76f,w-shift,1,face);
+            }
+        }
+        const char* label=next?(mainMenuEnglish?"Next":"Siguiente"):(mainMenuEnglish?"Previous":"Anterior");
+        drawInterfaceBold(label,x+(next?12:2),y+2,w-14,h-2,0.65f,COLOR_BLANCO,0.92f,true);
     }
     void drawManualPanel(int section,int page,int focus)
     {
-        drawFullScreenPanel(0.20f);
-        drawMenuBanner(manualSectionTitle(section),RIGHT_BANNER_Y,RIGHT_BANNER_H,RIGHT_BANNER_SCALE,0.24f,true);
-        drawBannerCloseButton(RIGHT_BANNER_Y,RIGHT_BANNER_H,0.99f);
+        C2D_DrawRectSolid(0,0,0.20f,320,240,theme().paper);
+        drawStartRoundedFace(3,0,314,29,6,C2D_Color32(140,156,111,255),C2D_Color32(54,72,35,255),0.24f);
+        drawStartRoundedFace(4,1,312,27,5,COLOR_LAURA,COLOR_LAURA,0.26f);
+        drawInterfaceBold(manualSectionTitle(section),8,0,section<0?304:276,29,0.82f,COLOR_PAPEL,0.92f,true);
         if(section<0)
         {
             for(int i=0;i<4;++i)
-                drawActionButton(18+(i%2)*147,78+(i/2)*53,137,43,manualSectionTitle(i),i==manualSectionFocus,true,0.74f,false,0.62f);
+            {
+                const auto r=manualSectionRect(i);
+                drawStartTile(r,i==manualSectionFocus);
+                drawManualSectionIcon(i,r.x+9,r.y+(r.height-24)*0.5f);
+                C2D_DrawRectSolid(r.x+39,r.y+14,0.90f,1,r.height-28,theme().infoBorder);
+                drawInterfaceBold(manualSectionTitle(i),r.x+45,r.y+2,r.width-49,r.height-4,0.78f,theme().ink,0.92f,false);
+            }
+            drawStartCloseBar();
         }
         else
         {
+            drawCloseButton(290,3,0.93f,23);
             const auto& pages=manualContents()[section];
             const int count=static_cast<int>(pages.size());
             drawManualContent(pages[page]);
             if(count>1)
             {
-                drawPageNavigationButtons(page,count,normalizePageFocus(page,count,focus));
+                const int selected=normalizePageFocus(page,count,focus);
+                if(page>0) drawManualNavigationTab(false,selected==0);
+                if(page+1<count) drawManualNavigationTab(true,selected==1);
                 char label[32]; std::snprintf(label,sizeof(label),"%d/%d",page+1,count);
-                drawCenteredTextInRect(label,140,178,40,29,0.47f,themed(C2D_Color32(120,120,120,255),theme().secondary),0.90f);
+                drawCenteredTextInRect(label,121,208,78,32,0.48f,
+                    themed(C2D_Color32(164,164,160,255),C2D_Color32(139,140,135,255)),0.90f);
             }
         }
-        drawCenteredText(uiText("A: seleccionar   B: volver"),160,217,NAVIGATION_HINT_SCALE,theme().hint);
     }
     void changeManualPage(int section,int page,int direction,u64 now)
     {
@@ -10053,7 +10125,9 @@ void Editor_Run()
             {
                 const u32 manualPressed=pressed & ~static_cast<u32>(KEY_CPAD_UP|KEY_CPAD_DOWN|KEY_CPAD_LEFT|KEY_CPAD_RIGHT|KEY_CSTICK_UP|KEY_CSTICK_DOWN|KEY_CSTICK_LEFT|KEY_CSTICK_RIGHT);
                 touchPosition t{}; if(manualPressed&KEY_TOUCH) hidTouchRead(&t);
-                const bool back=(manualPressed&KEY_B) || ((manualPressed&KEY_TOUCH) && t.px>=286 && t.px<=308 && t.py>=12 && t.py<=42);
+                const bool closeTouch=(manualPressed&KEY_TOUCH) &&
+                    (manualSection<0?t.py>=START_CLOSE_Y:(t.px>=288 && t.px<315 && t.py<29));
+                const bool back=(manualPressed&KEY_B) || closeTouch;
                 if(back)
                 {
                     if(manualSection>=0) changeManualPage(-1,0,-1,now);
@@ -10071,8 +10145,8 @@ void Editor_Run()
                     {
                         for(int i=0;i<4;++i)
                         {
-                            const int x=18+(i%2)*147,y=78+(i/2)*53;
-                            if(t.px>=x && t.px<=x+137 && t.py>=y && t.py<=y+43)
+                            const auto r=manualSectionRect(i);
+                            if(t.px>=r.x && t.px<r.x+r.width && t.py>=r.y && t.py<r.y+r.height)
                             {
                                 if(manualSectionFocus==i) changeManualPage(i,0,1,now);
                                 else manualSectionFocus=i;
@@ -10083,7 +10157,7 @@ void Editor_Run()
                 }
                 else
                 {
-                    const int delta=pageNavigationInput(manualPressed,manualPage,manualTotalPages,manualPageActionSelection);
+                    const int delta=pageNavigationInput(manualPressed,manualPage,manualTotalPages,manualPageActionSelection,true);
                     if(delta) changeManualPage(manualSection,manualPage+delta,delta,now);
                 }
                 // Manual analog panning remains available after automatic motion.
