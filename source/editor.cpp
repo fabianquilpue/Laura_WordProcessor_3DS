@@ -305,6 +305,7 @@ namespace
         std::map<std::size_t,CopiedParagraphStyle> paragraphStyles;
     };
 
+    // Session clipboard: independent of the currently opened document and undo history.
     ClipboardData clipboard;
     enum class ClipboardFeedback { None, Copy, Cut, Paste, Camera, CameraDenied, CameraSaved, DocumentSaved, PlainText, Locked };
     ClipboardFeedback clipboardFeedback=ClipboardFeedback::None;
@@ -1528,11 +1529,8 @@ namespace
             paragraph=end+1;
         }
 
-        for(const auto& e:characterStyles)
-        {
-            if(e.first>=a && e.first<b)
-                clipboard.styles[e.first-a]=e.second;
-        }
+        for(auto it=characterStyles.lower_bound(a);it!=characterStyles.end() && it->first<b;++it)
+            clipboard.styles.emplace(it->first-a,it->second);
         return true;
     }
 
@@ -5914,6 +5912,7 @@ namespace
             return false;
         }
         if(loaded.size()>MAX_DECODED_DOCUMENT_BYTES) { showNotice("Archivo demasiado grande"); return false; }
+        // File changes reset document state only; the session clipboard survives.
         persistDocumentView();
         plainTextMode=fromPlain; plainViewSize=12.0f; plainViewFamily=FONT_LIBERATION; plainListStyle=0; plainRejectedButton=-1;
         document.swap(loaded); characterStyles.swap(styles);
@@ -7004,6 +7003,7 @@ namespace
 
     void resetDocumentForNewFile()
     {
+        // Preserve the session clipboard, including its rich-text and list metadata.
         persistDocumentView();
         plainTextMode=false; plainListStyle=0; plainViewSize=12.0f; plainViewFamily=FONT_LIBERATION;
         document.clear();
@@ -9358,8 +9358,8 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
     hasSelection=selectionMode=false;
     selectionAnchor=0;
 
-    clipboard.text.clear();
-    clipboard.styles.clear();
+    // Initialize once per editor session, not on file open/new/recovery.
+    clipboard=ClipboardData{};
     clipboardFeedback=ClipboardFeedback::None;
     clipboardFeedbackFirstFrame=false;
     clipboardFeedbackStart=0;
@@ -10351,10 +10351,7 @@ void Editor_Fini()
     undoHistory.clear();
     redoHistory.clear();
 
-    clipboard.text.clear();
-    clipboard.styles.clear();
-    clipboard.listIds.clear();
-    clipboard.paragraphStyles.clear();
+    clipboard=ClipboardData{};
 
     pendingDeadKey.clear();
 
