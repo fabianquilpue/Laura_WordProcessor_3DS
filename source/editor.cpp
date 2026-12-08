@@ -314,7 +314,7 @@ namespace
     std::string captureName;
     u64 capturePreviewStart=0;
     constexpr u64 CAPTURE_ICON_HOLD=1500,CAPTURE_ICON_FADE=500;
-    int captureSelection=1,captureTouchArmed=-1;
+    int captureSelection=1;
     // The notification MCU plays this one-shot pattern independently of the editor.
     void pulseNotificationLed(bool error=false)
     {
@@ -373,7 +373,7 @@ namespace
     int mainMenuSelection = 0;
     int confirmationAction = 0; // 1: nuevo, 3: salir, 4: recuperar
     int confirmationSelection = 1; // No seleccionado por defecto
-    int confirmationTouchArmed = -1;
+
     bool manualOpen = false;
     bool aboutOpen = false;
     int aboutPage = 0;
@@ -457,9 +457,9 @@ namespace
     bool preferencesOpen=false,preferencesFontOpen=false,preferencesSizeOpen=false;
     int preferencesSizeFocus=208;
     bool preferencesSizeVisible=false;
-    int preferencesFocus=0,preferencesFontFocus=FONT_LIBERATION,preferencesFontTouchArmed=-1;
+    int preferencesFocus=0,preferencesControlFocus=0,preferencesFontFocus=FONT_LIBERATION;
     bool settingsOpen=false,handednessOpen=false,leftHanded=false,previousHandedness=false;
-    int settingsFocus=0,settingsTouchArmed=-1,handednessFocus=1;
+    int settingsFocus=0,handednessFocus=1;
     constexpr const char* HANDEDNESS_PATH="sdmc:/3ds/Laura/handedness.cfg";
     constexpr const char* PREFERENCES_PATH="sdmc:/3ds/Laura/editor.cfg";
     float defaultFontSize=12.0f;
@@ -471,9 +471,9 @@ namespace
         pendingConfirmationChoice=choice;
         confirmSlide.set(false,osGetTime(),200);
     }
-    int fontMenuSelection=FONT_LIBERATION,fontMenuTouchArmed=-1;
-    int listMenuSelection=0,styleMenuSelection=0,gridMenuTouchArmed=-1;
-    int formatFocus=205,formatTouchArmed=-1;
+    int fontMenuSelection=FONT_LIBERATION;
+    int listMenuSelection=0,styleMenuSelection=0;
+    int formatFocus=205;
     bool menuTouchLatch=false;
     int formatModalKind=0;
     bool dropdownSliding(u64 now) { return formatModalSlide.moving(now); }
@@ -506,7 +506,7 @@ namespace
         else if(formatSlide.value(now)<=0.0f)
         {
             formatDropdown=formatModalKind=0; formatModalSlide.snap(false);
-            formatFocus=205; formatTouchArmed=-1;
+            formatFocus=205;
         }
         formatMenuOpen=open;
         menuTouchLatch=(hidKeysHeld()&KEY_TOUCH)!=0;
@@ -580,9 +580,9 @@ namespace
     int fileBrowserFirstVisible = 0;
     bool fileOpenConfirmationOpen = false;
     int fileOpenConfirmationSelection = 1;
-    int fileOpenConfirmationTouchArmed = -1;
-    int mainMenuTouchArmed = -1;
-    int fileBrowserTouchArmed = -1;
+
+
+
     int fileBrowserAction=-1; // -1 list, 0 open, 1 duplicate, 2 rename, 3 delete
     int fileOperation=0; // 0 open, 1 duplicate, 2 delete, 3 final delete, 4 rename
     constexpr int BROWSER_VISIBLE_ROWS=5;
@@ -3720,7 +3720,7 @@ namespace
             const float score=primary*4.0f+cross;
             if(score<best) { best=score; next=c.action; }
         }
-        formatFocus=next; formatTouchArmed=-1;
+        formatFocus=next;
     }
     void drawFormatFocus()
     {
@@ -4190,7 +4190,7 @@ namespace
         const int type=formatDropdown;
         if(!type) return;
         setDropdown(0);
-        fontMenuTouchArmed=gridMenuTouchArmed=-1;
+
         if(type==1) applySelectedListStyle(listMenuSelection);
         else if(type==2) applySelectedFont(fontMenuSelection);
         else if(type==3) applySelectedParagraphStyle(styleMenuSelection);
@@ -4202,7 +4202,7 @@ namespace
         {
             if(formatDropdown || dropdownSliding(osGetTime())) { if(formatDropdown==4) formatFocus=205; setDropdown(0); }
             else setFormatMenu(false);
-            formatTouchArmed=-1;
+
             return;
         }
         if(action==201) { formatFocus=201; changeSelectedSize(-1.0f); }
@@ -4212,19 +4212,19 @@ namespace
         else if(action==203)
         {
             listMenuSelection=std::max(0,std::min(LIST_STYLE_COUNT-1,plainTextMode?displayedPlainListStyle():listStyleOf(getParagraphListId(cursorPosition))));
-            gridMenuTouchArmed=-1;
+
             setDropdown(1);
         }
         else if(action==206)
         {
             fontMenuSelection=std::max(static_cast<int>(FONT_LIBERATION),std::min(static_cast<int>(FONT_SPECIAL),typingFamily));
-            fontMenuTouchArmed=-1;
+
             setDropdown(2);
         }
         else if(action==207)
         {
             styleMenuSelection=std::max(0,std::min(PARAGRAPH_STYLE_COUNT-1,getParagraphTextStyle(cursorPosition)));
-            gridMenuTouchArmed=-1;
+
             setDropdown(3);
         }
         else if((formatDropdown==1 && action>=250 && action<250+LIST_STYLE_COUNT) ||
@@ -4233,18 +4233,13 @@ namespace
             const int index=action-(formatDropdown==1?250:260);
             int& focus=formatDropdown==1?listMenuSelection:styleMenuSelection;
             focus=index;
-            if(gridMenuTouchArmed==index) confirmFormatDropdown();
-            else gridMenuTouchArmed=index;
+            confirmFormatDropdown();
         }
         else if(action>=270+FONT_LIBERATION && action<270+FONT_COUNT)
         {
             const int family=action-270;
-            if(fontMenuTouchArmed==family)
-            {
-                fontMenuSelection=family;
-                confirmFormatDropdown();
-            }
-            else { fontMenuSelection=family; fontMenuTouchArmed=family; }
+            fontMenuSelection=family;
+            confirmFormatDropdown();
         }
         else if(action>=210 && action<222)
             changeSelectedColor(FORMAT_COLORS[action-210],false);
@@ -5701,7 +5696,7 @@ namespace
     }
     void refreshFileBrowser()
     {
-        fileBrowserEntries.clear(); fileBrowserSelection=0; fileBrowserFirstVisible=0; fileBrowserTouchArmed=-1;
+        fileBrowserEntries.clear(); fileBrowserSelection=0; fileBrowserFirstVisible=0;
         browserPreviewPath.clear(); browserPreviewLines.clear(); browserNameLines.clear();
         browserPreviewTimestamp=0; browserPreviewValid=false;
         if(!ensureDocumentDirectory()) { reportFileError("No se pudo acceder a la SD"); return; }
@@ -6135,7 +6130,7 @@ namespace
             mainMenuSelection=0;
             confirmationAction=4;
             confirmationSelection=1;
-            confirmationTouchArmed=-1;
+
         }
         else if(!previousSessionWasOpen)
         {
@@ -6174,8 +6169,8 @@ namespace
 
     void closeFileBrowser()
     {
-        fileBrowserOpen=false; fileBrowserTouchArmed=-1;
-        fileOpenConfirmationOpen=false; fileOpenConfirmationTouchArmed=-1;
+        fileBrowserOpen=false;
+        fileOpenConfirmationOpen=false;
         pendingBrowserName.clear(); pendingRenameName.clear(); browserScrollDragging=false;
         browserSlide.set(false,osGetTime(),200);
         menuTouchLatch=(hidKeysHeld()&KEY_TOUCH)!=0;
@@ -6241,7 +6236,7 @@ namespace
         pendingBrowserName=fileBrowserEntries[fileBrowserSelection]; pendingRenameName.clear();
         if(action==2 && !prepareBrowserRename(pendingBrowserName)) { pendingBrowserName.clear(); return; }
         fileOperation=action==2?4:action==3?2:action; fileOpenConfirmationOpen=true;
-        fileOpenConfirmationSelection=1; fileOpenConfirmationTouchArmed=-1;
+        fileOpenConfirmationSelection=1;
         menuTouchLatch=(hidKeysHeld()&KEY_TOUCH)!=0;
     }
     bool duplicateBrowserDocument(const std::string& name,const std::string& sourcePath,std::string& newName)
@@ -6315,7 +6310,7 @@ namespace
 
     void finishBrowserAction(int choice)
     {
-        fileOpenConfirmationOpen=false; fileOpenConfirmationTouchArmed=-1;
+        fileOpenConfirmationOpen=false;
         if(choice!=0) { pendingBrowserName.clear(); pendingRenameName.clear(); return; }
         std::string path;
         if(!browserPath(pendingBrowserName,path))
@@ -6325,7 +6320,7 @@ namespace
         if(fileOperation==2)
         {
             fileOperation=3; fileOpenConfirmationOpen=true;
-            fileOpenConfirmationSelection=1; fileOpenConfirmationTouchArmed=-1;
+            fileOpenConfirmationSelection=1;
             return;
         }
         if(fileOperation==0)
@@ -7025,7 +7020,7 @@ namespace
     void discardCapture()
     {
         captureStage=CaptureStage::None;
-        capturePixels.clear(); captureName.clear(); captureTouchArmed=-1;
+        capturePixels.clear(); captureName.clear();
         menuTouchLatch=(hidKeysHeld()&KEY_TOUCH)!=0;
     }
     void requestCaptureName()
@@ -7043,7 +7038,7 @@ namespace
         if(!Capture_NormalizeName(input,captureName)) captureStage=CaptureStage::Invalid;
         else if(Capture_NameExists(captureName)) captureStage=CaptureStage::Collision;
         else captureStage=CaptureStage::Confirm;
-        captureSelection=1; captureTouchArmed=-1;
+        captureSelection=1;
         menuTouchLatch=(hidKeysHeld()&KEY_TOUCH)!=0;
     }
     bool captureAllowed(u64 now)
@@ -7696,7 +7691,12 @@ namespace
         {
             const auto r=preferencesButtonRect(i);
             drawInterfaceBold(labels[i],r.x,r.y-25,r.width,22,0.69f,theme().ink,0.80f,false);
-            drawStartTile(r,preferencesFocus==i);
+            drawStartTile(r,preferencesFocus==i && preferencesControlFocus==0);
+            if(preferencesFocus==i && preferencesControlFocus!=0)
+            {
+                const float left=preferencesControlFocus<0?r.x+3:r.x+r.width-35;
+                drawStartTile({left,r.y+3,32,r.height-6},true);
+            }
             if(i==0) drawFontNameInRect(defaultFontFamily,r.x+32,r.y+1,r.width-64,r.height-2,1.00f,theme().ink,0.96f);
             else drawInterfaceBold(values[i],r.x+32,r.y+1,r.width-64,r.height-2,0.78f,theme().ink,0.92f,true);
             const float cy=r.y+r.height*0.5f;
@@ -7736,14 +7736,14 @@ namespace
     void setPreferencesOpen(bool open)
     {
         preferencesOpen=open;
-        if(open) preferencesFocus=0;
+        if(open) { preferencesFocus=0; preferencesControlFocus=0; }
         preferencesSlide.set(open,osGetTime(),open?240:200);
         menuTouchLatch=(hidKeysHeld()&KEY_TOUCH)!=0;
     }
     void setPreferencesFontOpen(bool open)
     {
         preferencesFontOpen=open;
-        if(open) { preferencesSizeVisible=false; preferencesFontFocus=defaultFontFamily; preferencesFontTouchArmed=-1; }
+        if(open) { preferencesSizeVisible=false; preferencesFontFocus=defaultFontFamily;  }
         preferencesFontSlide.set(open,osGetTime(),open?240:200);
         menuTouchLatch=(hidKeysHeld()&KEY_TOUCH)!=0;
     }
@@ -7878,7 +7878,7 @@ namespace
     void setSettingsOpen(bool open)
     {
         settingsOpen=open;
-        if(open) { settingsFocus=0; settingsTouchArmed=-1; }
+        if(open) { settingsFocus=0;  }
         settingsSlide.set(open,osGetTime(),open?240:200);
         menuTouchLatch=(hidKeysHeld()&KEY_TOUCH)!=0;
     }
@@ -7906,13 +7906,13 @@ namespace
         {
             mainMenuEnglish=!mainMenuEnglish;
             persistLanguage(mainMenuEnglish);
-            settingsTouchArmed=-1;
+
         }
         else if(selection==1)
         {
             darkMode=!darkMode;
             writeAtomicTextFile(THEME_PATH,darkMode?"DARK":"LIGHT");
-            settingsTouchArmed=-1;
+
         }
         else if(selection==2) setHandednessOpen(true);
         else if(selection==3) setPreferencesOpen(true);
@@ -9543,13 +9543,13 @@ namespace
     // The input paths only select/confirm; this function owns every Start action.
     void activateMainMenuAction(int selected)
     {
-        mainMenuTouchArmed=-1;
+
         if(selected==1) openFileBrowser();
         else if(selected==0 || selected==7)
         {
             confirmationAction=selected==0 ? 1 : 3;
             confirmationSelection=(selected==7 && documentModified)?2:1;
-            confirmationTouchArmed=-1;
+
 
         }
         else if(selected==2)
@@ -9601,33 +9601,29 @@ namespace
         if(mainMenuOpen && fileBrowserOpen && !fileOpenConfirmationOpen && key>=330 && key<=333)
         {
             const int action=key-330;
-            if(fileBrowserAction==action && fileBrowserTouchArmed==key) beginBrowserAction(action);
-            else { fileBrowserAction=action; fileBrowserTouchArmed=key; }
+            fileBrowserAction=action;
+            beginBrowserAction(action);
             return;
         }
         if(mainMenuOpen && fileBrowserOpen && !fileOpenConfirmationOpen && key>=400 && key<400+static_cast<int>(fileBrowserEntries.size()))
         {
             const int row=key-400;
-            selectBrowserEntry(row); fileBrowserAction=-1; fileBrowserTouchArmed=-1;
+            selectBrowserEntry(row); fileBrowserAction=-1;
             fileBrowserMessage="Selecciona un documento";
             return;
         }
         if(mainMenuOpen && key>=300 && key<=307)
         {
             const int selected=key-300;
-            if(mainMenuTouchArmed==selected)
-            {
-                mainMenuSelection=selected;
-                activateMainMenuAction(selected);
-            }
-            else { mainMenuSelection=selected; mainMenuTouchArmed=selected;  }
+            mainMenuSelection=selected;
+            activateMainMenuAction(selected);
             return;
         }
         if(mainMenuOpen && key==310)
         {
             if(fileBrowserOpen) { closeFileBrowser(); return; }
             setStartMenu(false);
-            mainMenuTouchArmed=-1;
+
 
             return;
         }
@@ -9658,8 +9654,7 @@ namespace
             if(!formatDropdown && key<250 && key!=204)
             {
                 formatFocus=key;
-                if(formatTouchArmed!=key && key>=210) { formatTouchArmed=key; return; }
-                formatTouchArmed=-1;
+
             }
             activateFormatMenu(key);
             return;
@@ -9816,7 +9811,7 @@ namespace
                 const float fraction=std::max(0.0f,std::min(1.0f,(t.py-BROWSER_SCROLL_Y-browserScrollGrab)/range));
                 fileBrowserFirstVisible=static_cast<int>(std::round(fraction*browserMaxFirst()));
                 fileBrowserSelection=std::max(fileBrowserFirstVisible,std::min(fileBrowserFirstVisible+BROWSER_VISIBLE_ROWS-1,fileBrowserSelection));
-                fileBrowserAction=-1; fileBrowserTouchArmed=-1;
+                fileBrowserAction=-1;
                 fileBrowserMessage="Selecciona un documento";
                 activeTouchKey=-1; nextRepeatTime=0; return;
             }
@@ -9845,9 +9840,10 @@ namespace
 
         const u64 now=osGetTime();
 
-        if(key!=activeTouchKey)
+        const bool freshTouch=(hidKeysDown()&KEY_TOUCH)!=0;
+        if(key!=activeTouchKey || freshTouch)
         {
-            if((key==105 || (key>=201 && key<=280) || key>=300) && !(hidKeysDown()&KEY_TOUCH)) return;
+            if((key==105 || key==106 || key>=110) && !freshTouch) return;
             activeTouchKey=key;
             if(key!=105) lastTouchShiftPress=0;
 
@@ -10096,7 +10092,7 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
     mainMenuOpen=false;
     startSlide.snap(false); formatSlide.snap(false); searchSlide.snap(false); searchResultSlide.snap(false); confirmSlide.snap(false); browserSlide.snap(false); savePanelSlide.snap(false);
     settingsSlide.snap(false); handednessSlide.snap(false); handednessSwitch.snap(true); preferencesSlide.snap(false); preferencesFontSlide.snap(false); preferencesOpen=preferencesFontOpen=preferencesSizeOpen=preferencesSizeVisible=false;
-    settingsOpen=handednessOpen=false; settingsFocus=0; settingsTouchArmed=-1;
+    settingsOpen=handednessOpen=false; settingsFocus=0;
     savePanelOpen=false; saveTextWarning=false; saveStem.clear(); plainTextMode=false; plainViewSize=12.0f; plainViewFamily=FONT_LIBERATION; plainListStyle=0; pendingConfirmationChoice=-2; searchReplaceOpen=searchResultsOpen=false; menuTouchLatch=false;
     formatModalKind=0; formatModalSlide.snap(false);
     aboutOpen=false;
@@ -10138,16 +10134,16 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
 
     confirmationAction=0;
     confirmationSelection=1;
-    confirmationTouchArmed=-1;
+
     fileBrowserOpen=false;
     fileOpenConfirmationOpen=false;
     fileOpenConfirmationSelection=1;
-    fileOpenConfirmationTouchArmed=-1;
+
     fileBrowserEntries.clear();
     fileBrowserSelection=0;
     fileBrowserFirstVisible=0;
-    fileBrowserTouchArmed=-1;
-    mainMenuTouchArmed=-1;
+
+
     fileBrowserMessage.clear();
     currentFilePath.clear();
     documentModified=false;
@@ -10259,7 +10255,7 @@ void Editor_Run()
             else if(confirmationAction!=0)
             {
                 const int action=confirmationAction;
-                confirmationAction=0; confirmationTouchArmed=-1;
+                confirmationAction=0;
                 if(action==3 && documentModified)
                 {
                     if(choice==0)
@@ -10300,7 +10296,7 @@ void Editor_Run()
         {
             if(captureStage==CaptureStage::Confirm)
             {
-                if(pressed&(KEY_UP|KEY_DOWN|KEY_LEFT|KEY_RIGHT)) { captureSelection=1-captureSelection;captureTouchArmed=-1; }
+                if(pressed&(KEY_UP|KEY_DOWN|KEY_LEFT|KEY_RIGHT)) { captureSelection=1-captureSelection; }
                 if(pressed&KEY_B)beginConfirmationClose(-1);
                 else if(pressed&KEY_A)beginConfirmationClose(captureSelection);
                 else if(pressed&KEY_TOUCH)
@@ -10310,10 +10306,9 @@ void Editor_Run()
                         (touch.px>=188&&touch.px<=266&&touch.py>=139&&touch.py<=181)?1:-1;
                     if(target>=0)
                     {
-                        if(captureTouchArmed==target)beginConfirmationClose(target);
-                        else {captureSelection=target;captureTouchArmed=target;}
+                        captureSelection=target;
+                        beginConfirmationClose(target);
                     }
-                    else captureTouchArmed=-1;
                 }
             }
             else if(pressed&(KEY_A|KEY_B))beginConfirmationClose(0);
@@ -10358,7 +10353,7 @@ void Editor_Run()
                     else if(pressed&(KEY_UP|KEY_DOWN))
                     {
                         preferencesFontFocus=std::max(static_cast<int>(FONT_LIBERATION),std::min(static_cast<int>(FONT_COUNT)-1,preferencesFontFocus+((pressed&KEY_UP)?-1:1)));
-                        preferencesFontTouchArmed=-1;
+
                     }
                     else if(pressed&KEY_A) confirmPreferencesFont();
                     else if(pressed&KEY_TOUCH)
@@ -10371,8 +10366,8 @@ void Editor_Run()
                                 const float y=PREF_FONT_Y+(i-FONT_LIBERATION)*PREF_FONT_STEP;
                                 if(t.py>=y && t.py<y+PREF_FONT_H)
                                 {
-                                    if(preferencesFontFocus==i && preferencesFontTouchArmed==i) confirmPreferencesFont();
-                                    else { preferencesFontFocus=i; preferencesFontTouchArmed=i; }
+                                    preferencesFontFocus=i;
+                                    confirmPreferencesFont();
                                     break;
                                 }
                             }
@@ -10381,9 +10376,15 @@ void Editor_Run()
                 else if(preferencesOpen)
                 {
                     if(pressed&KEY_B) { setPreferencesOpen(false); suppressBUndoUntilRelease=true; }
-                    else if(pressed&(KEY_UP|KEY_DOWN)) preferencesFocus=(pressed&KEY_UP)?0:1;
-                    else if(pressed&(KEY_LEFT|KEY_RIGHT)) changePreference(preferencesFocus,(pressed&KEY_LEFT)?-1:1);
-                    else if(pressed&KEY_A) activatePreference(preferencesFocus);
+                    else if(pressed&(KEY_UP|KEY_DOWN))
+                    { preferencesFocus=(pressed&KEY_UP)?0:1; preferencesControlFocus=0; }
+                    else if(pressed&(KEY_LEFT|KEY_RIGHT))
+                        preferencesControlFocus=std::max(-1,std::min(1,preferencesControlFocus+((pressed&KEY_LEFT)?-1:1)));
+                    else if(pressed&KEY_A)
+                    {
+                        if(preferencesControlFocus) changePreference(preferencesFocus,preferencesControlFocus);
+                        else activatePreference(preferencesFocus);
+                    }
                     else if((pressed&KEY_TOUCH) && !menuTouchLatch)
                     {
                         touchPosition t; hidTouchRead(&t);
@@ -10394,8 +10395,8 @@ void Editor_Run()
                             if(t.px>=r.x && t.px<r.x+r.width && t.py>=r.y && t.py<r.y+r.height)
                             {
                                 preferencesFocus=i;
-                                if(t.px<r.x+32) changePreference(i,-1);
-                                else if(t.px>=r.x+r.width-32) changePreference(i,1);
+                                preferencesControlFocus=t.px<r.x+32?-1:t.px>=r.x+r.width-32?1:0;
+                                if(preferencesControlFocus) changePreference(i,preferencesControlFocus);
                                 else activatePreference(i);
                                 break;
                             }
@@ -10428,7 +10429,7 @@ void Editor_Run()
                         else if((pressed&KEY_DOWN) && settingsFocus<2) settingsFocus+=2;
                         else if((pressed&KEY_LEFT) && settingsFocus%2) --settingsFocus;
                         else if((pressed&KEY_RIGHT) && !(settingsFocus%2)) ++settingsFocus;
-                        settingsTouchArmed=-1;
+
                     }
                     else if(pressed&KEY_A) activateSettings(settingsFocus);
                     else if(pressed&KEY_TOUCH)
@@ -10440,8 +10441,8 @@ void Editor_Run()
                             const int target=hitSettingsButton(t.px,t.py);
                             if(target>=0)
                             {
-                                if(settingsFocus==target && settingsTouchArmed==target) activateSettings(target);
-                                else { settingsFocus=target; settingsTouchArmed=target; }
+                                settingsFocus=target;
+                                activateSettings(target);
                             }
                         }
                     }
@@ -10520,8 +10521,8 @@ void Editor_Run()
                             const auto r=manualSectionRect(i);
                             if(t.px>=r.x && t.px<r.x+r.width && t.py>=r.y && t.py<r.y+r.height)
                             {
-                                if(manualSectionFocus==i) changeManualPage(i,0,1,now);
-                                else manualSectionFocus=i;
+                                manualSectionFocus=i;
+                                changeManualPage(i,0,1,now);
                                 break;
                             }
                         }
@@ -10636,14 +10637,14 @@ void Editor_Run()
             if(mainMenuOpen && !fileBrowserOpen && confirmationAction==0)
             {
                 setStartMenu(false);
-                mainMenuTouchArmed=-1;
+
 
             }
             else if(!mainMenuOpen && !searchReplaceOpen)
             {
                 // El menú de formato permanece abierto detrás del menú de inicio.
                 setStartMenu(true);
-                mainMenuTouchArmed=-1;
+
 
             }
             activeTouchKey=-1;
@@ -10666,7 +10667,7 @@ void Editor_Run()
             else
             {
                 setStartMenu(false);
-                mainMenuTouchArmed=-1;
+
             }
 
             closedMenuWithB=true;
@@ -10718,7 +10719,7 @@ void Editor_Run()
                     else if((pressed&KEY_LEFT) && fileBrowserAction%2==1) --fileBrowserAction;
                     else if((pressed&KEY_LEFT) && fileBrowserAction%2==0) fileBrowserAction=-1;
                     else if((pressed&KEY_RIGHT) && fileBrowserAction%2==0) ++fileBrowserAction;
-                    fileBrowserTouchArmed=-1;
+
                 }
                 if(!fileOpenConfirmationOpen && (pressed&(KEY_UP|KEY_DOWN)))
                 {
@@ -10728,13 +10729,13 @@ void Editor_Run()
                         else if(fileBrowserAction<2) fileBrowserAction+=2;
                     }
                     else selectBrowserEntry(fileBrowserSelection+((pressed&KEY_UP)?-1:1));
-                    fileBrowserTouchArmed=-1; fileBrowserMessage="Selecciona un documento";
+                     fileBrowserMessage="Selecciona un documento";
                     nextMenuNavigationRepeat=now+PHYSICAL_REPEAT_DELAY;
                 }
                 else if(!fileOpenConfirmationOpen && (held&(KEY_UP|KEY_DOWN)) && now>=nextMenuNavigationRepeat)
                 {
                     if(fileBrowserAction<0) selectBrowserEntry(fileBrowserSelection+((held&KEY_UP)?-1:1));
-                    fileBrowserTouchArmed=-1;
+
                     nextMenuNavigationRepeat=now+PHYSICAL_REPEAT_INTERVAL;
                 }
                 if(fileOpenConfirmationOpen)
@@ -10820,19 +10821,9 @@ void Editor_Run()
                                 (touch.px>=188 && touch.px<=266 && touch.py>=139 && touch.py<=181) ? 1 : -1;
                     if(target>=0)
                     {
-                        if(confirmationTouchArmed==target)
-                        {
-                            confirmationSelection=target;
-                            beginConfirmationClose(target);
-                        }
-                        else
-                        {
-                            confirmationSelection=target;
-                            confirmationTouchArmed=target;
-                        }
+                        confirmationSelection=target;
+                        beginConfirmationClose(target);
                     }
-                    else
-                        confirmationTouchArmed=-1;
                 }
             }
             else
@@ -10843,7 +10834,7 @@ void Editor_Run()
                     if(keys&KEY_UP) mainMenuSelection=(mainMenuSelection+6)%8;
                     else if(keys&KEY_DOWN) mainMenuSelection=(mainMenuSelection+2)%8;
                     else if(keys&(KEY_LEFT|KEY_RIGHT)) mainMenuSelection^=1;
-                    mainMenuTouchArmed=-1;
+
 
                 };
                 if(pressed&directions)
@@ -10925,7 +10916,7 @@ void Editor_Run()
             if(!formatSlide.moving(now))
             {
                 if(pressed&dirs) moveFormatFocus(pressed&dirs);
-                else if(pressed&KEY_A) { formatTouchArmed=-1; activateFormatMenu(formatFocus); }
+                else if(pressed&KEY_A) {  activateFormatMenu(formatFocus); }
                 else if(pressed&KEY_B) { setFormatMenu(false); suppressBUndoUntilRelease=true; }
             }
             if(pressed&(dirs|KEY_A|KEY_B))
@@ -10940,7 +10931,7 @@ void Editor_Run()
             {
                 if(formatDropdown) { if(formatDropdown==4) formatFocus=205; setDropdown(0); }
                 suppressBUndoUntilRelease=true;
-                fontMenuTouchArmed=gridMenuTouchArmed=-1;
+
             }
             else if(formatDropdown && !dropdownSliding(now) && !formatSlide.moving(now))
             {
@@ -10955,7 +10946,7 @@ void Editor_Run()
                     {
                         const int step=(pressed&(KEY_UP|KEY_LEFT))?-1:1;
                         fontMenuSelection=std::max(static_cast<int>(FONT_LIBERATION),std::min(static_cast<int>(FONT_SPECIAL),fontMenuSelection+step));
-                        fontMenuTouchArmed=-1;
+
                     }
                     else
                     {
@@ -10967,7 +10958,7 @@ void Editor_Run()
                         else if((pressed&KEY_LEFT) && focus%2==1) --next;
                         else if((pressed&KEY_RIGHT) && focus%2==0) ++next;
                         if(next>=0 && next<count) focus=next;
-                        gridMenuTouchArmed=-1;
+
                     }
                 }
                 else if(pressed&KEY_A) { if(formatDropdown==4) activateFormatMenu(formatFocus); else confirmFormatDropdown(); }
