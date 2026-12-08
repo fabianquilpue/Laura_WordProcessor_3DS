@@ -403,7 +403,7 @@ namespace
     };
     PageSlide manualPageSlide,aboutPageSlide;
     constexpr u32 ABOUT_AUDIO_RATE=44100,ABOUT_AUDIO_SAMPLES=130095;
-    constexpr u64 ABOUT_VISUAL_DELAY_MS=55,ABOUT_RETURN_MS=2340;
+    constexpr u64 ABOUT_VISUAL_DELAY_MS=40,ABOUT_RETURN_MS=2265;
     constexpr u64 ABOUT_REVEAL_MS=400;
     constexpr u64 ABOUT_KEY_MS[]={533,845,975,1204,1417};
     u64 aboutIntroStart=0,aboutIntroElapsed=0;
@@ -3195,9 +3195,7 @@ namespace
 
     void drawFullScreenPanel(float depth=0.20f)
     {
-        C2D_DrawRectSolid(0.0f,0.0f,depth,320.0f,240.0f,COLOR_LAURA);
-        C2D_DrawRectSolid(3.0f,3.0f,depth+0.01f,314.0f,234.0f,theme().paper);
-        C2D_DrawRectSolid(3.0f,3.0f,depth+0.02f,314.0f,2.0f,C2D_Color32(128,146,100,255));
+        C2D_DrawRectSolid(0.0f,0.0f,depth,320.0f,240.0f,theme().paper);
     }
 
     void drawCloseButton(float x,float y,float depth=0.90f,float size=22.0f)
@@ -3743,9 +3741,6 @@ namespace
         // The format panel emerges beneath the still-visible toolbar.
         C2D_DrawRectSolid(0,29,0.20f,320,211,theme().paper);
         C2D_DrawRectSolid(229,26,0.22f,43,6,COLOR_LAURA);
-        C2D_DrawRectSolid(0,29,0.21f,320,3,COLOR_LAURA);
-        C2D_DrawRectSolid(0,29,0.21f,3,181,COLOR_LAURA);
-        C2D_DrawRectSolid(317,29,0.21f,3,181,COLOR_LAURA);
         {
             const auto controls=formatControls();
             const char* labels[]={plainTextMode?(mainMenuEnglish?"Size":"Tamaño"):(mainMenuEnglish?"Text":"Tamaño"),

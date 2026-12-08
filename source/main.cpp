@@ -19,9 +19,6 @@ namespace
     constexpr u32 COLOR_CARBON =
         C2D_Color32(30, 30, 30, 255);
 
-    constexpr u32 COLOR_LAURA =
-        C2D_Color32(83, 107, 54, 255);
-
     constexpr u64 FADE_DURATION = 900;
     constexpr u64 BREATH_DURATION = 3600;
 
@@ -91,21 +88,6 @@ namespace
             screenWidth, SCREEN_HEIGHT,
             C2D_Color32(0, 0, 0, alpha)
         );
-    }
-
-    void drawWelcomeBottomFrame()
-    {
-        const u32 lightEdge=C2D_Color32(140,156,111,255);
-        const u32 darkEdge=C2D_Color32(54,72,35,255);
-        // Marco perimetral completo, sin invadir el área útil de la pantalla.
-        C2D_DrawRectSolid(0.0f,0.0f,0.10f,BOTTOM_WIDTH,4.0f,COLOR_LAURA);
-        C2D_DrawRectSolid(0.0f,236.0f,0.10f,BOTTOM_WIDTH,4.0f,COLOR_LAURA);
-        C2D_DrawRectSolid(0.0f,0.0f,0.10f,4.0f,SCREEN_HEIGHT,COLOR_LAURA);
-        C2D_DrawRectSolid(316.0f,0.0f,0.10f,4.0f,SCREEN_HEIGHT,COLOR_LAURA);
-        C2D_DrawRectSolid(4.0f,4.0f,0.11f,312.0f,1.0f,lightEdge);
-        C2D_DrawRectSolid(4.0f,235.0f,0.11f,312.0f,1.0f,darkEdge);
-        C2D_DrawRectSolid(4.0f,4.0f,0.11f,1.0f,232.0f,lightEdge);
-        C2D_DrawRectSolid(315.0f,4.0f,0.11f,1.0f,232.0f,darkEdge);
     }
 
     void drawLogo()
@@ -189,7 +171,6 @@ namespace
 
         C2D_TargetClear(bottomScreen, Editor_ThemeCanvas());
         C2D_SceneBegin(bottomScreen);
-        drawWelcomeBottomFrame();
 
         drawCenteredText(
             &instructionText, BOTTOM_WIDTH,
