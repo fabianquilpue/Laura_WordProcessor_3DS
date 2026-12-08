@@ -430,6 +430,8 @@ namespace
     std::string pendingSaveName;
     int saveNameSelection = 1;
     bool editorExitRequested = false;
+    aptHookCookie editorAptHookCookie{};
+    bool editorAptHookInstalled=false,systemCheckpointTaken=false;
     int formatDropdown = 0; // 1: listas, 2: fuente, 3: estilo, 4: tamaño
     // Time-based reversible transitions; logical state is independent of drawing.
     struct MenuSlide
@@ -8517,6 +8519,14 @@ namespace
         if(aboutAudioReady) ndspChnWaveBufClear(0);
         aboutAudioPlaying=false;
     }
+    void releaseAboutAudio()
+    {
+        stopAboutAudio();
+        if(aboutAudioReady) { ndspExit(); aboutAudioReady=false; }
+        if(aboutAudioPCM) { linearFree(aboutAudioPCM); aboutAudioPCM=nullptr; }
+        aboutAudioWave={};
+        aboutAudioAttempted=false;
+    }
     void beginAboutIntro(u64 now)
     {
         stopAboutAudio();
@@ -9119,7 +9129,7 @@ namespace
 
     void drawEditor(bool shift,bool alt)
     {
-        C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
+        if(aptShouldClose() || !C3D_FrameBegin(C3D_FRAME_SYNCDRAW)) return;
 
         C2D_TextBufClear(textBuffer);
 
@@ -9870,19 +9880,60 @@ namespace
         return mapped;
     }
 
-    // Shared teardown for normal exit and partial initialization failure.
-    void releaseEditorResources()
+    void releaseAboutTurn()
     {
-        stopAboutAudio();
-        if(aboutAudioReady) { ndspExit(); aboutAudioReady=false; }
-        if(aboutAudioPCM) { linearFree(aboutAudioPCM); aboutAudioPCM=nullptr; }
-        aboutAudioAttempted=false;
         if(aboutTurnTarget)
         {
-            C3D_FrameSync();
+            // Citro3D waits for the GPU queue here. FrameSync additionally waits
+            // for VBlank events, which may be disabled after an APT suspension.
             C3D_RenderTargetDelete(aboutTurnTarget); aboutTurnTarget=nullptr;
             C3D_TexDelete(&aboutTurnTexture);
         }
+        aboutPageSlide.active=false;
+        aboutTurnCaptured=false;
+    }
+
+    void checkpointSystemSession()
+    {
+        // Never overwrite a recovery file while its recovery prompt is pending.
+        if(confirmationAction!=4) performAutomaticSave();
+        systemCheckpointTaken=true;
+    }
+
+    void editorAptEvent(APT_HookType type,void*)
+    {
+        if(type==APTHOOK_ONSUSPEND)
+        {
+            // APT still owns GPU and DSP access here, before jumping to HOME
+            // or launching a system applet. Finish the transient About effects.
+            releaseAboutAudio();
+            releaseAboutTurn();
+            aboutIntroStart=0;
+            checkpointSystemSession();
+        }
+        // Citro3D restores its own GPU state on APTHOOK_ONRESTORE.
+        // The next editor frame will recreate a page-turn target if needed.
+    }
+
+    void finishSystemSession()
+    {
+        if(!systemCheckpointTaken) checkpointSystemSession();
+        // A system close has no Save/Discard dialog: leave unsaved work and
+        // pending recovery intact for the next launch.
+        if(!documentModified && confirmationAction!=4)
+            finishNormalSession();
+    }
+
+    // Shared teardown for normal exit and partial initialization failure.
+    void releaseEditorResources()
+    {
+        if(editorAptHookInstalled)
+        {
+            aptUnhook(&editorAptHookCookie);
+            editorAptHookInstalled=false;
+        }
+        releaseAboutAudio();
+        releaseAboutTurn();
         releaseDocumentFonts();
         if(fontMeasureBuffer) C2D_TextBufDelete(fontMeasureBuffer);
         if(textBuffer) C2D_TextBufDelete(textBuffer);
@@ -10082,6 +10133,10 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
 
     buildVisualLines();
     initializeRecoverySession();
+    editorExitRequested=false;
+    systemCheckpointTaken=false;
+    aptHook(&editorAptHookCookie,editorAptEvent,nullptr);
+    editorAptHookInstalled=true;
 
     return true;
 }
@@ -10101,8 +10156,9 @@ void Editor_Run()
 {
     // Evita que mantener B tras cerrar un menú active Deshacer en el editor.
     bool suppressBUndoUntilRelease=false;
-    while(aptMainLoop() && !editorExitRequested)
+    while(!editorExitRequested && !aptShouldClose() && aptMainLoop())
     {
+        systemCheckpointTaken=false;
         hidScanInput();
 
         const u32 pressed=logicalShoulderKeys(hidKeysDown());
@@ -10380,7 +10436,7 @@ void Editor_Run()
                 touchPosition t{}; if(pressed&KEY_TOUCH) hidTouchRead(&t);
                 if((pressed&KEY_B) || ((pressed&KEY_TOUCH) && t.px>=288 && t.px<315 && t.py<29))
                 {
-                    stopAboutAudio();
+                    releaseAboutAudio();
                     aboutEntrySlide.set(false,now,240);
                     suppressBUndoUntilRelease=true;
                     activeTouchKey=-1; navigationKey=0; nextNavigationRepeat=0;
@@ -10961,6 +11017,8 @@ void Editor_Run()
 
     if(editorExitRequested)
         finishNormalSession();
+    else
+        finishSystemSession();
 }
 
 void Editor_Fini()
