@@ -606,16 +606,14 @@ namespace
 
     // Traducciones de la interfaz; el idioma no modifica el texto del documento.
     constexpr const char* LANGUAGE_PATH = "sdmc:/3ds/Laura/language.cfg";
-    constexpr const char* LANGUAGE_INIT_PATH = "sdmc:/3ds/Laura/language_initialized.cfg";
     const char* uiText(const char* spanish)
     {
         if(!mainMenuEnglish || spanish==nullptr) return spanish;
         struct Translation { const char* es; const char* en; };
         static const Translation translations[]={
-            {"FORMATO","FORMAT"},{"Varios","Mixed"},{"LISTAS","LISTS"},
+            {"FORMATO","FORMAT"},{"Varios","Mixed"},
             {"• Puntos","• Bullets"},{"- Guiones","- Hyphens"},{"Ninguna","None"},
-            {"TAMAÑO DE TEXTO","TEXT SIZE"},{"FUENTE","FONT"},{"ESTILO","STYLE"},{"Fuente actual","Current font"},{"Título","Title"},{"Subtítulo","Subtitle"},{"Encabezado 1","Heading 1"},{"Encabezado 2","Heading 2"},{"Encabezado 3","Heading 3"},{"Cita","Quote"},{"Nota","Note"},{"Sin cambios","No changes"},
-            {"Selecciona texto primero","Select text first"},
+            {"Título","Title"},{"Subtítulo","Subtitle"},{"Encabezado 1","Heading 1"},{"Encabezado 2","Heading 2"},{"Encabezado 3","Heading 3"},{"Cita","Quote"},{"Nota","Note"},
             {"COLOR DE TEXTO","TEXT COLOR"},{"FONDO DE TEXTO","TEXT BACKGROUND"},{"Sin título","Untitled"},
             {"No se pudo acceder a la SD","Could not access the SD card"},{"No se pudo abrir la carpeta","Could not open the folder"},
             {"No hay documentos","No documents found"},{"Selecciona un documento","Select a document"},
@@ -626,15 +624,12 @@ namespace
             {"Lectura incompleta","Incomplete read"},{"El archivo no parece ser RTF válido","The file does not appear to be a valid RTF document"},
             {"Documento recuperado","Document recovered"},{"No se pudo acceder a la carpeta Laura","Could not access the Laura folder"},
             {"Nombre del archivo","File name"},
-            {"No se pudo recuperar el documento","Could not recover the document"},{"ABRIR DOCUMENTO","OPEN DOCUMENT"},
-            {"A: seleccionar   B: volver","A: select     B: back"},
-            {"Se perderán todos los cambios no guardados.","All unsaved changes will be lost."},
+            {"No se pudo recuperar el documento","Could not recover the document"},
             {"¿Quieres proceder?","Do you want to continue?"},
-            {"Accion no disponible","Action unavailable"},{"¿ESTÁ CORRECTO?","IS THIS CORRECT?"},
+            {"Accion no disponible","Action unavailable"},
             {"No se pudo cargar el diagrama del manual.","Could not load the manual diagram."},{"MAY","CAPS"},
-            {"BUSCAR Y REEMPLAZAR","SEARCH AND REPLACE"},{"BUSCAR","SEARCH"},{"REEMPLAZAR POR","REPLACE WITH"},
-            {"Toca para escribir el texto que buscas","Tap to enter the text to find"},{"Toca para escribir el reemplazo","Tap to enter replacement text"},
-            {"Anterior","Previous"},{"Siguiente","Next"},{"Reemplazar","Replace"},{"Reemplazar todos","Replace all"},{"B: cerrar","B: close"},{"B: volver","B: back"},
+            {"BUSCAR","SEARCH"},
+            {"Anterior","Previous"},{"Siguiente","Next"},{"Reemplazar","Replace"},
             {"Texto que deseas buscar","Text to find"},{"Texto de reemplazo","Replacement text"},
             {"LICENSE.RTF es un documento protegido","LICENSE.RTF is a protected document"},
             {"Documento duplicado","Document duplicated"},{"Documento eliminado","Document deleted"},
@@ -676,8 +671,6 @@ namespace
     u64 lastLPress = 0, nextRepeatTime = 0;
 
     float sliderLastPosition = -1.0f;
-    float sliderAnchorPosition = 0.0f;
-    float sliderAnchorSize = 12.0f;
     float sliderLastAppliedSize = 12.0f;
     bool sliderCalibrated = false;
     bool sliderMovementActive = false;
@@ -3192,9 +3185,9 @@ namespace
         C2D_Color32(105,85,125,255), C2D_Color32(30,30,30,255)
     };
 
-    void drawFullScreenPanel(float depth=0.20f)
+    void drawFullScreenPanel()
     {
-        C2D_DrawRectSolid(0.0f,0.0f,depth,320.0f,240.0f,theme().paper);
+        C2D_DrawRectSolid(0.0f,0.0f,0.20f,320.0f,240.0f,theme().paper);
     }
 
     void drawCloseButton(float x,float y,float depth=0.90f,float size=22.0f)
@@ -3238,9 +3231,7 @@ namespace
             if(!font) C2D_DrawText(&texts[i],C2D_WithColor,tx+0.45f,ty,std::min(0.99999f,depth+0.00001f),scale,scale,color);
         }
     }
-    void drawRaisedButton(float x,float y,float width,float height,
-                          const char* label,u32 faceColor,u32 textColor,
-                          float scale,float depth=0.70f)
+    void drawRaisedButton(float x,float y,float width,float height,u32 faceColor,float depth)
     {
         const u32 edge=themed(C2D_Color32(58,68,58,255),C2D_Color32(23,25,22,255));
         const u32 lower=themed(C2D_Color32(75,83,72,255),C2D_Color32(38,40,36,255));
@@ -3254,8 +3245,6 @@ namespace
                           C2D_Color32(255,255,255,darkVisual()?20:65));
         C2D_DrawRectSolid(x+1.0f,y+height-2.0f,depth,width-2.0f,1.0f,lower);
         C2D_DrawRectSolid(x+width-2.0f,y+2.0f,depth,1.0f,height-4.0f,lower);
-        const float z=std::min(0.9999f,depth+layer);
-        drawInterfaceBold(label,x+4,y+1,width-8,height-2,scale,textColor,z,true);
     }
 
     u32 actionFocusFace()
@@ -3265,13 +3254,13 @@ namespace
         return blendRgb(C2D_Color32(182,202,147,255),C2D_Color32(218,231,194,255),pulse);
     }
 
-    // Shared document-action style: integrated bevel, no projected shadow.
-    void drawActionButton(float x,float y,float w,float h,const char* label,
-                          bool focused,bool enabled=true,float depth=0.74f,float labelScale=0.40f)
+    // First-run language button: its flag and label are drawn separately.
+    void drawActionButton(float x,float y,float w,float h,bool focused)
     {
-        const u32 face=enabled && focused?actionFocusFace():theme().key;
-        drawRaisedButton(x,y,w,h,label,face,enabled?theme().ink:theme().secondary,labelScale,depth);
-        if(enabled && focused)
+        constexpr float depth=0.74f;
+        const u32 face=focused?actionFocusFace():theme().key;
+        drawRaisedButton(x,y,w,h,face,depth);
+        if(focused)
         {
             const u32 border=theme().focusBorder;
             const float z=std::min(0.9998f,depth+0.0098f);
@@ -6720,12 +6709,10 @@ namespace
 
     void reset3DSliderAnchor()
     {
-        sliderAnchorPosition=std::max(0.0f,std::min(1.0f,osGet3DSliderState()));
-        sliderLastPosition=sliderAnchorPosition;
-        sliderAnchorSize=std::max(MIN_FONT_SIZE,
-                                  std::min(MAX_FONT_SIZE,
-                                      hasSelection?getCursorStyle().size:typingFontSize));
-        sliderLastAppliedSize=sliderAnchorSize;
+        sliderLastPosition=std::max(0.0f,std::min(1.0f,osGet3DSliderState()));
+        sliderLastAppliedSize=std::max(MIN_FONT_SIZE,
+                                       std::min(MAX_FONT_SIZE,
+                                           hasSelection?getCursorStyle().size:typingFontSize));
         sliderCalibrated=true;
         sliderMovementActive=false;
         sliderUndoPushed=false;
@@ -6786,10 +6773,8 @@ namespace
         const float position=std::max(0.0f,std::min(1.0f,osGet3DSliderState()));
         if(!sliderCalibrated)
         {
-            sliderAnchorPosition=position;
             sliderLastPosition=position;
-            sliderAnchorSize=hasSelection?getCursorStyle().size:typingFontSize;
-            sliderLastAppliedSize=sliderAnchorSize;
+            sliderLastAppliedSize=hasSelection?getCursorStyle().size:typingFontSize;
             sliderCalibrated=true;
             return;
         }
@@ -7503,8 +7488,7 @@ namespace
     // Settings owns its own panel stack; Start remains underneath it.
     bool persistLanguage(bool english)
     {
-        if(!writeAtomicTextFile(LANGUAGE_PATH,english?"EN":"ES")) return false;
-        return writeAtomicTextFile(LANGUAGE_INIT_PATH,"1");
+        return writeAtomicTextFile(LANGUAGE_PATH,english?"EN":"ES");
     }
 
     void drawFlagLabel(const char* label,C2D_SpriteSheet flagSheet,float y,float h,float scale)
@@ -7906,7 +7890,7 @@ namespace
             for(int i=0;i<2;++i)
             {
                 const float y=87.0f+i*55.0f;
-                drawActionButton(35,y,250,42,"",i==focus);
+                drawActionButton(35,y,250,42,i==focus);
                 drawFlagLabel(i==0?"Español":"English",i==0?languageFlagES:languageFlagEN,y,42,0.64f);
             }
             drawCenteredText("A: seleccionar   /   A: select",160,222,NAVIGATION_HINT_SCALE,COLOR_LAURA);
@@ -8082,7 +8066,7 @@ namespace
             drawManualToken(piece.text,piece.x,piece.y,layout.scale,piece.style);
     }
 
-    void drawSpecialTextInRect(const char* label,float x,float y,float w,float h,float scale,u32 color,float depth=0.90f,bool leftAligned=false)
+    void drawSpecialTextInRect(const char* label,float x,float y,float w,float h,float scale,u32 color,float depth=0.90f)
     {
         TextStyle style; style.family=FONT_SPECIAL;
         C2D_Font font=getDocumentFont(style);
@@ -8093,8 +8077,8 @@ namespace
         float tw=0;
         C2D_TextGetDimensions(&text,scale,scale,&tw,nullptr);
         const float fit=std::min({1.0f,(w-4.0f)/std::max(1.0f,tw),(h-2.0f)/std::max(1.0f,30.0f*scale)});
-        scale*=fit; tw*=fit;
-        C2D_DrawText(&text,C2D_WithColor,leftAligned?x:x+(w-tw)*0.5f,centeredLabelY(y,h,scale),depth,scale,scale,color);
+        scale*=fit;
+        C2D_DrawText(&text,C2D_WithColor,x,centeredLabelY(y,h,scale),depth,scale,scale,color);
     }
     void clearBottomClip();
     void clipBottomRegion(int left,int top,int right,int bottom);
@@ -8526,7 +8510,7 @@ namespace
         aboutAudioWave={};
         aboutAudioAttempted=false;
     }
-    void beginAboutIntro(u64 now)
+    void beginAboutIntro()
     {
         stopAboutAudio();
         if(!aboutAudioAttempted)
@@ -8564,7 +8548,6 @@ namespace
             ndspChnWaveBufAdd(0,&aboutAudioWave);
             aboutAudioPlaying=true;
         }
-        (void)now;
     }
     u64 aboutIntroTime(u64 now)
     {
@@ -8743,7 +8726,7 @@ namespace
         C2D_DrawRectSolid(0,0,0.20f,320,240,theme().paper);
         drawStartRoundedFace(3,0,314,29,6,C2D_Color32(140,156,111,255),C2D_Color32(54,72,35,255),0.24f);
         drawStartRoundedFace(4,1,312,27,5,COLOR_LAURA,COLOR_LAURA,0.26f);
-        drawSpecialTextInRect(mainMenuEnglish?"ABOUT LAURA":"ACERCA DE LAURA",8,0,276,29,0.78f,COLOR_PAPEL,0.92f,true);
+        drawSpecialTextInRect(mainMenuEnglish?"ABOUT LAURA":"ACERCA DE LAURA",8,0,276,29,0.78f,COLOR_PAPEL,0.92f);
         drawCloseButton(290,3,0.93f,23);
         drawAboutFlow(paragraphs);
         aboutPageActionSelection=normalizePageFocus(aboutPage,aboutTotalPages,focus);
@@ -9506,7 +9489,7 @@ namespace
             aboutOpen=true;
             aboutPage=0; aboutPageSlide.active=false;
             aboutPageActionSelection=1;
-            beginAboutIntro(osGetTime());
+            beginAboutIntro();
             aboutEntrySlide.snap(false); aboutEntrySlide.set(true,osGetTime(),240);
             mainMenuOpen=false;
             activeTouchKey=-1; nextRepeatTime=0;

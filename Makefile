@@ -287,7 +287,7 @@ clean:
 	@echo "Limpiando compilacion..."
 	@rm -fr $(BUILD) $(TARGET).3dsx \
 	        $(TARGET).smdh $(TARGET).elf \
-	        $(ROMFS)/splash.t3x $(ROMFS)/close_red.t3x $(ROMFS)/about_audio.pcm \
+	        $(ROMFS)/splash.t3x $(ROMFS)/about_audio.pcm \
 	        $(ROMFS)/diagram_es.t3x $(ROMFS)/diagram_es_resized.png \
 	        $(ROMFS)/diagram_en.t3x $(ROMFS)/diagram_en_resized.png \
 	        $(ROMFS)/manual_controls_es.t3x $(ROMFS)/manual_controls_en.t3x \
