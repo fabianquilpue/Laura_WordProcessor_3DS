@@ -7090,12 +7090,68 @@ namespace
     }
 
     // One geometry source for rendering and stylus hit testing.
-    constexpr float START_BANNER_Y=0.0f,START_BANNER_H=32.0f;
-    constexpr float START_CLOSE_X=292.0f,START_CLOSE_SIZE=24.0f;
-    constexpr float START_CLOSE_Y=START_BANNER_Y+(START_BANNER_H-START_CLOSE_SIZE)*0.5f;
+    constexpr float START_BANNER_Y=0.0f,START_BANNER_H=29.0f;
+    constexpr float START_CLOSE_Y=208.0f,START_CLOSE_H=32.0f;
     KeyRect startMenuButtonRect(int index)
     {
-        return {2.0f+(index%2)*159.0f,36.0f+(index/2)*51.0f,157.0f,49.0f};
+        return {2.0f+(index%2)*159.0f,32.0f+(index/2)*44.0f,157.0f,42.0f};
+    }
+
+    // Rounded bevel primitives for the native-inspired Start layout.
+    // Row strips are used only in the corners; the center is a single gradient.
+    void drawStartRoundedFace(float x,float y,float w,float h,float radius,
+                              u32 top,u32 bottom,float z)
+    {
+        const int rows=static_cast<int>(radius);
+        const auto colorAt=[&](float yy){ return blendRgb(top,bottom,yy/h); };
+        for(int row=0;row<rows;++row)
+        {
+            const float dy=radius-row-0.5f;
+            const float inset=std::ceil(radius-std::sqrt(std::max(0.0f,radius*radius-dy*dy)));
+            C2D_DrawRectSolid(x+inset,y+row,z,w-2*inset,1,colorAt(row+0.5f));
+            C2D_DrawRectSolid(x+inset,y+h-row-1,z,w-2*inset,1,colorAt(h-row-0.5f));
+        }
+        const float middle=h-2*rows;
+        if(middle>0)
+        {
+            const u32 a=colorAt(rows),b=colorAt(h-rows);
+            C2D_DrawRectangle(x,y+rows,z,w,middle,a,a,b,b);
+        }
+    }
+
+    void drawStartTile(const KeyRect& r,bool selected)
+    {
+        const u32 edge=selected?theme().focusBorder:themed(C2D_Color32(128,127,113,255),C2D_Color32(91,91,83,255));
+        const u32 top=selected?actionFocusFace():themed(C2D_Color32(253,252,247,255),C2D_Color32(82,82,76,255));
+        const u32 bottom=selected?blendRgb(top,themed(C2D_Color32(126,151,90,255),COLOR_LAURA),0.25f):
+            themed(C2D_Color32(218,216,203,255),C2D_Color32(57,57,52,255));
+        drawStartRoundedFace(r.x,r.y,r.width,r.height,6,edge,edge,0.70f);
+        drawStartRoundedFace(r.x+1,r.y+1,r.width-2,r.height-2,5,
+                            themed(COLOR_BLANCO,C2D_Color32(127,127,116,255)),edge,0.72f);
+        drawStartRoundedFace(r.x+2,r.y+2,r.width-4,r.height-4,4,top,bottom,0.74f);
+    }
+
+    void drawStartCloseBar()
+    {
+        // The native System Settings close bar extends to the screen's bottom edge.
+        // Extend the lower half off-screen to keep only the upper corners rounded.
+        constexpr float x=0,w=320,radius=20;
+        drawStartRoundedFace(x,START_CLOSE_Y,w,START_CLOSE_H+radius,radius,
+                            C2D_Color32(191,188,183,255),C2D_Color32(96,98,102,255),0.75f);
+        drawStartRoundedFace(x+1,START_CLOSE_Y+2,w-2,START_CLOSE_H+radius-2,radius-1,
+                            C2D_Color32(136,135,140,255),C2D_Color32(103,105,109,255),0.77f);
+        const u32 top=C2D_Color32(119,119,124,255),bottom=C2D_Color32(103,105,109,255);
+        drawStartRoundedFace(x+2,START_CLOSE_Y+4,w-4,START_CLOSE_H+radius-4,radius-2,
+                            top,bottom,0.79f);
+        const char* label=mainMenuEnglish?"Close":"Cerrar";
+        constexpr float scale=0.65f,diameter=17.0f,gap=7.0f;
+        const float textWidth=measureTextWidthAtScale(label,scale);
+        const float groupX=(w-diameter-gap-textWidth)*0.5f;
+        const float cy=START_CLOSE_Y+START_CLOSE_H*0.5f;
+        C2D_DrawCircleSolid(groupX+diameter*0.5f,cy,0.90f,diameter*0.5f,COLOR_BLANCO);
+        drawInterfaceBold("B",groupX,cy-diameter*0.5f,diameter,diameter,0.53f,COLOR_CARBON,0.92f,true);
+        drawText(label,groupX+diameter+gap,centeredLabelY(START_CLOSE_Y,START_CLOSE_H,scale),
+                 scale,COLOR_BLANCO,0.92f);
     }
 
     // Shared bold renderer also handles the two-line labels in Start and Settings.
@@ -7104,8 +7160,7 @@ namespace
         drawInterfaceBold(first,x,y,w,h,0.52f,color,0.92f,false,second);
     }
 
-    // All eight pictograms are drawn in a common 24x24 pixel box, using
-    // the same ink as the label; no external textures or extra font assets.
+    // All eight pictograms share a 24x24 pixel box; no additional texture assets.
     void drawStartMenuIcon(int index,float x,float y,u32 ink)
     {
         constexpr float z=0.92f;
@@ -7141,10 +7196,24 @@ namespace
         }
         else if(index==2 || index==3)
         {
-            line(2,1,18,1); line(18,1,22,5); line(22,5,22,23); line(22,23,2,23); line(2,23,2,1);
-            line(6,1,6,9); line(6,9,17,9); line(17,9,17,1); rect(13,3,2,4);
-            line(6,23,6,14); line(6,14,18,14); line(18,14,18,23);
-            line(9,18,15,18,1.2f); line(9,20,15,20,1.2f);
+            if(index==2)
+            {
+                line(2,1,18,1); line(18,1,22,5); line(22,5,22,23); line(22,23,2,23); line(2,23,2,1);
+                line(6,1,6,9); line(6,9,17,9); line(17,9,17,1); rect(13,3,2,4);
+                line(6,23,6,14); line(6,14,18,14); line(18,14,18,23);
+                line(9,18,15,18,1.2f); line(9,20,15,20,1.2f);
+            }
+            else
+            {
+                // Save As: smaller floppy disk with a diagonal pencil.
+                line(1,1,15,1); line(15,1,19,5); line(19,5,19,10);
+                line(1,1,1,21); line(1,21,8,21);
+                line(5,1,5,8); line(5,8,14,8); line(14,8,14,1);
+                line(5,21,5,12); line(5,12,13,12);
+                line(10,23,11,18,1.8f); line(11,18,20,9,1.8f);
+                line(20,9,23,12,1.8f); line(23,12,14,21,1.8f);
+                line(14,21,10,23,1.8f); line(18,11,21,14,1.3f);
+            }
         }
         else if(index==4)
         {
@@ -7187,32 +7256,36 @@ namespace
     void drawMainMenu()
     {
         C2D_DrawRectSolid(0,0,0.20f,320,240,theme().paper);
-        drawMenuBanner("",START_BANNER_Y,START_BANNER_H,0.49f,0.24f,false,true);
-        drawInterfaceBold(mainMenuEnglish?"START MENU":"MENÚ DE INICIO",
-                              8,START_BANNER_Y,278,START_BANNER_H,0.82f,COLOR_PAPEL,0.92f,false);
-        drawCloseButton(START_CLOSE_X,START_CLOSE_Y,0.90f,START_CLOSE_SIZE);
+        drawStartRoundedFace(0,START_BANNER_Y,320,START_BANNER_H,6,
+                             C2D_Color32(140,156,111,255),C2D_Color32(54,72,35,255),0.24f);
+        drawStartRoundedFace(1,START_BANNER_Y+1,318,START_BANNER_H-2,5,
+                             COLOR_LAURA,COLOR_LAURA,0.26f);
+        drawInterfaceBold(mainMenuEnglish?"Start Menu":"Menú de Inicio",8,START_BANNER_Y,304,
+                          START_BANNER_H,0.82f,COLOR_PAPEL,0.92f,true);
 
         const char* first[]={
-            mainMenuEnglish?"NEW FILE":"NUEVO ARCHIVO",
-            mainMenuEnglish?"OPEN":"ABRIR",
-            mainMenuEnglish?"SAVE":"GUARDAR",
-            mainMenuEnglish?"SAVE AS":"GUARDAR COMO",
-            mainMenuEnglish?"USER MANUAL":"MANUAL DEL",
-            mainMenuEnglish?"SETTINGS":"AJUSTES",
-            mainMenuEnglish?"ABOUT":"ACERCA DE",
-            mainMenuEnglish?"EXIT PROGRAM":"SALIR DEL"
+            mainMenuEnglish?"New File":"Nuevo Archivo",
+            mainMenuEnglish?"Open":"Abrir",
+            mainMenuEnglish?"Save":"Guardar",
+            mainMenuEnglish?"Save As":"Guardar Como",
+            mainMenuEnglish?"User Manual":"Manual del",
+            mainMenuEnglish?"Settings":"Ajustes",
+            mainMenuEnglish?"About":"Acerca de",
+            mainMenuEnglish?"Exit Program":"Salir del"
         };
-        const char* second[]={nullptr,mainMenuEnglish?"DOCUMENT":"DOCUMENTO",nullptr,nullptr,
-                              mainMenuEnglish?nullptr:"USUARIO",nullptr,nullptr,
-                              mainMenuEnglish?nullptr:"PROGRAMA"};
+        const char* second[]={nullptr,mainMenuEnglish?"Document":"Documento",nullptr,nullptr,
+                              mainMenuEnglish?nullptr:"Usuario",nullptr,nullptr,
+                              mainMenuEnglish?nullptr:"programa"};
 
         for(int i=0;i<8;++i)
         {
             const auto r=startMenuButtonRect(i);
-            drawActionButton(r.x,r.y,r.width,r.height,"",i==mainMenuSelection);
-            drawInterfaceBold(first[i],r.x+6,r.y+1,r.width-40,r.height-2,0.64f,theme().ink,0.92f,false,second[i]);
-            drawStartMenuIcon(i,r.x+r.width-30,r.y+(r.height-24)*0.5f,theme().ink);
+            drawStartTile(r,i==mainMenuSelection);
+            drawStartMenuIcon(i,r.x+7,r.y+(r.height-24)*0.5f,themed(COLOR_LAURA,theme().hint));
+            C2D_DrawRectSolid(r.x+37,r.y+7,0.90f,1,r.height-14,themed(C2D_Color32(158,158,142,255),theme().infoBorder));
+            drawInterfaceBold(first[i],r.x+43,r.y+2,r.width-48,r.height-4,0.65f,theme().ink,0.92f,false,second[i]);
         }
+        drawStartCloseBar();
 
         // File browser is drawn separately by drawBottomScreen.
     }
@@ -8728,8 +8801,7 @@ namespace
                 return -1;
             }
             if(confirmationAction!=0) return -1;
-            if(x>=START_CLOSE_X-2 && x<START_CLOSE_X+START_CLOSE_SIZE+2 &&
-               y>=START_CLOSE_Y-2 && y<START_CLOSE_Y+START_CLOSE_SIZE+2) return 310;
+            if(x>=0 && x<320 && y>=START_CLOSE_Y && y<START_CLOSE_Y+START_CLOSE_H) return 310;
             for(int i=0;i<8;++i)
             {
                 const auto r=startMenuButtonRect(i);
