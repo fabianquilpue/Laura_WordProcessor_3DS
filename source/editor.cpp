@@ -7119,6 +7119,86 @@ namespace
         }
     }
 
+    // Native System Settings reference: approximately 87% of the 320x240 screen
+    // width and 85% of its height. The bottom row shares the modal's corners.
+    constexpr int NEW_NOTICE_X=22,NEW_NOTICE_Y=18,NEW_NOTICE_W=276,NEW_NOTICE_H=204;
+    constexpr int NEW_NOTICE_BUTTON_Y=NEW_NOTICE_Y+NEW_NOTICE_H-41;
+    void drawNewDocumentNotice()
+    {
+        constexpr float x=NEW_NOTICE_X,y=NEW_NOTICE_Y,w=NEW_NOTICE_W,h=NEW_NOTICE_H,radius=15;
+        const u32 ink=themed(C2D_Color32(50,50,52,255),C2D_Color32(238,238,235,255));
+        const u32 edge=themed(C2D_Color32(177,175,179,255),C2D_Color32(87,88,84,255));
+        const u32 top=themed(C2D_Color32(250,248,250,255),C2D_Color32(65,65,63,255));
+        const u32 bottom=themed(C2D_Color32(231,229,234,255),C2D_Color32(48,48,47,255));
+        drawStartRoundedFace(x,y+2,w,h,radius,C2D_Color32(35,35,35,90),C2D_Color32(35,35,35,90),0.950f);
+        drawStartRoundedFace(x,y,w,h,radius,edge,edge,0.960f);
+        drawStartRoundedFace(x+1,y+1,w-2,h-2,radius-1,top,bottom,0.970f);
+
+        // Center the title as a group with its yellow, black-bordered warning triangle.
+        const char* title=uiText("AVISO");
+        const float titleWidth=measureTextWidthAtScale(title,0.78f);
+        const float titleX=(320-titleWidth-31)*0.5f;
+        const float cx=titleX+12,ty=y+13;
+        const u32 black=C2D_Color32(19,19,19,255),yellow=C2D_Color32(255,220,37,255);
+        for(int row=0;row<24;++row)
+        {
+            const float half=0.7f+row*0.51f;
+            C2D_DrawRectSolid(cx-half,ty+row,0.980f,2*half,1,black);
+            if(row>=4 && row<21)
+            {
+                const float inner=std::max(0.0f,half-2.5f);
+                if(inner>0) C2D_DrawRectSolid(cx-inner,ty+row,0.981f,2*inner,1,yellow);
+            }
+        }
+        C2D_DrawRectSolid(cx-1.2f,ty+8,0.984f,2.4f,8,black);
+        C2D_DrawCircleSolid(cx,ty+19,0.984f,1.4f,black);
+        drawInterfaceBold(title,titleX+31,y+7,titleWidth+5,36,0.78f,ink,0.985f,true);
+
+        // Preserve the existing wording, split into readable lines.
+        drawInterfaceBold(mainMenuEnglish?"All unsaved changes":"Se perderán todos los",
+                          x+12,y+57,w-24,52,0.59f,ink,0.985f,true,
+                          mainMenuEnglish?"will be lost.":"cambios no guardados.");
+        drawInterfaceBold(uiText("¿Quieres proceder?"),x+12,y+113,w-24,30,0.61f,ink,0.985f,true);
+
+        const float pulse=0.5f+0.5f*std::sin(static_cast<float>(osGetTime()%1200)*6.2831853f/1200.0f);
+        const u32 neutralTop=themed(C2D_Color32(245,243,247,255),C2D_Color32(79,79,76,255));
+        const u32 neutralBottom=themed(C2D_Color32(213,212,219,255),C2D_Color32(54,54,52,255));
+        for(int side=0;side<2;++side)
+        {
+            const int choice=side==0?1:0;
+            const bool focused=confirmationSelection==choice;
+            const u32 accent=choice==0?COLOR_LAURA:C2D_Color32(190,82,82,255);
+            const float amount=focused?(darkVisual()?0.27f+0.22f*pulse:0.17f+0.31f*pulse):0.0f;
+            const u32 a=blendRgb(neutralTop,accent,amount);
+            const u32 b=blendRgb(neutralBottom,accent,amount);
+            for(int row=0;row<39;++row)
+            {
+                const float yy=NEW_NOTICE_BUTTON_Y+1+row;
+                const float dy=std::max(0.0f,yy+0.5f-(y+h-radius));
+                const float inset=dy>0?std::ceil(radius-std::sqrt(std::max(0.0f,radius*radius-dy*dy))):1.0f;
+                const float left=side==0?x+std::max(1.0f,inset):160.5f;
+                const float right=side==0?159.5f:x+w-std::max(1.0f,inset);
+                if(right>left) C2D_DrawRectSolid(left,yy,0.980f,right-left,1,blendRgb(a,b,row/38.0f));
+            }
+            const char* label=side==0?(mainMenuEnglish?"Cancel":"Cancelar"):(mainMenuEnglish?"Accept":"Aceptar");
+            const float scale=0.58f,diameter=16.0f,gap=6.0f;
+            const float textW=measureTextWidthAtScale(label,scale);
+            const float bx=x+side*w*0.5f+(w*0.5f-diameter-gap-textW)*0.5f;
+            const float cy=NEW_NOTICE_BUTTON_Y+20.0f;
+            const float ccx=bx+diameter*0.5f,rr=diameter*0.5f-0.65f;
+            for(int n=0;n<24;++n)
+            {
+                const float aa=6.2831853f*n/24,bb=6.2831853f*(n+1)/24;
+                C2D_DrawLine(ccx+rr*std::cos(aa),cy+rr*std::sin(aa),ink,
+                             ccx+rr*std::cos(bb),cy+rr*std::sin(bb),ink,1.0f,0.985f);
+            }
+            drawInterfaceBold(side==0?"B":"A",bx+2,cy-6,12,12,0.40f,ink,0.986f,true);
+            drawText(label,bx+diameter+gap,centeredLabelY(NEW_NOTICE_BUTTON_Y,41,scale),scale,ink,0.986f);
+        }
+        C2D_DrawRectSolid(x+1,NEW_NOTICE_BUTTON_Y,0.982f,w-2,1,edge);
+        C2D_DrawRectSolid(159.5f,NEW_NOTICE_BUTTON_Y,0.982f,1,NEW_NOTICE_H-(NEW_NOTICE_BUTTON_Y-NEW_NOTICE_Y)-1,edge);
+    }
+
     void drawStartTile(const KeyRect& r,bool selected)
     {
         const u32 edge=selected?theme().focusBorder:themed(C2D_Color32(128,127,113,255),C2D_Color32(91,91,83,255));
@@ -7275,7 +7355,7 @@ namespace
                           START_BANNER_H,0.82f,COLOR_PAPEL,0.92f,true);
 
         const char* first[]={
-            mainMenuEnglish?"New File":"Nuevo Archivo",
+            mainMenuEnglish?"New":"Nuevo",
             mainMenuEnglish?"Open":"Abrir",
             mainMenuEnglish?"Save":"Guardar",
             mainMenuEnglish?"Save As":"Guardar Como",
@@ -7284,7 +7364,7 @@ namespace
             mainMenuEnglish?"About":"Acerca de",
             mainMenuEnglish?"Exit Program":"Salir del"
         };
-        const char* second[]={nullptr,mainMenuEnglish?"Document":"Documento",nullptr,nullptr,
+        const char* second[]={mainMenuEnglish?"Document":"Documento",mainMenuEnglish?"Document":"Documento",nullptr,nullptr,
                               mainMenuEnglish?nullptr:"Usuario",nullptr,nullptr,
                               mainMenuEnglish?nullptr:"programa"};
 
@@ -8559,6 +8639,18 @@ namespace
         const int handednessLeft=static_cast<int>(std::round(320.0f*(1.0f-handednessSlide.value(now))));
         const int preferencesLeft=static_cast<int>(std::round(320.0f*(1.0f-preferencesSlide.value(now))));
         const int preferencesFontLeft=static_cast<int>(std::round(320.0f*(1.0f-preferencesFontSlide.value(now))));
+        // A floating notice needs the whole Start menu behind it; the other
+        // confirmation protocols retain their existing full-screen clipping.
+        if(confirmationAction==1 && !noticeOpen)
+        {
+            clearBottomClip();
+            drawSlidingPanel(drawMainMenu,0,0);
+            const u8 shade=static_cast<u8>(65.0f*confirmSlide.value(now));
+            if(shade) C2D_DrawRectSolid(0,0,0.94f,320,240,C2D_Color32(0,0,0,shade));
+            if(confirmRight>0)
+                drawSlidingPanel(drawNewDocumentNotice,confirmRight-320,0);
+            clearBottomClip(); return;
+        }
         if(settingsLeft<320 || handednessLeft<320 || preferencesLeft<320 || preferencesFontLeft<320)
         {
             if(settingsLeft>0) { clipBottomRegion(0,0,settingsLeft,240); drawSlidingPanel(drawMainMenu,0,0); }
@@ -10108,6 +10200,25 @@ void Editor_Run()
             }
             else if(confirmationAction!=0)
             {
+                if(confirmationAction==1)
+                {
+                    if(pressed&KEY_LEFT) confirmationSelection=1;
+                    else if(pressed&KEY_RIGHT) confirmationSelection=0;
+                    else if(pressed&(KEY_UP|KEY_DOWN)) confirmationSelection=1-confirmationSelection;
+                    if(pressed&KEY_B) beginConfirmationClose(-1);
+                    else if(pressed&KEY_A) beginConfirmationClose(confirmationSelection);
+                    else if(pressed&KEY_TOUCH)
+                    {
+                        touchPosition touch; hidTouchRead(&touch);
+                        if(touch.px>=NEW_NOTICE_X && touch.px<NEW_NOTICE_X+NEW_NOTICE_W &&
+                           touch.py>=NEW_NOTICE_BUTTON_Y && touch.py<NEW_NOTICE_Y+NEW_NOTICE_H)
+                        {
+                            confirmationSelection=touch.px<160?1:0;
+                            beginConfirmationClose(confirmationSelection);
+                        }
+                    }
+                    drawEditor(shift,alt); continue;
+                }
                 if(pressed&(KEY_UP|KEY_DOWN|KEY_LEFT|KEY_RIGHT))
                 {
                     confirmationSelection=confirmationAction==3 && documentModified?(confirmationSelection+((held&(KEY_LEFT|KEY_UP))?2:1))%3:1-confirmationSelection;
