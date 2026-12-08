@@ -425,8 +425,6 @@ namespace
     bool mainMenuFadeActive = false;
     u64 mainMenuFadeStart = 0;
     bool editorExitRequested = false;
-    int manualFadeMode = 0; // About only: 1 entry, 4 exit
-    u64 manualFadeStart = 0;
     int formatDropdown = 0; // 1: listas, 2: fuente, 3: estilo
     // Time-based reversible transitions; logical state is independent of drawing.
     struct MenuSlide
@@ -448,7 +446,7 @@ namespace
         void snap(bool open) { from=to=open?1.0f:0.0f; start=0; duration=1; }
     };
     MenuSlide startSlide,formatSlide,searchSlide,confirmSlide,browserSlide,savePanelSlide;
-    MenuSlide settingsSlide,handednessSlide,handednessSwitch,manualEntrySlide;
+    MenuSlide settingsSlide,handednessSlide,handednessSwitch,manualEntrySlide,aboutEntrySlide;
     MenuSlide preferencesSlide,preferencesFontSlide;
     bool preferencesOpen=false,preferencesFontOpen=false;
     int preferencesFocus=0,preferencesFontFocus=FONT_LIBERATION,preferencesFontTouchArmed=-1;
@@ -7007,7 +7005,7 @@ namespace
         return captureStage==CaptureStage::None && !mainMenuOpen && !manualOpen && !aboutOpen &&
             !searchReplaceOpen && !fileBrowserOpen && !saveNameConfirmationOpen &&
             !fileOpenConfirmationOpen && confirmationAction==0 && pendingConfirmationChoice==-2 &&
-            !mainMenuFadeActive && !manualFadeMode && !formatDropdown && !dropdownFading(now) &&
+            !mainMenuFadeActive && !formatDropdown && !dropdownFading(now) &&
             !startSlide.moving(now) && !formatSlide.moving(now) && !searchSlide.moving(now) &&
             !browserSlide.moving(now) && !confirmSlide.moving(now);
     }
@@ -8027,42 +8025,6 @@ namespace
         scale*=fit; tw*=fit;
         C2D_DrawText(&text,C2D_WithColor,leftAligned?x:x+(w-tw)*0.5f,centeredLabelY(y,h,scale),depth,scale,scale,color);
     }
-    void drawPageNavigationButtons(int page,int totalPages,int selection,bool special=false)
-    {
-        const float leftX=18.0f,rightX=180.0f,y=178.0f,w=122.0f,h=29.0f;
-        const bool hasPrevious=page>0;
-        const bool hasNext=page+1<totalPages;
-        if(!special)
-        {
-            if(hasPrevious)
-                drawActionButton(leftX,y,w,h,mainMenuEnglish?"PREVIOUS":"ANTERIOR",selection==0,true,0.74f,false,0.56f);
-            if(hasNext)
-                drawActionButton(rightX,y,w,h,mainMenuEnglish?"NEXT":"SIGUIENTE",selection==1,true,0.74f,false,0.56f);
-            return;
-        }
-        const float pulse=0.5f+0.5f*std::sin(
-            static_cast<float>(osGetTime()%1200)*6.2831853f/1200.0f
-        );
-        const u8 glow=static_cast<u8>(35.0f+70.0f*pulse);
-        auto drawNavigationButton=[&](float x,const char* label,bool active)
-        {
-            drawKey({x,y,w,h},"",false,0.43f);
-            if(active)
-            {
-                const u32 green=C2D_Color32(
-                    static_cast<u8>(112+glow/8),
-                    static_cast<u8>(133+glow/8),
-                    static_cast<u8>(115+glow/8),255);
-                C2D_DrawRectSolid(x+2.0f,y+2.0f,0.85f,w-4.0f,h-4.0f,green);
-            }
-            drawSpecialTextInRect(label,x,y,w,h,0.54f,darkVisual() && active?COLOR_CARBON:theme().ink);
-        };
-        if(hasPrevious)
-            drawNavigationButton(leftX,mainMenuEnglish?"Previous":"Anterior",selection==0);
-        if(hasNext)
-            drawNavigationButton(rightX,mainMenuEnglish?"Next":"Siguiente",selection==1);
-    }
-
     void clearBottomClip();
     void clipBottomRegion(int left,int top,int right,int bottom);
 
@@ -8100,7 +8062,7 @@ namespace
         return focus;
     }
     constexpr int MANUAL_NAV_Y=208,MANUAL_NAV_W=121;
-    int pageNavigationInput(u32 pressed,int page,int total,int& focus,bool manual=false)
+    int pageNavigationInput(u32 pressed,int page,int total,int& focus)
     {
         focus=normalizePageFocus(page,total,focus);
         if((pressed&(KEY_LEFT|KEY_UP)) && page>0) focus=0;
@@ -8109,18 +8071,10 @@ namespace
         else if(pressed&KEY_TOUCH)
         {
             touchPosition t; hidTouchRead(&t);
-            if(manual)
+            if(t.py>=MANUAL_NAV_Y && t.py<240)
             {
-                if(t.py>=MANUAL_NAV_Y && t.py<240)
-                {
-                    if(t.px<MANUAL_NAV_W && page>0) { focus=0; return -1; }
-                    if(t.px>=320-MANUAL_NAV_W && page+1<total) { focus=1; return 1; }
-                }
-            }
-            else if(t.py>=178 && t.py<=207)
-            {
-                if(t.px>=18 && t.px<=140 && page>0) { focus=0; return -1; }
-                if(t.px>=180 && t.px<=302 && page+1<total) { focus=1; return 1; }
+                if(t.px<MANUAL_NAV_W && page>0) { focus=0; return -1; }
+                if(t.px>=320-MANUAL_NAV_W && page+1<total) { focus=1; return 1; }
             }
         }
         return 0;
@@ -8497,7 +8451,7 @@ namespace
 
     void drawAboutFlow(const std::vector<std::vector<ManualRun>>& paragraphs)
     {
-        constexpr float left=20,right=300,top=58,bottom=174,scale=0.56f;
+        constexpr float left=12,right=308,top=35,bottom=204,scale=0.66f;
         TextStyle style; style.family=FONT_SPECIAL; style.color=theme().ink;
         struct Line { std::string text; float ascent,descent; bool paragraphStart; };
         std::vector<Line> lines;
@@ -8547,7 +8501,7 @@ namespace
         {
             const auto& line=lines[i];
             float gap=(!pages.back().empty() && line.paragraphStart)?7.0f:0.0f;
-            const float height=std::max(22.0f,line.ascent+line.descent+2.0f);
+            const float height=std::max(25.0f,line.ascent+line.descent+2.0f);
             if(!pages.back().empty() && y+gap+height>bottom)
             {
                 pages.emplace_back(); y=top; gap=0;
@@ -8562,10 +8516,9 @@ namespace
             drawAboutText(lines[line.index].text,left,line.baseline,scale,style);
     }
 
-    void drawAboutPage(u8 fadeAlpha)
+    void drawAboutTop()
     {
-        C2D_TargetClear(topScreen,theme().canvas);
-        C2D_SceneBegin(topScreen);
+        C2D_DrawRectSolid(0,0,0.10f,400,240,theme().canvas);
         if(aboutLogoSheet)
         {
             const C2D_Image logo=C2D_SpriteSheetGetImage(aboutLogoSheet,0);
@@ -8577,14 +8530,15 @@ namespace
                 float scale=MAX_LOGO_WIDTH/originalWidth;
                 if(originalHeight*scale>MAX_LOGO_HEIGHT) scale=MAX_LOGO_HEIGHT/originalHeight;
                 const float width=originalWidth*scale;
-                C2D_DrawImageAt(logo,(400.0f-width)/2.0f,28.0f,0.0f,nullptr,scale,scale);
+                C2D_DrawImageAt(logo,(400.0f-width)/2.0f,28.0f,0.80f,nullptr,scale,scale);
             }
         }
         drawAboutCentered("Laura v1.0",200.0f,118.0f,1.02f);
         drawAboutCentered(mainMenuEnglish?"Minimalist word processor for the Nintendo 3DS.":"Procesador de texto minimalista para Nintendo 3DS",200.0f,177.0f,0.58f);
-        if(fadeAlpha>0) C2D_DrawRectSolid(0,0,0.99f,400,240,C2D_Color32(0,0,0,fadeAlpha));
+    }
 
-        drawClipboardFeedback(osGetTime());
+    void drawAboutPanel(int page,int focus)
+    {
         std::vector<std::vector<ManualRun>> paragraphs;
         if(!mainMenuEnglish)
         {
@@ -8619,58 +8573,38 @@ namespace
             };
         }
 
-        C2D_TargetClear(bottomScreen,theme().canvas);
-        C2D_SceneBegin(bottomScreen);
-        const int targetPage=aboutPage,targetFocus=aboutPageActionSelection;
-        auto panel=[&](int page,int focus)
-        {
         aboutPage=page;
-        aboutPageActionSelection=focus;
-        drawFullScreenPanel(0.20f);
-        drawMenuBanner("",8.0f,27.0f,0.44f);
-        drawSpecialTextInRect(mainMenuEnglish?"ABOUT LAURA":"ACERCA DE LAURA",18,8,266,27,0.65f,COLOR_PAPEL,0.80f,true);
-        drawBannerCloseButton(8.0f,27.0f,0.99f);
+        C2D_DrawRectSolid(0,0,0.20f,320,240,theme().paper);
+        drawStartRoundedFace(3,0,314,29,6,C2D_Color32(140,156,111,255),C2D_Color32(54,72,35,255),0.24f);
+        drawStartRoundedFace(4,1,312,27,5,COLOR_LAURA,COLOR_LAURA,0.26f);
+        drawSpecialTextInRect(mainMenuEnglish?"ABOUT LAURA":"ACERCA DE LAURA",8,0,276,29,0.78f,COLOR_PAPEL,0.92f,true);
+        drawCloseButton(290,3,0.93f,23);
         drawAboutFlow(paragraphs);
-        aboutPage=std::max(0,std::min(aboutPage,aboutTotalPages-1));
-        drawPageNavigationButtons(aboutPage,aboutTotalPages,aboutPageActionSelection,true);
-        char pageLabel[32]; std::snprintf(pageLabel,sizeof(pageLabel),"%d/%d",aboutPage+1,aboutTotalPages);
-        drawSpecialTextInRect(pageLabel,140.0f,178.0f,40.0f,29.0f,0.47f,themed(C2D_Color32(120,120,120,255),theme().secondary));
-        drawSpecialTextInRect(uiText("B: volver"),80,211,160,24,NAVIGATION_HINT_SCALE+0.12f,theme().hint);
-
-        };
-        drawPageSlide(aboutPageSlide,osGetTime(),
-            [&](){panel(aboutPreviousPage,aboutPreviousFocus);},
-            [&](){panel(targetPage,normalizePageFocus(targetPage,aboutTotalPages,targetFocus));});
-        aboutPage=std::max(0,std::min(targetPage,aboutTotalPages-1));
-        aboutPageActionSelection=normalizePageFocus(aboutPage,aboutTotalPages,targetFocus);
-
-        // El velo cubre toda la pantalla inferior, incluida la tecla circular,
-        // durante la entrada y salida para que nada permanezca visible.
-        if(fadeAlpha>0)
-            C2D_DrawRectSolid(0,0,1.0f,320,240,C2D_Color32(0,0,0,fadeAlpha));
+        aboutPageActionSelection=normalizePageFocus(aboutPage,aboutTotalPages,focus);
+        if(aboutTotalPages>1)
+        {
+            if(aboutPage>0) drawManualNavigationTab(false,aboutPageActionSelection==0);
+            if(aboutPage+1<aboutTotalPages) drawManualNavigationTab(true,aboutPageActionSelection==1);
+            char label[32]; std::snprintf(label,sizeof(label),"%d/%d",aboutPage+1,aboutTotalPages);
+            drawCenteredTextInRect(label,121,208,78,32,0.48f,
+                themed(C2D_Color32(164,164,160,255),C2D_Color32(139,140,135,255)),0.90f);
+        }
     }
 
     void drawAboutScreen(u64 now)
     {
-        u8 alpha=0;
-        constexpr u64 HALF_FADE=450,ENTRY_FADE=900;
-        if(manualFadeMode==1)
-        {
-            const u64 elapsed=std::min<u64>(now-manualFadeStart,ENTRY_FADE);
-            alpha=static_cast<u8>(255-(elapsed*255)/ENTRY_FADE);
-            if(elapsed>=ENTRY_FADE) manualFadeMode=0;
-        }
-        else if(manualFadeMode==4)
-        {
-            const u64 elapsed=std::min<u64>(now-manualFadeStart,HALF_FADE);
-            alpha=static_cast<u8>((elapsed*255)/HALF_FADE);
-            if(elapsed>=HALF_FADE)
-            {
-                aboutOpen=false; manualFadeMode=0; mainMenuOpen=true;
-                mainMenuFadeActive=true; mainMenuFadeStart=now;
-            }
-        }
-        drawAboutPage(alpha);
+        C2D_TargetClear(topScreen,theme().canvas);
+        C2D_SceneBegin(topScreen);
+        drawAboutTop();
+        drawClipboardFeedback(now);
+        C2D_TargetClear(bottomScreen,theme().canvas);
+        C2D_SceneBegin(bottomScreen);
+        const int targetPage=aboutPage,targetFocus=aboutPageActionSelection;
+        drawPageSlide(aboutPageSlide,now,
+            [](){drawAboutPanel(aboutPreviousPage,aboutPreviousFocus);},
+            [&](){drawAboutPanel(targetPage,targetFocus);});
+        aboutPage=std::max(0,std::min(targetPage,aboutTotalPages-1));
+        aboutPageActionSelection=normalizePageFocus(aboutPage,aboutTotalPages,targetFocus);
     }
 
     void editSearchField(bool searching)
@@ -8936,22 +8870,32 @@ namespace
             }
         }
         const bool manualTransition=manualOpen;
-        const int manualTopLeft=static_cast<int>(std::round(400.0f*(1.0f-manualProgress)));
-        const int manualBottomLeft=static_cast<int>(std::round(320.0f*(1.0f-manualProgress)));
-        if(aboutOpen)
+        if(aboutOpen && !aboutEntrySlide.moving(manualNow))
         {
-            drawAboutScreen(osGetTime());
-            C3D_FrameEnd(0);
-            return;
+            if(aboutEntrySlide.to==0.0f)
+            {
+                aboutOpen=false; mainMenuOpen=true;
+                startSlide.snap(true); mainMenuFadeActive=false;
+            }
+            else
+            {
+                drawAboutScreen(manualNow);
+                C3D_FrameEnd(0);
+                return;
+            }
         }
+        const bool sectionTransition=manualTransition || aboutOpen;
+        const float sectionProgress=aboutOpen?aboutEntrySlide.value(manualNow):manualProgress;
+        const int sectionTopLeft=static_cast<int>(std::round(400.0f*(1.0f-sectionProgress)));
+        const int sectionBottomLeft=static_cast<int>(std::round(320.0f*(1.0f-sectionProgress)));
 
         const int browserTopLeft=static_cast<int>(std::round(400.0f*(1.0f-browserSlide.value(manualNow))));
         C2D_TargetClear(topScreen,theme().canvas);
         C2D_SceneBegin(topScreen);
-        if(manualTransition)
+        if(sectionTransition)
         {
             C2D_Flush();
-            C3D_SetScissor(GPU_SCISSOR_NORMAL,0,400-manualTopLeft,240,400);
+            C3D_SetScissor(GPU_SCISSOR_NORMAL,0,400-sectionTopLeft,240,400);
         }
 
         if(browserTopLeft>0)
@@ -9021,15 +8965,16 @@ namespace
         if(menuFadeAlpha>0)
             C2D_DrawRectSolid(0,0,1.0f,400,240,C2D_Color32(0,0,0,menuFadeAlpha));
 
-        if(manualTransition)
+        if(sectionTransition)
         {
             C2D_Flush();
-            if(manualTopLeft<400)
+            if(sectionTopLeft<400)
             {
-                C3D_SetScissor(GPU_SCISSOR_NORMAL,0,0,240,400-manualTopLeft);
+                C3D_SetScissor(GPU_SCISSOR_NORMAL,0,0,240,400-sectionTopLeft);
                 C3D_Mtx saved; C2D_ViewSave(&saved);
-                C2D_ViewTranslate(static_cast<float>(manualTopLeft),0);
-                drawManualTop(manualNow);
+                C2D_ViewTranslate(static_cast<float>(sectionTopLeft),0);
+                if(aboutOpen) drawAboutTop();
+                else drawManualTop(manualNow);
                 C2D_Flush(); C2D_ViewRestore(&saved);
             }
             clearBottomClip();
@@ -9038,19 +8983,20 @@ namespace
         C2D_TargetClear(bottomScreen,fileBrowserOpen?theme().paper:theme().canvas);
         C2D_SceneBegin(bottomScreen);
 
-        if(manualTransition)
+        if(sectionTransition)
         {
-            if(manualBottomLeft>0)
+            if(sectionBottomLeft>0)
             {
-                clipBottomRegion(0,0,manualBottomLeft,240);
+                clipBottomRegion(0,0,sectionBottomLeft,240);
                 drawSlidingPanel(drawMainMenu,0,0);
             }
-            if(manualBottomLeft<320)
+            if(sectionBottomLeft<320)
             {
-                clipBottomRegion(manualBottomLeft,0,320,240);
+                clipBottomRegion(sectionBottomLeft,0,320,240);
                 C3D_Mtx saved; C2D_ViewSave(&saved);
-                C2D_ViewTranslate(static_cast<float>(manualBottomLeft),0);
-                drawManualPanel(manualSection,manualPage,manualPageActionSelection);
+                C2D_ViewTranslate(static_cast<float>(sectionBottomLeft),0);
+                if(aboutOpen) drawAboutPanel(aboutPage,aboutPageActionSelection);
+                else drawManualPanel(manualSection,manualPage,manualPageActionSelection);
                 C2D_Flush(); C2D_ViewRestore(&saved);
             }
             clearBottomClip();
@@ -9256,7 +9202,9 @@ namespace
         {
             aboutOpen=true;
             aboutPage=0; aboutPageSlide.active=false;
-            aboutPageActionSelection=1; manualFadeMode=1; manualFadeStart=osGetTime();
+            aboutPageActionSelection=1;
+            aboutEntrySlide.snap(false); aboutEntrySlide.set(true,osGetTime(),240);
+            mainMenuFadeActive=false;
             mainMenuOpen=false;
             activeTouchKey=-1; nextRepeatTime=0;
         }
@@ -9819,8 +9767,7 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
     saveNameJustOpened=false;
     pendingSaveName.clear();
     saveNameSelection=1;
-    manualFadeMode=0;
-    manualFadeStart=0;
+    aboutEntrySlide.snap(false);
     formatDropdown=0;
     loadEditorPreferences();
     typingFontSize=defaultFontSize;
@@ -10099,11 +10046,15 @@ void Editor_Run()
 
         if(aboutOpen)
         {
-            if(manualFadeMode==0 && !aboutPageSlide.moving(now))
+            if(aboutEntrySlide.to==1.0f && !aboutEntrySlide.moving(now) && !aboutPageSlide.moving(now))
             {
                 touchPosition t{}; if(pressed&KEY_TOUCH) hidTouchRead(&t);
-                if((pressed&KEY_B) || ((pressed&KEY_TOUCH) && t.px>=286 && t.px<=308 && t.py>=8 && t.py<=35))
-                { manualFadeMode=4; manualFadeStart=now; }
+                if((pressed&KEY_B) || ((pressed&KEY_TOUCH) && t.px>=288 && t.px<315 && t.py<29))
+                {
+                    aboutEntrySlide.set(false,now,240);
+                    suppressBUndoUntilRelease=true;
+                    activeTouchKey=-1; navigationKey=0; nextNavigationRepeat=0;
+                }
                 else
                 {
                     const int delta=pageNavigationInput(pressed,aboutPage,aboutTotalPages,aboutPageActionSelection);
@@ -10157,7 +10108,7 @@ void Editor_Run()
                 }
                 else
                 {
-                    const int delta=pageNavigationInput(manualPressed,manualPage,manualTotalPages,manualPageActionSelection,true);
+                    const int delta=pageNavigationInput(manualPressed,manualPage,manualTotalPages,manualPageActionSelection);
                     if(delta) changeManualPage(manualSection,manualPage+delta,delta,now);
                 }
                 // Manual analog panning remains available after automatic motion.
