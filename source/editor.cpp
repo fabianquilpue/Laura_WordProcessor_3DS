@@ -368,7 +368,7 @@ namespace
     u64 hudFadeStart = 0;
     bool formatMenuOpen = false;
     bool mainMenuOpen = false;
-    bool saveNameExists=false;
+    bool saveNameExists=false,saveNameConfirmed=false,saveOverwriteConfirmed=false;
     bool savePanelOpen=false,saveAsTitle=false,saveAsText=false,saveTextWarning=false;
     int savePanelFocus=0;
     std::string saveStem;
@@ -411,7 +411,8 @@ namespace
     float manualPanStartX=0,manualPanStartY=0,manualPanTargetX=0,manualPanTargetY=0;
     u64 manualPanStart=0,manualPanDuration=0;
     bool saveNameConfirmationOpen = false;
-    bool noticeOpen=false;
+    bool noticeOpen=false,saveSuccessNotice=false;
+    constexpr u64 SAVE_SUCCESS_HOLD_MS=1800,SAVE_SUCCESS_DURATION_MS=2240;
     std::string noticeMessage;
     u64 noticeStart=0;
     constexpr u64 NOTICE_DURATION_MS=3000,NOTICE_SLIDE_IN_MS=240,NOTICE_SLIDE_OUT_MS=200;
@@ -666,7 +667,8 @@ namespace
     bool sliderUndoPushed = false;
     u64 sliderLastMovementTime = 0;
     bool sizeIndicatorVisible = false;
-    u64 sizeIndicatorUntil = 0;
+    u64 sizeIndicatorUntil = 0,sizeIndicatorStart=0;
+    constexpr u64 SIZE_INDICATOR_SLIDE_MS=180;
     u64 nextPhysicalRepeat = 0, nextUndoRepeat = 0;
 
     u64 nextNavigationRepeat = 0;
@@ -4826,6 +4828,7 @@ namespace
         fileBrowserMessage=message;
         if(automaticSaveInProgress) return;
         noticeMessage=message;
+        saveSuccessNotice=false;
         noticeOpen=true;
         noticeStart=osGetTime();
         confirmSlide.set(true,noticeStart,NOTICE_SLIDE_IN_MS);
@@ -4833,6 +4836,12 @@ namespace
         if(kind==NoticeKind::Protected) showClipboardFeedback(ClipboardFeedback::Locked);
         if(kind==NoticeKind::WriteError || kind==NoticeKind::Protected || kind==NoticeKind::Invalid)
             pulseNotificationLed(true);
+    }
+    void showSaveSuccess()
+    {
+        showNotice("Documento guardado");
+        saveSuccessNotice=true;
+        showClipboardFeedback(ClipboardFeedback::DocumentSaved);
     }
     bool sdCardDetected()
     {
@@ -6394,6 +6403,7 @@ namespace
         if(isProtectedLicensePath(path) || foldBrowserName(pendingSaveName)=="recovery.rtf")
         { showNotice("Documento protegido",NoticeKind::Protected); return; }
         saveNameExists=access(path.c_str(),F_OK)==0;
+        saveNameConfirmed=false; saveOverwriteConfirmed=false;
         saveNameSelection=1;
         saveTextWarning=false; saveNameConfirmationOpen=true; saveNameJustOpened=true;
 
@@ -6420,29 +6430,33 @@ namespace
         {
             saveNameConfirmationOpen=false; saveTextWarning=false;
             pendingSaveName.clear();
-            saveNameJustOpened=false; saveNameExists=false;
+            saveNameJustOpened=false; saveNameExists=false; saveNameConfirmed=false; saveOverwriteConfirmed=false;
             menuTouchLatch=(hidKeysHeld()&KEY_TOUCH)!=0;
             return;
         }
         const std::string path=std::string(DOCUMENT_DIRECTORY)+"/"+pendingSaveName;
-        if(!saveNameExists && access(path.c_str(),F_OK)==0)
+        if(!saveNameConfirmed) saveNameConfirmed=true;
+        else if(saveNameExists && !saveOverwriteConfirmed && !saveTextWarning) saveOverwriteConfirmed=true;
+        saveNameExists=access(path.c_str(),F_OK)==0;
+        if((saveNameExists && !saveOverwriteConfirmed) || (saveAsText && !plainTextMode && !saveTextWarning))
         {
-            saveNameExists=true; saveTextWarning=false; saveNameSelection=1;
-            saveNameJustOpened=true; confirmSlide.set(true,osGetTime(),240); return;
-        }
-        if(saveAsText && !plainTextMode && !saveTextWarning)
-        {
-            saveTextWarning=true; saveNameSelection=1; saveNameJustOpened=true;
+            if(!saveNameExists || saveOverwriteConfirmed) saveTextWarning=true;
+            saveNameSelection=1; saveNameJustOpened=true;
             confirmSlide.set(true,osGetTime(),240); return;
         }
         persistDocumentView();
         const bool saved=saveDocumentToPath(path);
         saveNameConfirmationOpen=false; saveTextWarning=false;
         pendingSaveName.clear();
-        saveNameJustOpened=false; saveNameExists=false;
-        savePanelOpen=false; savePanelSlide.snap(false);
-        mainMenuOpen=true;
-        if(saved) { removeRecoveryFiles(); showClipboardFeedback(ClipboardFeedback::DocumentSaved); if(exitAfterSave) editorExitRequested=true; }
+        saveNameJustOpened=false; saveNameExists=false; saveNameConfirmed=false; saveOverwriteConfirmed=false;
+        if(saved)
+        {
+            savePanelOpen=false; savePanelSlide.snap(false);
+            mainMenuOpen=true; removeRecoveryFiles();
+            if(exitAfterSave) { showClipboardFeedback(ClipboardFeedback::DocumentSaved); editorExitRequested=true; }
+            else showSaveSuccess();
+        }
+        else savePanelFocus=4;
         exitAfterSave=false;
         menuTouchLatch=(hidKeysHeld()&KEY_TOUCH)!=0;
         if(saved && fileBrowserOpen) closeFileBrowser();
@@ -6787,6 +6801,10 @@ namespace
                 sliderUndoPushed=false;
             sliderMovementActive=true;
             sliderLastMovementTime=now;
+            if(!sizeIndicatorVisible || now>=sizeIndicatorUntil+SIZE_INDICATOR_SLIDE_MS)
+                sizeIndicatorStart=now;
+            else if(now>=sizeIndicatorUntil)
+                sizeIndicatorStart=now-(SIZE_INDICATOR_SLIDE_MS-std::min(SIZE_INDICATOR_SLIDE_MS,now-sizeIndicatorUntil));
             sizeIndicatorVisible=true;
             sizeIndicatorUntil=now+2000;
         }
@@ -6800,7 +6818,7 @@ namespace
             applySliderFontSize(FONT_SIZE_STEPS[std::min(stop,count-1)]);
         }
 
-        if(sizeIndicatorVisible && now>=sizeIndicatorUntil)
+        if(sizeIndicatorVisible && now>=sizeIndicatorUntil+SIZE_INDICATOR_SLIDE_MS)
             sizeIndicatorVisible=false;
     }
 
@@ -6809,8 +6827,8 @@ namespace
         if(clipboardFeedback==ClipboardFeedback::None) return;
         const bool screenshotSaved=clipboardFeedback==ClipboardFeedback::CameraSaved;
         const bool cameraPreview=clipboardFeedback==ClipboardFeedback::Camera;
-        const u64 hold=(cameraPreview || clipboardFeedback==ClipboardFeedback::Locked)?CAPTURE_ICON_HOLD:screenshotSaved?1100:0;
-        const u64 fade=(cameraPreview || clipboardFeedback==ClipboardFeedback::Locked)?CAPTURE_ICON_FADE:clipboardFeedback==ClipboardFeedback::DocumentSaved?1300:650;
+        const u64 hold=clipboardFeedback==ClipboardFeedback::DocumentSaved?SAVE_SUCCESS_HOLD_MS:(cameraPreview || clipboardFeedback==ClipboardFeedback::Locked)?CAPTURE_ICON_HOLD:screenshotSaved?1100:0;
+        const u64 fade=(cameraPreview || clipboardFeedback==ClipboardFeedback::Locked)?CAPTURE_ICON_FADE:clipboardFeedback==ClipboardFeedback::DocumentSaved?440:650;
         const u64 duration=hold+fade;
         if(clipboardFeedbackFirstFrame)
         {
@@ -7031,8 +7049,10 @@ namespace
 
     void drawSizeIndicator(u64 now)
     {
-        if(!sizeIndicatorVisible || now>=sizeIndicatorUntil) return;
-        const float x=358.0f,y=138.0f,size=42.0f;
+        if(!sizeIndicatorVisible || now>=sizeIndicatorUntil+SIZE_INDICATOR_SLIDE_MS) return;
+        const float in=std::min(1.0f,static_cast<float>(now-sizeIndicatorStart)/SIZE_INDICATOR_SLIDE_MS);
+        const float out=now<sizeIndicatorUntil?0.0f:std::min(1.0f,static_cast<float>(now-sizeIndicatorUntil)/SIZE_INDICATOR_SLIDE_MS);
+        const float x=400.0f-42.0f*(in*(1.0f-out)),y=138.0f,size=42.0f;
         C2D_DrawRectSolid(x,y,0.985f,size,size,COLOR_LAURA);
         C2D_DrawRectSolid(x,y,0.986f,size,2.0f,COLOR_BLANCO);
         C2D_DrawRectSolid(x,y+size-2.0f,0.986f,size,2.0f,COLOR_BLANCO);
@@ -7171,7 +7191,7 @@ namespace
     // width and 85% of its height. The bottom row shares the modal's corners.
     constexpr int NEW_NOTICE_X=22,NEW_NOTICE_Y=18,NEW_NOTICE_W=276,NEW_NOTICE_H=204;
     constexpr int NEW_NOTICE_BUTTON_Y=NEW_NOTICE_Y+NEW_NOTICE_H-41;
-    void drawNativeNotice(bool browser,int selection)
+    void drawNativeNotice(int kind,int selection)
     {
         constexpr float x=NEW_NOTICE_X,y=NEW_NOTICE_Y,w=NEW_NOTICE_W,h=NEW_NOTICE_H,radius=15;
         const u32 ink=themed(C2D_Color32(50,50,52,255),C2D_Color32(238,238,235,255));
@@ -7202,7 +7222,29 @@ namespace
         C2D_DrawCircleSolid(cx,ty+19,0.984f,1.4f,black);
         drawInterfaceBold(title,titleX+31,y+7,titleWidth+5,36,0.78f,ink,0.985f,true);
 
-        if(!browser)
+        if(kind==2 || kind==3)
+        {
+            if(kind==3)
+            {
+                drawInterfaceBold(mainMenuEnglish?"Document saved.":"Documento guardado.",x+10,y+73,w-20,70,0.73f,ink,0.985f,true);
+                return;
+            }
+            drawInterfaceBold(pendingSaveName.c_str(),x+9,y+48,w-18,33,0.68f,ink,0.985f,true);
+            if(saveTextWarning)
+            {
+                drawInterfaceBold(mainMenuEnglish?"The saved document will contain":"El documento guardado sólo",x+9,y+85,w-18,44,0.49f,ink,0.985f,true,
+                                  mainMenuEnglish?"only the text and lose its formatting.":"contendrá el texto y perderá su formato.");
+                drawInterfaceBold(mainMenuEnglish?"Do you want to continue?":"¿Quieres continuar?",x+9,y+132,w-18,24,0.53f,ink,0.985f,true);
+            }
+            else if(saveNameConfirmed && saveNameExists && !saveOverwriteConfirmed)
+            {
+                drawInterfaceBold(mainMenuEnglish?"A file with this name already exists.":"Ya existe un archivo con este nombre.",x+9,y+85,w-18,25,0.48f,ink,0.985f,true);
+                drawInterfaceBold(mainMenuEnglish?"Its previous contents will be replaced.":"Su contenido anterior será reemplazado.",x+9,y+112,w-18,25,0.48f,ink,0.985f,true);
+                drawInterfaceBold(mainMenuEnglish?"Is this correct?":"¿Está correcto?",x+9,y+137,w-18,20,0.50f,ink,0.985f,true);
+            }
+            else drawInterfaceBold(mainMenuEnglish?"Is this correct?":"¿Está correcto?",x+9,y+100,w-18,34,0.65f,ink,0.985f,true);
+        }
+        else if(kind==0)
         {
             drawInterfaceBold(mainMenuEnglish?"All unsaved changes":"Se perderán todos los",
                               x+12,y+57,w-24,52,0.59f,ink,0.985f,true,
@@ -7273,8 +7315,9 @@ namespace
         C2D_DrawRectSolid(159.5f,NEW_NOTICE_BUTTON_Y,0.982f,1,NEW_NOTICE_H-(NEW_NOTICE_BUTTON_Y-NEW_NOTICE_Y)-1,edge);
     }
 
-    void drawNewDocumentNotice() { drawNativeNotice(false,confirmationSelection); }
-    void drawFileOpenConfirmation() { drawNativeNotice(true,fileOpenConfirmationSelection); }
+    void drawNewDocumentNotice() { drawNativeNotice(0,confirmationSelection); }
+    void drawFileOpenConfirmation() { drawNativeNotice(1,fileOpenConfirmationSelection); }
+    void drawSaveSuccessNotice() { drawNativeNotice(3,0); }
 
     void drawStartTile(const KeyRect& r,bool selected)
     {
@@ -8294,31 +8337,49 @@ namespace
             [](){drawManualPanel(manualSection,manualPage,manualPageActionSelection);});
     }
 
+    constexpr float SAVE_FIELD_X=8,SAVE_FIELD_Y=66,SAVE_FIELD_W=304,SAVE_FIELD_H=47;
+    KeyRect saveFormatRect(int action)
+    {
+        if(action==1) return {4,125,87,76};
+        if(action==2) return {94,125,87,76};
+        return {184,125,132,76};
+    }
     void drawSavePanel()
     {
-        drawFullScreenPanel(0.20f);
-        drawMenuBanner(saveAsTitle?(mainMenuEnglish?"SAVE AS":"GUARDAR COMO"):(mainMenuEnglish?"SAVE":"GUARDAR"),RIGHT_BANNER_Y,RIGHT_BANNER_H,RIGHT_BANNER_SCALE,0.94f);
-        drawBannerCloseButton(RIGHT_BANNER_Y,RIGHT_BANNER_H,0.99f);
-        drawInterfaceBold(mainMenuEnglish?"FILE NAME":"NOMBRE DEL ARCHIVO",20,54,280,14,0.42f,theme().ink,0.98f,false);
+        C2D_DrawRectSolid(0,0,0.20f,320,240,theme().paper);
+        drawStartRoundedFace(3,0,314,29,6,C2D_Color32(140,156,111,255),C2D_Color32(54,72,35,255),0.24f);
+        drawStartRoundedFace(4,1,312,27,5,COLOR_LAURA,COLOR_LAURA,0.26f);
+        drawInterfaceBold(saveAsTitle?(mainMenuEnglish?"Save As":"Guardar Como"):(mainMenuEnglish?"Save":"Guardar"),8,0,304,29,0.82f,COLOR_PAPEL,0.92f,true);
+        drawInterfaceBold(mainMenuEnglish?"File name":"Nombre del archivo",8,34,304,29,0.72f,theme().ink,0.92f,false);
         const u32 border=savePanelFocus==0?theme().focusBorder:theme().infoBorder;
-        C2D_DrawRectSolid(18,72,0.95f,284,30,border);
-        C2D_DrawRectSolid(20,74,0.96f,280,26,savePanelFocus==0?actionFocusFace():theme().field);
+        drawStartRoundedFace(SAVE_FIELD_X,SAVE_FIELD_Y,SAVE_FIELD_W,SAVE_FIELD_H,5,border,border,0.70f);
+        drawStartRoundedFace(SAVE_FIELD_X+1,SAVE_FIELD_Y+1,SAVE_FIELD_W-2,SAVE_FIELD_H-2,4,theme().field,theme().field,0.74f);
         const std::string field=saveStem.empty()?(mainMenuEnglish?"Tap to enter file name":"Toca para escribir el nombre"):saveStem;
-        const float fieldScale=0.46f*std::min(1.0f,270.0f/std::max(1.0f,measureTextWidthAtScale(field,0.46f)));
-        drawLeftCenteredTextInRect(field.c_str(),18,72,284,30,fieldScale,saveStem.empty()?theme().hint:theme().ink,7,0.98f);
-        drawKey({92,121,62,23},".RTF",!saveAsText,0.46f);
-        drawKey({166,121,62,23},".TXT",saveAsText,0.46f);
-        if(savePanelFocus==1 || savePanelFocus==2)
+        const float fieldScale=0.69f*std::min(1.0f,286.0f/std::max(1.0f,measureTextWidthAtScale(field,0.69f)));
+        drawLeftCenteredTextInRect(field.c_str(),SAVE_FIELD_X,SAVE_FIELD_Y,SAVE_FIELD_W,SAVE_FIELD_H,fieldScale,saveStem.empty()?theme().hint:theme().ink,8,0.92f);
+        for(int action:{1,2,4})
         {
-            const float x=savePanelFocus==1?90:164;
-            C2D_DrawRectSolid(x,119,0.995f,66,2,theme().ink);
-            C2D_DrawRectSolid(x,144,0.995f,66,2,theme().ink);
-            C2D_DrawRectSolid(x,119,0.995f,2,27,theme().ink);
-            C2D_DrawRectSolid(x+64,119,0.995f,2,27,theme().ink);
+            const auto r=saveFormatRect(action);
+            const bool selected=action==1?!saveAsText:action==2?saveAsText:false;
+            drawStartTile(r,selected || savePanelFocus==action);
+            if(action==4)
+            {
+                drawStartMenuIcon(2,r.x+7,r.y+(r.height-24)*0.5f,themed(COLOR_LAURA,theme().hint));
+                C2D_DrawRectSolid(r.x+37,r.y+14,0.90f,1,r.height-28,theme().infoBorder);
+                drawInterfaceBold(mainMenuEnglish?"Save":"Guardar",r.x+42,r.y,r.width-46,r.height,0.65f,theme().ink,0.92f,true);
+            }
+            else if(action==1)
+            {
+                TextStyle st; st.family=FONT_LIBERATION; st.bold=true; st.italic=true;
+                C2D_Text t; C2D_TextFontParse(&t,getDocumentFont(st),textBuffer,"RTF"); C2D_TextOptimize(&t);
+                float tw=0,th=0; C2D_TextGetDimensions(&t,0.90f,0.90f,&tw,&th);
+                C2D_DrawText(&t,C2D_WithColor,r.x+(r.width-tw)*0.5f,r.y+(r.height-th)*0.5f,0.92f,0.90f,0.90f,theme().ink);
+            }
+            else drawCenteredTextInRect("TXT",r.x,r.y,r.width,r.height,0.90f,theme().ink,0.92f);
+            if(savePanelFocus==action)
+                C2D_DrawRectSolid(r.x+12,r.y+r.height-5,0.93f,r.width-24,2,theme().focusBorder);
         }
-        drawActionButton(18,178,137,29,mainMenuEnglish?"CANCEL":"CANCELAR",savePanelFocus==3,true,0.98f);
-        drawActionButton(165,178,137,29,mainMenuEnglish?"SAVE":"GUARDAR",savePanelFocus==4,true,0.98f);
-        drawCenteredText(uiText("A: seleccionar   B: volver"),160,222,NAVIGATION_HINT_SCALE,theme().hint,0.99f);
+        drawStartCloseBar();
     }
 
     // Both document and screenshot confirmations use the same bold filename.
@@ -8329,38 +8390,7 @@ namespace
         drawBoldText(name.c_str(),160.0f-width*0.5f,y,scale,theme().ink,0.99f);
     }
 
-    void drawSaveNameConfirmation()
-    {
-        const float pulse=0.5f+0.5f*std::sin(static_cast<float>(osGetTime()%1200)*6.2831853f/1200.0f);
-        const u8 glow=static_cast<u8>(35.0f+70.0f*pulse);
-        drawFullScreenPanel(0.96f);
-        drawMenuBanner(uiText("CONFIRMAR"),RIGHT_BANNER_Y,RIGHT_BANNER_H,RIGHT_BANNER_SCALE,0.98f);
-        drawConfirmationFileName(pendingSaveName,(saveTextWarning||saveNameExists)?48.0f:62.0f);
-        if(saveTextWarning)
-        {
-            drawCenteredText(mainMenuEnglish?"The saved document will contain":"El documento guardado sólo",160,76,0.46f,theme().ink,0.99f);
-            drawCenteredText(mainMenuEnglish?"only the text and will lose its formatting.":"contendrá el texto y perderá su formato.",160,94,0.46f,theme().ink,0.99f);
-            drawCenteredText(mainMenuEnglish?"Do you want to continue?":"¿Quieres continuar?",160,112,0.46f,theme().ink,0.99f);
-        }
-        else if(saveNameExists)
-        {
-            drawCenteredText(mainMenuEnglish?"A file with this name already exists.":"Ya existe un archivo con este nombre.",160,76,0.43f,theme().ink,0.99f);
-            drawCenteredText(mainMenuEnglish?"Its previous contents will be replaced.":"Su contenido anterior será reemplazado.",160,94,0.43f,theme().ink,0.99f);
-            drawCenteredText(mainMenuEnglish?"Is this correct?":"¿Está correcto?",160,112,0.43f,theme().ink,0.99f);
-        }
-        else drawCenteredText(mainMenuEnglish?"Is this correct?":"¿Está correcto?",160,100,0.48f,theme().ink,0.99f);
-        const float yesX=57.0f,noX=191.0f,buttonY=142.5f;
-        const u32 yesColor=saveNameSelection==0?C2D_Color32(83+glow/8,107+glow/8,54+glow/8,255):COLOR_LAURA;
-        const u32 noColor=saveNameSelection==1?C2D_Color32(190+glow/4,68+glow/6,68+glow/6,255):C2D_Color32(190,82,82,255);
-        drawRaisedButton(yesX,buttonY,72.0f,35.0f,uiText("Sí"),yesColor,COLOR_BLANCO,0.50f,0.995f,true);
-        drawRaisedButton(noX,buttonY,72.0f,35.0f,uiText("No"),noColor,COLOR_BLANCO,0.50f,0.995f,true);
-        const float selectedX=saveNameSelection==0?yesX:noX;
-        C2D_DrawRectSolid(selectedX-3,buttonY-3,0.99985f,78,2,theme().ink);
-        C2D_DrawRectSolid(selectedX-3,buttonY+36,0.99985f,78,2,theme().ink);
-        C2D_DrawRectSolid(selectedX-3,buttonY-3,0.99985f,2,41,theme().ink);
-        C2D_DrawRectSolid(selectedX+73,buttonY-3,0.99985f,2,41,theme().ink);
-        drawCenteredText(uiText("A: confirmar     B: cancelar"),160,212,NAVIGATION_HINT_SCALE,theme().hint,0.99f);
-    }
+    void drawSaveNameConfirmation() { drawNativeNotice(2,saveNameSelection); }
 
     float aboutTextWidth(const std::string& text,const TextStyle& style,float scale)
     {
@@ -8718,14 +8748,14 @@ namespace
         const int preferencesFontLeft=static_cast<int>(std::round(320.0f*(1.0f-preferencesFontSlide.value(now))));
         // A floating notice needs the whole Start menu behind it; the other
         // confirmation protocols retain their existing full-screen clipping.
-        if((confirmationAction==1 || fileOpenConfirmationOpen) && !noticeOpen)
+        if((confirmationAction==1 || fileOpenConfirmationOpen || saveNameConfirmationOpen || saveSuccessNotice) && (!noticeOpen || saveSuccessNotice))
         {
             clearBottomClip();
-            drawSlidingPanel(fileOpenConfirmationOpen?drawFileBrowser:drawMainMenu,0,0);
+            drawSlidingPanel(saveNameConfirmationOpen?drawSavePanel:fileOpenConfirmationOpen?drawFileBrowser:drawMainMenu,0,0);
             const u8 shade=static_cast<u8>(65.0f*confirmSlide.value(now));
             if(shade) C2D_DrawRectSolid(0,0,0.94f,320,240,C2D_Color32(0,0,0,shade));
             if(confirmRight>0)
-                drawSlidingPanel(fileOpenConfirmationOpen?drawFileOpenConfirmation:drawNewDocumentNotice,confirmRight-320,0);
+                drawSlidingPanel(saveSuccessNotice?drawSaveSuccessNotice:saveNameConfirmationOpen?drawSaveNameConfirmation:fileOpenConfirmationOpen?drawFileOpenConfirmation:drawNewDocumentNotice,confirmRight-320,0);
             clearBottomClip(); return;
         }
         if(settingsLeft<320 || handednessLeft<320 || preferencesLeft<320 || preferencesFontLeft<320)
@@ -9126,7 +9156,7 @@ namespace
             {
 
                 removeRecoveryFiles();
-                showClipboardFeedback(ClipboardFeedback::DocumentSaved);
+                showSaveSuccess();
             }
 
         }
@@ -9711,7 +9741,8 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
     resetManualNavigation();
     aboutPageSlide.active=false;
     saveNameConfirmationOpen=false;
-    noticeOpen=false; noticeStart=0; noticeMessage.clear();
+    noticeOpen=false; saveSuccessNotice=false; noticeStart=0; noticeMessage.clear();
+    saveNameConfirmed=false; saveOverwriteConfirmed=false;
     sdMissing=false; lastSdProbe=lastSdPulse=0; automaticSaveInProgress=false;
     saveNameJustOpened=false;
     pendingSaveName.clear();
@@ -9776,13 +9807,14 @@ void Editor_Run()
         if(noticeOpen)
         {
             const u64 elapsed=now-noticeStart;
-            if(elapsed>=NOTICE_DURATION_MS)
+            const u64 duration=saveSuccessNotice?SAVE_SUCCESS_DURATION_MS:NOTICE_DURATION_MS;
+            if(elapsed>=duration)
             {
-                noticeOpen=false;
+                noticeOpen=false; saveSuccessNotice=false;
                 noticeMessage.clear();
                 confirmSlide.snap(false);
             }
-            else if(elapsed>=NOTICE_DURATION_MS-NOTICE_SLIDE_OUT_MS && confirmSlide.to!=0.0f)
+            else if(elapsed>=duration-NOTICE_SLIDE_OUT_MS && confirmSlide.to!=0.0f)
                 confirmSlide.set(false,now,NOTICE_SLIDE_OUT_MS);
             drawEditor(shift,alt); continue;
         }
@@ -10105,17 +10137,18 @@ void Editor_Run()
             if(saveNameJustOpened) saveNameJustOpened=false;
             else
             {
-                if(pressed&(KEY_LEFT|KEY_RIGHT|KEY_UP|KEY_DOWN)) saveNameSelection=1-saveNameSelection;
+                if(pressed&KEY_LEFT) saveNameSelection=1;
+                else if(pressed&KEY_RIGHT) saveNameSelection=0;
+                else if(pressed&(KEY_UP|KEY_DOWN)) saveNameSelection=1-saveNameSelection;
                 if(pressed&KEY_B)
                 beginConfirmationClose(-1);
                 else if(pressed&KEY_A) beginConfirmationClose(saveNameSelection);
                 else if(pressed&KEY_TOUCH)
                 {
                     touchPosition touch; hidTouchRead(&touch);
-                    if(touch.py>=139 && touch.py<=181 && touch.px>=54 && touch.px<=132)
-                    { saveNameSelection=0; beginConfirmationClose(0); }
-                    else if(touch.py>=139 && touch.py<=181 && touch.px>=188 && touch.px<=266)
-                    { saveNameSelection=1; beginConfirmationClose(1); }
+                    if(touch.px>=NEW_NOTICE_X && touch.px<NEW_NOTICE_X+NEW_NOTICE_W &&
+                       touch.py>=NEW_NOTICE_BUTTON_Y && touch.py<NEW_NOTICE_Y+NEW_NOTICE_H)
+                    { saveNameSelection=touch.px<160?1:0; beginConfirmationClose(saveNameSelection); }
                 }
             }
             drawEditor(false,false);
@@ -10128,19 +10161,20 @@ void Editor_Run()
             {
                 if(pressed&KEY_B) cancelSavePanel();
                 else if(pressed&KEY_A) activateSavePanel(savePanelFocus);
-                else if(pressed&KEY_UP) savePanelFocus=savePanelFocus>=3?savePanelFocus-2:0;
-                else if(pressed&KEY_DOWN) savePanelFocus=savePanelFocus==0?(saveAsText?2:1):savePanelFocus<3?savePanelFocus+2:savePanelFocus;
-                else if(pressed&KEY_LEFT) { if(savePanelFocus==2 || savePanelFocus==4) --savePanelFocus; }
-                else if(pressed&KEY_RIGHT) { if(savePanelFocus==1 || savePanelFocus==3) ++savePanelFocus; }
+                else if(pressed&KEY_UP) savePanelFocus=savePanelFocus==3?(saveAsText?2:1):0;
+                else if(pressed&KEY_DOWN) savePanelFocus=savePanelFocus==0?(saveAsText?2:1):3;
+                else if(pressed&KEY_LEFT) { if(savePanelFocus==4) savePanelFocus=2; else if(savePanelFocus==2) savePanelFocus=1; }
+                else if(pressed&KEY_RIGHT) { if(savePanelFocus==1) savePanelFocus=2; else if(savePanelFocus==2) savePanelFocus=4; }
                 else if(pressed&KEY_TOUCH)
                 {
                     touchPosition t; hidTouchRead(&t);
-                    if(t.px>=284 && t.px<=310 && t.py>=12 && t.py<=42) cancelSavePanel();
-                    else if(t.py>=72 && t.py<=102 && t.px>=18 && t.px<=302) activateSavePanel(0);
-                    else if(t.py>=121 && t.py<=144 && t.px>=92 && t.px<=154) activateSavePanel(1);
-                    else if(t.py>=121 && t.py<=144 && t.px>=166 && t.px<=228) activateSavePanel(2);
-                    else if(t.py>=178 && t.py<=207 && t.px>=18 && t.px<=155) activateSavePanel(3);
-                    else if(t.py>=178 && t.py<=207 && t.px>=165 && t.px<=302) activateSavePanel(4);
+                    if(t.py>=START_CLOSE_Y && t.py<240) cancelSavePanel();
+                    else if(t.py>=SAVE_FIELD_Y && t.py<SAVE_FIELD_Y+SAVE_FIELD_H && t.px>=SAVE_FIELD_X && t.px<SAVE_FIELD_X+SAVE_FIELD_W) activateSavePanel(0);
+                    else for(int action:{1,2,4})
+                    {
+                        const auto r=saveFormatRect(action);
+                        if(t.px>=r.x && t.px<r.x+r.width && t.py>=r.y && t.py<r.y+r.height) { activateSavePanel(action); break; }
+                    }
                 }
             }
             drawEditor(false,false); continue;
