@@ -3546,7 +3546,7 @@ namespace
     constexpr float FONT_BUTTON_W=280.0f,FONT_BUTTON_H=30.0f,FONT_BUTTON_STEP=34.0f;
     constexpr float GRID_BUTTON_X=20.0f,GRID_BUTTON_W=138.0f,GRID_BUTTON_H=25.0f;
     constexpr float GRID_BUTTON_DX=142.0f,GRID_BUTTON_DY=27.0f;
-    constexpr float DROPDOWN_CONTENT_CENTER=135.0f;
+    constexpr float DROPDOWN_CONTENT_CENTER=126.0f;
 
     float gridButtonTop(int index,int count)
     {
@@ -3593,12 +3593,29 @@ namespace
         }
     }
 
+    bool selectionHasMixedFontSizes(float& size);
     void drawFormatDropdown(int visibleDropdown)
     {
         if(!visibleDropdown) return;
         // Reuse the outer frame of Format; only cover the content area.
-        C2D_DrawRectSolid(11,53,0.92f,298,181,plainTextMode?themed(C2D_Color32(250,250,250,255),theme().paper):theme().paper);
-        if(visibleDropdown==2)
+        const char* title=visibleDropdown==4?(plainTextMode?(mainMenuEnglish?"Size (reading)":"Tamaño (lectura)"):(mainMenuEnglish?"Text size":"Tamaño de texto")):
+            visibleDropdown==1?(mainMenuEnglish?"Lists":"Listas"):visibleDropdown==2?(plainTextMode?(mainMenuEnglish?"Font (reading)":"Fuente (lectura)"):(mainMenuEnglish?"Font":"Fuente")):(mainMenuEnglish?"Style":"Estilo");
+        drawInterfaceBold(title,8,30,304,18,0.58f,theme().ink,0.92f,true);
+        if(visibleDropdown==4)
+        {
+            const float size=hasSelection?getCursorStyle().size:typingFontSize;
+            char label[32];
+            float displayedSize=size;
+            if(!plainTextMode && selectionHasMixedFontSizes(displayedSize)) std::snprintf(label,sizeof(label),"%s",uiText("Varios"));
+            else std::snprintf(label,sizeof(label),plainTextMode?"%.0f":"%.0f pt",displayedSize);
+            drawStartTile({8,92,67,62},formatFocus==201);
+            drawStartTile({79,92,162,62},formatFocus==208);
+            drawStartTile({245,92,67,62},formatFocus==202);
+            drawInterfaceBold("-",8,92,67,62,0.91f,theme().ink,0.92f,true);
+            drawInterfaceBold(label,79,92,162,62,0.84f,theme().ink,0.92f,true);
+            drawInterfaceBold("+",245,92,67,62,0.91f,theme().ink,0.92f,true);
+        }
+        else if(visibleDropdown==2)
         {
             for(int i=0;i<FONT_COUNT-FONT_LIBERATION;++i)
                 drawFontButton(FONT_LIBERATION+i,FONT_BUTTON_Y+i*FONT_BUTTON_STEP,typingFamily,fontMenuSelection);
@@ -3634,27 +3651,24 @@ namespace
                 }
             }
         }
-        drawCenteredText(uiText("A: seleccionar   B: volver"),160,217,NAVIGATION_HINT_SCALE,plainTextMode?themed(C2D_Color32(100,100,100,255),theme().secondary):theme().hint,0.98f);
     }
 
     bool formatActionAvailable(int action)
     { return !plainTextMode || (action!=207 && !(action>=210 && action<242) && !(action>=260 && action<260+PARAGRAPH_STYLE_COUNT)); }
     struct FormatControl { int action; float x,y,w,h; };
-    std::array<FormatControl,31> formatControls()
+    std::array<FormatControl,29> formatControls()
     {
-        std::array<FormatControl,31> controls{};
-        controls[0]={201,18,71,28,23};
-        controls[1]={205,50,71,77,23};
-        controls[2]={202,131,71,27,23};
-        controls[3]={203,170,71,132,23};
-        controls[4]={206,18,118,140,23};
-        controls[5]={207,170,118,132,23};
+        std::array<FormatControl,29> controls{};
+        controls[0]={205,7,36,152,41};
+        controls[1]={203,161,36,152,41};
+        controls[2]={206,7,80,152,41};
+        controls[3]={207,161,80,152,41};
         for(int i=0;i<12;++i)
         {
-            controls[6+i]={210+i,18.0f+i*24.0f,165,20,18};
-            controls[18+i]={230+i,18.0f+i*24.0f,205,20,18};
+            controls[4+i]={210+i,18.0f+i*24.0f,146,20,18};
+            controls[16+i]={230+i,18.0f+i*24.0f,184,20,18};
         }
-        controls[30]={204,289,32,18,18};
+        controls[28]={204,0,208,320,32};
         return controls;
     }
     void moveFormatFocus(u32 direction)
@@ -3684,7 +3698,7 @@ namespace
         const float pulse=0.5f+0.5f*std::sin(static_cast<float>(osGetTime()%1200)*6.2831853f/1200.0f);
         const u8 gray=static_cast<u8>(70+50*pulse);
         const u32 color=darkVisual()?theme().focusBorder:plainTextMode?C2D_Color32(gray,gray,gray,255):C2D_Color32(35+static_cast<u8>(30*pulse),110+static_cast<u8>(65*pulse),55+static_cast<u8>(25*pulse),255);
-        for(const auto& c:formatControls()) if(c.action==formatFocus && formatActionAvailable(c.action))
+        for(const auto& c:formatControls()) if(c.action==formatFocus && formatActionAvailable(c.action) && c.action>=210 && c.action<242)
         {
             const float x=c.x-1,y=c.y-1,w=c.w+2,h=c.h+2;
             C2D_DrawRectSolid(x,y,0.985f,w,2,color);
@@ -3697,111 +3711,97 @@ namespace
 
     void drawFormatMenu()
     {
-        C2D_DrawRectSolid(8,29,0.20f,304,208,plainTextMode?themed(C2D_Color32(250,250,250,255),theme().paper):theme().paper);
-        C2D_DrawRectSolid(8,29,0.21f,304,3,COLOR_LAURA);
-        C2D_DrawRectSolid(8,234,0.21f,304,3,COLOR_LAURA);
-        C2D_DrawRectSolid(8,29,0.21f,3,208,COLOR_LAURA);
-        C2D_DrawRectSolid(309,29,0.21f,3,208,COLOR_LAURA);
+        // The format panel emerges beneath the still-visible toolbar.
+        C2D_DrawRectSolid(0,29,0.20f,320,211,theme().paper);
+        C2D_DrawRectSolid(229,26,0.22f,43,6,COLOR_LAURA);
+        C2D_DrawRectSolid(0,29,0.21f,320,3,COLOR_LAURA);
+        C2D_DrawRectSolid(0,29,0.21f,3,181,COLOR_LAURA);
+        C2D_DrawRectSolid(317,29,0.21f,3,181,COLOR_LAURA);
         const u64 now=osGetTime();
         const int visible=displayedDropdown(now);
-        const char* banner=visible==1?(mainMenuEnglish?"FORMAT - LISTS":"FORMATO - LISTAS"):
-            visible==2?(mainMenuEnglish?"FORMAT - FONTS":"FORMATO - FUENTES"):
-            visible==3?(mainMenuEnglish?"FORMAT - STYLE":"FORMATO - ESTILO"):uiText("FORMATO");
-        if(plainTextMode)
+        if(!visible)
         {
-            C2D_DrawRectSolid(8,29,0.23f,304,24,themed(C2D_Color32(145,145,145,255),C2D_Color32(100,100,100,255)));
-            drawInterfaceBold(banner,18,29,264,24,STANDARD_BANNER_SCALE,COLOR_BLANCO,0.29f,false);
-            C2D_DrawRectSolid(8,53,0.22f,3,184,themed(C2D_Color32(145,145,145,255),C2D_Color32(100,100,100,255)));
-            C2D_DrawRectSolid(309,53,0.22f,3,184,themed(C2D_Color32(145,145,145,255),C2D_Color32(100,100,100,255)));
-            C2D_DrawRectSolid(8,234,0.22f,304,3,themed(C2D_Color32(145,145,145,255),C2D_Color32(100,100,100,255)));
-        }
-        else drawMenuBanner(banner,29.0f,24.0f,STANDARD_BANNER_SCALE);
-        drawBannerCloseButton(29.0f,24.0f);
-
-        // Match LISTAS/ESTILO at 0.38, shrinking only when the first column requires it.
-        auto drawReadingHeading=[&](const char* label,float y)
-        {
-            drawInterfaceBold(label,18,y,140,14,0.38f,theme().ink,0.80f,false);
-        };
-        if(plainTextMode) drawReadingHeading(mainMenuEnglish?"SIZE (READING)":"TAMAÑO (LECTURA)",55);
-        else drawInterfaceBold(uiText("TAMAÑO DE TEXTO"),18,55,140,14,0.38f,theme().ink,0.80f,false);
-        drawInterfaceBold(uiText("LISTAS"),170,55,132,14,0.38f,theme().ink,0.80f,false);
-        drawKey({18,71,28,23},"-",false,0.48f,COLOR_TECLA,theme().ink,plainTextMode);
-        char sizeLabel[32];
-        float displayedSize=hasSelection?getCursorStyle().size:typingFontSize;
-        const bool mixedSelection=!plainTextMode && selectionHasMixedFontSizes(displayedSize);
-        if(mixedSelection) std::snprintf(sizeLabel,sizeof(sizeLabel),"%s",uiText("Varios"));
-        else std::snprintf(sizeLabel,sizeof(sizeLabel),plainTextMode?"%.0f":"%.0f pt",displayedSize);
-        drawKey({50,71,77,23},"",false,0.48f,COLOR_TECLA,theme().ink,plainTextMode);
-        drawCenteredTextInRect(sizeLabel,50,71,77,23,FORMAT_VALUE_SCALE,theme().ink,0.90f);
-        drawKey({131,71,27,23},"+",false,0.48f,COLOR_TECLA,theme().ink,plainTextMode);
-        auto dropdownButton=[&](float x,float y,float w,const char* label)
-        {
-            drawKey({x,y,w,23},"",false,0.48f,COLOR_TECLA,theme().ink,plainTextMode);
-            const float scale=std::min(FORMAT_VALUE_SCALE,FORMAT_VALUE_SCALE*(w-22)/std::max(1.0f,measureTextWidthAtScale(label,FORMAT_VALUE_SCALE)));
-            drawCenteredTextInRect(label,x,y,w-16,23,scale,theme().ink,0.90f);
-            for(int row=0;row<4;++row)
-                C2D_DrawRectSolid(x+w-12+row,y+10+row,0.90f,7.0f-2.0f*row,1,theme().ink);
-        };
-        dropdownButton(170,71,132,listOptionLabel(plainTextMode?displayedPlainListStyle():listStyleOf(getParagraphListId(cursorPosition))));
-        if(plainTextMode) drawReadingHeading(mainMenuEnglish?"FONT (READING)":"FUENTE (LECTURA)",102);
-        else drawInterfaceBold(uiText("FUENTE"),18,102,140,14,0.38f,theme().ink,0.80f,false);
-        drawInterfaceBold(uiText("ESTILO"),170,102,132,14,0.38f,plainTextMode?themed(C2D_Color32(165,165,165,255),theme().secondary):theme().ink,0.80f,false);
-        dropdownButton(18,118,140,fontOptionLabel(typingFamily));
-        dropdownButton(170,118,132,styleOptionLabel(getParagraphTextStyle(cursorPosition)));
-
-        if(plainTextMode) C2D_DrawRectSolid(170,118,0.91f,132,23,themed(C2D_Color32(235,235,235,195),C2D_Color32(32,32,30,150)));
-        drawInterfaceBold(uiText("COLOR DE TEXTO"),18,151,284,14,0.38f,plainTextMode?themed(C2D_Color32(165,165,165,255),theme().secondary):theme().ink,0.80f,false);
-        drawInterfaceBold(uiText("FONDO DE TEXTO"),18,191,284,14,0.38f,plainTextMode?themed(C2D_Color32(165,165,165,255),theme().secondary):theme().ink,0.80f,false);
-
-        // El indicador representa el formato que se aplicará al próximo carácter.
-        // getCursorStyle() puede devolver el carácter anterior al cursor y ocultar
-        // un cambio recién elegido hasta que se escriba otro carácter.
-        const u32 activeTextColor=typingTextColor;
-        const u32 activeBackgroundColor=typingBackgroundColor;
-        for(int i=0;i<12;++i)
-        {
-            const float x=18.0f+i*24.0f;
-            const u8 gray=static_cast<u8>(255-i*255/11);
-            const u32 swatch=plainTextMode?C2D_Color32(gray,gray,gray,255):FORMAT_COLORS[i];
-            C2D_DrawRectSolid(x,165,0.22f,20.0f,18,swatch);
-            C2D_DrawRectSolid(x,165,0.23f,20.0f,1,theme().border);
-            C2D_DrawRectSolid(x,182,0.23f,20.0f,1,theme().border);
-            C2D_DrawRectSolid(x,205,0.22f,20.0f,18,swatch);
-            C2D_DrawRectSolid(x,205,0.23f,20.0f,1,theme().border);
-            C2D_DrawRectSolid(x,222,0.23f,20.0f,1,theme().border);
-
-            if(!plainTextMode && activeTextColor==FORMAT_COLORS[i])
+            const auto controls=formatControls();
+            const char* labels[]={plainTextMode?(mainMenuEnglish?"Size":"Tamaño"):(mainMenuEnglish?"Text":"Tamaño"),
+                mainMenuEnglish?"Lists":"Listas",mainMenuEnglish?"Font":"Fuente",mainMenuEnglish?"Style":"Estilo"};
+            const char* second[]={plainTextMode?(mainMenuEnglish?"(reading)":"(lectura)"):(mainMenuEnglish?"size":"de texto"),
+                nullptr,plainTextMode?(mainMenuEnglish?"(reading)":"(lectura)"):nullptr,nullptr};
+            for(int i=0;i<4;++i)
             {
-                C2D_DrawRectSolid(x-2.0f,163,0.86f,24.0f,2.0f,theme().ink);
-                C2D_DrawRectSolid(x-2.0f,183,0.86f,24.0f,2.0f,theme().ink);
-                C2D_DrawRectSolid(x-2.0f,163,0.86f,2.0f,22.0f,theme().ink);
-                C2D_DrawRectSolid(x+20.0f,163,0.86f,2.0f,22.0f,theme().ink);
+                const auto& c=controls[i];
+                const bool enabled=formatActionAvailable(c.action);
+                drawStartTile({c.x,c.y,c.w,c.h},enabled && formatFocus==c.action);
+                const u32 ink=enabled?theme().ink:theme().secondary;
+                const u32 icon=enabled?themed(COLOR_LAURA,theme().hint):theme().secondary;
+                const float x=c.x+8,y=c.y+8;
+                if(i==0)
+                {
+                    C2D_DrawLine(x+3,y+2,icon,x+3,y+23,icon,1.5f,0.92f);
+                    C2D_DrawLine(x+3,y+2,icon,x,y+6,icon,1.5f,0.92f);
+                    C2D_DrawLine(x+3,y+2,icon,x+6,y+6,icon,1.5f,0.92f);
+                    C2D_DrawLine(x+3,y+23,icon,x,y+19,icon,1.5f,0.92f);
+                    C2D_DrawLine(x+3,y+23,icon,x+6,y+19,icon,1.5f,0.92f);
+                    drawInterfaceBold("A",x+8,y,24,25,0.83f,icon,0.92f,true);
+                }
+                else if(i==1)
+                {
+                    for(int n=0;n<3;++n)
+                    {
+                        C2D_DrawCircleSolid(x+3,y+4+n*8,0.92f,1.8f,icon);
+                        C2D_DrawRectSolid(x+8,y+3+n*8,0.92f,20,2,icon);
+                    }
+                }
+                else if(i==2) drawInterfaceBold("Aa",x,y,33,25,0.76f,icon,0.92f,true);
+                else
+                {
+                    C2D_DrawRectSolid(x+3,y,0.89f,23,25,icon);
+                    C2D_DrawRectSolid(x+5,y+2,0.90f,19,21,theme().paper);
+                    for(int n=0;n<4;++n) C2D_DrawRectSolid(x+8,y+5+n*5,0.92f,n<2?13:10,1,icon);
+                }
+                C2D_DrawRectSolid(c.x+42,c.y+7,0.90f,1,c.h-14,theme().infoBorder);
+                drawInterfaceBold(labels[i],c.x+46,c.y+1,c.w-50,c.h-2,0.66f,ink,0.92f,true,second[i]);
             }
-            if(!plainTextMode && activeBackgroundColor==FORMAT_COLORS[i])
+            const u32 labelInk=plainTextMode?theme().secondary:theme().ink;
+            drawInterfaceBold(uiText("COLOR DE TEXTO"),18,125,284,19,0.55f,labelInk,0.90f,false);
+            drawInterfaceBold(uiText("FONDO DE TEXTO"),18,163,284,19,0.55f,labelInk,0.90f,false);
+            for(int i=0;i<12;++i)
             {
-                C2D_DrawRectSolid(x-2.0f,203,0.86f,24.0f,2.0f,theme().ink);
-                C2D_DrawRectSolid(x-2.0f,223,0.86f,24.0f,2.0f,theme().ink);
-                C2D_DrawRectSolid(x-2.0f,203,0.86f,2.0f,22.0f,theme().ink);
-                C2D_DrawRectSolid(x+20.0f,203,0.86f,2.0f,22.0f,theme().ink);
+                const float x=18.0f+i*24.0f;
+                const u8 gray=static_cast<u8>(255-i*255/11);
+                const u32 swatch=plainTextMode?C2D_Color32(gray,gray,gray,255):FORMAT_COLORS[i];
+                for(int row=0;row<2;++row)
+                {
+                    const float y=row?184:146;
+                    if(!plainTextMode && (row?typingBackgroundColor:typingTextColor)==FORMAT_COLORS[i])
+                        C2D_DrawRectSolid(x-2,y-2,0.22f,24,22,theme().ink);
+                    C2D_DrawRectSolid(x,y,0.23f,20,18,swatch);
+                    C2D_DrawRectSolid(x,y,0.24f,20,1,theme().border);
+                    C2D_DrawRectSolid(x,y+17,0.24f,20,1,theme().border);
+                }
             }
+            drawFormatFocus();
         }
-        if(!visible) drawFormatFocus();
-        drawFormatDropdown(visible);
+        else drawFormatDropdown(visible);
+        drawStartCloseBar(true);
         if(dropdownFading(now))
         {
             const float t=static_cast<float>(now-dropdownFadeStart)/DROPDOWN_FADE_MS;
             const u8 alpha=static_cast<u8>(255.0f*(1.0f-std::fabs(2.0f*t-1.0f)));
-            C2D_DrawRectSolid(11,53,0.999f,298,181,withAlpha(plainTextMode?themed(C2D_Color32(250,250,250,255),theme().paper):theme().paper,alpha));
+            C2D_DrawRectSolid(3,32,0.999f,314,176,withAlpha(theme().paper,alpha));
         }
     }
 
     int getFormatMenuAction(float x,float y)
     {
-        if(x>=289 && x<=307 && y>=32 && y<=50) return 204;
+        if(y>=208 && y<240) return 204;
         if(dropdownFading(osGetTime())) return -1;
         if(formatDropdown)
         {
+            if(formatDropdown==4)
+            {
+                if(y>=92 && y<154) { if(x>=8 && x<75) return 201; if(x>=79 && x<241) return 208; if(x>=245 && x<312) return 202; }
+                return -1;
+            }
             if(formatDropdown==2)
             {
                 for(int i=0;i<FONT_COUNT-FONT_LIBERATION;++i)
@@ -4178,14 +4178,15 @@ namespace
         if(!formatActionAvailable(action)) return;
         if(action==204)
         {
-            if(formatDropdown || dropdownFading(osGetTime())) setDropdown(0);
+            if(formatDropdown || dropdownFading(osGetTime())) { if(formatDropdown==4) formatFocus=205; setDropdown(0); }
             else setFormatMenu(false);
             formatTouchArmed=-1;
             return;
         }
-        if(action==201) changeSelectedSize(-1.0f);
-        else if(action==202) changeSelectedSize(1.0f);
-        else if(action==205) editFontSizeManually();
+        if(action==201) { formatFocus=201; changeSelectedSize(-1.0f); }
+        else if(action==202) { formatFocus=202; changeSelectedSize(1.0f); }
+        else if(action==205) { formatFocus=208; setDropdown(4); }
+        else if(action==208) { formatFocus=208; editFontSizeManually(); }
         else if(action==203)
         {
             listMenuSelection=std::max(0,std::min(LIST_STYLE_COUNT-1,plainTextMode?displayedPlainListStyle():listStyleOf(getParagraphListId(cursorPosition))));
@@ -4266,7 +4267,7 @@ namespace
 
             drawKey(
                 {x,3,43,23},i<3?"":label,active,
-                i==5?0.46f:0.45f,i==5?COLOR_MODIFIER_FACE:COLOR_TECLA,theme().ink,plainTextMode && i==5
+                i==5?0.46f:0.45f,i==5?COLOR_MODIFIER_FACE:COLOR_TECLA,theme().ink,plainTextMode && i==5 && !formatMenuOpen
             );
 
             const u32 glyphInk=darkVisual() && active?COLOR_CARBON:theme().ink;
@@ -8839,9 +8840,9 @@ namespace
         syncConfirmationSlide(now);
         const int confirmRight=static_cast<int>(std::round(320.0f*confirmSlide.value(now)));
         const int mainTop=static_cast<int>(std::round(240.0f*(1.0f-startSlide.value(now))));
-        const int formatOffset=-static_cast<int>(std::round(208.0f*(1.0f-formatSlide.value(now))));
-        const int formatBottom=std::max(29,std::min(237,237+formatOffset));
-        const int formatTop=29;
+        const int formatOffset=-static_cast<int>(std::round(214.0f*(1.0f-formatSlide.value(now))));
+        const int formatBottom=std::max(26,std::min(240,240+formatOffset));
+        const int formatTop=26;
         const int searchLeft=static_cast<int>(std::round(320.0f*(1.0f-searchSlide.value(now))));
         const int browserLeft=static_cast<int>(std::round(320.0f*(1.0f-browserSlide.value(now))));
         const int saveLeft=static_cast<int>(std::round(320.0f*(1.0f-savePanelSlide.value(now))));
@@ -9395,7 +9396,7 @@ namespace
             if(!formatDropdown && key<250 && key!=204)
             {
                 formatFocus=key;
-                if(formatTouchArmed!=key) { formatTouchArmed=key; return; }
+                if(formatTouchArmed!=key && key>=210) { formatTouchArmed=key; return; }
                 formatTouchArmed=-1;
             }
             activateFormatMenu(key);
@@ -10640,7 +10641,7 @@ void Editor_Run()
             // Selectors own the D-pad, A and B. Never forward them to the editor.
             if(pressed&KEY_B)
             {
-                if(formatDropdown) setDropdown(0);
+                if(formatDropdown) { if(formatDropdown==4) formatFocus=205; setDropdown(0); }
                 suppressBUndoUntilRelease=true;
                 fontMenuTouchArmed=gridMenuTouchArmed=-1;
             }
@@ -10649,7 +10650,12 @@ void Editor_Run()
                 const u32 dirs=KEY_UP|KEY_DOWN|KEY_LEFT|KEY_RIGHT;
                 if(pressed&dirs)
                 {
-                    if(formatDropdown==2)
+                    if(formatDropdown==4)
+                    {
+                        if(pressed&(KEY_LEFT|KEY_UP)) formatFocus=formatFocus==202?208:201;
+                        else if(pressed&(KEY_RIGHT|KEY_DOWN)) formatFocus=formatFocus==201?208:202;
+                    }
+                    else if(formatDropdown==2)
                     {
                         const int step=(pressed&(KEY_UP|KEY_LEFT))?-1:1;
                         fontMenuSelection=std::max(static_cast<int>(FONT_LIBERATION),std::min(static_cast<int>(FONT_SPECIAL),fontMenuSelection+step));
@@ -10668,7 +10674,7 @@ void Editor_Run()
                         gridMenuTouchArmed=-1;
                     }
                 }
-                else if(pressed&KEY_A) confirmFormatDropdown();
+                else if(pressed&KEY_A) { if(formatDropdown==4) activateFormatMenu(formatFocus); else confirmFormatDropdown(); }
             }
             if(!(pressed&(KEY_A|KEY_B))) processTouch(shift,alt);
             drawEditor(shift,alt);
