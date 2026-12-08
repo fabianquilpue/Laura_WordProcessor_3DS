@@ -7148,8 +7148,18 @@ namespace
         const float textWidth=measureTextWidthAtScale(label,scale);
         const float groupX=(w-diameter-gap-textWidth)*0.5f;
         const float cy=START_CLOSE_Y+START_CLOSE_H*0.5f;
-        C2D_DrawCircleSolid(groupX+diameter*0.5f,cy,0.90f,diameter*0.5f,COLOR_BLANCO);
-        drawInterfaceBold("B",groupX,cy-diameter*0.5f,diameter,diameter,0.53f,COLOR_CARBON,0.92f,true);
+        // White outline only: the native gray button gradient remains visible inside.
+        constexpr int circleSegments=32;
+        constexpr float tau=6.28318530718f,ringRadius=diameter*0.5f-0.75f;
+        const float cx=groupX+diameter*0.5f;
+        for(int i=0;i<circleSegments;++i)
+        {
+            const float a=tau*i/circleSegments,b=tau*(i+1)/circleSegments;
+            C2D_DrawLine(cx+ringRadius*std::cos(a),cy+ringRadius*std::sin(a),COLOR_BLANCO,
+                         cx+ringRadius*std::cos(b),cy+ringRadius*std::sin(b),COLOR_BLANCO,1.4f,0.90f);
+        }
+        drawInterfaceBold("B",groupX+2,cy-diameter*0.5f+2,diameter-4,diameter-4,
+                          0.43f,COLOR_BLANCO,0.92f,true);
         drawText(label,groupX+diameter+gap,centeredLabelY(START_CLOSE_Y,START_CLOSE_H,scale),
                  scale,COLOR_BLANCO,0.92f);
     }
@@ -7256,9 +7266,10 @@ namespace
     void drawMainMenu()
     {
         C2D_DrawRectSolid(0,0,0.20f,320,240,theme().paper);
-        drawStartRoundedFace(0,START_BANNER_Y,320,START_BANNER_H,6,
+        constexpr float bannerMargin=3.0f;
+        drawStartRoundedFace(bannerMargin,START_BANNER_Y,320-2*bannerMargin,START_BANNER_H,6,
                              C2D_Color32(140,156,111,255),C2D_Color32(54,72,35,255),0.24f);
-        drawStartRoundedFace(1,START_BANNER_Y+1,318,START_BANNER_H-2,5,
+        drawStartRoundedFace(bannerMargin+1,START_BANNER_Y+1,318-2*bannerMargin,START_BANNER_H-2,5,
                              COLOR_LAURA,COLOR_LAURA,0.26f);
         drawInterfaceBold(mainMenuEnglish?"Start Menu":"Menú de Inicio",8,START_BANNER_Y,304,
                           START_BANNER_H,0.82f,COLOR_PAPEL,0.92f,true);
