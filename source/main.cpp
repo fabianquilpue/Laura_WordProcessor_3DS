@@ -22,9 +22,6 @@ namespace
     constexpr u32 COLOR_LAURA =
         C2D_Color32(83, 107, 54, 255);
 
-    constexpr u32 COLOR_ROJO =
-        C2D_Color32(170, 55, 55, 255);
-
     constexpr u64 FADE_DURATION = 900;
     constexpr u64 BREATH_DURATION = 3600;
 
@@ -285,57 +282,73 @@ namespace
         }
     }
 
+    // Startup errors must also be readable when the editor or splash cannot load.
+    // Use the same 276x204 notice proportions without relying on editor resources.
+    void drawStartupNoticeFace(float x,float y,float w,float h,float radius,u32 color,float depth)
+    {
+        C2D_DrawRectSolid(x+radius,y,depth,w-2*radius,h,color);
+        C2D_DrawRectSolid(x,y+radius,depth,w,h-2*radius,color);
+        const float xs[]={x+radius,x+w-radius},ys[]={y+radius,y+h-radius};
+        for(float cx:xs)
+            for(float cy:ys)
+                C2D_DrawCircleSolid(cx,cy,depth,radius,color);
+    }
+
     void showError(const char* message)
     {
-        C2D_Text errorText;
-        C2D_Text instructionText;
-
-        C2D_TextParse(
-            &errorText,
-            textBuffer,
-            message
-        );
-
-        C2D_TextOptimize(&errorText);
-
-        C2D_TextParse(
-            &instructionText,
-            textBuffer,
-            "Presiona cualquier boton para salir."
-        );
-
-        C2D_TextOptimize(&instructionText);
-
+        C2D_Text errorText,headingText,exitText,bText;
+        prepareText(&errorText,message);
+        prepareText(&headingText,"AVISO");
+        prepareText(&exitText,"Salir");
+        prepareText(&bText,"B");
+        const u64 start=osGetTime();
+        u64 closing=0;
         while (aptMainLoop())
         {
             hidScanInput();
-
-            if (hidKeysDown() != 0)
-                break;
+            const u64 now=osGetTime();
+            if(hidKeysDown()!=0 && !closing) closing=now;
+            if(closing && now-closing>=200) break;
+            float t=static_cast<float>(now-start)/240.0f;
+            if(t>1.0f) t=1.0f;
+            if(closing) { t=1.0f-static_cast<float>(now-closing)/200.0f; }
+            t=t*t*(3.0f-2.0f*t);
+            const float offset=320.0f*(t-1.0f);
 
             C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
-
-            C2D_TargetClear(topScreen, COLOR_CREMA);
+            C2D_TargetClear(topScreen,COLOR_CREMA);
             C2D_SceneBegin(topScreen);
+            drawCenteredText(&titleText,TOP_WIDTH,75.0f,0.75f,COLOR_CARBON);
 
-            drawCenteredText(
-                &titleText,
-                TOP_WIDTH, 75.0f, 0.75f, COLOR_CARBON
-            );
-
-            drawCenteredText(
-                &errorText,
-                TOP_WIDTH, 115.0f, 0.48f, COLOR_ROJO
-            );
-
-            C2D_TargetClear(bottomScreen, COLOR_CREMA);
+            C2D_TargetClear(bottomScreen,COLOR_CREMA);
             C2D_SceneBegin(bottomScreen);
-
-            drawCenteredText(
-                &instructionText,
-                BOTTOM_WIDTH, 110.0f, 0.38f, COLOR_LAURA
-            );
-
+            C2D_DrawRectSolid(0,0,0.1f,320,240,C2D_Color32(0,0,0,static_cast<u8>(65*t)));
+            C3D_Mtx saved; C2D_ViewSave(&saved); C2D_ViewTranslate(offset,0);
+            drawStartupNoticeFace(22,20,276,204,15,C2D_Color32(35,35,35,90),0.2f);
+            drawStartupNoticeFace(22,18,276,204,15,C2D_Color32(177,175,179,255),0.3f);
+            drawStartupNoticeFace(23,19,274,202,14,C2D_Color32(250,248,250,255),0.4f);
+            const u32 black=C2D_Color32(19,19,19,255),yellow=C2D_Color32(255,220,37,255);
+            const float cx=121,ty=31;
+            for(int row=0;row<24;++row)
+            {
+                const float half=0.7f+row*0.51f;
+                C2D_DrawRectSolid(cx-half,ty+row,0.5f,2*half,1,black);
+                if(row>=4 && row<21 && half>2.5f)
+                    C2D_DrawRectSolid(cx-half+2.5f,ty+row,0.51f,2*half-5,1,yellow);
+            }
+            C2D_DrawRectSolid(cx-1.2f,ty+8,0.52f,2.4f,8,black);
+            C2D_DrawCircleSolid(cx,ty+19,0.52f,1.4f,black);
+            C2D_DrawText(&headingText,C2D_WithColor,140,31,0.6f,0.72f,0.72f,COLOR_CARBON);
+            float width=0,scale=0.60f;
+            C2D_TextGetDimensions(&errorText,scale,scale,&width,nullptr);
+            if(width>250.0f) { scale*=250.0f/width; width=250.0f; }
+            C2D_DrawText(&errorText,C2D_WithColor,(320-width)*0.5f,112,0.6f,scale,scale,COLOR_CARBON);
+            C2D_DrawRectSolid(23,195,0.5f,274,1,C2D_Color32(177,175,179,255));
+            C2D_DrawCircleSolid(135,208,0.6f,8,COLOR_CARBON);
+            C2D_DrawCircleSolid(135,208,0.61f,7,C2D_Color32(250,248,250,255));
+            C2D_DrawText(&bText,C2D_WithColor,131,201,0.62f,0.36f,0.36f,COLOR_CARBON);
+            C2D_DrawText(&exitText,C2D_WithColor,148,198,0.62f,0.62f,0.62f,COLOR_CARBON);
+            C2D_Flush(); C2D_ViewRestore(&saved);
             C3D_FrameEnd(0);
         }
     }
