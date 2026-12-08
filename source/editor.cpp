@@ -3414,9 +3414,12 @@ namespace
         const float fieldY=results?53.0f:37.0f;
         const std::string& value=results?replaceText:searchText;
         drawInterfaceBold(results?(mainMenuEnglish?"Replace with":"Reemplazar por"):(mainMenuEnglish?"Find":"Buscar"),8,results?27.0f:8.0f,304,25,0.72f,theme().ink,0.92f,false);
-        const u32 edge=searchFocus==field?theme().focusBorder:theme().infoBorder;
+        const bool focused=searchFocus==field;
+        const u32 edge=focused?theme().focusBorder:theme().infoBorder;
+        const u32 fill=focused?blendRgb(theme().field,actionFocusFace(),0.45f):theme().field;
+        const float inset=focused?2.0f:1.0f;
         drawStartRoundedFace(7,fieldY,306,36,5,edge,edge,0.70f);
-        drawStartRoundedFace(8,fieldY+1,304,34,4,theme().field,theme().field,0.74f);
+        drawStartRoundedFace(7+inset,fieldY+inset,306-2*inset,36-2*inset,5-inset,fill,fill,0.74f);
         const char* label=value.empty()?(mainMenuEnglish?"Tap to type":"Toca para escribir"):value.c_str();
         const float fieldScale=0.76f*std::min(1.0f,288.0f/std::max(1.0f,measureTextWidthAtScale(label,0.76f)));
         drawLeftCenteredTextInRect(label,7,fieldY,306,36,fieldScale,value.empty()?theme().hint:theme().ink,8.0f,0.92f);
