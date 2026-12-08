@@ -3713,7 +3713,6 @@ namespace
     {
         // The format panel emerges beneath the still-visible toolbar.
         C2D_DrawRectSolid(0,29,0.20f,320,211,theme().paper);
-        C2D_DrawRectSolid(229,26,0.22f,43,6,COLOR_LAURA);
         {
             const auto controls=formatControls();
             const char* labels[]={plainTextMode?(mainMenuEnglish?"Size":"Tamaño"):(mainMenuEnglish?"Text":"Tamaño"),
