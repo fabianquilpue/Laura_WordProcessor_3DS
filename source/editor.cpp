@@ -59,7 +59,7 @@ namespace
     constexpr u32 COLOR_CREMA = C2D_Color32(247,245,238,255);
     constexpr u32 COLOR_PAPEL = C2D_Color32(252,251,247,255);
     constexpr u32 COLOR_CARBON = C2D_Color32(30,30,30,255);
-    constexpr u32 COLOR_LAURA = C2D_Color32(112,133,115,255);
+    constexpr u32 COLOR_LAURA = C2D_Color32(83,107,54,255);
     constexpr u32 COLOR_NARANJA = C2D_Color32(220,132,62,255);
     constexpr u32 COLOR_BORDE = C2D_Color32(220,218,208,255);
     constexpr u32 COLOR_TECLA_BORDE = C2D_Color32(105,105,100,255);
@@ -93,14 +93,14 @@ namespace
     };
     constexpr Theme LIGHT_THEME={
         COLOR_CREMA,COLOR_PAPEL,COLOR_CARBON,COLOR_SECUNDARIO,COLOR_LAURA,COLOR_BORDE,COLOR_INFO_BORDE,COLOR_BLANCO,
-        COLOR_TECLA,COLOR_TECLA_BORDE,COLOR_TECLA_SUPERIOR,COLOR_TECLA_SOMBRA,COLOR_TECLA_LATERAL,COLOR_MODIFIER_FACE,C2D_Color32(67,90,70,255)
+        COLOR_TECLA,COLOR_TECLA_BORDE,COLOR_TECLA_SUPERIOR,COLOR_TECLA_SOMBRA,COLOR_TECLA_LATERAL,COLOR_MODIFIER_FACE,C2D_Color32(49,71,30,255)
     };
     constexpr Theme DARK_THEME={
         C2D_Color32(32,32,30,255),C2D_Color32(43,43,40,255),C2D_Color32(232,230,223,255),
-        C2D_Color32(166,166,157,255),C2D_Color32(161,181,164,255),C2D_Color32(80,80,75,255),
+        C2D_Color32(166,166,157,255),C2D_Color32(175,193,143,255),C2D_Color32(80,80,75,255),
         C2D_Color32(103,103,96,255),C2D_Color32(49,49,46,255),C2D_Color32(65,65,61,255),
         C2D_Color32(103,103,96,255),C2D_Color32(104,104,97,255),C2D_Color32(38,40,36,255),
-        C2D_Color32(50,50,47,255),C2D_Color32(133,92,59,255),C2D_Color32(161,181,164,255)
+        C2D_Color32(50,50,47,255),C2D_Color32(133,92,59,255),C2D_Color32(175,193,143,255)
     };
     constexpr const char* THEME_PATH="sdmc:/3ds/Laura/theme.cfg";
     bool darkMode=false;
@@ -3096,7 +3096,7 @@ namespace
             C2D_DrawText(
                 &t,C2D_WithColor,
                 r.x+(r.width-w)/2,r.y+(r.height-h)/2,
-                0.80f,scale,scale,darkVisual() && active && !monochrome?COLOR_CARBON:labelColor==COLOR_CARBON?theme().ink:labelColor
+                0.80f,scale,scale,active && !monochrome?COLOR_BLANCO:labelColor==COLOR_CARBON?theme().ink:labelColor
             );
         }
     }
@@ -3156,7 +3156,7 @@ namespace
     {
         C2D_DrawRectSolid(0.0f,0.0f,depth,320.0f,240.0f,COLOR_LAURA);
         C2D_DrawRectSolid(3.0f,3.0f,depth+0.01f,314.0f,234.0f,theme().paper);
-        C2D_DrawRectSolid(3.0f,3.0f,depth+0.02f,314.0f,2.0f,C2D_Color32(143,161,145,255));
+        C2D_DrawRectSolid(3.0f,3.0f,depth+0.02f,314.0f,2.0f,C2D_Color32(128,146,100,255));
     }
 
     void drawCloseButton(float x,float y,float depth=0.90f,float size=22.0f)
@@ -3222,9 +3222,9 @@ namespace
     void drawRoundedBanner(const char* title,float x,float y,float w,float h,float scale,float depth)
     {
         const float radius=h*0.5f;
-        const u32 topFace=C2D_Color32(151,167,153,255);
-        const u32 sideFace=C2D_Color32(133,151,135,255);
-        const u32 lowerFace=C2D_Color32(76,95,79,255);
+        const u32 topFace=C2D_Color32(140,156,111,255);
+        const u32 sideFace=C2D_Color32(114,134,79,255);
+        const u32 lowerFace=C2D_Color32(54,72,35,255);
         for(int row=0;row<static_cast<int>(h);++row)
         {
             const float dy=std::fabs((static_cast<float>(row)+0.5f)-radius);
@@ -3244,8 +3244,8 @@ namespace
     void drawMenuBanner(const char* title,float y=29.0f,float h=24.0f,float scale=0.40f,float depth=0.24f,bool legacy=false,bool fullWidth=false)
     {
         const float x=fullWidth?0.0f:8.0f,w=fullWidth?320.0f:304.0f;
-        const u32 topLight=C2D_Color32(151,167,153,255),sideLight=C2D_Color32(133,151,135,255);
-        const u32 sideDark=C2D_Color32(76,95,79,255),bottomDark=C2D_Color32(63,81,66,255);
+        const u32 topLight=C2D_Color32(140,156,111,255),sideLight=C2D_Color32(114,134,79,255);
+        const u32 sideDark=C2D_Color32(54,72,35,255),bottomDark=C2D_Color32(42,58,27,255);
         // Una sola pieza: cara frontal musgo y biseles integrados, sin sombra posterior.
         const float layer=depth>0.999f?0.00002f:0.01f;
         C2D_DrawRectSolid(x,y+1.0f,depth,w,h-2.0f,COLOR_LAURA);
@@ -3290,9 +3290,8 @@ namespace
     u32 actionFocusFace()
     {
         const float pulse=0.5f+0.5f*std::sin(static_cast<float>(osGetTime()%1200)*6.2831853f/1200.0f);
-        if(darkVisual()) return blendRgb(C2D_Color32(65,87,68,255),C2D_Color32(92,112,94,255),pulse);
-        return C2D_Color32(155+static_cast<int>(40*pulse),190+static_cast<int>(25*pulse),
-                           160+static_cast<int>(35*pulse),255);
+        if(darkVisual()) return blendRgb(C2D_Color32(49,65,32,255),C2D_Color32(73,91,46,255),pulse);
+        return blendRgb(C2D_Color32(182,202,147,255),C2D_Color32(218,231,194,255),pulse);
     }
 
     // Shared document-action style: integrated bevel, no projected shadow.
@@ -3509,9 +3508,9 @@ namespace
         const bool monochrome=plainTextMode && !richPreferences;
         const float pulse=0.5f+0.5f*std::sin(static_cast<float>(osGetTime()%1200)*6.2831853f/1200.0f);
         const u8 glow=static_cast<u8>(35.0f+70.0f*pulse);
-        const u32 border=darkVisual()?(focused?theme().focusBorder:theme().keyEdge):monochrome?C2D_Color32(focused?80:150,focused?80:150,focused?80:150,255):focused?C2D_Color32(35+glow/5,105+glow/3,55+glow/5,255):COLOR_TECLA_BORDE;
-        const u32 fill=darkVisual()?(monochrome?(active?C2D_Color32(100,100,100,255):focused?actionFocusFace():theme().key):active?COLOR_LAURA:focused?actionFocusFace():theme().key):monochrome?C2D_Color32(active?110:focused?static_cast<u8>(185+glow/3):220,active?110:focused?static_cast<u8>(185+glow/3):220,active?110:focused?static_cast<u8>(185+glow/3):220,255):focused?(active?C2D_Color32(100+glow/7,122+glow/6,103+glow/7,255):
-            C2D_Color32(190-glow/5,218+glow/5,194-glow/7,255)):(active?COLOR_LAURA:COLOR_TECLA);
+        const u32 border=darkVisual()?(focused?theme().focusBorder:theme().keyEdge):monochrome?C2D_Color32(focused?80:150,focused?80:150,focused?80:150,255):focused?C2D_Color32(42+glow/5,65+glow/3,23+glow/5,255):COLOR_TECLA_BORDE;
+        const u32 fill=darkVisual()?(monochrome?(active?C2D_Color32(100,100,100,255):focused?actionFocusFace():theme().key):active?COLOR_LAURA:focused?actionFocusFace():theme().key):monochrome?C2D_Color32(active?110:focused?static_cast<u8>(185+glow/3):220,active?110:focused?static_cast<u8>(185+glow/3):220,active?110:focused?static_cast<u8>(185+glow/3):220,255):focused?(active?C2D_Color32(83+glow/7,107+glow/6,54+glow/7,255):
+            C2D_Color32(203-glow/5,219+glow/5,170-glow/7,255)):(active?COLOR_LAURA:COLOR_TECLA);
         const float edge=focused?2.0f:1.0f;
         C2D_DrawRectSolid(x,y,0.93f,w,h,border);
         C2D_DrawRectSolid(x+edge,y+edge,0.94f,w-2*edge,h-2*edge,fill);
@@ -3522,7 +3521,7 @@ namespace
         const bool active=activeFamily==family;
         const bool focused=focusedFamily==family;
         drawSelectorButton(FONT_BUTTON_X,y,FONT_BUTTON_W,FONT_BUTTON_H,active,focused,richPreferences);
-        TextStyle style; style.family=family; style.color=active?themed(COLOR_BLANCO,COLOR_CARBON):theme().ink;
+        TextStyle style; style.family=family; style.color=active?COLOR_BLANCO:theme().ink;
         const std::string name=FONT_NAMES[family];
         float scale=0.83f,width=0.0f;
         for(std::size_t p=0;p<name.size();p=nextUTF8(name,p))
@@ -3565,7 +3564,7 @@ namespace
                 const bool active=i==current;
                 drawSelectorButton(x,y,GRID_BUTTON_W,GRID_BUTTON_H,active,i==focus);
                 const char* label=lists?listOptionLabel(i):styleOptionLabel(i);
-                const u32 color=active?themed(COLOR_BLANCO,plainTextMode?COLOR_BLANCO:COLOR_CARBON):theme().ink;
+                const u32 color=active?COLOR_BLANCO:theme().ink;
                 if(lists)
                     drawCenteredTextInRect(label,x,y,GRID_BUTTON_W,GRID_BUTTON_H,0.47f,color,0.96f);
                 else
@@ -4285,20 +4284,20 @@ namespace
     {
         const bool modifier=faceColor==COLOR_MODIFIER_FACE;
         const u32 divider=themed(C2D_Color32(153,155,147,255),theme().keyEdge);
-        const u32 top=active?C2D_Color32(151,167,153,255):
+        const u32 top=active?C2D_Color32(140,156,111,255):
             modifier?themed(C2D_Color32(252,229,205,255),C2D_Color32(174,128,89,255)):
                      themed(C2D_Color32(255,255,253,255),C2D_Color32(85,85,80,255));
-        const u32 upper=active?C2D_Color32(133,151,135,255):
+        const u32 upper=active?C2D_Color32(114,134,79,255):
             modifier?themed(C2D_Color32(244,208,172,255),C2D_Color32(159,111,74,255)):
                      themed(C2D_Color32(248,247,242,255),C2D_Color32(75,75,70,255));
         const u32 lower=active?COLOR_LAURA:
             modifier?theme().modifier:themed(C2D_Color32(234,233,226,255),theme().key);
-        const u32 bottom=active?C2D_Color32(86,106,89,255):
+        const u32 bottom=active?C2D_Color32(65,85,41,255):
             modifier?themed(C2D_Color32(213,164,121,255),C2D_Color32(102,69,46,255)):
                      themed(C2D_Color32(210,208,199,255),theme().keySide);
-        const u32 shine=active?C2D_Color32(171,184,171,255):
+        const u32 shine=active?C2D_Color32(163,177,136,255):
             modifier?themed(C2D_Color32(255,240,223,255),C2D_Color32(190,140,100,255)):themed(COLOR_BLANCO,theme().keyLight);
-        const u32 shade=active?C2D_Color32(76,95,79,255):
+        const u32 shade=active?C2D_Color32(54,72,35,255):
             modifier?themed(C2D_Color32(207,161,123,255),C2D_Color32(91,61,41,255)):
                      themed(C2D_Color32(194,193,185,255),theme().keyShade);
         // Shared right/bottom dividers; add matching edge lines only where requested.
@@ -4330,7 +4329,7 @@ namespace
         const bool raised=std::strcmp(label,"¿")==0 || std::strcmp(label,"¡")==0 ||
                           std::strcmp(label,"«")==0 || std::strcmp(label,"»")==0;
         const float ty=r.y+(r.height-textHeight)*0.5f-(raised?3.0f:(opening||closing)?1.0f:0.0f);
-        C2D_DrawText(&t,C2D_WithColor,tx,ty,0.80f,scale,scale,darkVisual()?(active?COLOR_CARBON:modifier?COLOR_BLANCO:labelColor==COLOR_CARBON?theme().ink:theme().secondary):labelColor);
+        C2D_DrawText(&t,C2D_WithColor,tx,ty,0.80f,scale,scale,active?COLOR_BLANCO:darkVisual()?(modifier?COLOR_BLANCO:labelColor==COLOR_CARBON?theme().ink:theme().secondary):labelColor);
     }
 
     void drawEnterKey(bool shift,bool alt)
@@ -6416,7 +6415,7 @@ namespace
         // se mantienen textos y controles delante de ella.
         C2D_DrawRectSolid(0,0,0.9995f,320,240,COLOR_LAURA);
         C2D_DrawRectSolid(3,3,0.9996f,314,234,theme().paper);
-        C2D_DrawRectSolid(3,3,0.9997f,314,2,C2D_Color32(143,161,145,255));
+        C2D_DrawRectSolid(3,3,0.9997f,314,2,C2D_Color32(128,146,100,255));
         drawMenuBanner(uiText("CONFIRMAR"),RIGHT_BANNER_Y,RIGHT_BANNER_H,RIGHT_BANNER_SCALE,0.99972f);
         if(fileOperation==4)
         {
@@ -6544,7 +6543,7 @@ namespace
             const int index=fileBrowserFirstVisible+i;
             const float y=BROWSER_LIST_Y+1.0f+i*BROWSER_ROW_H;
             const bool selected=index<count && index==fileBrowserSelection;
-            C2D_DrawRectSolid(rowX,y,0.98f,rowW,BROWSER_ROW_H,selected?themed(C2D_Color32(218,231,220,255),C2D_Color32(65,87,68,255)):
+            C2D_DrawRectSolid(rowX,y,0.98f,rowW,BROWSER_ROW_H,selected?themed(C2D_Color32(222,232,203,255),C2D_Color32(49,65,32,255)):
                 index%2?themed(C2D_Color32(232,232,232,255),C2D_Color32(55,55,51,255)):theme().field);
             if(selected)
             {
@@ -6570,7 +6569,7 @@ namespace
         {
             const float y=browserThumbY(),h=browserThumbHeight();
             C2D_DrawRectSolid(BROWSER_SCROLL_X+2,y,0.99f,8,h,COLOR_LAURA);
-            C2D_DrawRectSolid(BROWSER_SCROLL_X+3,y+1,0.991f,1,std::max(0.0f,h-2),C2D_Color32(151,167,153,255));
+            C2D_DrawRectSolid(BROWSER_SCROLL_X+3,y+1,0.991f,1,std::max(0.0f,h-2),C2D_Color32(140,156,111,255));
         }
         const char* labels[]={mainMenuEnglish?"OPEN":"ABRIR",mainMenuEnglish?"DUPLICATE":"DUPLICAR",
             mainMenuEnglish?"RENAME":"RENOMBRAR",mainMenuEnglish?"DELETE":"ELIMINAR"};
@@ -7905,10 +7904,10 @@ namespace
                 const float x=(400.0f-w)*0.5f,y=(240.0f-h)*0.5f;
                 const float bx=10.0f,by=10.0f,bw=380.0f,bh=220.0f;
                 C2D_DrawRectSolid(bx,by,0.94f,bw,bh,COLOR_BLANCO);
-                C2D_DrawRectSolid(bx,by,0.95f,bw,3.0f,C2D_Color32(78,122,101,edge));
-                C2D_DrawRectSolid(bx,by+bh-3.0f,0.95f,bw,3.0f,C2D_Color32(78,122,101,edge));
-                C2D_DrawRectSolid(bx,by,0.95f,3.0f,bh,C2D_Color32(78,122,101,edge));
-                C2D_DrawRectSolid(bx+bw-3.0f,by,0.95f,3.0f,bh,C2D_Color32(78,122,101,edge));
+                C2D_DrawRectSolid(bx,by,0.95f,bw,3.0f,C2D_Color32(83,107,54,edge));
+                C2D_DrawRectSolid(bx,by+bh-3.0f,0.95f,bw,3.0f,C2D_Color32(83,107,54,edge));
+                C2D_DrawRectSolid(bx,by,0.95f,3.0f,bh,C2D_Color32(83,107,54,edge));
+                C2D_DrawRectSolid(bx+bw-3.0f,by,0.95f,3.0f,bh,C2D_Color32(83,107,54,edge));
                 C2D_DrawImageAt(controlsImage,x,y,0.97f,nullptr,scale,scale);
             }
         }
