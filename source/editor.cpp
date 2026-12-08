@@ -402,7 +402,7 @@ namespace
     };
     PageSlide manualPageSlide,aboutPageSlide;
     constexpr u32 ABOUT_AUDIO_RATE=44100,ABOUT_AUDIO_SAMPLES=130095;
-    constexpr u64 ABOUT_VISUAL_DELAY_MS=40,ABOUT_RETURN_MS=2265;
+    constexpr u64 ABOUT_VISUAL_DELAY_MS=25,ABOUT_RETURN_MS=2265;
     constexpr u64 ABOUT_REVEAL_MS=400;
     constexpr u64 ABOUT_KEY_MS[]={533,845,975,1204,1417};
     u64 aboutIntroStart=0,aboutIntroElapsed=0;
