@@ -20,7 +20,7 @@ namespace
         C2D_Color32(30, 30, 30, 255);
 
     constexpr u32 COLOR_LAURA =
-        C2D_Color32(112, 133, 115, 255);
+        C2D_Color32(83, 107, 54, 255);
 
     constexpr u32 COLOR_ROJO =
         C2D_Color32(170, 55, 55, 255);
@@ -98,8 +98,8 @@ namespace
 
     void drawWelcomeBottomFrame()
     {
-        const u32 lightEdge=C2D_Color32(151,167,153,255);
-        const u32 darkEdge=C2D_Color32(76,95,79,255);
+        const u32 lightEdge=C2D_Color32(140,156,111,255);
+        const u32 darkEdge=C2D_Color32(54,72,35,255);
         // Marco perimetral completo, sin invadir el área útil de la pantalla.
         C2D_DrawRectSolid(0.0f,0.0f,0.10f,BOTTOM_WIDTH,4.0f,COLOR_LAURA);
         C2D_DrawRectSolid(0.0f,236.0f,0.10f,BOTTOM_WIDTH,4.0f,COLOR_LAURA);
