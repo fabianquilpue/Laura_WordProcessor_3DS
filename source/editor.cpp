@@ -3482,7 +3482,7 @@ namespace
         drawStartRoundedFace(8,fieldY+1,304,34,4,theme().field,theme().field,0.74f);
         const char* label=value.empty()?(mainMenuEnglish?"Tap to type":"Toca para escribir"):value.c_str();
         const float fieldScale=0.76f*std::min(1.0f,288.0f/std::max(1.0f,measureTextWidthAtScale(label,0.76f)));
-        drawLeftCenteredTextInRect(label,7,66,306,36,fieldScale,value.empty()?theme().hint:theme().ink,8.0f,0.92f);
+        drawLeftCenteredTextInRect(label,7,fieldY,306,36,fieldScale,value.empty()?theme().hint:theme().ink,8.0f,0.92f);
         if(!results)
         {
             for(int i=0;i<2;++i)
@@ -3593,14 +3593,13 @@ namespace
         }
     }
 
-    bool selectionHasMixedFontSizes(float& size);
     void drawFormatDropdown(int visibleDropdown)
     {
         if(!visibleDropdown) return;
-        // Reuse the outer frame of Format; only cover the content area.
+        // Show the chosen selector in place of the main tiles and palettes.
         const char* title=visibleDropdown==4?(plainTextMode?(mainMenuEnglish?"Size (reading)":"Tamaño (lectura)"):(mainMenuEnglish?"Text size":"Tamaño de texto")):
             visibleDropdown==1?(mainMenuEnglish?"Lists":"Listas"):visibleDropdown==2?(plainTextMode?(mainMenuEnglish?"Font (reading)":"Fuente (lectura)"):(mainMenuEnglish?"Font":"Fuente")):(mainMenuEnglish?"Style":"Estilo");
-        drawInterfaceBold(title,8,30,304,18,0.58f,theme().ink,0.92f,true);
+        drawInterfaceBold(title,8,32,304,15,0.52f,theme().ink,0.92f,true);
         if(visibleDropdown==4)
         {
             const float size=hasSelection?getCursorStyle().size:typingFontSize;
@@ -3731,6 +3730,9 @@ namespace
                 const auto& c=controls[i];
                 const bool enabled=formatActionAvailable(c.action);
                 drawStartTile({c.x,c.y,c.w,c.h},enabled && formatFocus==c.action);
+                if(!enabled) drawStartRoundedFace(c.x+2,c.y+2,c.w-4,c.h-4,4,
+                    themed(C2D_Color32(232,232,230,255),C2D_Color32(65,65,62,255)),
+                    themed(C2D_Color32(211,211,209,255),C2D_Color32(45,45,43,255)),0.75f);
                 const u32 ink=enabled?theme().ink:theme().secondary;
                 const u32 icon=enabled?themed(COLOR_LAURA,theme().hint):theme().secondary;
                 const float x=c.x+8,y=c.y+8;
@@ -8684,7 +8686,7 @@ namespace
             }
             clearBottomClip();
             const int curl=static_cast<int>(std::round(42.0f*std::sin(t*3.14159265f)));
-            for(int row=35;row<204;++row)
+            for(int row=35;row<204;row+=3)
             {
                 const float bend=std::sin((row-35)*3.14159265f/169.0f);
                 const int span=static_cast<int>(curl*(0.55f+0.45f*bend));
@@ -8693,7 +8695,7 @@ namespace
                     const float a=k/5.0f,b=(k+1)/5.0f;
                     const float x=forward?edge-span*b:edge+span*a;
                     const float left=std::max(0.0f,x),right=std::min(320.0f,x+span*(b-a));
-                    if(right>left) C2D_DrawRectSolid(left,row,0.99f,right-left,1,
+                    if(right>left) C2D_DrawRectSolid(left,row,0.99f,right-left,std::min(3,204-row),
                         blendRgb(theme().paper,themed(C2D_Color32(170,165,151,255),C2D_Color32(80,80,75,255)),0.65f*std::sin(a*3.14159265f)));
                 }
             }
