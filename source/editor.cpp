@@ -403,7 +403,7 @@ namespace
     };
     PageSlide manualPageSlide,aboutPageSlide;
     constexpr u32 ABOUT_AUDIO_RATE=44100,ABOUT_AUDIO_SAMPLES=130095;
-    constexpr u64 ABOUT_VISUAL_DELAY_MS=25,ABOUT_RETURN_MS=2390;
+    constexpr u64 ABOUT_VISUAL_DELAY_MS=55,ABOUT_RETURN_MS=2340;
     constexpr u64 ABOUT_REVEAL_MS=400;
     constexpr u64 ABOUT_KEY_MS[]={533,845,975,1204,1417};
     u64 aboutIntroStart=0,aboutIntroElapsed=0;
@@ -8634,7 +8634,7 @@ namespace
             else if(aboutAudioWave.status==NDSP_WBUF_DONE)
             {
                 aboutAudioPlaying=false;
-                elapsed=std::max<u64>(wall,ABOUT_RETURN_MS+ABOUT_VISUAL_DELAY_MS+ABOUT_REVEAL_MS);
+                elapsed=std::max<u64>(wall,ABOUT_RETURN_MS+ABOUT_REVEAL_MS);
             }
             else if(wall<250) elapsed=0;
         }
@@ -8746,7 +8746,7 @@ namespace
         for(u64 attack:ABOUT_KEY_MS)
             if(elapsed>=attack+ABOUT_VISUAL_DELAY_MS) ++letters;
         if(letters) drawAboutText(std::string("Laura",letters),left,baseline,scale,style);
-        const u64 revealStart=ABOUT_RETURN_MS+ABOUT_VISUAL_DELAY_MS;
+        const u64 revealStart=ABOUT_RETURN_MS;
         if(elapsed>=revealStart)
         {
             const float t=std::min(1.0f,static_cast<float>(elapsed-revealStart)/ABOUT_REVEAL_MS);
@@ -10484,7 +10484,7 @@ void Editor_Run()
                         aboutPageActionSelection=normalizePageFocus(aboutPage,aboutTotalPages,aboutPageActionSelection);
                         aboutTurnCaptured=false;
                         ensureAboutTurnTexture();
-                        aboutPageSlide.duration=420;
+                        aboutPageSlide.duration=560;
                         aboutPageSlide.begin(delta,osGetTime());
                     }
                 }
