@@ -3241,9 +3241,9 @@ namespace
         }
         drawInterfaceBold(title,x+8,y,w-16,h,scale,COLOR_PAPEL,depth+0.01f,true);
     }
-    void drawMenuBanner(const char* title,float y=29.0f,float h=24.0f,float scale=0.40f,float depth=0.24f,bool legacy=false)
+    void drawMenuBanner(const char* title,float y=29.0f,float h=24.0f,float scale=0.40f,float depth=0.24f,bool legacy=false,bool fullWidth=false)
     {
-        const float x=8.0f,w=304.0f;
+        const float x=fullWidth?0.0f:8.0f,w=fullWidth?320.0f:304.0f;
         const u32 topLight=C2D_Color32(151,167,153,255),sideLight=C2D_Color32(133,151,135,255);
         const u32 sideDark=C2D_Color32(76,95,79,255),bottomDark=C2D_Color32(63,81,66,255);
         // Una sola pieza: cara frontal musgo y biseles integrados, sin sombra posterior.
@@ -7014,9 +7014,12 @@ namespace
     }
 
     // One geometry source for rendering and stylus hit testing.
+    constexpr float START_BANNER_Y=0.0f,START_BANNER_H=32.0f;
+    constexpr float START_CLOSE_X=292.0f,START_CLOSE_SIZE=24.0f;
+    constexpr float START_CLOSE_Y=START_BANNER_Y+(START_BANNER_H-START_CLOSE_SIZE)*0.5f;
     KeyRect startMenuButtonRect(int index)
     {
-        return {10.0f+(index%2)*152.0f,40.0f+(index/2)*43.0f,148.0f,39.0f};
+        return {2.0f+(index%2)*159.0f,36.0f+(index/2)*51.0f,157.0f,49.0f};
     }
 
     // Shared bold renderer also handles the two-line labels in Start and Settings.
@@ -7107,11 +7110,15 @@ namespace
 
     void drawMainMenu()
     {
-        drawFullScreenPanel(0.20f);
-        drawMenuBanner("",8.0f,27.0f,0.49f);
-        drawStartMenuLabel(mainMenuEnglish?"START MENU":"MENÚ DE INICIO",nullptr,
-                           18,8,260,27,COLOR_PAPEL);
-        drawBannerCloseButton(8.0f,27.0f);
+        C2D_DrawRectSolid(0,0,0.20f,320,240,theme().paper);
+        drawMenuBanner("",START_BANNER_Y,START_BANNER_H,0.49f,0.24f,false,true);
+        if(mainMenuNotice)
+            drawInterfaceBold(uiText(fileBrowserMessage.empty()?"Accion no disponible":fileBrowserMessage.c_str()),
+                              8,START_BANNER_Y,278,START_BANNER_H,0.54f,COLOR_PAPEL,0.92f,false);
+        else
+            drawInterfaceBold(mainMenuEnglish?"START MENU":"MENÚ DE INICIO",
+                              8,START_BANNER_Y,278,START_BANNER_H,0.82f,COLOR_PAPEL,0.92f,false);
+        drawCloseButton(START_CLOSE_X,START_CLOSE_Y,0.90f,START_CLOSE_SIZE);
 
         const char* first[]={
             mainMenuEnglish?"NEW FILE":"NUEVO ARCHIVO",
@@ -7131,15 +7138,10 @@ namespace
         {
             const auto r=startMenuButtonRect(i);
             drawActionButton(r.x,r.y,r.width,r.height,"",i==mainMenuSelection);
-            drawStartMenuLabel(first[i],second[i],r.x+8,r.y+1,r.width-43,r.height-2,theme().ink);
-            drawStartMenuIcon(i,r.x+r.width-32,r.y+(r.height-24)*0.5f,theme().ink);
+            drawInterfaceBold(first[i],r.x+6,r.y+1,r.width-40,r.height-2,0.64f,theme().ink,0.92f,false,second[i]);
+            drawStartMenuIcon(i,r.x+r.width-30,r.y+(r.height-24)*0.5f,theme().ink);
         }
 
-        drawCenteredText(mainMenuEnglish?"A: select   B: close":"A: seleccionar   B: cerrar",
-                         160.0f,216.0f,NAVIGATION_HINT_SCALE,theme().hint);
-        if(mainMenuNotice)
-            drawCenteredText(uiText(fileBrowserMessage.empty()?"Accion no disponible":fileBrowserMessage.c_str()),
-                             160.0f,229.0f,0.25f,theme().hint);
         // File browser is drawn separately by drawBottomScreen.
     }
 
@@ -8638,7 +8640,8 @@ namespace
                 return -1;
             }
             if(confirmationAction!=0) return -1;
-            if(x>=286.0f && x<=308.0f && y>=10.0f && y<=33.0f) return 310;
+            if(x>=START_CLOSE_X-2 && x<START_CLOSE_X+START_CLOSE_SIZE+2 &&
+               y>=START_CLOSE_Y-2 && y<START_CLOSE_Y+START_CLOSE_SIZE+2) return 310;
             for(int i=0;i<8;++i)
             {
                 const auto r=startMenuButtonRect(i);
@@ -9812,9 +9815,8 @@ void Editor_Run()
             nextRepeatTime=0;
         }
 
-        // B sólo tiene efecto de cierre en superficies que muestran una
-        // glosa explícita de volver/cerrar/cancelar. Se consume aquí para
-        // impedir que el mismo pulso llegue también a Deshacer.
+        // B cierra las superficies de menú, incluso Inicio sin glosa.
+        // Se consume aquí para impedir que el mismo pulso llegue a Deshacer.
         if(startSlide.moving(now))
         {
             activeTouchKey=-1; nextRepeatTime=0;
@@ -9828,7 +9830,7 @@ void Editor_Run()
             }
             else
             {
-                setStartMenu(false); // El menú muestra «B: cerrar».
+                setStartMenu(false);
                 mainMenuTouchArmed=-1;
             }
             mainMenuNotice=false;
@@ -9990,6 +9992,7 @@ void Editor_Run()
                     else if(keys&KEY_DOWN) mainMenuSelection=(mainMenuSelection+2)%8;
                     else if(keys&(KEY_LEFT|KEY_RIGHT)) mainMenuSelection^=1;
                     mainMenuTouchArmed=-1;
+                    mainMenuNotice=false;
                 };
                 if(pressed&directions)
                 {
