@@ -71,7 +71,6 @@ namespace
     constexpr u32 COLOR_TECLA_ACTIVA = COLOR_LAURA;
     constexpr u32 COLOR_MODIFIER_FACE = C2D_Color32(239,199,160,255);
     constexpr float NAVIGATION_HINT_SCALE=0.42f;
-    constexpr float RIGHT_BANNER_Y=12.0f, RIGHT_BANNER_H=30.0f, RIGHT_BANNER_SCALE=0.52f;
     // Citro2D normalizes glyph cells to 30 pixels at scale 1; lineFeed includes extra spacing.
     float centeredLabelY(float y,float height,float scale)
     {
@@ -626,11 +625,9 @@ namespace
             {"Documento recuperado","Document recovered"},{"No se pudo acceder a la carpeta Laura","Could not access the Laura folder"},
             {"Nombre del archivo","File name"},
             {"No se pudo recuperar el documento","Could not recover the document"},{"ABRIR DOCUMENTO","OPEN DOCUMENT"},
-            {"A: seleccionar   B: volver","A: select     B: back"},{"A: confirmar     B: cancelar","A: confirm     B: cancel"},
-            {"RECUPERAR DOCUMENTO","RECOVER DOCUMENT"},{"Laura detectó un cierre inesperado.","Laura detected an unexpected shutdown."},
-            {"¿Quieres recuperar el último guardado automático?","Would you like to recover the latest autosave?"},
-            {"CONFIRMAR","CONFIRM"},{"Se perderán todos los cambios no guardados.","All unsaved changes will be lost."},
-            {"¿Quieres proceder?","Do you want to continue?"},{"Sí","Yes"},{"No","No"},
+            {"A: seleccionar   B: volver","A: select     B: back"},
+            {"Se perderán todos los cambios no guardados.","All unsaved changes will be lost."},
+            {"¿Quieres proceder?","Do you want to continue?"},
             {"Accion no disponible","Action unavailable"},{"¿ESTÁ CORRECTO?","IS THIS CORRECT?"},
             {"No se pudo cargar el diagrama del manual.","Could not load the manual diagram."},{"MAY","CAPS"},
             {"BUSCAR Y REEMPLAZAR","SEARCH AND REPLACE"},{"BUSCAR","SEARCH"},{"REEMPLAZAR POR","REPLACE WITH"},
@@ -3239,26 +3236,6 @@ namespace
             if(!font) C2D_DrawText(&texts[i],C2D_WithColor,tx+0.45f,ty,std::min(0.99999f,depth+0.00001f),scale,scale,color);
         }
     }
-    void drawMenuBanner(const char* title,float y=29.0f,float h=24.0f,float scale=0.40f,float depth=0.24f,bool legacy=false,bool fullWidth=false)
-    {
-        const float x=fullWidth?0.0f:8.0f,w=fullWidth?320.0f:304.0f;
-        const u32 topLight=C2D_Color32(140,156,111,255),sideLight=C2D_Color32(114,134,79,255);
-        const u32 sideDark=C2D_Color32(54,72,35,255),bottomDark=C2D_Color32(42,58,27,255);
-        // Una sola pieza: cara frontal musgo y biseles integrados, sin sombra posterior.
-        const float layer=depth>0.999f?0.00002f:0.01f;
-        C2D_DrawRectSolid(x,y+1.0f,depth,w,h-2.0f,COLOR_LAURA);
-        C2D_DrawRectSolid(x+2.0f,y+1.0f,depth+layer,w-4.0f,2.0f,topLight);
-        C2D_DrawRectSolid(x,y+2.0f,depth+layer,2.0f,h-4.0f,sideLight);
-        C2D_DrawRectSolid(x+w-2.0f,y+2.0f,depth+layer,2.0f,h-4.0f,sideDark);
-        C2D_DrawRectSolid(x+2.0f,y+h-3.0f,depth+layer,w-4.0f,2.0f,bottomDark);
-        if(title && title[0])
-        {
-            const float z=std::min(depth+5*layer,depth>0.999f?0.99995f:0.999f);
-            if(legacy) drawText(title,18.0f,centeredLabelY(y,h,scale),scale,COLOR_PAPEL,z);
-            else drawInterfaceBold(title,18,y,264,h,scale,COLOR_PAPEL,z,false);
-        }
-    }
-
     void drawRaisedButton(float x,float y,float width,float height,
                           const char* label,u32 faceColor,u32 textColor,
                           float scale,float depth=0.70f,bool confirmation=false,bool legacy=false)
@@ -7136,50 +7113,6 @@ namespace
         markModified();
     }
 
-    void drawConfirmationDialog()
-    {
-        const float pulse=0.5f+0.5f*std::sin(
-            static_cast<float>(osGetTime()%1200)*6.2831853f/1200.0f
-        );
-        const u8 glow=static_cast<u8>(35.0f+70.0f*pulse);
-
-        // Modal de pantalla completa: tapa por completo el menú subyacente.
-        C2D_DrawRectSolid(0,0,0.94f,320,240,C2D_Color32(18,24,20,238));
-        drawFullScreenPanel(0.96f);
-
-        if(confirmationAction==4)
-        {
-            drawMenuBanner(uiText("RECUPERAR DOCUMENTO"),RIGHT_BANNER_Y,RIGHT_BANNER_H,RIGHT_BANNER_SCALE,0.98f);
-            drawCenteredText(uiText("Laura detectó un cierre inesperado."),160,62,0.51f,theme().ink,0.99f);
-            drawCenteredText(uiText("¿Quieres recuperar el último guardado automático?"),160,94,0.45f,theme().ink,0.99f);
-        }
-        else
-        {
-            drawMenuBanner(uiText("CONFIRMAR"),RIGHT_BANNER_Y,RIGHT_BANNER_H,RIGHT_BANNER_SCALE,0.98f);
-            drawCenteredText(uiText("Se perderán todos los cambios no guardados."),160,63,0.54f,theme().ink,0.99f);
-            drawCenteredText(uiText("¿Quieres proceder?"),160,96,0.52f,theme().ink,0.99f);
-        }
-
-        const float yesX=57.0f, noX=191.0f, optionY=142.5f;
-        const u32 yesFill=confirmationSelection==0
-            ? C2D_Color32(83+glow/8,107+glow/8,54+glow/8,255)
-            : COLOR_LAURA;
-        const u32 noFill=confirmationSelection==1
-            ? C2D_Color32(190+glow/4,68+glow/6,68+glow/6,255)
-            : C2D_Color32(190,82,82,255);
-
-        drawRaisedButton(yesX,optionY,72.0f,35.0f,uiText("Sí"),yesFill,COLOR_BLANCO,0.50f,0.995f,true);
-        drawRaisedButton(noX,optionY,72.0f,35.0f,uiText("No"),noFill,COLOR_BLANCO,0.50f,0.995f,true);
-
-        const float selectedX=confirmationSelection==0?yesX:noX;
-        C2D_DrawRectSolid(selectedX-3,optionY-3,0.99985f,78,2,theme().ink);
-        C2D_DrawRectSolid(selectedX-3,optionY+36,0.99985f,78,2,theme().ink);
-        C2D_DrawRectSolid(selectedX-3,optionY-3,0.99985f,2,41,theme().ink);
-        C2D_DrawRectSolid(selectedX+73,optionY-3,0.99985f,2,41,theme().ink);
-
-        drawCenteredText(uiText("A: confirmar     B: cancelar"),160,212,NAVIGATION_HINT_SCALE,theme().hint,0.99f);
-    }
-
     // One geometry source for rendering and stylus hit testing.
     constexpr float START_BANNER_Y=0.0f,START_BANNER_H=29.0f;
     constexpr float START_CLOSE_Y=208.0f,START_CLOSE_H=32.0f;
@@ -7215,6 +7148,12 @@ namespace
     constexpr int NEW_NOTICE_X=22,NEW_NOTICE_Y=18,NEW_NOTICE_W=276,NEW_NOTICE_H=204;
     constexpr int NEW_NOTICE_BUTTON_Y=NEW_NOTICE_Y+NEW_NOTICE_H-41;
     constexpr int EXIT_NOTICE_BUTTON_W=NEW_NOTICE_W/3;
+    int nativeNoticeTouchChoice(float x,float y,bool threeChoices=false)
+    {
+        if(x<NEW_NOTICE_X || x>=NEW_NOTICE_X+NEW_NOTICE_W ||
+           y<NEW_NOTICE_BUTTON_Y || y>=NEW_NOTICE_Y+NEW_NOTICE_H) return -1;
+        return threeChoices?std::min(2,static_cast<int>(x-NEW_NOTICE_X)/EXIT_NOTICE_BUTTON_W):(x<160?1:0);
+    }
     void drawWarningHeading(float y,u32 ink)
     {
         // Center the title as a group with its yellow, black-bordered warning triangle.
@@ -7276,6 +7215,20 @@ namespace
                     mainMenuEnglish?"will be replaced.":"será reemplazado.");
             }
             else drawInterfaceBold(mainMenuEnglish?"Is this correct?":"¿Está correcto?",x+9,y+100,w-18,34,0.75f,ink,0.985f,true);
+        }
+        else if(kind==5)
+        {
+            drawInterfaceBold(captureName.c_str(),x+9,y+48,w-18,33,0.78f,ink,0.985f,true);
+            drawInterfaceBold(mainMenuEnglish?"Is this correct?":"¿Está correcto?",x+9,y+100,w-18,34,0.75f,ink,0.985f,true);
+        }
+        else if(kind==6)
+        {
+            drawInterfaceBold(mainMenuEnglish?"Laura detected an":"Laura detectó un",x+12,y+43,w-24,47,0.70f,ink,0.985f,true,
+                              mainMenuEnglish?"unexpected shutdown.":"cierre inesperado.");
+            drawInterfaceBold(mainMenuEnglish?"Recover the latest":"¿Quieres recuperar",x+12,y+98,w-24,37,0.69f,ink,0.985f,true,
+                              mainMenuEnglish?"autosave?":"el último guardado");
+            if(!mainMenuEnglish)
+                drawInterfaceBold("automático?",x+12,y+135,w-24,22,0.69f,ink,0.985f,true);
         }
         else if(kind==4 && documentModified)
         {
@@ -7372,6 +7325,7 @@ namespace
 
     void drawNewDocumentNotice() { drawNativeNotice(0,confirmationSelection); }
     void drawExitNotice() { drawNativeNotice(4,confirmationSelection); }
+    void drawRecoveryNotice() { drawNativeNotice(6,confirmationSelection); }
     void drawFileOpenConfirmation() { drawNativeNotice(1,fileOpenConfirmationSelection); }
     void drawSaveSuccessNotice() { drawNativeNotice(3,0); }
 
@@ -8540,14 +8494,6 @@ namespace
         drawStartCloseBar(true);
     }
 
-    // Both document and screenshot confirmations use the same bold filename.
-    void drawConfirmationFileName(const std::string& name,float y)
-    {
-        const float scale=std::min(0.52f,283.45f/std::max(1.0f,measureTextWidthAtScale(name,0.52f))*0.52f);
-        const float width=measureTextWidthAtScale(name,scale)+0.55f;
-        drawBoldText(name.c_str(),160.0f-width*0.5f,y,scale,theme().ink,0.99f);
-    }
-
     void drawSaveNameConfirmation() { drawNativeNotice(2,saveNameSelection); }
 
     float aboutTextWidth(const std::string& text,const TextStyle& style,float scale)
@@ -8967,9 +8913,9 @@ namespace
     {
         return noticeOpen || captureModalVisible() || saveNameConfirmationOpen || fileOpenConfirmationOpen || confirmationAction!=0;
     }
-    bool floatingErrorVisible()
+    bool floatingNoticeOverlayVisible()
     {
-        return (noticeOpen && !saveSuccessNotice) || (captureModalVisible() && captureStage!=CaptureStage::Confirm);
+        return (noticeOpen && !saveSuccessNotice) || captureModalVisible();
     }
     bool warningBackHit(float x,float y)
     {
@@ -9001,25 +8947,8 @@ namespace
     }
     void drawCaptureConfirmation()
     {
-        if(captureStage==CaptureStage::Confirm) drawFullScreenPanel(0.96f);
         if(captureStage==CaptureStage::Confirm)
-        {
-            drawMenuBanner(uiText("CONFIRMAR"),RIGHT_BANNER_Y,RIGHT_BANNER_H,RIGHT_BANNER_SCALE,0.98f);
-            drawConfirmationFileName(captureName,62.0f);
-            drawCenteredText(mainMenuEnglish?"Is this correct?":"¿Está correcto?",160,100,0.56f,theme().ink,0.99f);
-            const float pulse=0.5f+0.5f*std::sin(static_cast<float>(osGetTime()%1200)*6.2831853f/1200.0f);
-            const u8 glow=static_cast<u8>(35.0f+70.0f*pulse);
-            const float x=captureSelection==0?57.0f:191.0f;
-            const u32 yes=captureSelection==0?C2D_Color32(83+glow/8,107+glow/8,54+glow/8,255):COLOR_LAURA;
-            const u32 no=captureSelection==1?C2D_Color32(190+glow/4,68+glow/6,68+glow/6,255):C2D_Color32(190,82,82,255);
-            drawRaisedButton(57,142.5f,72,35,uiText("Sí"),yes,COLOR_BLANCO,0.50f,0.995f,true);
-            drawRaisedButton(191,142.5f,72,35,uiText("No"),no,COLOR_BLANCO,0.50f,0.995f,true);
-            C2D_DrawRectSolid(x-3,139.5f,0.99985f,78,2,theme().ink);
-            C2D_DrawRectSolid(x-3,178.5f,0.99985f,78,2,theme().ink);
-            C2D_DrawRectSolid(x-3,139.5f,0.99985f,2,41,theme().ink);
-            C2D_DrawRectSolid(x+73,139.5f,0.99985f,2,41,theme().ink);
-            drawCenteredText(uiText("A: confirmar     B: cancelar"),160,212,NAVIGATION_HINT_SCALE,theme().hint,0.99f);
-        }
+            drawNativeNotice(5,captureSelection);
         else
         {
             const char* line1;const char* line2;const char* line3="";
@@ -9051,9 +8980,9 @@ namespace
     {
         drawErrorWindow(uiText(noticeMessage.c_str()));
     }
-    void drawFloatingError(u64 now)
+    void drawFloatingNoticeOverlay(u64 now)
     {
-        if(!floatingErrorVisible()) return;
+        if(!floatingNoticeOverlayVisible()) return;
         const float progress=confirmSlide.value(now);
         if(progress<=0.0f) return;
         clearBottomClip();
@@ -9075,7 +9004,7 @@ namespace
         const u64 now=osGetTime();
         syncMenuTransitions(now);
         syncConfirmationSlide(now);
-        const int confirmRight=floatingErrorVisible()?0:static_cast<int>(std::round(320.0f*confirmSlide.value(now)));
+        const int confirmRight=floatingNoticeOverlayVisible()?0:static_cast<int>(std::round(320.0f*confirmSlide.value(now)));
         const int mainTop=static_cast<int>(std::round(240.0f*(1.0f-startSlide.value(now))));
         const int formatOffset=-static_cast<int>(std::round(214.0f*(1.0f-formatSlide.value(now))));
         const int formatBottom=std::max(26,std::min(240,240+formatOffset));
@@ -9087,16 +9016,15 @@ namespace
         const int handednessLeft=static_cast<int>(std::round(320.0f*(1.0f-handednessSlide.value(now))));
         const int preferencesLeft=static_cast<int>(std::round(320.0f*(1.0f-preferencesSlide.value(now))));
         const int preferencesFontLeft=static_cast<int>(std::round(320.0f*(1.0f-preferencesFontSlide.value(now))));
-        // A floating notice needs the whole Start menu behind it; the other
-        // confirmation protocols retain their existing full-screen clipping.
-        if((confirmationAction==1 || confirmationAction==3 || fileOpenConfirmationOpen || saveNameConfirmationOpen || saveSuccessNotice) && (!noticeOpen || saveSuccessNotice))
+        // All Start confirmations share the same floating window and backdrop.
+        if((confirmationAction!=0 || fileOpenConfirmationOpen || saveNameConfirmationOpen || saveSuccessNotice) && (!noticeOpen || saveSuccessNotice))
         {
             clearBottomClip();
             drawSlidingPanel(saveNameConfirmationOpen?drawSavePanel:fileOpenConfirmationOpen?drawFileBrowser:drawMainMenu,0,0);
             const u8 shade=static_cast<u8>(65.0f*confirmSlide.value(now));
             if(shade) C2D_DrawRectSolid(0,0,0.94f,320,240,C2D_Color32(0,0,0,shade));
             if(confirmRight>0)
-                drawSlidingPanel(saveSuccessNotice?drawSaveSuccessNotice:saveNameConfirmationOpen?drawSaveNameConfirmation:fileOpenConfirmationOpen?drawFileOpenConfirmation:confirmationAction==3?drawExitNotice:drawNewDocumentNotice,confirmRight-320,0);
+                drawSlidingPanel(saveSuccessNotice?drawSaveSuccessNotice:saveNameConfirmationOpen?drawSaveNameConfirmation:fileOpenConfirmationOpen?drawFileOpenConfirmation:confirmationAction==4?drawRecoveryNotice:confirmationAction==3?drawExitNotice:drawNewDocumentNotice,confirmRight-320,0);
             clearBottomClip(); return;
         }
         if(settingsLeft<320 || handednessLeft<320 || preferencesLeft<320 || preferencesFontLeft<320)
@@ -9191,13 +9119,6 @@ namespace
         {
             clipBottomRegion(std::max(saveLeft,confirmRight),0,320,240);
             drawSlidingPanel(drawSavePanel,saveLeft,0);
-        }
-        if(confirmRight>0 && confirmationVisible())
-        {
-            clipBottomRegion(0,0,confirmRight,240);
-            drawSlidingPanel(noticeOpen?drawNotice:captureModalVisible()?drawCaptureConfirmation:saveNameConfirmationOpen?drawSaveNameConfirmation:
-                fileOpenConfirmationOpen?drawFileOpenConfirmation:drawConfirmationDialog,
-                confirmRight-320,0);
         }
         clearBottomClip();
     }
@@ -9375,7 +9296,7 @@ namespace
             clearBottomClip();
         }
         else drawBottomScreen(shift,alt);
-        drawFloatingError(manualNow);
+        drawFloatingNoticeOverlay(manualNow);
 
         C3D_FrameEnd(0);
     }
@@ -10291,14 +10212,15 @@ void Editor_Run()
         {
             if(captureStage==CaptureStage::Confirm)
             {
-                if(pressed&(KEY_UP|KEY_DOWN|KEY_LEFT|KEY_RIGHT)) { captureSelection=1-captureSelection; }
+                if(pressed&KEY_LEFT) captureSelection=1;
+                else if(pressed&KEY_RIGHT) captureSelection=0;
+                else if(pressed&(KEY_UP|KEY_DOWN)) captureSelection=1-captureSelection;
                 if(pressed&KEY_B)beginConfirmationClose(-1);
                 else if(pressed&KEY_A)beginConfirmationClose(captureSelection);
                 else if(pressed&KEY_TOUCH)
                 {
                     touchPosition touch;hidTouchRead(&touch);
-                    const int target=(touch.px>=54&&touch.px<=132&&touch.py>=139&&touch.py<=181)?0:
-                        (touch.px>=188&&touch.px<=266&&touch.py>=139&&touch.py<=181)?1:-1;
+                    const int target=nativeNoticeTouchChoice(touch.px,touch.py);
                     if(target>=0)
                     {
                         captureSelection=target;
@@ -10593,9 +10515,8 @@ void Editor_Run()
                 else if(pressed&KEY_TOUCH)
                 {
                     touchPosition touch; hidTouchRead(&touch);
-                    if(touch.px>=NEW_NOTICE_X && touch.px<NEW_NOTICE_X+NEW_NOTICE_W &&
-                       touch.py>=NEW_NOTICE_BUTTON_Y && touch.py<NEW_NOTICE_Y+NEW_NOTICE_H)
-                    { saveNameSelection=touch.px<160?1:0; beginConfirmationClose(saveNameSelection); }
+                    const int target=nativeNoticeTouchChoice(touch.px,touch.py);
+                    if(target>=0) { saveNameSelection=target; beginConfirmationClose(target); }
                 }
             }
             drawEditor(false,false);
@@ -10743,11 +10664,11 @@ void Editor_Run()
                     else if(pressed&KEY_TOUCH)
                     {
                         touchPosition touch; hidTouchRead(&touch);
-                        if(touch.px>=NEW_NOTICE_X && touch.px<NEW_NOTICE_X+NEW_NOTICE_W &&
-                           touch.py>=NEW_NOTICE_BUTTON_Y && touch.py<NEW_NOTICE_Y+NEW_NOTICE_H)
+                        const int target=nativeNoticeTouchChoice(touch.px,touch.py);
+                        if(target>=0)
                         {
-                            fileOpenConfirmationSelection=touch.px<160?1:0;
-                            beginConfirmationClose(fileOpenConfirmationSelection);
+                            fileOpenConfirmationSelection=target;
+                            beginConfirmationClose(target);
                         }
                     }
                 }
@@ -10760,7 +10681,7 @@ void Editor_Run()
             }
             else if(confirmationAction!=0)
             {
-                if(confirmationAction==1 || confirmationAction==3)
+                if(confirmationAction==1 || confirmationAction==3 || confirmationAction==4)
                 {
                     const bool threeChoices=confirmationAction==3 && documentModified;
                     if(threeChoices)
@@ -10775,50 +10696,18 @@ void Editor_Run()
                         else if(pressed&(KEY_UP|KEY_DOWN)) confirmationSelection=1-confirmationSelection;
                     }
                     if(pressed&KEY_B) beginConfirmationClose(-1);
-                    else if(pressed&KEY_A) beginConfirmationClose(confirmationSelection);
+                    else if(pressed&KEY_A) beginConfirmationClose(confirmationAction==4 && confirmationSelection==1?-1:confirmationSelection);
                     else if(pressed&KEY_TOUCH)
                     {
                         touchPosition touch; hidTouchRead(&touch);
-                        if(touch.px>=NEW_NOTICE_X && touch.px<NEW_NOTICE_X+NEW_NOTICE_W &&
-                           touch.py>=NEW_NOTICE_BUTTON_Y && touch.py<NEW_NOTICE_Y+NEW_NOTICE_H)
+                        const int target=nativeNoticeTouchChoice(touch.px,touch.py,threeChoices);
+                        if(target>=0)
                         {
-                            confirmationSelection=threeChoices?std::min(2,(static_cast<int>(touch.px)-NEW_NOTICE_X)/EXIT_NOTICE_BUTTON_W):
-                                (touch.px<160?1:0);
-                            beginConfirmationClose(confirmationSelection);
+                            confirmationSelection=target;
+                            beginConfirmationClose(confirmationAction==4 && target==1?-1:target);
                         }
                     }
                     drawEditor(shift,alt); continue;
-                }
-                if(pressed&(KEY_UP|KEY_DOWN|KEY_LEFT|KEY_RIGHT))
-                {
-                    confirmationSelection=1-confirmationSelection;
-                    nextMenuNavigationRepeat=now+PHYSICAL_REPEAT_DELAY;
-                }
-                else if((held&(KEY_UP|KEY_DOWN)) && now>=nextMenuNavigationRepeat)
-                {
-                    confirmationSelection=1-confirmationSelection;
-                    nextMenuNavigationRepeat=now+PHYSICAL_REPEAT_INTERVAL;
-                }
-
-                if(pressed&KEY_B)
-                {
-                    beginConfirmationClose(-1);
-                }
-                else if(pressed&KEY_A)
-                {
-                    beginConfirmationClose(confirmationSelection);
-                }
-                if(pressed&KEY_TOUCH)
-                {
-                    touchPosition touch;
-                    hidTouchRead(&touch);
-                    const int target=(touch.px>=54 && touch.px<=132 && touch.py>=139 && touch.py<=181) ? 0 :
-                                (touch.px>=188 && touch.px<=266 && touch.py>=139 && touch.py<=181) ? 1 : -1;
-                    if(target>=0)
-                    {
-                        confirmationSelection=target;
-                        beginConfirmationClose(target);
-                    }
                 }
             }
             else
