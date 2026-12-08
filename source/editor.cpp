@@ -71,8 +71,6 @@ namespace
     constexpr u32 COLOR_TECLA_ACTIVA = COLOR_LAURA;
     constexpr u32 COLOR_MODIFIER_FACE = C2D_Color32(239,199,160,255);
     constexpr float NAVIGATION_HINT_SCALE=0.42f;
-    constexpr float FORMAT_VALUE_SCALE=0.48f;
-    constexpr float STANDARD_BANNER_SCALE=0.44f;
     constexpr float RIGHT_BANNER_Y=12.0f, RIGHT_BANNER_H=30.0f, RIGHT_BANNER_SCALE=0.52f;
     // Citro2D normalizes glyph cells to 30 pixels at scale 1; lineFeed includes extra spacing.
     float centeredLabelY(float y,float height,float scale)
@@ -421,10 +419,8 @@ namespace
     bool saveNameJustOpened = false;
     std::string pendingSaveName;
     int saveNameSelection = 1;
-    bool mainMenuFadeActive = false;
-    u64 mainMenuFadeStart = 0;
     bool editorExitRequested = false;
-    int formatDropdown = 0; // 1: listas, 2: fuente, 3: estilo
+    int formatDropdown = 0; // 1: listas, 2: fuente, 3: estilo, 4: tamaño
     // Time-based reversible transitions; logical state is independent of drawing.
     struct MenuSlide
     {
@@ -3204,13 +3200,6 @@ namespace
         C2D_DrawLine(center+d,cy-d,COLOR_BLANCO,center-d,cy+d,COLOR_BLANCO,size*0.12f,iconDepth);
     }
 
-    void drawBannerCloseButton(float y,float h,float depth=0.90f)
-    {
-        const bool compact=(h<=24.0f);
-        const float size=compact?18.0f:20.0f;
-        const float x=compact?289.0f:287.0f;
-        drawCloseButton(x,y+(h-size)*0.5f,depth,size);
-    }
     void drawInterfaceBold(const char* label,float x,float y,float w,float h,float scale,u32 color,float depth,bool centered,const char* second=nullptr)
     {
         if(!label || !label[0]) return;
@@ -3238,28 +3227,6 @@ namespace
             C2D_DrawText(&texts[i],C2D_WithColor,tx,ty,depth,scale,scale,color);
             if(!font) C2D_DrawText(&texts[i],C2D_WithColor,tx+0.45f,ty,std::min(0.99999f,depth+0.00001f),scale,scale,color);
         }
-    }
-    void drawRoundedBanner(const char* title,float x,float y,float w,float h,float scale,float depth)
-    {
-        const float radius=h*0.5f;
-        const u32 topFace=C2D_Color32(140,156,111,255);
-        const u32 sideFace=C2D_Color32(114,134,79,255);
-        const u32 lowerFace=C2D_Color32(54,72,35,255);
-        for(int row=0;row<static_cast<int>(h);++row)
-        {
-            const float dy=std::fabs((static_cast<float>(row)+0.5f)-radius);
-            const float inset=radius-std::sqrt(std::max(0.0f,radius*radius-dy*dy));
-            const u32 face=(row<2)?topFace:(row>=static_cast<int>(h)-2?lowerFace:COLOR_LAURA);
-            C2D_DrawRectSolid(x+inset,y+static_cast<float>(row),depth,w-2.0f*inset,1.0f,face);
-            if(row>=2 && row<static_cast<int>(h)-2 && inset>0.5f)
-            {
-                C2D_DrawRectSolid(x+inset,y+static_cast<float>(row),depth+0.01f,
-                                  std::min(2.0f,w-2.0f*inset),1.0f,sideFace);
-                C2D_DrawRectSolid(x+w-inset-2.0f,y+static_cast<float>(row),depth+0.01f,
-                                  std::min(2.0f,w-2.0f*inset),1.0f,lowerFace);
-            }
-        }
-        drawInterfaceBold(title,x+8,y,w-16,h,scale,COLOR_PAPEL,depth+0.01f,true);
     }
     void drawMenuBanner(const char* title,float y=29.0f,float h=24.0f,float scale=0.40f,float depth=0.24f,bool legacy=false,bool fullWidth=false)
     {
@@ -3441,7 +3408,7 @@ namespace
 
     void drawStartRoundedFace(float x,float y,float w,float h,float radius,u32 top,u32 bottom,float z);
     void drawStartTile(const KeyRect& r,bool selected);
-    void drawStartCloseBar(bool back);
+    void drawStartCloseBar(bool back=false);
     void drawSearchActionIcon(int index,float x,float y,u32 ink)
     {
         const auto line=[&](float a,float b,float c,float d){ C2D_DrawLine(x+a,y+b,ink,x+c,y+d,ink,2.0f,0.92f); };
@@ -3527,11 +3494,6 @@ namespace
     {
         static const char* labels[]={"Ninguna","- Guiones","• Puntos","1. 2. 3.","1) 2) 3)","A. B. C.","a. b. c.","a) b) c)","I. II. III.","i. ii. iii."};
         return uiText(labels[std::max(0,std::min(LIST_STYLE_COUNT-1,style))]);
-    }
-
-    const char* fontOptionLabel(int index)
-    {
-        return FONT_NAMES[validFamily(index)];
     }
 
     const char* styleOptionLabel(int index)
@@ -6555,8 +6517,6 @@ namespace
     }
 
     // Reused by the Start menu and the native-style confirmation.
-    void drawStartRoundedFace(float x,float y,float w,float h,float radius,u32 top,u32 bottom,float z);
-    void drawStartCloseBar(bool back=false);
     void drawFileOpenConfirmation();
 
     // Wrap the cached excerpt only when the selection changes, not each frame.
@@ -7064,7 +7024,7 @@ namespace
         return captureStage==CaptureStage::None && !mainMenuOpen && !manualOpen && !aboutOpen &&
             !searchReplaceOpen && !fileBrowserOpen && !saveNameConfirmationOpen &&
             !fileOpenConfirmationOpen && confirmationAction==0 && pendingConfirmationChoice==-2 &&
-            !mainMenuFadeActive && !formatDropdown && !dropdownSliding(now) &&
+            !formatDropdown && !dropdownSliding(now) &&
             !startSlide.moving(now) && !formatSlide.moving(now) && !searchSlide.moving(now) &&
             !browserSlide.moving(now) && !confirmSlide.moving(now);
     }
@@ -7432,12 +7392,6 @@ namespace
                           0.43f,COLOR_BLANCO,0.92f,true);
         drawText(label,groupX+diameter+gap,centeredLabelY(START_CLOSE_Y,START_CLOSE_H,scale),
                  scale,COLOR_BLANCO,0.92f);
-    }
-
-    // Shared bold renderer also handles the two-line labels in Start and Settings.
-    void drawStartMenuLabel(const char* first,const char* second,float x,float y,float w,float h,u32 color)
-    {
-        drawInterfaceBold(first,x,y,w,h,0.52f,color,0.92f,false,second);
     }
 
     // All eight pictograms share a 24x24 pixel box; no additional texture assets.
@@ -9018,7 +8972,7 @@ namespace
             if(manualEntrySlide.to==0.0f)
             {
                 manualOpen=false; mainMenuOpen=true;
-                startSlide.snap(true); mainMenuFadeActive=false;
+                startSlide.snap(true);
                 manualProgress=0.0f;
             }
             else
@@ -9034,7 +8988,7 @@ namespace
             if(aboutEntrySlide.to==0.0f)
             {
                 aboutOpen=false; mainMenuOpen=true;
-                startSlide.snap(true); mainMenuFadeActive=false;
+                startSlide.snap(true);
             }
             else
             {
@@ -9140,16 +9094,6 @@ namespace
         drawClipboardFeedback(osGetTime());
         drawHandednessTop(osGetTime());
 
-        const u64 fadeNow=osGetTime();
-        const u64 fadeElapsed=fadeNow-mainMenuFadeStart;
-        const u8 menuFadeAlpha=mainMenuFadeActive
-            ? static_cast<u8>(fadeElapsed>=450 ? 0 : 255-(fadeElapsed*255)/450)
-            : 0;
-        if(mainMenuFadeActive && fadeElapsed>=450)
-            mainMenuFadeActive=false;
-        if(menuFadeAlpha>0)
-            C2D_DrawRectSolid(0,0,1.0f,400,240,C2D_Color32(0,0,0,menuFadeAlpha));
-
         if(sectionTransition)
         {
             C2D_Flush();
@@ -9187,8 +9131,6 @@ namespace
             clearBottomClip();
         }
         else drawBottomScreen(shift,alt);
-        if(menuFadeAlpha>0)
-            C2D_DrawRectSolid(0,0,1.0f,320,240,C2D_Color32(0,0,0,menuFadeAlpha));
 
         C3D_FrameEnd(0);
     }
@@ -9380,7 +9322,6 @@ namespace
             manualOpen=true;
             resetManualNavigation();
             manualEntrySlide.set(true,osGetTime(),240);
-            mainMenuFadeActive=false;
             mainMenuOpen=false;
 
             activeTouchKey=-1;
@@ -9397,7 +9338,6 @@ namespace
             aboutPage=0; aboutPageSlide.active=false;
             aboutPageActionSelection=1;
             aboutEntrySlide.snap(false); aboutEntrySlide.set(true,osGetTime(),240);
-            mainMenuFadeActive=false;
             mainMenuOpen=false;
             activeTouchKey=-1; nextRepeatTime=0;
         }
@@ -9938,8 +9878,6 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
     confirmationAction=0;
     confirmationSelection=1;
     confirmationTouchArmed=-1;
-    mainMenuFadeActive=false;
-    mainMenuFadeStart=0;
     fileBrowserOpen=false;
     fileOpenConfirmationOpen=false;
     fileOpenConfirmationSelection=1;

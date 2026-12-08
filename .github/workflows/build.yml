@@ -270,7 +270,6 @@ jobs:
           test -f include/editor.hpp
           test -f assets/icon.png
           test -f assets/splash.png
-          test -f assets/ui/close_red.png
           test -f assets/manual/diagram_es.png
           test -f assets/manual/diagram_en.png
           test -f assets/manual/manual_controls_es.png
@@ -322,7 +321,7 @@ jobs:
           assets = [Path("romfs") / name for name in (
               "diagram_es.t3x", "diagram_en.t3x",
               "manual_controls_es.t3x", "manual_controls_en.t3x",
-              "splash.t3x", "close_red.t3x", "flag_es.t3x", "flag_en.t3x",
+              "splash.t3x", "flag_es.t3x", "flag_en.t3x",
               "zurdo_es.t3x", "zurdo_en.t3x", "diestro_es.t3x", "diestro_en.t3x")]
           for path in fonts + assets:
               payload = path.read_bytes()

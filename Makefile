@@ -165,7 +165,6 @@ endif
 
 all: $(BUILD) $(GFXBUILD) $(DEPSDIR) \
      $(ROMFS)/splash.t3x \
-     $(ROMFS)/close_red.t3x \
      $(ROMFS)/diagram_es.t3x \
      $(ROMFS)/diagram_en.t3x \
      $(ROMFS)/manual_controls_es.t3x \
@@ -196,11 +195,6 @@ endif
 
 $(ROMFS)/splash.t3x: assets/splash.png
 	@echo "Convirtiendo splash original a formato T3X..."
-	@mkdir -p $(ROMFS)
-	@tex3ds -o $@ $<
-
-$(ROMFS)/close_red.t3x: assets/ui/close_red.png
-	@echo "Convirtiendo icono de cierre a formato T3X..."
 	@mkdir -p $(ROMFS)
 	@tex3ds -o $@ $<
 
