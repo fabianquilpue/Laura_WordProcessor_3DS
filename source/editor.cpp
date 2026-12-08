@@ -168,7 +168,6 @@ namespace
     C2D_TextBuf textBuffer = nullptr;
     C2D_TextBuf fontMeasureBuffer = nullptr;
     bool ptmuAvailable = false;
-    C2D_SpriteSheet closeIconSheet = nullptr;
     C2D_SpriteSheet aboutLogoSheet = nullptr;
     C2D_SpriteSheet manualDiagramES = nullptr;
     C2D_SpriteSheet manualDiagramEN = nullptr;
@@ -3187,22 +3186,16 @@ namespace
         C2D_DrawCircleSolid(center,y+radius,depth-0.02f,radius,C2D_Color32(112,35,35,255));
         C2D_DrawCircleSolid(center,y+radius,depth-0.01f,radius-1.0f,C2D_Color32(205,76,72,255));
         C2D_DrawCircleSolid(center,y+radius-0.5f,depth,radius-2.0f,C2D_Color32(225,91,84,255));
-        const float iconDepth=std::min(0.999f,depth+0.01f);
-        if(closeIconSheet)
-        {
-            const C2D_Image image=C2D_SpriteSheetGetImage(closeIconSheet,0);
-            if(image.subtex && image.subtex->width>0 && image.subtex->height>0)
-            {
-                const float sx=size/static_cast<float>(image.subtex->width);
-                const float sy=size/static_cast<float>(image.subtex->height);
-                C2D_DrawImageAt(image,x,y,iconDepth,nullptr,sx,sy);
-                return;
-            }
-        }
-        C2D_DrawCircleSolid(center,y+radius,iconDepth,radius-2.5f,COLOR_PAPEL);
-        const float inset=size*0.27f;
-        C2D_DrawLine(x+inset,y+inset,C2D_Color32(170,55,55,255),x+size-inset,y+size-inset,C2D_Color32(170,55,55,255),1.5f,1.5f);
-        C2D_DrawLine(x+size-inset,y+inset,C2D_Color32(170,55,55,255),x+inset,y+size-inset,C2D_Color32(170,55,55,255),1.5f,1.5f);
+        const float iconDepth=std::min(0.998f,depth+0.01f);
+        const float scale=size*0.023f;
+        const auto* info=fontGetGlyphInfo(nullptr);
+        const float factor=30.0f*scale/info->cellHeight;
+        fontGlyphPos_s glyph{};
+        fontCalcGlyphPos(&glyph,nullptr,fontGlyphIndexFromCodePoint(nullptr,'B'),0,factor,factor);
+        const float ascent=info->baselinePos*factor;
+        const float tx=center-(glyph.width+0.55f)*0.5f-glyph.xOffset;
+        const float ty=y+(size-ascent)*0.5f;
+        drawBoldText("B",tx,ty,scale,COLOR_BLANCO,iconDepth);
     }
 
     void drawBannerCloseButton(float y,float h,float depth=0.90f)
@@ -4235,7 +4228,7 @@ namespace
             }
 
             drawKey(
-                {x,3,43,21},i<3?"":label,active,
+                {x,3,43,23},i<3?"":label,active,
                 i==5?0.46f:0.45f,i==5?COLOR_MODIFIER_FACE:COLOR_TECLA,theme().ink,plainTextMode && i==5
             );
 
@@ -4248,7 +4241,7 @@ namespace
                 const auto* info=fontGetGlyphInfo(nullptr);
                 const float factor=30.0f*scale/info->cellHeight;
                 const float ascent=info->baselinePos*factor;
-                const float ty=3.0f+(21.0f-ascent)*0.5f-(i==2?3.0f:2.0f);
+                const float ty=3.0f+(23.0f-ascent)*0.5f-(i==2?3.0f:2.0f);
                 const float baseline=ty+ascent;
                 fontGlyphPos_s glyph{};
                 fontCalcGlyphPos(&glyph,nullptr,
@@ -4269,16 +4262,16 @@ namespace
                 }
             }
             if(i==1 && typingFamily==FONT_SPECIAL && !hasSelection)
-                C2D_DrawRectSolid(x+1,4,0.90f,41,19,themed(C2D_Color32(220,218,208,130),C2D_Color32(32,32,30,130)));
+                C2D_DrawRectSolid(x+1,4,0.90f,41,21,themed(C2D_Color32(220,218,208,130),C2D_Color32(32,32,30,130)));
             if(i==3)
-                drawAlignmentIcon(x+11.0f,8.75f);
+                drawAlignmentIcon(x+11.0f,9.75f);
             else if(i==6)
-                drawCenteredTextInRect("¶",x,3.0f,43.0f,21.0f,0.56f,glyphInk,0.90f);
+                drawCenteredTextInRect("¶",x,3.0f,43.0f,23.0f,0.56f,glyphInk,0.90f);
             if(plainTextMode && i<5)
             {
                 const u64 elapsed=osGetTime()-plainRejectedAt;
                 const bool flash=i==plainRejectedButton && elapsed<320 && (elapsed/80)%2==0;
-                C2D_DrawRectSolid(x+1,4,0.94f,41,19,flash?C2D_Color32(190,82,82,180):themed(C2D_Color32(222,222,222,175),C2D_Color32(32,32,30,175)));
+                C2D_DrawRectSolid(x+1,4,0.94f,41,21,flash?C2D_Color32(190,82,82,180):themed(C2D_Color32(222,222,222,175),C2D_Color32(32,32,30,175)));
             }
         }
     }
@@ -4413,7 +4406,7 @@ namespace
     void drawFormattedPreview(const std::string& word,float centerX)
     {
         if(word.empty()) return;
-        constexpr float PREVIEW_SCALE=0.82f;
+        constexpr float PREVIEW_SCALE=0.87f;
         std::size_t wordStart=cursorPosition;
         while(wordStart>0)
         {
@@ -4439,7 +4432,7 @@ namespace
         const float scale=PREVIEW_SCALE*std::min({1.0f,300.0f/std::max(1.0f,width),38.0f/std::max(1.0f,metrics.ascent+metrics.descent)});
         dimensions(scale,width,metrics);
         const float height=metrics.ascent+metrics.descent;
-        const float y=30.0f+(46.0f-height)*0.5f,baseline=y+metrics.ascent;
+        const float y=34.0f+(44.0f-height)*0.5f,baseline=y+metrics.ascent;
         struct PreviewGlyph { std::size_t p; float left,right,bearing; TextStyle style; u32 background; };
         std::vector<PreviewGlyph> glyphs;
         float x=centerX-width*0.5f;
@@ -4483,8 +4476,8 @@ namespace
             for(const auto& g:glyphs)
                 if(std::round(stop->first)>=std::round(g.left) && std::round(stop->first)<std::round(g.right))
                 { background=g.background; break; }
-            const float top=std::max(31.0f,y-1.0f);
-            drawInsertionCursor(stop->first,top,std::min(75.0f,y+height+1.0f)-top,background);
+            const float top=std::max(35.0f,y-1.0f);
+            drawInsertionCursor(stop->first,top,std::min(77.0f,y+height+1.0f)-top,background);
         }
     }
 
@@ -4492,11 +4485,11 @@ namespace
     {
         previewCursorStops.clear();
         C2D_DrawRectSolid(
-            5,29,0.5f,310,48,themed(C2D_Color32(105,105,105,255),theme().keyEdge)
+            5,33,0.5f,310,46,themed(C2D_Color32(105,105,105,255),theme().keyEdge)
         );
 
         C2D_DrawRectSolid(
-            6,30,0.6f,308,46,theme().paper
+            6,34,0.6f,308,44,theme().paper
         );
 
         const std::string word=getCurrentWord();
@@ -4505,7 +4498,7 @@ namespace
         {
             drawText(
                 mainMenuEnglish?"Current word":"Palabra actual",
-                10,45,0.45f,theme().secondary
+                10,48,0.49f,theme().secondary
             );
             return;
         }
@@ -7114,14 +7107,14 @@ namespace
         if(confirmationAction==4)
         {
             drawMenuBanner(uiText("RECUPERAR DOCUMENTO"),RIGHT_BANNER_Y,RIGHT_BANNER_H,RIGHT_BANNER_SCALE,0.98f);
-            drawCenteredText(uiText("Laura detectó un cierre inesperado."),160,62,0.44f,theme().ink,0.99f);
-            drawCenteredText(uiText("¿Quieres recuperar el último guardado automático?"),160,94,0.39f,theme().ink,0.99f);
+            drawCenteredText(uiText("Laura detectó un cierre inesperado."),160,62,0.51f,theme().ink,0.99f);
+            drawCenteredText(uiText("¿Quieres recuperar el último guardado automático?"),160,94,0.45f,theme().ink,0.99f);
         }
         else
         {
             drawMenuBanner(uiText("CONFIRMAR"),RIGHT_BANNER_Y,RIGHT_BANNER_H,RIGHT_BANNER_SCALE,0.98f);
-            drawCenteredText(uiText("Se perderán todos los cambios no guardados."),160,63,0.48f,theme().ink,0.99f);
-            drawCenteredText(uiText("¿Quieres proceder?"),160,96,0.46f,theme().ink,0.99f);
+            drawCenteredText(uiText("Se perderán todos los cambios no guardados."),160,63,0.54f,theme().ink,0.99f);
+            drawCenteredText(uiText("¿Quieres proceder?"),160,96,0.52f,theme().ink,0.99f);
         }
 
         const float yesX=57.0f, noX=191.0f, optionY=142.5f;
@@ -7214,45 +7207,45 @@ namespace
         {
             if(kind==3)
             {
-                drawInterfaceBold(mainMenuEnglish?"Document saved.":"Documento guardado.",x+10,y+73,w-20,70,0.73f,ink,0.985f,true);
+                drawInterfaceBold(mainMenuEnglish?"Document saved.":"Documento guardado.",x+10,y+73,w-20,70,0.84f,ink,0.985f,true);
                 return;
             }
-            drawInterfaceBold(pendingSaveName.c_str(),x+9,y+48,w-18,33,0.68f,ink,0.985f,true);
+            drawInterfaceBold(pendingSaveName.c_str(),x+9,y+48,w-18,33,0.78f,ink,0.985f,true);
             if(saveTextWarning)
             {
-                drawInterfaceBold(mainMenuEnglish?"The saved document will contain":"El documento guardado sólo",x+9,y+85,w-18,44,0.49f,ink,0.985f,true,
+                drawInterfaceBold(mainMenuEnglish?"The saved document will contain":"El documento guardado sólo",x+9,y+85,w-18,44,0.56f,ink,0.985f,true,
                                   mainMenuEnglish?"only the text and lose its formatting.":"contendrá el texto y perderá su formato.");
-                drawInterfaceBold(mainMenuEnglish?"Do you want to continue?":"¿Quieres continuar?",x+9,y+132,w-18,24,0.53f,ink,0.985f,true);
+                drawInterfaceBold(mainMenuEnglish?"Do you want to continue?":"¿Quieres continuar?",x+9,y+132,w-18,24,0.61f,ink,0.985f,true);
             }
             else if(saveNameConfirmed && saveNameExists && !saveOverwriteConfirmed)
             {
-                drawInterfaceBold(mainMenuEnglish?"A file with this name already exists.":"Ya existe un archivo con este nombre.",x+9,y+85,w-18,25,0.48f,ink,0.985f,true);
-                drawInterfaceBold(mainMenuEnglish?"Its previous contents will be replaced.":"Su contenido anterior será reemplazado.",x+9,y+112,w-18,25,0.48f,ink,0.985f,true);
-                drawInterfaceBold(mainMenuEnglish?"Is this correct?":"¿Está correcto?",x+9,y+137,w-18,20,0.50f,ink,0.985f,true);
+                drawInterfaceBold(mainMenuEnglish?"A file with this name already exists.":"Ya existe un archivo con este nombre.",x+9,y+85,w-18,25,0.55f,ink,0.985f,true);
+                drawInterfaceBold(mainMenuEnglish?"Its previous contents will be replaced.":"Su contenido anterior será reemplazado.",x+9,y+112,w-18,25,0.55f,ink,0.985f,true);
+                drawInterfaceBold(mainMenuEnglish?"Is this correct?":"¿Está correcto?",x+9,y+137,w-18,20,0.57f,ink,0.985f,true);
             }
-            else drawInterfaceBold(mainMenuEnglish?"Is this correct?":"¿Está correcto?",x+9,y+100,w-18,34,0.65f,ink,0.985f,true);
+            else drawInterfaceBold(mainMenuEnglish?"Is this correct?":"¿Está correcto?",x+9,y+100,w-18,34,0.75f,ink,0.985f,true);
         }
         else if(kind==4 && documentModified)
         {
             drawInterfaceBold(mainMenuEnglish?"There are unsaved changes.":"Hay cambios sin guardar.",
-                              x+12,y+57,w-24,48,0.59f,ink,0.985f,true);
+                              x+12,y+57,w-24,48,0.68f,ink,0.985f,true);
             drawInterfaceBold(mainMenuEnglish?"Save before exiting?":"¿Guardar antes de salir?",
-                              x+12,y+105,w-24,34,0.61f,ink,0.985f,true);
+                              x+12,y+105,w-24,34,0.70f,ink,0.985f,true);
         }
         else if(kind==0 || kind==4)
         {
             drawInterfaceBold(mainMenuEnglish?"All unsaved changes":"Se perderán todos los",
-                              x+12,y+57,w-24,52,0.59f,ink,0.985f,true,
+                              x+12,y+57,w-24,52,0.68f,ink,0.985f,true,
                               mainMenuEnglish?"will be lost.":"cambios no guardados.");
-            drawInterfaceBold(uiText("¿Quieres proceder?"),x+12,y+113,w-24,30,0.61f,ink,0.985f,true);
+            drawInterfaceBold(uiText("¿Quieres proceder?"),x+12,y+113,w-24,30,0.70f,ink,0.985f,true);
         }
         else if(fileOperation==4)
         {
-            drawInterfaceBold(pendingBrowserName.c_str(),x+9,y+49,w-18,25,0.58f,ink,0.985f,true);
+            drawInterfaceBold(pendingBrowserName.c_str(),x+9,y+49,w-18,25,0.67f,ink,0.985f,true);
             C2D_DrawRectSolid(158,y+77,0.985f,4,9,COLOR_LAURA);
             C2D_DrawTriangle(153,y+85,COLOR_LAURA,167,y+85,COLOR_LAURA,160,y+93,COLOR_LAURA,0.985f);
-            drawInterfaceBold(pendingRenameName.c_str(),x+9,y+94,w-18,25,0.58f,ink,0.985f,true);
-            drawInterfaceBold(mainMenuEnglish?"Is this correct?":"¿Está correcto?",x+10,y+126,w-20,26,0.55f,ink,0.985f,true);
+            drawInterfaceBold(pendingRenameName.c_str(),x+9,y+94,w-18,25,0.67f,ink,0.985f,true);
+            drawInterfaceBold(mainMenuEnglish?"Is this correct?":"¿Está correcto?",x+10,y+126,w-20,26,0.63f,ink,0.985f,true);
         }
         else
         {
@@ -7260,15 +7253,15 @@ namespace
                 fileOperation==1?(mainMenuEnglish?"Duplicate the document?":"¿Duplicar el documento?"):
                 fileOperation==2?(mainMenuEnglish?"Delete the document?":"¿Eliminar el documento?"):
                 (mainMenuEnglish?"This process cannot be undone.":"Este proceso no se puede deshacer.");
-            drawInterfaceBold(question,x+10,y+48,w-20,34,0.60f,ink,0.985f,true);
+            drawInterfaceBold(question,x+10,y+48,w-20,34,0.69f,ink,0.985f,true);
             if(fileOperation==0)
-                drawInterfaceBold(mainMenuEnglish?"Unsaved changes":"Se perderán los cambios",x+10,y+90,w-20,52,0.57f,ink,0.985f,true,
+                drawInterfaceBold(mainMenuEnglish?"Unsaved changes":"Se perderán los cambios",x+10,y+90,w-20,52,0.66f,ink,0.985f,true,
                                   mainMenuEnglish?"will be lost.":"no guardados.");
             else if(fileOperation==2)
-                drawInterfaceBold(mainMenuEnglish?"All information":"Se perderá toda",x+10,y+90,w-20,52,0.57f,ink,0.985f,true,
+                drawInterfaceBold(mainMenuEnglish?"All information":"Se perderá toda",x+10,y+90,w-20,52,0.66f,ink,0.985f,true,
                                   mainMenuEnglish?"will be lost.":"la información.");
             else if(fileOperation==3)
-                drawInterfaceBold(mainMenuEnglish?"Do you wish to continue?":"¿Deseas continuar?",x+10,y+103,w-20,34,0.57f,ink,0.985f,true);
+                drawInterfaceBold(mainMenuEnglish?"Do you wish to continue?":"¿Deseas continuar?",x+10,y+103,w-20,34,0.66f,ink,0.985f,true);
         }
 
         const float pulse=0.5f+0.5f*std::sin(static_cast<float>(osGetTime()%1200)*6.2831853f/1200.0f);
@@ -7382,13 +7375,13 @@ namespace
     }
 
     // All eight pictograms share a 24x24 pixel box; no additional texture assets.
-    void drawStartMenuIcon(int index,float x,float y,u32 ink)
+    void drawStartMenuIcon(int index,float x,float y,u32 ink,float scale=1.0f)
     {
         constexpr float z=0.92f;
         const auto line=[&](float ax,float ay,float bx,float by,float thick=1.7f)
-        { C2D_DrawLine(x+ax,y+ay,ink,x+bx,y+by,ink,thick,z); };
+        { C2D_DrawLine(x+ax*scale,y+ay*scale,ink,x+bx*scale,y+by*scale,ink,thick*scale,z); };
         const auto rect=[&](float ax,float ay,float w,float h)
-        { C2D_DrawRectSolid(x+ax,y+ay,z,w,h,ink); };
+        { C2D_DrawRectSolid(x+ax*scale,y+ay*scale,z,w*scale,h*scale,ink); };
         const auto circle=[&](float cx,float cy,float radius)
         {
             constexpr int sides=24;
@@ -7463,7 +7456,7 @@ namespace
         else if(index==6)
         {
             circle(12,12,10.5f);
-            C2D_DrawCircleSolid(x+12,y+6.8f,z,1.35f,ink);
+            C2D_DrawCircleSolid(x+12*scale,y+6.8f*scale,z,1.35f*scale,ink);
             rect(10.8f,10,2.4f,8); rect(9.5f,10,2,1.4f); rect(9.5f,17,5,1.5f);
         }
         else if(index==7)
@@ -7890,10 +7883,11 @@ namespace
                 {{{"«",COLOR_CARBON,false,false,false},{"Laura",COLOR_LAURA,true,false,false},{"» es un procesador de textos diseñado para Nintendo 3DS. Posee herramientas esenciales para la edición básica de texto:",COLOR_CARBON,false,false,false}},
                  {{"Formato de texto",COLOR_CARBON,true,false,false},{": ",COLOR_CARBON,false,false,false},{"negrita",COLOR_CARBON,true,false,false},{", ",COLOR_CARBON,false,false,false},{"cursiva",COLOR_CARBON,false,true,false},{", ",COLOR_CARBON,false,false,false},{"subrayado",COLOR_CARBON,false,false,true},{", tamaño de texto, color y tipo de fuente.",COLOR_CARBON,false,false,false}}},
                 {{{"Disposición de texto",COLOR_CARBON,true,false,false},{": alineación, interlineado, estilos de texto y lista, marcas de formato (¶).",COLOR_CARBON,false,false,false}},
-                 {{"Navegación avanzada",COLOR_CARBON,true,false,false},{": por carácter, palabra, línea o párrafo; selección de texto, modo para zurdos (menú de ajustes), buscar y reemplazar.",COLOR_CARBON,false,false,false}},
-                 {{"Portapapeles",COLOR_CARBON,true,false,false},{": copiar, cortar, pegar, pegar sin formato, deshacer y rehacer.",COLOR_CARBON,false,false,false}}},
-                {{{"Este software ha sido diseñado ergonómicamente en torno a la consola, contando con un teclado táctil de tres capas y funciones de acceso rápido mediante botones físicos. Cuenta con un ",COLOR_CARBON,false,false,false},{"modo oscuro",COLOR_CARBON,true,false,false},{" para mejor visualización en entornos de poca luz (menú de ajustes).",COLOR_CARBON,false,false,false}}},
-                {{{"Los botones ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" y ",COLOR_CARBON,false,false,false},{"ZL",COLOR_NARANJA,true,false,false},{" sirven como modificadores, tanto para el teclado como para los botones. El diagrama superior muestra las funciones disponibles.",COLOR_CARBON,false,false,false}}}
+                 {{"Navegación avanzada",COLOR_CARBON,true,false,false},{": por carácter, palabra, línea o párrafo; selección de texto, modo para zurdos (menú de ajustes), buscar y reemplazar.",COLOR_CARBON,false,false,false}}},
+                {{{"Portapapeles",COLOR_CARBON,true,false,false},{": copiar, cortar, pegar, pegar sin formato, deshacer y rehacer.",COLOR_CARBON,false,false,false}},
+                 {{"Este software ha sido diseñado ergonómicamente en torno a la consola, contando con un teclado táctil de tres capas y funciones de acceso rápido mediante botones físicos.",COLOR_CARBON,false,false,false}}},
+                {{{"Cuenta con un ",COLOR_CARBON,false,false,false},{"modo oscuro",COLOR_CARBON,true,false,false},{" para mejor visualización en entornos de poca luz (menú de ajustes).",COLOR_CARBON,false,false,false}},
+                 {{"Los botones ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" y ",COLOR_CARBON,false,false,false},{"ZL",COLOR_NARANJA,true,false,false},{" sirven como modificadores, tanto para el teclado como para los botones. El diagrama superior muestra las funciones disponibles.",COLOR_CARBON,false,false,false}}}
             },
             {
                 {{{"L",COLOR_NARANJA,true,false,false},{" y ",COLOR_CARBON,false,false,false},{"ZL",COLOR_NARANJA,true,false,false},{" actúan como los modificadores SHIFT y ALT GR, dando acceso a todas las capas del teclado, como también a las funciones alternativas de los botones físicos de la consola.",COLOR_CARBON,false,false,false}}},
@@ -7927,10 +7921,11 @@ namespace
                 {{{"«",COLOR_CARBON,false,false,false},{"Laura",COLOR_LAURA,true,false,false},{"» is a word processor designed for Nintendo 3DS. It includes essential tools for basic text editing:",COLOR_CARBON,false,false,false}},
                  {{"Text formatting",COLOR_CARBON,true,false,false},{": ",COLOR_CARBON,false,false,false},{"bold",COLOR_CARBON,true,false,false},{", ",COLOR_CARBON,false,false,false},{"italic",COLOR_CARBON,false,true,false},{", ",COLOR_CARBON,false,false,false},{"underline",COLOR_CARBON,false,false,true},{", text size, font color and typeface.",COLOR_CARBON,false,false,false}}},
                 {{{"Text layout",COLOR_CARBON,true,false,false},{": alignment, line spacing, text and list styles, formatting marks (¶).",COLOR_CARBON,false,false,false}},
-                 {{"Advanced navigation",COLOR_CARBON,true,false,false},{": by character, word, line or paragraph; text selection, left-handed mode (Settings menu), find and replace.",COLOR_CARBON,false,false,false}},
-                 {{"Clipboard",COLOR_CARBON,true,false,false},{": copy, cut, paste, paste without formatting, undo and redo.",COLOR_CARBON,false,false,false}}},
-                {{{"This software has been ergonomically designed around the console, featuring a three-layer touch keyboard and quick-access functions through physical buttons. It includes a ",COLOR_CARBON,false,false,false},{"dark mode",COLOR_CARBON,true,false,false},{" for better visibility in low-light environments (Settings menu).",COLOR_CARBON,false,false,false}}},
-                {{{"The ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" and ",COLOR_CARBON,false,false,false},{"ZL",COLOR_NARANJA,true,false,false},{" buttons act as modifiers for both the keyboard and physical buttons. The upper diagram shows the available functions.",COLOR_CARBON,false,false,false}}}
+                 {{"Advanced navigation",COLOR_CARBON,true,false,false},{": by character, word, line or paragraph; text selection, left-handed mode (Settings menu), find and replace.",COLOR_CARBON,false,false,false}}},
+                {{{"Clipboard",COLOR_CARBON,true,false,false},{": copy, cut, paste, paste without formatting, undo and redo.",COLOR_CARBON,false,false,false}},
+                 {{"This software has been ergonomically designed around the console, featuring a three-layer touch keyboard and quick-access functions through physical buttons.",COLOR_CARBON,false,false,false}}},
+                {{{"It includes a ",COLOR_CARBON,false,false,false},{"dark mode",COLOR_CARBON,true,false,false},{" for better visibility in low-light environments (Settings menu).",COLOR_CARBON,false,false,false}},
+                 {{"The ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" and ",COLOR_CARBON,false,false,false},{"ZL",COLOR_NARANJA,true,false,false},{" buttons act as modifiers for both the keyboard and physical buttons. The upper diagram shows the available functions.",COLOR_CARBON,false,false,false}}}
             },
             {
                 {{{"L",COLOR_NARANJA,true,false,false},{" and ",COLOR_CARBON,false,false,false},{"ZL",COLOR_NARANJA,true,false,false},{" act as the SHIFT and ALT GR modifiers, providing access to all keyboard layers as well as the alternative functions of the console's physical buttons.",COLOR_CARBON,false,false,false}}},
@@ -8105,7 +8100,7 @@ namespace
         {.87f,1,1,{{.650f,.781f,.069f,.096f},{}}},
         {.68f,.62f,2,{{.719f,.314f,.023f,.102f},{.647f,.550f,.026f,.047f}}},
         {.50f,.73f,1,{{.352f,.537f,.291f,.090f},{}}},
-        {.50f,.73f,1,{{.550f,.569f,.037f,.043f},{}}},
+        {.50f,.73f,1,{{.550f,.567f,.037f,.043f},{}}},
         {.87f,1,1,{{.650f,.786f,.047f,.035f},{}}}
     };
     constexpr float MANUAL_DIAGRAM_SCALE=0.75f;
@@ -8256,24 +8251,25 @@ namespace
     }
     KeyRect manualSectionRect(int index)
     {
-        return {2.0f+(index%2)*159.0f,33.0f+(index/2)*87.0f,157.0f,84.0f};
+        return {1.0f+(index%2)*160.0f,31.0f+(index/2)*88.0f,158.0f,87.0f};
     }
     void drawManualSectionIcon(int index,float x,float y)
     {
         const u32 ink=themed(COLOR_LAURA,theme().hint);
-        if(index==0) drawStartMenuIcon(6,x,y,ink);
-        else if(index==3) drawStartMenuIcon(1,x,y,ink);
-        else if(index==2) drawInterfaceBold("Aa",x-2,y-1,28,26,0.74f,ink,0.92f,true);
+        constexpr float scale=1.35f;
+        if(index==0) drawStartMenuIcon(6,x,y,ink,scale);
+        else if(index==3) drawStartMenuIcon(1,x,y,ink,scale);
+        else if(index==2) drawInterfaceBold("Aa",x-2,y-1,36,35,0.98f,ink,0.92f,true);
         else
         {
             constexpr float z=0.92f;
             // Console outline, hinge, D-pad and face buttons.
-            const auto rect=[&](float a,float b,float w,float h){C2D_DrawRectSolid(x+a,y+b,z,w,h,ink);};
+            const auto rect=[&](float a,float b,float w,float h){C2D_DrawRectSolid(x+a*scale,y+b*scale,z,w*scale,h*scale,ink);};
             rect(2,1,20,2); rect(2,3,2,9); rect(20,3,2,9); rect(2,11,20,2);
             rect(1,13,22,2); rect(1,15,2,7); rect(21,15,2,7); rect(1,22,22,2);
             rect(5,17,7,2); rect(7.5f,14.5f,2,7);
-            C2D_DrawCircleSolid(x+16,y+17,z,1.2f,ink);
-            C2D_DrawCircleSolid(x+19,y+19,z,1.2f,ink);
+            C2D_DrawCircleSolid(x+16*scale,y+17*scale,z,1.2f*scale,ink);
+            C2D_DrawCircleSolid(x+19*scale,y+19*scale,z,1.2f*scale,ink);
         }
     }
     // Native-style edge tabs: only the upper inside corner is rounded.
@@ -8316,9 +8312,9 @@ namespace
             {
                 const auto r=manualSectionRect(i);
                 drawStartTile(r,i==manualSectionFocus);
-                drawManualSectionIcon(i,r.x+9,r.y+(r.height-24)*0.5f);
-                C2D_DrawRectSolid(r.x+39,r.y+14,0.90f,1,r.height-28,theme().infoBorder);
-                drawInterfaceBold(manualSectionTitle(i),r.x+45,r.y+2,r.width-49,r.height-4,0.78f,theme().ink,0.92f,false);
+                drawManualSectionIcon(i,r.x+9,r.y+(r.height-32.4f)*0.5f);
+                C2D_DrawRectSolid(r.x+49,r.y+14,0.90f,1,r.height-28,theme().infoBorder);
+                drawInterfaceBold(manualSectionTitle(i),r.x+55,r.y+2,r.width-59,r.height-4,0.78f,theme().ink,0.92f,true);
             }
             drawStartCloseBar();
         }
@@ -8672,7 +8668,7 @@ namespace
         {
             drawMenuBanner(uiText("CONFIRMAR"),RIGHT_BANNER_Y,RIGHT_BANNER_H,RIGHT_BANNER_SCALE,0.98f);
             drawConfirmationFileName(captureName,62.0f);
-            drawCenteredText(mainMenuEnglish?"Is this correct?":"¿Está correcto?",160,100,0.48f,theme().ink,0.99f);
+            drawCenteredText(mainMenuEnglish?"Is this correct?":"¿Está correcto?",160,100,0.56f,theme().ink,0.99f);
             const float pulse=0.5f+0.5f*std::sin(static_cast<float>(osGetTime()%1200)*6.2831853f/1200.0f);
             const u8 glow=static_cast<u8>(35.0f+70.0f*pulse);
             const float x=captureSelection==0?57.0f:191.0f;
@@ -8710,9 +8706,9 @@ namespace
                 line1=mainMenuEnglish?"Could not save screenshot.":"No se pudo guardar la captura.";
                 line2=mainMenuEnglish?"Check the SD card.":"Comprueba la tarjeta SD.";
             }
-            drawCenteredText(line1,160,60,0.48f,theme().ink,0.99f);
-            drawCenteredText(line2,160,83,0.48f,theme().ink,0.99f);
-            if(line3[0])drawCenteredText(line3,160,106,0.48f,theme().ink,0.99f);
+            drawCenteredText(line1,160,60,0.56f,theme().ink,0.99f);
+            drawCenteredText(line2,160,83,0.56f,theme().ink,0.99f);
+            if(line3[0])drawCenteredText(line3,160,106,0.56f,theme().ink,0.99f);
             drawRaisedButton(105,143,110,35,mainMenuEnglish?"OK":"Aceptar",COLOR_LAURA,COLOR_BLANCO,0.50f,0.995f);
         }
     }
@@ -8728,16 +8724,16 @@ namespace
         {
             if(word.empty()) return;
             const std::string candidate=line.empty()?word:line+" "+word;
-            if(!line.empty() && measureTextWidthAtScale(candidate,0.70f)>292.0f)
+            if(!line.empty() && measureTextWidthAtScale(candidate,0.79f)>292.0f)
             { lines.push_back(line); line=word; }
             else line=candidate;
             word.clear();
         };
         for(char ch:message) { if(ch==' ') addWord(); else word+=ch; }
         addWord(); if(!line.empty()) lines.push_back(line);
-        const float step=25.0f,top=136.0f-step*lines.size()*0.5f;
+        const float step=28.0f,top=136.0f-step*lines.size()*0.5f;
         for(std::size_t i=0;i<lines.size();++i)
-            drawInterfaceBold(lines[i].c_str(),14,top+i*step,292,step,0.70f,theme().ink,0.99995f,true);
+            drawInterfaceBold(lines[i].c_str(),14,top+i*step,292,step,0.79f,theme().ink,0.99995f,true);
     }
 
     void syncConfirmationSlide(u64 now)
@@ -9075,7 +9071,7 @@ namespace
         // El menú de inicio sí es modal y ya retornó arriba.
         // En Aa, la barra conserva prioridad táctil: sus siete botones
         // siguen activos mientras el panel de formato permanece desplegado.
-        if(y>=3.0f && y<=22.0f)
+        if(y>=3.0f && y<26.0f)
         {
             for(int i=0;i<7;++i)
             {
@@ -9443,7 +9439,7 @@ namespace
             }
         }
         if(!mainMenuOpen && !searchReplaceOpen && !formatMenuOpen && !formatSlide.moving(osGetTime()) &&
-           (hidKeysDown()&KEY_TOUCH) && t.py>=30 && t.py<76 && t.px>=6 && t.px<314 &&
+           (hidKeysDown()&KEY_TOUCH) && t.py>=34 && t.py<78 && t.px>=6 && t.px<314 &&
            !previewCursorStops.empty())
         {
             const auto nearest=std::min_element(previewCursorStops.begin(),previewCursorStops.end(),
@@ -9599,7 +9595,7 @@ namespace
         textBuffer=fontMeasureBuffer=nullptr;
 
         C2D_SpriteSheet* const sheets[]={
-            &closeIconSheet,&aboutLogoSheet,&manualDiagramES,&manualDiagramEN,
+            &aboutLogoSheet,&manualDiagramES,&manualDiagramEN,
             &manualControlsES,&manualControlsEN,&languageFlagES,&languageFlagEN,
             &handednessES[0],&handednessES[1],&handednessEN[0],&handednessEN[1]
         };
@@ -9629,7 +9625,6 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
     // Mantiene una copia legible de la licencia en la carpeta de documentos.
     // Si ya existe, se conserva para no sobrescribir archivos del usuario.
     ensureLicenseFile();
-    closeIconSheet=C2D_SpriteSheetLoad("romfs:/close_red.t3x");
     aboutLogoSheet=C2D_SpriteSheetLoad("romfs:/splash.t3x");
     manualDiagramES=C2D_SpriteSheetLoad("romfs:/diagram_es.t3x");
     manualDiagramEN=C2D_SpriteSheetLoad("romfs:/diagram_en.t3x");
