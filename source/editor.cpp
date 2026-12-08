@@ -4678,27 +4678,27 @@ namespace
         else std::snprintf(batteryText,sizeof(batteryText),"--");
 
         // La barra superior gana altura para alojar tipografía legible.
-        // La barra inferior conserva exactamente su tamaño y posición.
-        C2D_DrawRectSolid(0,0,0.92f,400,16,theme().field);
-        C2D_DrawRectSolid(0,228,0.92f,400,12,theme().field);
+        // Both bands are enlarged outside the document viewport.
+        C2D_DrawRectSolid(0,0,0.92f,400,20,theme().field);
+        C2D_DrawRectSolid(0,224,0.92f,400,16,theme().field);
         C2D_DrawRectSolid(0,0,0.93f,400,1,theme().infoBorder);
-        C2D_DrawRectSolid(0,15,0.93f,400,1,theme().infoBorder);
-        C2D_DrawRectSolid(0,0,0.93f,1,16,theme().infoBorder);
-        C2D_DrawRectSolid(399,0,0.93f,1,16,theme().infoBorder);
-        C2D_DrawRectSolid(0,228,0.93f,400,1,theme().infoBorder);
+        C2D_DrawRectSolid(0,19,0.93f,400,1,theme().infoBorder);
+        C2D_DrawRectSolid(0,0,0.93f,1,20,theme().infoBorder);
+        C2D_DrawRectSolid(399,0,0.93f,1,20,theme().infoBorder);
+        C2D_DrawRectSolid(0,224,0.93f,400,1,theme().infoBorder);
         C2D_DrawRectSolid(0,239,0.93f,400,1,theme().infoBorder);
-        C2D_DrawRectSolid(0,228,0.93f,1,12,theme().infoBorder);
-        C2D_DrawRectSolid(399,228,0.93f,1,12,theme().infoBorder);
+        C2D_DrawRectSolid(0,224,0.93f,1,16,theme().infoBorder);
+        C2D_DrawRectSolid(399,224,0.93f,1,16,theme().infoBorder);
 
         // Batería monocroma: dos superficies negras planas, sin contorno,
         // brillos, sombreado ni capas de profundidad.
-        const float bx=5.0f,by=3.0f,bw=19.0f,bh=11.0f;
+        const float bx=5.0f,by=3.0f,bw=25.0f,bh=14.0f;
         const u32 batteryBlack=themed(C2D_Color32(0,0,0,255),theme().ink);
         C2D_DrawRectSolid(bx,by,0.965f,bw,bh,batteryBlack);
-        C2D_DrawRectSolid(bx+bw,by+3.0f,0.965f,2.0f,5.0f,batteryBlack);
+        C2D_DrawRectSolid(bx+bw,by+4.0f,0.965f,3.0f,6.0f,batteryBlack);
         // Cifras blancas, centradas y reforzadas para que se lean en la 3DS pequeña.
-        drawCenteredTextInRect(batteryText,bx+0.5f,by+0.5f,bw-1.0f,bh-1.0f,0.34f,themed(COLOR_BLANCO,theme().canvas),0.98f);
-        drawCenteredTextInRect(batteryText,bx+0.8f,by+0.5f,bw-1.0f,bh-1.0f,0.34f,themed(COLOR_BLANCO,theme().canvas),0.981f);
+        drawCenteredTextInRect(batteryText,bx+0.5f,by+0.5f,bw-1.0f,bh-1.0f,0.42f,themed(COLOR_BLANCO,theme().canvas),0.98f);
+        drawCenteredTextInRect(batteryText,bx+0.8f,by+0.5f,bw-1.0f,bh-1.0f,0.42f,themed(COLOR_BLANCO,theme().canvas),0.981f);
 
         static std::string timestampPath;
         static u64 timestampPoll=0;
@@ -4723,8 +4723,8 @@ namespace
         C2D_TextParse(&separatorText,textBuffer,"-");
         C2D_TextOptimize(&separatorText);
         float modifiedStampWidth=0.0f,separatorWidth=0.0f;
-        C2D_TextGetDimensions(&modifiedStampText,0.40f,0.40f,&modifiedStampWidth,nullptr);
-        C2D_TextGetDimensions(&separatorText,0.40f,0.40f,&separatorWidth,nullptr);
+        C2D_TextGetDimensions(&modifiedStampText,0.46f,0.46f,&modifiedStampWidth,nullptr);
+        C2D_TextGetDimensions(&separatorText,0.46f,0.46f,&separatorWidth,nullptr);
 
         std::string documentName=uiText("Sin título");
         if(!currentFilePath.empty())
@@ -4735,13 +4735,13 @@ namespace
             const std::string extension=(extensionStart!=std::string::npos && extensionStart>0)
                 ? fullName.substr(extensionStart) : std::string{};
             std::string stem=(extension.empty()?fullName:fullName.substr(0,extensionStart));
-            const float infoAvailableWidth=326.0f;
+            const float infoAvailableWidth=309.0f;
             const float infoGap=8.0f;
             const float maxNameWidth=std::max(24.0f,
                 infoAvailableWidth-2.0f*infoGap-separatorWidth-modifiedStampWidth);
             std::string candidate=fullName;
             const std::string modifiedSuffix=documentModified?" *":"";
-            while(measureTextWidthAtScale(candidate+modifiedSuffix,0.40f)>maxNameWidth && !stem.empty())
+            while(measureTextWidthAtScale(candidate+modifiedSuffix,0.46f)>maxNameWidth && !stem.empty())
             {
                 stem.erase(previousUTF8(stem,stem.size()));
                 candidate=stem+"[…]"+extension;
@@ -4756,18 +4756,18 @@ namespace
         C2D_TextParse(&documentNameText,textBuffer,documentName.c_str());
         C2D_TextOptimize(&documentNameText);
         float documentNameWidth=0.0f;
-        C2D_TextGetDimensions(&documentNameText,0.40f,0.40f,&documentNameWidth,nullptr);
+        C2D_TextGetDimensions(&documentNameText,0.46f,0.46f,&documentNameWidth,nullptr);
         const float infoGap=8.0f;
         const float totalInfoWidth=documentNameWidth+infoGap+separatorWidth+infoGap+modifiedStampWidth;
-        const float infoStart=30.0f+(326.0f-totalInfoWidth)*0.5f;
+        const float infoStart=37.0f+(309.0f-totalInfoWidth)*0.5f;
         // Nombre y fecha comparten tamaño; el guión y los espacios evitan que se junten.
-        drawCenteredTextInRect(documentName.c_str(),infoStart,0.0f,documentNameWidth+0.5f,16.0f,0.40f,theme().ink,0.98f);
-        drawCenteredTextInRect(documentName.c_str(),infoStart+0.35f,0.0f,documentNameWidth+0.5f,16.0f,0.40f,theme().ink,0.981f);
-        drawCenteredTextInRect("-",infoStart+documentNameWidth+infoGap,0.0f,separatorWidth,16.0f,0.40f,theme().ink,0.98f);
-        drawCenteredTextInRect(modifiedStamp,infoStart+documentNameWidth+infoGap+separatorWidth+infoGap,0.0f,modifiedStampWidth,16.0f,0.40f,theme().ink,0.98f);
+        drawCenteredTextInRect(documentName.c_str(),infoStart,0.0f,documentNameWidth+0.5f,20.0f,0.46f,theme().ink,0.98f);
+        drawCenteredTextInRect(documentName.c_str(),infoStart+0.35f,0.0f,documentNameWidth+0.5f,20.0f,0.46f,theme().ink,0.981f);
+        drawCenteredTextInRect("-",infoStart+documentNameWidth+infoGap,0.0f,separatorWidth,20.0f,0.46f,theme().ink,0.98f);
+        drawCenteredTextInRect(modifiedStamp,infoStart+documentNameWidth+infoGap+separatorWidth+infoGap,0.0f,modifiedStampWidth,20.0f,0.46f,theme().ink,0.98f);
 
         // Hora de sistema ampliada para mejorar su lectura en la 3DS original.
-        drawCenteredTextInRect(clock,362.0f,0.0f,34.0f,16.0f,0.44f,theme().ink,0.98f);
+        drawCenteredTextInRect(clock,351.0f,0.0f,47.0f,20.0f,0.52f,theme().ink,0.98f);
 
         static std::size_t words=0,characters=0;
         if(documentCountsDirty)
@@ -4798,17 +4798,12 @@ namespace
             static_cast<unsigned long>(pages)
         );
 
-        drawText(
-            wordText,8,229,0.34f,theme().ink,0.98f
-        );
-
-        drawText(
-            characterText,140,229,0.34f,theme().ink,0.98f
-        );
-
-        drawText(
-            pageText,290,229,0.34f,theme().ink,0.98f
-        );
+        const auto stat=[&](const char* label,float x,float w)
+        {
+            const float scale=0.42f*std::min(1.0f,(w-8)/std::max(1.0f,measureTextWidthAtScale(label,0.42f)));
+            drawCenteredTextInRect(label,x,224,w,16,scale,theme().ink,0.98f);
+        };
+        stat(wordText,0,132); stat(characterText,132,146); stat(pageText,278,122);
     }
 
 
@@ -6490,7 +6485,7 @@ namespace
 
     // Reused by the Start menu and the native-style confirmation.
     void drawStartRoundedFace(float x,float y,float w,float h,float radius,u32 top,u32 bottom,float z);
-    void drawStartCloseBar();
+    void drawStartCloseBar(bool back=false);
     void drawFileOpenConfirmation();
 
     // Wrap the cached excerpt only when the selection changes, not each frame.
@@ -6537,7 +6532,7 @@ namespace
         const std::string path=std::string(DOCUMENT_DIRECTORY)+"/"+name;
         if(path==browserPreviewPath) return;
         browserPreviewPath=path; browserPreviewLines.clear(); browserPreviewValid=false;
-        browserNameLines=browserWrappedLines(name,197,0.66f,2);
+        browserNameLines=browserWrappedLines(name,190,0.83f,2);
         browserPreviewTimestamp=readDocumentTimestamp(path);
         if(browserPreviewTimestamp<=0 && path==currentFilePath) browserPreviewTimestamp=lastModified;
         FILE* file=std::fopen(path.c_str(),"rb");
@@ -6572,7 +6567,7 @@ namespace
             browserPreviewValid=parseRtfDocument(data,excerpt,styles,indents,alignments,spacings,listIds,textStyles,1024,truncated);
             if(truncated && excerpt.empty()) browserPreviewValid=false;
         }
-        if(browserPreviewValid) browserPreviewLines=browserWrappedLines(excerpt,127,0.40f,12);
+        if(browserPreviewValid) browserPreviewLines=browserWrappedLines(excerpt,135,0.48f,11);
     }
 
     void drawFileBrowserTop()
@@ -6588,23 +6583,23 @@ namespace
         }
         updateBrowserPreview(fileBrowserEntries[fileBrowserSelection]);
         const u32 rule=theme().infoBorder;
-        C2D_DrawRectSolid(228,49,0.97f,1,181,rule);
-        C2D_DrawRectSolid(14,126,0.97f,200,1,rule);
-        drawInterfaceBold(mainMenuEnglish?"File name:":"Nombre de archivo:",14,53,200,28,0.59f,theme().ink,0.985f,false);
+        C2D_DrawRectSolid(213,45,0.97f,1,189,rule);
+        C2D_DrawRectSolid(12,126,0.97f,191,1,rule);
+        drawInterfaceBold(mainMenuEnglish?"File name:":"Nombre de archivo:",12,49,191,29,0.72f,theme().ink,0.985f,false);
         for(std::size_t i=0;i<browserNameLines.size();++i)
-            drawInterfaceBold(browserNameLines[i].c_str(),14,81+i*20,200,21,0.66f,theme().ink,0.99f,false);
-        drawInterfaceBold(mainMenuEnglish?"Last modified:":"Fecha de modificación:",14,133,205,27,0.53f,theme().ink,0.985f,false);
+            drawInterfaceBold(browserNameLines[i].c_str(),12,77+i*24,191,24,0.83f,theme().ink,0.99f,false);
+        drawInterfaceBold(mainMenuEnglish?"Last modified:":"Fecha de",12,130,191,45,0.70f,theme().ink,0.985f,false,mainMenuEnglish?nullptr:"modificación:");
         char date[40]="--/--/-- - --:--";
         if(browserPreviewTimestamp>0)
         {
             const std::tm* modified=std::localtime(&browserPreviewTimestamp);
             if(modified) std::strftime(date,sizeof(date),mainMenuEnglish?"%m/%d/%y - %H:%M":"%d/%m/%y - %H:%M",modified);
         }
-        drawInterfaceBold(date,14,164,205,30,0.65f,theme().ink,0.99f,false);
+        drawInterfaceBold(date,12,178,191,35,0.83f,theme().ink,0.99f,false);
         if(fileBrowserMessage!="Selecciona un documento" && !fileBrowserMessage.empty() && !fileOpenConfirmationOpen)
-            drawInterfaceBold(uiText(fileBrowserMessage.c_str()),14,204,205,23,0.44f,theme().secondary,0.99f,false);
+            drawInterfaceBold(uiText(fileBrowserMessage.c_str()),12,214,191,22,0.55f,theme().secondary,0.99f,false);
         // Letter sheet (8.5:11), with a folded corner and an unformatted excerpt.
-        constexpr float x=246,y=45,w=143,h=185,fold=13;
+        constexpr float x=237,y=40,w=151,h=195.4f,fold=14;
         const u32 paper=C2D_Color32(255,255,255,255),edge=C2D_Color32(141,141,139,255);
         C2D_DrawRectSolid(x+2,y+3,0.955f,w,h,C2D_Color32(0,0,0,40));
         for(int row=0;row<static_cast<int>(fold);++row)
@@ -6621,10 +6616,10 @@ namespace
         {
             const char* label=!browserPreviewValid?(mainMenuEnglish?"Preview unavailable":"Vista no disponible"):
                 (mainMenuEnglish?"Empty document":"Documento vacío");
-            drawInterfaceBold(label,x+7,y+73,w-14,30,0.37f,COLOR_CARBON,0.99f,true);
+            drawInterfaceBold(label,x+7,y+73,w-14,30,0.45f,COLOR_CARBON,0.99f,true);
         }
         else for(std::size_t i=0;i<browserPreviewLines.size();++i)
-            drawText(browserPreviewLines[i].c_str(),x+8,y+22+i*12.5f,0.40f,COLOR_CARBON,0.99f);
+            drawText(browserPreviewLines[i].c_str(),x+8,y+20+i*15.0f,0.48f,COLOR_CARBON,0.99f);
     }
 
     float browserThumbHeight()
@@ -6700,7 +6695,7 @@ namespace
             drawInterfaceBold(labels[i],x+4,y+1,BROWSER_ACTION_W-8,BROWSER_ACTION_H-2,0.67f,
                               enabled?theme().ink:theme().secondary,0.92f,true);
         }
-        drawStartCloseBar();
+        drawStartCloseBar(true);
     }
 
     void reset3DSliderAnchor()
@@ -7335,7 +7330,7 @@ namespace
         drawStartRoundedFace(r.x+2,r.y+2,r.width-4,r.height-4,4,top,bottom,0.74f);
     }
 
-    void drawStartCloseBar()
+    void drawStartCloseBar(bool back)
     {
         // The native System Settings close bar extends to the screen's bottom edge.
         // Extend the lower half off-screen to keep only the upper corners rounded.
@@ -7347,7 +7342,7 @@ namespace
         const u32 top=C2D_Color32(119,119,124,255),bottom=C2D_Color32(103,105,109,255);
         drawStartRoundedFace(x+2,START_CLOSE_Y+4,w-4,START_CLOSE_H+radius-4,radius-2,
                             top,bottom,0.79f);
-        const char* label=mainMenuEnglish?"Close":"Cerrar";
+        const char* label=back?(mainMenuEnglish?"Back":"Volver"):(mainMenuEnglish?"Close":"Cerrar");
         constexpr float scale=0.65f,diameter=17.0f,gap=7.0f;
         const float textWidth=measureTextWidthAtScale(label,scale);
         const float groupX=(w-diameter-gap-textWidth)*0.5f;
@@ -7527,7 +7522,7 @@ namespace
 
     KeyRect settingsButtonRect(int index)
     {
-        return {18.0f+(index%2)*147.0f,62.0f+(index/2)*76.0f,137.0f,65.0f};
+        return {1.0f+(index%2)*160.0f,31.0f+(index/2)*88.0f,158.0f,87.0f};
     }
     int hitSettingsButton(float x,float y)
     {
@@ -7538,22 +7533,22 @@ namespace
         }
         return -1;
     }
-    void drawSettingsIcon(int index,float x,float y,u32 ink,u32 face)
+    void drawSettingsIcon(int index,float x,float y,u32 ink,u32 face,float scale=1.0f)
     {
         constexpr float z=0.92f;
         const auto line=[&](float ax,float ay,float bx,float by,float thick=1.7f)
-        { C2D_DrawLine(x+ax,y+ay,ink,x+bx,y+by,ink,thick,z); };
+        { C2D_DrawLine(x+ax*scale,y+ay*scale,ink,x+bx*scale,y+by*scale,ink,thick*scale,z); };
         if(index==0)
         {
             C2D_Image flag{};
             if(getValidFirstSpriteImage(mainMenuEnglish?languageFlagES:languageFlagEN,flag))
-                C2D_DrawImageAt(flag,x,y+3,z,nullptr,24.0f/flag.subtex->width,18.0f/flag.subtex->height);
+                C2D_DrawImageAt(flag,x,y+3*scale,z,nullptr,24.0f*scale/flag.subtex->width,18.0f*scale/flag.subtex->height);
         }
         else if(index==1)
         {
             if(darkMode)
             {
-                C2D_DrawCircleSolid(x+12,y+12,z,5.5f,ink);
+                C2D_DrawCircleSolid(x+12*scale,y+12*scale,z,5.5f*scale,ink);
                 for(int i=0;i<8;++i)
                 {
                     const float a=i*0.7853981634f;
@@ -7562,8 +7557,8 @@ namespace
             }
             else
             {
-                C2D_DrawCircleSolid(x+11,y+12,z,10.5f,ink);
-                C2D_DrawCircleSolid(x+17,y+7,z+0.001f,9.0f,face);
+                C2D_DrawCircleSolid(x+11*scale,y+12*scale,z,10.5f*scale,ink);
+                C2D_DrawCircleSolid(x+17*scale,y+7*scale,z+0.001f,9.0f*scale,face);
             }
         }
         else if(index==2)
@@ -7579,29 +7574,29 @@ namespace
             {
                 const float xx=4+i*8.0f;
                 line(xx,1,xx,23);
-                C2D_DrawRectSolid(x+xx-3,y+knobs[i],z+0.001f,6,5,ink);
+                C2D_DrawRectSolid(x+(xx-3)*scale,y+knobs[i]*scale,z+0.001f,6*scale,5*scale,ink);
             }
         }
     }
     void drawSettingsMenu()
     {
-        drawFullScreenPanel();
-        drawMenuBanner(mainMenuEnglish?"SETTINGS":"AJUSTES",RIGHT_BANNER_Y,RIGHT_BANNER_H,RIGHT_BANNER_SCALE);
-        drawBannerCloseButton(RIGHT_BANNER_Y,RIGHT_BANNER_H);
-        const char* first[]={mainMenuEnglish?"CAMBIAR":"SWITCH",mainMenuEnglish?(darkMode?"LIGHT":"DARK"):"MODO",
-                             mainMenuEnglish?"LEFT-HANDED":"MODO",mainMenuEnglish?"EDITOR":"PREFERENCIAS"};
-        const char* second[]={mainMenuEnglish?"IDIOMA":"LANGUAGE",mainMenuEnglish?"MODE":(darkMode?"CLARO":"OSCURO"),
-                              mainMenuEnglish?"MODE":"ZURDO",mainMenuEnglish?"PREFERENCES":"DEL EDITOR"};
+        C2D_DrawRectSolid(0,0,0.20f,320,240,theme().paper);
+        drawStartRoundedFace(3,0,314,29,6,C2D_Color32(140,156,111,255),C2D_Color32(54,72,35,255),0.24f);
+        drawStartRoundedFace(4,1,312,27,5,COLOR_LAURA,COLOR_LAURA,0.26f);
+        drawInterfaceBold(mainMenuEnglish?"Settings":"Ajustes",8,0,304,29,0.82f,COLOR_PAPEL,0.92f,true);
+        const char* first[]={mainMenuEnglish?"Cambiar":"Switch",mainMenuEnglish?(darkMode?"Light":"Dark"):"Modo",mainMenuEnglish?"Left-handed":"Modo",mainMenuEnglish?"Editor":"Preferencias"};
+        const char* second[]={mainMenuEnglish?"idioma":"Language",mainMenuEnglish?"mode":(darkMode?"claro":"oscuro"),mainMenuEnglish?"mode":"zurdo",mainMenuEnglish?"preferences":"del editor"};
         for(int i=0;i<4;++i)
         {
             const auto r=settingsButtonRect(i);
             const bool focused=settingsFocus==i;
             const u32 face=focused?actionFocusFace():theme().key;
-            drawActionButton(r.x,r.y,r.width,r.height,"",focused);
-            drawStartMenuLabel(first[i],second[i],r.x+7,r.y+1,r.width-42,r.height-2,theme().ink);
-            drawSettingsIcon(i,r.x+r.width-32,r.y+(r.height-24)*0.5f,theme().ink,face);
+            drawStartTile(r,focused);
+            drawSettingsIcon(i,r.x+9,r.y+(r.height-32.4f)*0.5f,themed(COLOR_LAURA,theme().hint),face,1.35f);
+            C2D_DrawRectSolid(r.x+49,r.y+14,0.90f,1,r.height-28,theme().infoBorder);
+            drawInterfaceBold(first[i],r.x+54,r.y+2,r.width-58,r.height-4,0.73f,theme().ink,0.92f,true,second[i]);
         }
-        drawCenteredText(uiText("A: seleccionar   B: volver"),160,222,NAVIGATION_HINT_SCALE,theme().hint);
+        drawStartCloseBar(true);
     }
     KeyRect preferencesButtonRect(int index)
     {
@@ -7686,45 +7681,60 @@ namespace
 
     void drawHandednessMenu()
     {
-        drawFullScreenPanel();
-        drawMenuBanner(mainMenuEnglish?"LEFT-HANDED MODE":"MODO ZURDO",RIGHT_BANNER_Y,RIGHT_BANNER_H,RIGHT_BANNER_SCALE);
-        drawBannerCloseButton(RIGHT_BANNER_Y,RIGHT_BANNER_H);
-        constexpr float scale=0.43f;
+        C2D_DrawRectSolid(0,0,0.20f,320,240,theme().paper);
+        drawStartRoundedFace(3,0,314,29,6,C2D_Color32(140,156,111,255),C2D_Color32(54,72,35,255),0.24f);
+        drawStartRoundedFace(4,1,312,27,5,COLOR_LAURA,COLOR_LAURA,0.26f);
+        drawInterfaceBold(mainMenuEnglish?"Left-handed mode":"Modo Zurdo",8,0,304,29,0.82f,COLOR_PAPEL,0.92f,true);
+        constexpr float scale=0.60f;
+        const u32 orange=themed(C2D_Color32(184,94,47,255),C2D_Color32(239,169,108,255)),ink=theme().ink;
+        struct Part { const char* text; u32 color; bool bold; };
+        const auto line=[&](float y,std::initializer_list<Part> parts)
+        {
+            float w=0; for(const auto& p:parts) w+=measureTextWidthAtScale(p.text,scale)+(p.bold?0.55f:0);
+            const float fit=scale*std::min(1.0f,306.0f/std::max(1.0f,w));
+            float x=(320-w*fit/scale)*0.5f;
+            for(const auto& p:parts)
+            {
+                if(p.bold) drawBoldText(p.text,x,y,fit,p.color,0.92f);
+                else drawText(p.text,x,y,fit,p.color,0.92f);
+                x+=measureTextWidthAtScale(p.text,fit)+(p.bold?0.55f:0);
+            }
+        };
         if(mainMenuEnglish)
         {
-            drawCenteredText("Left-handed mode moves the",160,63,scale,theme().ink);
-            const std::string a="modifiers",b=" to the R and ZR buttons.";
-            const float aw=measureTextWidthAtScale(a,scale),bw=measureTextWidthAtScale(b,scale),x=(320-aw-bw)*0.5f;
-            drawText(a.c_str(),x,81,scale,themed(C2D_Color32(184,94,47,255),C2D_Color32(239,169,108,255)));
-            drawText(b.c_str(),x+aw,81,scale,theme().ink);
-            drawCenteredText("ENTER and BACKSPACE become",160,99,scale,theme().ink);
-            drawCenteredText("L and ZL, respectively.",160,117,scale,theme().ink);
+            line(38,{{"Left-handed mode moves the",ink,false}});
+            line(60,{{"modifiers",orange,true},{" to the ",ink,false},{"R",orange,false},{" and ",ink,false},{"ZR",orange,false}});
+            line(82,{{"buttons.",ink,false}});
+            line(111,{{"ENTER and BACKSPACE become",ink,false}});
+            line(133,{{"L",ink,true},{" and ",ink,false},{"ZL",ink,true},{", respectively.",ink,false}});
         }
         else
         {
-            drawCenteredText("El modo zurdo permite mover los",160,63,scale,theme().ink);
-            const std::string a="modificadores",b=" hacia los botones R y ZR.";
-            const float aw=measureTextWidthAtScale(a,scale),bw=measureTextWidthAtScale(b,scale),x=(320-aw-bw)*0.5f;
-            drawText(a.c_str(),x,81,scale,themed(C2D_Color32(184,94,47,255),C2D_Color32(239,169,108,255)));
-            drawText(b.c_str(),x+aw,81,scale,theme().ink);
-            drawCenteredText("ENTER y RETROCEDER pasan a ser",160,99,scale,theme().ink);
-            drawCenteredText("L y ZL, respectivamente.",160,117,scale,theme().ink);
+            line(38,{{"El modo zurdo permite mover",ink,false}});
+            line(60,{{"los ",ink,false},{"modificadores",orange,true},{" hacia los",ink,false}});
+            line(82,{{"botones ",ink,false},{"R",orange,false},{" y ",ink,false},{"ZR",orange,false},{".",ink,false}});
+            line(111,{{"ENTER y RETROCEDER pasan",ink,false}});
+            line(133,{{"a ser ",ink,false},{"L",ink,true},{" y ",ink,false},{"ZL",ink,true},{", respectivamente.",ink,false}});
         }
+        const u32 edge=themed(C2D_Color32(177,175,179,255),C2D_Color32(87,88,84,255));
+        const u32 top=themed(C2D_Color32(245,243,247,255),C2D_Color32(79,79,76,255));
+        const u32 bottom=themed(C2D_Color32(213,212,219,255),C2D_Color32(54,54,52,255));
+        drawStartRoundedFace(10,163,300,39,9,edge,edge,0.70f);
         for(int i=0;i<2;++i)
         {
-            const float x=18.0f+i*147.0f;
-            drawKey({x,164,137,35},i==0?(mainMenuEnglish?"LEFT-HANDED":"ZURDO"):(mainMenuEnglish?"RIGHT-HANDED":"DIESTRO"),
-                    i==(leftHanded?0:1),0.46f);
-            if(i==handednessFocus)
+            const bool active=i==(leftHanded?0:1);
+            const float amount=active?0.35f:i==handednessFocus?0.15f:0;
+            const u32 a=blendRgb(top,COLOR_LAURA,amount),b=blendRgb(bottom,COLOR_LAURA,amount);
+            for(int row=0;row<37;++row)
             {
-                const u32 border=theme().focusBorder;
-                C2D_DrawRectSolid(x-1,163,0.95f,139,1,border);
-                C2D_DrawRectSolid(x-1,199,0.95f,139,1,border);
-                C2D_DrawRectSolid(x-1,164,0.95f,1,35,border);
-                C2D_DrawRectSolid(x+137,164,0.95f,1,35,border);
+                const float dy=std::max({0.0f,8.0f-row-0.5f,row+0.5f-29.0f});
+                const float inset=std::ceil(8.0f-std::sqrt(std::max(0.0f,64.0f-dy*dy)));
+                const float x=i?160.5f:11+inset,right=i?309-inset:159.5f;
+                C2D_DrawRectSolid(x,164+row,0.74f,right-x,1,blendRgb(a,b,row/36.0f));
             }
+            drawInterfaceBold(i==0?(mainMenuEnglish?"Left-handed":"Zurdo"):(mainMenuEnglish?"Right-handed":"Diestro"),10+i*150,164,150,37,0.68f,ink,0.92f,true);
         }
-        drawCenteredText(uiText("A: seleccionar   B: volver"),160,222,NAVIGATION_HINT_SCALE,theme().hint);
+        drawStartCloseBar(true);
     }
 
     void drawHandednessImage(bool left,float x)
@@ -8316,7 +8326,7 @@ namespace
                 C2D_DrawRectSolid(r.x+49,r.y+14,0.90f,1,r.height-28,theme().infoBorder);
                 drawInterfaceBold(manualSectionTitle(i),r.x+55,r.y+2,r.width-59,r.height-4,0.78f,theme().ink,0.92f,true);
             }
-            drawStartCloseBar();
+            drawStartCloseBar(true);
         }
         else
         {
@@ -8414,7 +8424,7 @@ namespace
             if(savePanelFocus==action)
                 C2D_DrawRectSolid(r.x+12,r.y+r.height-5,0.93f,r.width-24,2,theme().focusBorder);
         }
-        drawStartCloseBar();
+        drawStartCloseBar(true);
     }
 
     // Both document and screenshot confirmations use the same bold filename.
@@ -8936,16 +8946,16 @@ namespace
                     if(hudVisible) drawInfoBars();
                     const u8 coverAlpha=static_cast<u8>((infoFadeElapsed*255)/INFO_FADE_DURATION);
                     const u32 veil=withAlpha(theme().canvas,coverAlpha);
-                    C2D_DrawRectSolid(0,0,1.0f,400,16,veil);
-                    C2D_DrawRectSolid(0,228,1.0f,400,12,veil);
+                    C2D_DrawRectSolid(0,0,1.0f,400,20,veil);
+                    C2D_DrawRectSolid(0,224,1.0f,400,16,veil);
                 }
                 else
                 {
                     if(hudVisible) drawInfoBars();
                     const u8 coverAlpha=static_cast<u8>(255-(infoFadeElapsed*255)/INFO_FADE_DURATION);
                     const u32 veil=withAlpha(theme().canvas,coverAlpha);
-                    C2D_DrawRectSolid(0,0,1.0f,400,16,veil);
-                    C2D_DrawRectSolid(0,228,1.0f,400,12,veil);
+                    C2D_DrawRectSolid(0,0,1.0f,400,20,veil);
+                    C2D_DrawRectSolid(0,224,1.0f,400,16,veil);
                 }
             }
             else if(hudVisible)
@@ -10002,11 +10012,11 @@ void Editor_Run()
                     else if(pressed&KEY_TOUCH)
                     {
                         touchPosition t; hidTouchRead(&t);
-                        if(t.px>=284 && t.px<=310 && t.py>=13 && t.py<=42) setHandednessOpen(false);
-                        else if(t.py>=164 && t.py<=199)
+                        if(t.py>=208) setHandednessOpen(false);
+                        else if(t.py>=163 && t.py<202)
                         {
-                            if(t.px>=18 && t.px<=155) chooseHandedness(true,now);
-                            else if(t.px>=165 && t.px<=302) chooseHandedness(false,now);
+                            if(t.px>=10 && t.px<160) chooseHandedness(true,now);
+                            else if(t.px>=160 && t.px<310) chooseHandedness(false,now);
                         }
                     }
                 }
@@ -10025,7 +10035,7 @@ void Editor_Run()
                     else if(pressed&KEY_TOUCH)
                     {
                         touchPosition t; hidTouchRead(&t);
-                        if(t.px>=284 && t.px<=310 && t.py>=13 && t.py<=42) setSettingsOpen(false);
+                        if(t.py>=208) setSettingsOpen(false);
                         else
                         {
                             const int target=hitSettingsButton(t.px,t.py);
