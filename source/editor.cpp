@@ -3542,17 +3542,19 @@ namespace
         return uiText(paragraphStylePreset(index).label);
     }
 
-    constexpr float FONT_BUTTON_X=20.0f,FONT_BUTTON_Y=69.0f;
-    constexpr float FONT_BUTTON_W=280.0f,FONT_BUTTON_H=30.0f,FONT_BUTTON_STEP=34.0f;
-    constexpr float GRID_BUTTON_X=20.0f,GRID_BUTTON_W=138.0f,GRID_BUTTON_H=25.0f;
-    constexpr float GRID_BUTTON_DX=142.0f,GRID_BUTTON_DY=27.0f;
-    constexpr float DROPDOWN_CONTENT_CENTER=126.0f;
+    constexpr float FONT_BUTTON_X=12.0f,FONT_BUTTON_Y=39.0f;
+    constexpr float FONT_BUTTON_W=296.0f,FONT_BUTTON_H=36.0f,FONT_BUTTON_STEP=42.0f;
+    constexpr float GRID_BUTTON_X=9.0f,GRID_BUTTON_W=149.0f;
+    constexpr float GRID_BUTTON_DX=153.0f;
+    constexpr float DROPDOWN_CONTENT_CENTER=120.0f;
+    float gridButtonHeight(int count) { return count==LIST_STYLE_COUNT?30.0f:38.0f; }
+    float gridButtonStep(int count) { return gridButtonHeight(count)+4.0f; }
 
     float gridButtonTop(int index,int count)
     {
         const int rows=(count+1)/2;
-        const float height=GRID_BUTTON_H+(rows-1)*GRID_BUTTON_DY;
-        return DROPDOWN_CONTENT_CENTER-height*0.5f+(index/2)*GRID_BUTTON_DY;
+        const float height=gridButtonHeight(count)+(rows-1)*gridButtonStep(count);
+        return DROPDOWN_CONTENT_CENTER-height*0.5f+(index/2)*gridButtonStep(count);
     }
     void drawSelectorButton(float x,float y,float w,float h,bool active,bool focused,bool richPreferences=false)
     {
@@ -3567,39 +3569,39 @@ namespace
         C2D_DrawRectSolid(x+edge,y+edge,0.94f,w-2*edge,h-2*edge,fill);
     }
 
-    void drawFontButton(int family,float y,int activeFamily,int focusedFamily,bool richPreferences=false)
+    void drawFontNameInRect(int family,float x,float y,float width,float height,float scale,u32 ink,float depth)
     {
-        const bool active=activeFamily==family;
-        const bool focused=focusedFamily==family;
-        drawSelectorButton(FONT_BUTTON_X,y,FONT_BUTTON_W,FONT_BUTTON_H,active,focused,richPreferences);
-        TextStyle style; style.family=family; style.color=active?COLOR_BLANCO:theme().ink;
+        TextStyle style; style.family=family; style.color=ink;
         const std::string name=FONT_NAMES[family];
-        float scale=0.83f,width=0.0f;
+        float textWidth=0.0f;
         for(std::size_t p=0;p<name.size();p=nextUTF8(name,p))
         {
-            float w=0; measureDocumentGlyph(style,name.substr(p,nextUTF8(name,p)-p),scale,&w,nullptr); width+=w;
+            float w=0; measureDocumentGlyph(style,name.substr(p,nextUTF8(name,p)-p),scale,&w,nullptr); textWidth+=w;
         }
         const auto metrics=documentGlyphMetrics(style,"M",scale);
-        const float fit=std::min({1.0f,(FONT_BUTTON_W-14)/std::max(1.0f,width),
-                                 (FONT_BUTTON_H-5)/std::max(1.0f,metrics.ascent+metrics.descent)});
-        scale*=fit; width*=fit;
-        const float baseline=y+(FONT_BUTTON_H-(metrics.ascent+metrics.descent)*fit)*0.5f+metrics.ascent*fit;
-        float x=FONT_BUTTON_X+(FONT_BUTTON_W-width)*0.5f;
+        const float fit=std::min({1.0f,(width-14)/std::max(1.0f,textWidth),
+                                 (height-5)/std::max(1.0f,metrics.ascent+metrics.descent)});
+        scale*=fit; textWidth*=fit;
+        const float baseline=y+(height-(metrics.ascent+metrics.descent)*fit)*0.5f+metrics.ascent*fit;
+        float pos=x+(width-textWidth)*0.5f;
         for(std::size_t p=0;p<name.size();p=nextUTF8(name,p))
         {
             const auto ch=name.substr(p,nextUTF8(name,p)-p);
             float w=0; measureDocumentGlyph(style,ch,scale,&w,nullptr);
-            drawDocumentGlyph(style,ch,x,baseline,scale,0.96f); x+=w;
+            drawDocumentGlyph(style,ch,pos,baseline,scale,depth); pos+=w;
         }
+    }
+    void drawFontButton(int family,float y,int activeFamily,int focusedFamily)
+    {
+        const bool active=activeFamily==family;
+        drawSelectorButton(FONT_BUTTON_X,y,FONT_BUTTON_W,FONT_BUTTON_H,active,focusedFamily==family);
+        drawFontNameInRect(family,FONT_BUTTON_X,y,FONT_BUTTON_W,FONT_BUTTON_H,0.94f,active?COLOR_BLANCO:theme().ink,0.96f);
     }
 
     void drawFormatDropdown(int visibleDropdown)
     {
         if(!visibleDropdown) return;
         // Show the chosen selector in place of the main tiles and palettes.
-        const char* title=visibleDropdown==4?(plainTextMode?(mainMenuEnglish?"Size (reading)":"Tamaño (lectura)"):(mainMenuEnglish?"Text size":"Tamaño de texto")):
-            visibleDropdown==1?(mainMenuEnglish?"Lists":"Listas"):visibleDropdown==2?(plainTextMode?(mainMenuEnglish?"Font (reading)":"Fuente (lectura)"):(mainMenuEnglish?"Font":"Fuente")):(mainMenuEnglish?"Style":"Estilo");
-        drawInterfaceBold(title,8,32,304,15,0.52f,theme().ink,0.92f,true);
         if(visibleDropdown==4)
         {
             const float size=hasSelection?getCursorStyle().size:typingFontSize;
@@ -3625,25 +3627,26 @@ namespace
             const int count=lists?LIST_STYLE_COUNT:PARAGRAPH_STYLE_COUNT;
             const int current=lists?(plainTextMode?displayedPlainListStyle():listStyleOf(getParagraphListId(cursorPosition))):getParagraphTextStyle(cursorPosition);
             const int focus=lists?listMenuSelection:styleMenuSelection;
+            const float buttonHeight=gridButtonHeight(count);
             for(int i=0;i<count;++i)
             {
                 const float x=GRID_BUTTON_X+(i%2)*GRID_BUTTON_DX,y=gridButtonTop(i,count);
                 const bool active=i==current;
-                drawSelectorButton(x,y,GRID_BUTTON_W,GRID_BUTTON_H,active,i==focus);
+                drawSelectorButton(x,y,GRID_BUTTON_W,buttonHeight,active,i==focus);
                 const char* label=lists?listOptionLabel(i):styleOptionLabel(i);
                 const u32 color=active?COLOR_BLANCO:theme().ink;
                 if(lists)
-                    drawCenteredTextInRect(label,x,y,GRID_BUTTON_W,GRID_BUTTON_H,0.47f,color,0.96f);
+                    drawCenteredTextInRect(label,x,y,GRID_BUTTON_W,buttonHeight,0.57f,color,0.96f);
                 else
                 {
                     const auto& preset=paragraphStylePreset(i);
-                    const float base=std::min(0.58f,0.42f+preset.size*0.006f);
+                    const float base=0.27f+preset.size*0.024f;
                     const float fit=std::min({1.0f,(GRID_BUTTON_W-12)/std::max(1.0f,measureTextWidthAtScale(label,base)),
-                        (GRID_BUTTON_H-5)/std::max(1.0f,measureTextHeightAtScale(label,base))});
+                        (buttonHeight-5)/std::max(1.0f,measureTextHeightAtScale(label,base))});
                     const float scale=base*fit;
                     const float width=measureTextWidthAtScale(label,scale);
                     const float height=measureTextHeightAtScale(label,scale);
-                    const float tx=x+(GRID_BUTTON_W-width)*0.5f,ty=y+(GRID_BUTTON_H-height)*0.5f;
+                    const float tx=x+(GRID_BUTTON_W-width)*0.5f,ty=y+(buttonHeight-height)*0.5f;
                     if(preset.italic) drawItalicText(label,tx,ty,scale,color,0.96f);
                     else drawText(label,tx,ty,scale,color,0.96f);
                     if(preset.bold) drawText(label,tx+0.4f,ty,scale,color,0.97f);
@@ -3818,7 +3821,7 @@ namespace
             for(int i=0;i<count;++i)
             {
                 const float left=GRID_BUTTON_X+(i%2)*GRID_BUTTON_DX,top=gridButtonTop(i,count);
-                if(x>=left && x<=left+GRID_BUTTON_W && y>=top && y<=top+GRID_BUTTON_H)
+                if(x>=left && x<=left+GRID_BUTTON_W && y>=top && y<=top+gridButtonHeight(count))
                     return (formatDropdown==1?250:260)+i;
             }
             return -1;
@@ -7657,7 +7660,8 @@ namespace
             const auto r=preferencesButtonRect(i);
             drawInterfaceBold(labels[i],r.x,r.y-25,r.width,22,0.69f,theme().ink,0.80f,false);
             drawStartTile(r,preferencesFocus==i);
-            drawInterfaceBold(values[i],r.x+32,r.y+1,r.width-64,r.height-2,0.73f,theme().ink,0.92f,true);
+            if(i==0) drawFontNameInRect(defaultFontFamily,r.x+32,r.y+1,r.width-64,r.height-2,1.00f,theme().ink,0.96f);
+            else drawInterfaceBold(values[i],r.x+32,r.y+1,r.width-64,r.height-2,0.78f,theme().ink,0.92f,true);
             const float cy=r.y+r.height*0.5f;
             // Citro2D's supported solid rectangle primitive: rasterized arrowheads.
             const u32 ink=theme().ink;
@@ -7670,14 +7674,35 @@ namespace
         }
         drawStartCloseBar(true);
     }
+    constexpr int PREF_FONT_X=32,PREF_FONT_Y=49,PREF_FONT_W=256,PREF_FONT_H=33,PREF_FONT_STEP=36;
     void drawPreferencesFontMenu()
     {
-        drawFullScreenPanel();
-        drawMenuBanner(uiText("FUENTE"),RIGHT_BANNER_Y,RIGHT_BANNER_H,RIGHT_BANNER_SCALE);
-        drawBannerCloseButton(RIGHT_BANNER_Y,RIGHT_BANNER_H);
-        for(int i=FONT_LIBERATION;i<FONT_COUNT;++i)
-            drawFontButton(i,FONT_BUTTON_Y+(i-FONT_LIBERATION)*FONT_BUTTON_STEP,defaultFontFamily,preferencesFontFocus,true);
-        drawCenteredText(uiText("A: seleccionar   B: volver"),160,222,NAVIGATION_HINT_SCALE,theme().hint);
+        const u32 edge=themed(C2D_Color32(177,175,179,255),C2D_Color32(87,88,84,255));
+        const u32 top=themed(C2D_Color32(250,248,250,255),C2D_Color32(65,65,63,255));
+        const u32 bottom=themed(C2D_Color32(231,229,234,255),C2D_Color32(48,48,47,255));
+        const u32 ink=theme().ink;
+        drawStartRoundedFace(22,20,276,204,15,C2D_Color32(35,35,35,90),C2D_Color32(35,35,35,90),0.951f);
+        drawStartRoundedFace(22,18,276,204,15,edge,edge,0.960f);
+        drawStartRoundedFace(23,19,274,202,14,top,bottom,0.970f);
+        drawInterfaceBold(mainMenuEnglish?"Default font":"Fuente predeterminada",28,22,264,25,0.72f,ink,0.985f,true);
+        for(int family=FONT_LIBERATION;family<FONT_COUNT;++family)
+        {
+            const float y=PREF_FONT_Y+(family-FONT_LIBERATION)*PREF_FONT_STEP;
+            const bool focused=preferencesFontFocus==family;
+            const u32 face=focused?actionFocusFace():theme().key;
+            drawStartRoundedFace(PREF_FONT_X,y,PREF_FONT_W,PREF_FONT_H,5,focused?theme().focusBorder:edge,edge,0.976f);
+            drawStartRoundedFace(PREF_FONT_X+1,y+1,PREF_FONT_W-2,PREF_FONT_H-2,4,face,blendRgb(face,bottom,0.25f),0.978f);
+            drawFontNameInRect(family,PREF_FONT_X,y,PREF_FONT_W,PREF_FONT_H,0.87f,ink,0.986f);
+        }
+        // The return control is integrated with the window's lower rounded edge.
+        C2D_DrawRectSolid(23,195,0.980f,274,1,edge);
+        drawInterfaceBold(mainMenuEnglish?"Back":"Volver",144,196,90,25,0.64f,ink,0.985f,false);
+        for(int n=0;n<24;++n)
+        {
+            const float a=n*0.2617994f,b=(n+1)*0.2617994f;
+            C2D_DrawLine(132+8*std::cos(a),208+8*std::sin(a),ink,132+8*std::cos(b),208+8*std::sin(b),ink,1,0.986f);
+        }
+        drawInterfaceBold("B",124,200,16,16,0.39f,ink,0.987f,true);
     }
     void setPreferencesOpen(bool open)
     {
@@ -8436,13 +8461,13 @@ namespace
         C2D_DrawRectSolid(0,0,0.20f,320,240,theme().paper);
         drawStartRoundedFace(3,0,314,29,6,C2D_Color32(140,156,111,255),C2D_Color32(54,72,35,255),0.24f);
         drawStartRoundedFace(4,1,312,27,5,COLOR_LAURA,COLOR_LAURA,0.26f);
-        drawInterfaceBold(saveAsTitle?(mainMenuEnglish?"Save As":"Guardar Como"):(mainMenuEnglish?"Save":"Guardar"),8,0,304,29,0.82f,COLOR_PAPEL,0.92f,true);
-        drawInterfaceBold(mainMenuEnglish?"File name":"Nombre del archivo",8,34,304,29,0.72f,theme().ink,0.92f,false);
+        drawInterfaceBold(saveAsTitle?(mainMenuEnglish?"Save As":"Guardar Como"):(mainMenuEnglish?"Save":"Guardar"),8,0,304,29,0.90f,COLOR_PAPEL,0.92f,true);
+        drawInterfaceBold(mainMenuEnglish?"File name":"Nombre del archivo",8,34,304,29,0.82f,theme().ink,0.92f,false);
         const u32 border=savePanelFocus==0?theme().focusBorder:theme().infoBorder;
         drawStartRoundedFace(SAVE_FIELD_X,SAVE_FIELD_Y,SAVE_FIELD_W,SAVE_FIELD_H,5,border,border,0.70f);
         drawStartRoundedFace(SAVE_FIELD_X+1,SAVE_FIELD_Y+1,SAVE_FIELD_W-2,SAVE_FIELD_H-2,4,theme().field,theme().field,0.74f);
         const std::string field=saveStem.empty()?(mainMenuEnglish?"Tap to enter file name":"Toca para escribir el nombre"):saveStem;
-        const float fieldScale=0.69f*std::min(1.0f,286.0f/std::max(1.0f,measureTextWidthAtScale(field,0.69f)));
+        const float fieldScale=0.78f*std::min(1.0f,286.0f/std::max(1.0f,measureTextWidthAtScale(field,0.78f)));
         drawLeftCenteredTextInRect(field.c_str(),SAVE_FIELD_X,SAVE_FIELD_Y,SAVE_FIELD_W,SAVE_FIELD_H,fieldScale,saveStem.empty()?theme().hint:theme().ink,8,0.92f);
         for(int action:{1,2,4})
         {
@@ -8453,16 +8478,16 @@ namespace
             {
                 drawStartMenuIcon(2,r.x+7,r.y+(r.height-24)*0.5f,themed(COLOR_LAURA,theme().hint));
                 C2D_DrawRectSolid(r.x+37,r.y+14,0.90f,1,r.height-28,theme().infoBorder);
-                drawInterfaceBold(mainMenuEnglish?"Save":"Guardar",r.x+42,r.y,r.width-46,r.height,0.65f,theme().ink,0.92f,true);
+                drawInterfaceBold(mainMenuEnglish?"Save":"Guardar",r.x+42,r.y,r.width-46,r.height,0.76f,theme().ink,0.92f,true);
             }
             else if(action==1)
             {
                 TextStyle st; st.family=FONT_LIBERATION; st.bold=true; st.italic=true;
                 C2D_Text t; C2D_TextFontParse(&t,getDocumentFont(st),textBuffer,"RTF"); C2D_TextOptimize(&t);
-                float tw=0,th=0; C2D_TextGetDimensions(&t,0.90f,0.90f,&tw,&th);
-                C2D_DrawText(&t,C2D_WithColor,r.x+(r.width-tw)*0.5f,r.y+(r.height-th)*0.5f,0.92f,0.90f,0.90f,theme().ink);
+                float tw=0,th=0; C2D_TextGetDimensions(&t,1.00f,1.00f,&tw,&th);
+                C2D_DrawText(&t,C2D_WithColor,r.x+(r.width-tw)*0.5f,r.y+(r.height-th)*0.5f,0.92f,1.00f,1.00f,theme().ink);
             }
-            else drawCenteredTextInRect("TXT",r.x,r.y,r.width,r.height,0.90f,theme().ink,0.92f);
+            else drawCenteredTextInRect("TXT",r.x,r.y,r.width,r.height,1.00f,theme().ink,0.92f);
             if(savePanelFocus==action && !selected)
                 C2D_DrawRectSolid(r.x+12,r.y+r.height-5,0.93f,r.width-24,2,theme().ink);
         }
@@ -8595,7 +8620,7 @@ namespace
             }
         }
         drawAboutCentered("Laura v1.0",200.0f,118.0f,1.02f);
-        drawAboutCentered(mainMenuEnglish?"Minimalist word processor for the Nintendo 3DS.":"Procesador de texto minimalista para Nintendo 3DS",200.0f,177.0f,0.58f);
+        drawAboutCentered(mainMenuEnglish?"Word processor for Nintendo 3DS.":"Procesador de textos para Nintendo 3DS",200.0f,177.0f,0.58f);
     }
 
     void drawAboutPanel(int page,int focus)
@@ -8870,10 +8895,15 @@ namespace
             const int childLeft=std::min(handednessLeft,preferencesLeft);
             if(childLeft>settingsLeft)
             { clipBottomRegion(settingsLeft,0,childLeft,240); drawSlidingPanel(drawSettingsMenu,settingsLeft,0); }
-            if(childLeft<preferencesFontLeft)
-            { clipBottomRegion(childLeft,0,preferencesFontLeft,240); drawSlidingPanel(preferencesLeft<handednessLeft?drawPreferencesMenu:drawHandednessMenu,childLeft,0); }
+            if(childLeft<320)
+            { clipBottomRegion(childLeft,0,320,240); drawSlidingPanel(preferencesLeft<handednessLeft?drawPreferencesMenu:drawHandednessMenu,childLeft,0); }
             if(preferencesFontLeft<320)
-            { clipBottomRegion(preferencesFontLeft,0,320,240); drawSlidingPanel(drawPreferencesFontMenu,preferencesFontLeft,0); }
+            {
+                clearBottomClip();
+                const u8 shade=static_cast<u8>(70.0f*preferencesFontSlide.value(now));
+                C2D_DrawRectSolid(0,0,0.95f,320,240,C2D_Color32(0,0,0,shade));
+                drawSlidingPanel(drawPreferencesFontMenu,preferencesFontLeft,0);
+            }
             clearBottomClip(); return;
         }
         if(saveLeft<320)
@@ -9057,10 +9087,27 @@ namespace
             const float bannerProgress=std::max(searchProgress,formatProgress);
             if(bannerProgress>0.0f)
             {
-                const float y=240.0f-29.0f*bannerProgress;
-                C2D_DrawRectSolid(0,y,1.0f,400,29,COLOR_LAURA);
-                drawInterfaceBold(searchProgress>=formatProgress?(mainMenuEnglish?"Search and Replace":"Buscar y reemplazar"):(mainMenuEnglish?"FORMAT":"FORMATO"),
-                    6,y,388,29,0.80f,COLOR_BLANCO,1.0f,true);
+                const bool searching=searchProgress>=formatProgress;
+                const int sub=displayedDropdown(manualNow);
+                const char* title=searching?(mainMenuEnglish?"Search and Replace":"Buscar y reemplazar"):
+                    sub==1?(mainMenuEnglish?"FORMAT - LISTS":"FORMATO - LISTAS"):
+                    sub==2?(mainMenuEnglish?"FORMAT - FONTS":"FORMATO - FUENTES"):
+                    sub==3?(mainMenuEnglish?"FORMAT - STYLE":"FORMATO - ESTILO"):
+                    sub==4?(mainMenuEnglish?"FORMAT - TEXT SIZE":"FORMATO - TAMAÑO DE TEXTO"):
+                    (mainMenuEnglish?"FORMAT":"FORMATO");
+                float progress=bannerProgress;
+                if(!searching && dropdownFading(manualNow))
+                {
+                    const float t=std::min(1.0f,static_cast<float>(manualNow-dropdownFadeStart)/DROPDOWN_FADE_MS);
+                    progress*=std::fabs(2.0f*t-1.0f);
+                }
+                const float y=240.0f-32.0f*progress;
+                if(progress>0.0f)
+                {
+                    drawStartRoundedFace(0,y,400,52,18,C2D_Color32(140,156,111,255),C2D_Color32(54,72,35,255),0.999f);
+                    drawStartRoundedFace(2,y+2,396,50,16,COLOR_LAURA,COLOR_LAURA,1.0f);
+                    drawInterfaceBold(title,8,y+1,384,30,0.80f,COLOR_BLANCO,1.0f,true);
+                }
             }
         }
         if(browserTopLeft<400)
@@ -10073,12 +10120,12 @@ void Editor_Run()
                     else if(pressed&KEY_TOUCH)
                     {
                         touchPosition t; hidTouchRead(&t);
-                        if(t.px>=284 && t.px<=310 && t.py>=13 && t.py<=42) setPreferencesFontOpen(false);
-                        else if(t.px>=FONT_BUTTON_X && t.px<FONT_BUTTON_X+FONT_BUTTON_W)
+                        if(t.px>=22 && t.px<298 && t.py>=195 && t.py<222) setPreferencesFontOpen(false);
+                        else if(t.px>=PREF_FONT_X && t.px<PREF_FONT_X+PREF_FONT_W)
                             for(int i=FONT_LIBERATION;i<FONT_COUNT;++i)
                             {
-                                const float y=FONT_BUTTON_Y+(i-FONT_LIBERATION)*FONT_BUTTON_STEP;
-                                if(t.py>=y && t.py<y+FONT_BUTTON_H)
+                                const float y=PREF_FONT_Y+(i-FONT_LIBERATION)*PREF_FONT_STEP;
+                                if(t.py>=y && t.py<y+PREF_FONT_H)
                                 {
                                     if(preferencesFontFocus==i && preferencesFontTouchArmed==i) confirmPreferencesFont();
                                     else { preferencesFontFocus=i; preferencesFontTouchArmed=i; }
