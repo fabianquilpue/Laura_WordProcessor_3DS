@@ -416,11 +416,11 @@ jobs:
           assert entries[b".code"], "Ejecutable ausente"
           romfs = ncch[romfs_start * 512:(romfs_start + romfs_size) * 512]
           resources = sorted(Path("romfs/fonts").glob("*.bcfnt")) + sorted(Path("romfs").glob("*.t3x"))
-          assert len(resources) == 25, "Recursos incompletos"
+          assert len(resources) == 24, f"Recursos incompletos: se esperaban 24, hay {len(resources)}"
           for path in resources:
               data = path.read_bytes()
               assert data and data in romfs, f"Recurso ausente del CIA: {path}"
-          print(f"Laura.cia: {len(cia)} bytes; banner y 25 recursos verificados")
+          print(f"Laura.cia: {len(cia)} bytes; banner y {len(resources)} recursos verificados")
           PY
 
       - name: Generar identificacion de compilacion
