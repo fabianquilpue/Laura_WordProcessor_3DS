@@ -3238,28 +3238,22 @@ namespace
     }
     void drawRaisedButton(float x,float y,float width,float height,
                           const char* label,u32 faceColor,u32 textColor,
-                          float scale,float depth=0.70f,bool confirmation=false,bool legacy=false)
+                          float scale,float depth=0.70f)
     {
-        const bool red=(faceColor&0xffu)>((faceColor>>8)&0xffu);
-        const u32 edge=confirmation?(red?C2D_Color32(102,57,57,255):C2D_Color32(42,58,27,255)):
-            themed(C2D_Color32(58,68,58,255),C2D_Color32(23,25,22,255));
-        const u32 lower=confirmation?(red?C2D_Color32(135,59,59,255):C2D_Color32(54,72,35,255)):
-            themed(C2D_Color32(75,83,72,255),C2D_Color32(38,40,36,255));
-        // Same integrated bevel as Cancel/Save, with color-matched edges.
-        // Give confirmation layers sufficient separation while remaining above their modal.
-        const float layer=confirmation?(depth>0.999f?0.00009f:0.004f):
-            (depth>0.99f?0.00003f:0.01f);
+        const u32 edge=themed(C2D_Color32(58,68,58,255),C2D_Color32(23,25,22,255));
+        const u32 lower=themed(C2D_Color32(75,83,72,255),C2D_Color32(38,40,36,255));
+        // Integrated bevel.
+        const float layer=depth>0.99f?0.00003f:0.01f;
         C2D_DrawRectSolid(x,y,depth-2.0f*layer,width,height,edge);
         C2D_DrawRectSolid(x+1.0f,y+1.0f,depth-layer,width-2.0f,height-2.0f,faceColor);
         C2D_DrawRectSolid(x+2.0f,y+2.0f,depth,width-4.0f,1.5f,
-                          C2D_Color32(255,255,255,darkVisual()&&!confirmation?45:125));
+                          C2D_Color32(255,255,255,darkVisual()?45:125));
         C2D_DrawRectSolid(x+1.0f,y+3.0f,depth,width-2.0f,1.0f,
-                          C2D_Color32(255,255,255,darkVisual()&&!confirmation?20:65));
+                          C2D_Color32(255,255,255,darkVisual()?20:65));
         C2D_DrawRectSolid(x+1.0f,y+height-2.0f,depth,width-2.0f,1.0f,lower);
         C2D_DrawRectSolid(x+width-2.0f,y+2.0f,depth,1.0f,height-4.0f,lower);
         const float z=std::min(0.9999f,depth+layer);
-        if(legacy) drawCenteredTextInRect(label,x+1.0f,y+1.0f,width-2.0f,height-2.0f,scale,textColor,z);
-        else drawInterfaceBold(label,x+4,y+1,width-8,height-2,scale,textColor,z,true);
+        drawInterfaceBold(label,x+4,y+1,width-8,height-2,scale,textColor,z,true);
     }
 
     u32 actionFocusFace()
@@ -3271,10 +3265,10 @@ namespace
 
     // Shared document-action style: integrated bevel, no projected shadow.
     void drawActionButton(float x,float y,float w,float h,const char* label,
-                          bool focused,bool enabled=true,float depth=0.74f,bool legacy=false,float labelScale=0.40f)
+                          bool focused,bool enabled=true,float depth=0.74f,float labelScale=0.40f)
     {
         const u32 face=enabled && focused?actionFocusFace():theme().key;
-        drawRaisedButton(x,y,w,h,label,face,enabled?theme().ink:theme().secondary,labelScale,depth,false,legacy);
+        drawRaisedButton(x,y,w,h,label,face,enabled?theme().ink:theme().secondary,labelScale,depth);
         if(enabled && focused)
         {
             const u32 border=theme().focusBorder;
