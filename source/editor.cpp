@@ -6424,7 +6424,6 @@ namespace
         savePanelFocus=action;
         if(action==0) editSaveStem();
         else if(action==1 || action==2) saveAsText=action==2;
-        else if(action==3) cancelSavePanel();
         else if(action==4) requestSaveConfirmation();
     }
 
@@ -7632,8 +7631,8 @@ namespace
                 const float left=preferencesControlFocus<0?r.x+3:r.x+r.width-35;
                 drawStartTile({left,r.y+3,32,r.height-6},true);
             }
-            if(i==0) drawFontNameInRect(defaultFontFamily,r.x+32,r.y+1,r.width-64,r.height-2,1.00f,theme().ink,0.96f);
-            else drawInterfaceBold(values[i],r.x+32,r.y+1,r.width-64,r.height-2,0.78f,theme().ink,0.92f,true);
+            if(i==0) drawFontNameInRect(defaultFontFamily,r.x+32,r.y+1,r.width-64,r.height-2,0.85f,theme().ink,0.96f);
+            else drawInterfaceBold(values[i],r.x+32,r.y+1,r.width-64,r.height-2,1.05f,theme().ink,0.92f,true);
             const float cy=r.y+r.height*0.5f;
             // Citro2D's supported solid rectangle primitive: rasterized arrowheads.
             const u32 ink=theme().ink;
@@ -7722,6 +7721,28 @@ namespace
         else setPreferencesSizeOpen(true);
     }
 
+    // Common 300x39 segmented selector, with separate selected and focused states.
+    void drawTwoOptionSelector(float y,int selected,int focus)
+    {
+        const u32 edge=themed(C2D_Color32(177,175,179,255),C2D_Color32(87,88,84,255));
+        const u32 top=themed(C2D_Color32(245,243,247,255),C2D_Color32(79,79,76,255));
+        const u32 bottom=themed(C2D_Color32(213,212,219,255),C2D_Color32(54,54,52,255));
+        drawStartRoundedFace(10,y,300,39,9,edge,edge,0.70f);
+        const float pulse=0.5f+0.5f*std::sin(static_cast<float>(osGetTime()%1200)*6.2831853f/1200.0f);
+        for(int i=0;i<2;++i)
+        {
+            const float amount=i==focus?0.26f+0.28f*pulse:i==selected?0.20f:0.0f;
+            const u32 a=blendRgb(top,COLOR_LAURA,amount),b=blendRgb(bottom,COLOR_LAURA,amount);
+            for(int row=0;row<37;++row)
+            {
+                const float dy=std::max({0.0f,8.0f-row-0.5f,row+0.5f-29.0f});
+                const float inset=std::ceil(8.0f-std::sqrt(std::max(0.0f,64.0f-dy*dy)));
+                const float x=i?160.5f:11+inset,right=i?309-inset:159.5f;
+                C2D_DrawRectSolid(x,y+1+row,0.74f,right-x,1,blendRgb(a,b,row/36.0f));
+            }
+        }
+    }
+
     void drawHandednessMenu()
     {
         C2D_DrawRectSolid(0,0,0.20f,320,240,theme().paper);
@@ -7759,25 +7780,9 @@ namespace
             line(111,{{"ENTER y RETROCEDER pasan",ink,false}});
             line(133,{{"a ser ",ink,false},{"L",ink,true},{" y ",ink,false},{"ZL",ink,true},{", respectivamente.",ink,false}});
         }
-        const u32 edge=themed(C2D_Color32(177,175,179,255),C2D_Color32(87,88,84,255));
-        const u32 top=themed(C2D_Color32(245,243,247,255),C2D_Color32(79,79,76,255));
-        const u32 bottom=themed(C2D_Color32(213,212,219,255),C2D_Color32(54,54,52,255));
-        drawStartRoundedFace(10,163,300,39,9,edge,edge,0.70f);
+        drawTwoOptionSelector(163,leftHanded?0:1,handednessFocus);
         for(int i=0;i<2;++i)
-        {
-            const bool active=i==(leftHanded?0:1);
-            const float pulse=0.5f+0.5f*std::sin(static_cast<float>(osGetTime()%1200)*6.2831853f/1200.0f);
-            const float amount=i==handednessFocus?0.26f+0.28f*pulse:active?0.20f:0.0f;
-            const u32 a=blendRgb(top,COLOR_LAURA,amount),b=blendRgb(bottom,COLOR_LAURA,amount);
-            for(int row=0;row<37;++row)
-            {
-                const float dy=std::max({0.0f,8.0f-row-0.5f,row+0.5f-29.0f});
-                const float inset=std::ceil(8.0f-std::sqrt(std::max(0.0f,64.0f-dy*dy)));
-                const float x=i?160.5f:11+inset,right=i?309-inset:159.5f;
-                C2D_DrawRectSolid(x,164+row,0.74f,right-x,1,blendRgb(a,b,row/36.0f));
-            }
             drawInterfaceBold(i==0?(mainMenuEnglish?"Left-handed":"Zurdo"):(mainMenuEnglish?"Right-handed":"Diestro"),10+i*150,164,150,37,0.68f,ink,0.92f,true);
-        }
         drawStartCloseBar(true);
     }
 
@@ -8426,12 +8431,13 @@ namespace
             [](){drawManualPanel(manualSection,manualPage,manualPageActionSelection);});
     }
 
-    constexpr float SAVE_FIELD_X=8,SAVE_FIELD_Y=66,SAVE_FIELD_W=304,SAVE_FIELD_H=47;
+    constexpr float SAVE_FIELD_X=10,SAVE_FIELD_Y=58,SAVE_FIELD_W=300,SAVE_FIELD_H=34;
+    constexpr float SAVE_FORMAT_Y=105;
     KeyRect saveFormatRect(int action)
     {
-        if(action==1) return {4,125,87,76};
-        if(action==2) return {94,125,87,76};
-        return {184,125,132,76};
+        if(action==1) return {10,SAVE_FORMAT_Y,150,39};
+        if(action==2) return {160,SAVE_FORMAT_Y,150,39};
+        return {10,157,300,43};
     }
     void drawSavePanel()
     {
@@ -8439,42 +8445,26 @@ namespace
         drawStartRoundedFace(3,0,314,29,6,C2D_Color32(140,156,111,255),C2D_Color32(54,72,35,255),0.24f);
         drawStartRoundedFace(4,1,312,27,5,COLOR_LAURA,COLOR_LAURA,0.26f);
         drawInterfaceBold(saveAsTitle?(mainMenuEnglish?"Save As":"Guardar Como"):(mainMenuEnglish?"Save":"Guardar"),8,0,304,29,0.90f,COLOR_PAPEL,0.92f,true);
-        drawInterfaceBold(mainMenuEnglish?"File name":"Nombre del archivo",8,34,304,29,0.82f,theme().ink,0.92f,false);
+        drawInterfaceBold(mainMenuEnglish?"File name":"Nombre del archivo",10,34,300,21,0.65f,theme().ink,0.92f,false);
         drawFocusableTextField(SAVE_FIELD_X,SAVE_FIELD_Y,SAVE_FIELD_W,SAVE_FIELD_H,savePanelFocus==0);
         const std::string field=saveStem.empty()?(mainMenuEnglish?"Tap to enter file name":"Toca para escribir el nombre"):saveStem;
-        const float fieldScale=0.78f*std::min(1.0f,286.0f/std::max(1.0f,measureTextWidthAtScale(field,0.78f)));
+        const float fieldScale=0.62f*std::min(1.0f,284.0f/std::max(1.0f,measureTextWidthAtScale(field,0.62f)));
         drawLeftCenteredTextInRect(field.c_str(),SAVE_FIELD_X,SAVE_FIELD_Y,SAVE_FIELD_W,SAVE_FIELD_H,fieldScale,saveStem.empty()?theme().hint:theme().ink,8,0.92f);
-        for(int action:{1,2,4})
-        {
-            const auto r=saveFormatRect(action);
-            const bool selected=action==1?!saveAsText:action==2?saveAsText:false;
-            const bool focused=savePanelFocus==action;
-            drawStartTile(r,focused);
-            if(selected)
-            {
-                const u32 rim=focused?theme().focusBorder:theme().keyEdge;
-                drawStartRoundedFace(r.x+1,r.y+1,r.width-2,r.height-2,5,rim,rim,0.76f);
-                drawStartRoundedFace(r.x+3,r.y+3,r.width-6,r.height-6,4,
-                    C2D_Color32(49,65,32,255),COLOR_LAURA,0.78f);
-                const u32 face=focused?blendRgb(COLOR_LAURA,actionFocusFace(),0.28f):COLOR_LAURA;
-                drawStartRoundedFace(r.x+3,r.y+5,r.width-6,r.height-8,3,face,face,0.80f);
-            }
-            const u32 labelInk=selected?COLOR_BLANCO:theme().ink;
-            if(action==4)
-            {
-                drawStartMenuIcon(2,r.x+7,r.y+(r.height-24)*0.5f,themed(COLOR_LAURA,theme().hint));
-                C2D_DrawRectSolid(r.x+37,r.y+14,0.90f,1,r.height-28,theme().infoBorder);
-                drawInterfaceBold(mainMenuEnglish?"Save":"Guardar",r.x+42,r.y,r.width-46,r.height,0.76f,theme().ink,0.92f,true);
-            }
-            else if(action==1)
-            {
-                TextStyle st; st.family=FONT_LIBERATION; st.bold=true; st.italic=true;
-                C2D_Text t; C2D_TextFontParse(&t,getDocumentFont(st),textBuffer,"RTF"); C2D_TextOptimize(&t);
-                float tw=0,th=0; C2D_TextGetDimensions(&t,1.00f,1.00f,&tw,&th);
-                C2D_DrawText(&t,C2D_WithColor,r.x+(r.width-tw)*0.5f,r.y+(r.height-th)*0.5f,0.92f,1.00f,1.00f,labelInk);
-            }
-            else drawCenteredTextInRect("TXT",r.x,r.y,r.width,r.height,1.00f,labelInk,0.92f);
-        }
+
+        drawTwoOptionSelector(SAVE_FORMAT_Y,saveAsText?1:0,savePanelFocus==1||savePanelFocus==2?savePanelFocus-1:-1);
+        const u32 ink=theme().ink;
+        TextStyle st; st.family=FONT_LIBERATION; st.bold=true; st.italic=true;
+        C2D_Text rtf; C2D_TextFontParse(&rtf,getDocumentFont(st),textBuffer,"RTF"); C2D_TextOptimize(&rtf);
+        constexpr float formatScale=0.82f;
+        float tw=0,th=0; C2D_TextGetDimensions(&rtf,formatScale,formatScale,&tw,&th);
+        C2D_DrawText(&rtf,C2D_WithColor,85-tw*0.5f,SAVE_FORMAT_Y+(39-th)*0.5f,0.92f,formatScale,formatScale,ink);
+        drawInterfaceBold("TXT",160,SAVE_FORMAT_Y+1,150,37,formatScale,ink,0.92f,true);
+
+        const auto r=saveFormatRect(4);
+        drawStartTile(r,savePanelFocus==4);
+        drawStartMenuIcon(2,r.x+64,r.y+(r.height-24)*0.5f,themed(COLOR_LAURA,theme().hint));
+        C2D_DrawRectSolid(r.x+110,r.y+8,0.90f,1,r.height-16,theme().infoBorder);
+        drawInterfaceBold(mainMenuEnglish?"Save":"Guardar",r.x+116,r.y+1,r.width-122,r.height-2,0.87f,ink,0.92f,true);
         drawStartCloseBar(true);
     }
 
@@ -10566,10 +10556,14 @@ void Editor_Run()
             {
                 if(pressed&KEY_B) cancelSavePanel();
                 else if(pressed&KEY_A) activateSavePanel(savePanelFocus);
-                else if(pressed&KEY_UP) savePanelFocus=savePanelFocus==3?(saveAsText?2:1):0;
-                else if(pressed&KEY_DOWN) savePanelFocus=savePanelFocus==0?(saveAsText?2:1):3;
-                else if(pressed&KEY_LEFT) { if(savePanelFocus==4) savePanelFocus=2; else if(savePanelFocus==2) savePanelFocus=1; }
-                else if(pressed&KEY_RIGHT) { if(savePanelFocus==1) savePanelFocus=2; else if(savePanelFocus==2) savePanelFocus=4; }
+                else if(pressed&KEY_UP) savePanelFocus=savePanelFocus==4?(saveAsText?2:1):0;
+                else if(pressed&KEY_DOWN)
+                {
+                    if(savePanelFocus==0) savePanelFocus=saveAsText?2:1;
+                    else if(savePanelFocus==1 || savePanelFocus==2) savePanelFocus=4;
+                }
+                else if(pressed&KEY_LEFT) { if(savePanelFocus==2) savePanelFocus=1; }
+                else if(pressed&KEY_RIGHT) { if(savePanelFocus==1) savePanelFocus=2; }
                 else if(pressed&KEY_TOUCH)
                 {
                     touchPosition t; hidTouchRead(&t);
