@@ -660,7 +660,7 @@ namespace
         std::map<std::size_t,int> paragraphAlignments;
         std::map<std::size_t,float> paragraphLineSpacing;
         std::map<std::size_t,int> paragraphListIds,paragraphTextStyles;
-        std::map<std::size_t,TextStyle> characterStyles;
+        std::vector<std::pair<std::size_t,TextStyle>> characterStyles;
         bool bold, italic, underline;
         float typingSize;
         u32 typingColor,typingBackground;
@@ -1000,7 +1000,9 @@ namespace
         return {
             document,cursorPosition,selectionAnchor,hasSelection,selectionMode,
             paragraphIndents,paragraphAlignments,paragraphLineSpacing,
-            paragraphListIds,paragraphTextStyles,characterStyles,boldEnabled,italicEnabled,underlineEnabled,
+            paragraphListIds,paragraphTextStyles,
+            std::vector<std::pair<std::size_t,TextStyle>>(characterStyles.cbegin(),characterStyles.cend()),
+            boldEnabled,italicEnabled,underlineEnabled,
             typingFontSize,typingTextColor,typingBackgroundColor,typingFamily
         };
     }
@@ -1044,25 +1046,21 @@ namespace
     bool layoutUsesTypingStyle=false;
     void resetLineGeometryCache();
 
-    void buildVisualLines()
+    void appendVisualLines(std::size_t begin,std::size_t end,
+                           std::vector<std::pair<std::size_t,std::size_t>>& lines,
+                           bool& usesTypingStyle)
     {
-        rebuildNumberedListOrdinalCache();
-        builtTypingStyle=layoutTypingStyle();
-        // TXT geometry always depends on the reading font and size, not stored styles.
-        layoutUsesTypingStyle=plainTextMode;
-        visualLines.clear();
-
-        std::size_t start=0,p=0,lastBreak=std::string::npos;
+        std::size_t start=begin,p=begin,lastBreak=std::string::npos;
         float lineWidth=0.0f;
         float availableWidth=0.0f;
         bool paragraphWidthDirty=true;
-        auto style=characterStyles.cbegin();
+        auto style=characterStyles.lower_bound(begin);
 
-        while(p<document.size())
+        while(p<end)
         {
             if(isSeparator(document[p]))
             {
-                visualLines.push_back({start,p});
+                lines.push_back({start,p});
                 if(document[p]!='\v') paragraphWidthDirty=true;
                 ++p;
                 start=p;
@@ -1079,10 +1077,10 @@ namespace
                     getNumberedListMarkerWidth(paragraphStart));
                 paragraphWidthDirty=false;
             }
-            if(!layoutUsesTypingStyle)
+            if(!usesTypingStyle)
             {
                 while(style!=characterStyles.cend() && style->first<p) ++style;
-                layoutUsesTypingStyle=style==characterStyles.cend() || style->first!=p;
+                usesTypingStyle=style==characterStyles.cend() || style->first!=p;
             }
             const float charWidth=getCharacterWidthAt(p);
 
@@ -1090,13 +1088,13 @@ namespace
             {
                 if(lastBreak!=std::string::npos && lastBreak>start)
                 {
-                    visualLines.push_back({start,lastBreak});
+                    lines.push_back({start,lastBreak});
                     start=lastBreak;
                     lineWidth=measureStyledRangeWidth(start,p);
                 }
                 else
                 {
-                    visualLines.push_back({start,p});
+                    lines.push_back({start,p});
                     start=p;
                     lineWidth=0.0f;
                 }
@@ -1109,7 +1107,80 @@ namespace
             p=next;
         }
 
-        visualLines.push_back({start,document.size()});
+        lines.push_back({start,end});
+    }
+
+    void buildVisualLines()
+    {
+        rebuildNumberedListOrdinalCache();
+        builtTypingStyle=layoutTypingStyle();
+        // TXT geometry always depends on the reading font and size, not stored styles.
+        layoutUsesTypingStyle=plainTextMode;
+        visualLines.clear();
+        appendVisualLines(0,document.size(),visualLines,layoutUsesTypingStyle);
+        resetLineGeometryCache();
+    }
+
+    // Ordinary edits within a paragraph cannot change the wrapping of other
+    // paragraphs if there are no numbered lists or implicit RTF typing styles.
+    struct LocalReflow
+    {
+        bool valid=false;
+        std::size_t start=0,end=0,first=0,last=0,oldSize=0;
+    };
+
+    LocalReflow captureLocalReflow(std::size_t a,std::size_t b)
+    {
+        LocalReflow result;
+        if(a>b || b>document.size() || visualLines.empty() ||
+           !paragraphListIds.empty() || (!plainTextMode && layoutUsesTypingStyle) ||
+           (layoutUsesTypingStyle && !(builtTypingStyle==layoutTypingStyle())))
+            return result;
+        const std::size_t start=getParagraphStart(a),end=getParagraphEnd(a);
+        if(b>end || (b<document.size() && (static_cast<unsigned char>(document[b])&0xC0)==0x80))
+            return result;
+        const auto first=std::lower_bound(visualLines.begin(),visualLines.end(),start,
+            [](const auto& line,std::size_t pos){return line.first<pos;});
+        const auto last=end==document.size()?visualLines.end():
+            std::lower_bound(first,visualLines.end(),end+1,
+                [](const auto& line,std::size_t pos){return line.first<pos;});
+        if(first==visualLines.end() || first==last || first->first!=start ||
+           std::prev(last)->second!=end) return result;
+        return {true,start,end,static_cast<std::size_t>(first-visualLines.begin()),
+            static_cast<std::size_t>(last-visualLines.begin()),document.size()};
+    }
+
+    void rebuildAfterLocalEdit(const LocalReflow& old)
+    {
+        if(!old.valid || old.end>old.oldSize || old.first>=old.last ||
+           old.last>visualLines.size() || !paragraphListIds.empty() ||
+           document.size()<old.oldSize-old.end)
+        {
+            buildVisualLines(); return;
+        }
+        const std::size_t end=document.size()-(old.oldSize-old.end);
+        if(end<old.start || getParagraphEnd(old.start)!=end)
+        {
+            buildVisualLines(); return;
+        }
+        std::vector<std::pair<std::size_t,std::size_t>> replacement;
+        bool usesTypingStyle=plainTextMode;
+        appendVisualLines(old.start,end,replacement,usesTypingStyle);
+        if(!plainTextMode && usesTypingStyle)
+        {
+            buildVisualLines(); return;
+        }
+        // Shift the unaffected suffix by the byte delta without signed overflow.
+        for(std::size_t i=old.last;i<visualLines.size();++i)
+        {
+            auto& line=visualLines[i];
+            line.first=end+(line.first-old.end);
+            line.second=end+(line.second-old.end);
+        }
+        visualLines.erase(visualLines.begin()+old.first,visualLines.begin()+old.last);
+        visualLines.insert(visualLines.begin()+old.first,replacement.begin(),replacement.end());
+        builtTypingStyle=layoutTypingStyle();
+        layoutUsesTypingStyle=plainTextMode;
         resetLineGeometryCache();
     }
 
@@ -1137,11 +1208,29 @@ namespace
     };
     std::vector<LineGeometry> lineGeometry;
     bool documentCountsDirty=true,documentPagesDirty=true;
+    u64 pageTypingStart=0,pageTypingLast=0;
 
     void resetLineGeometryCache()
     {
         lineGeometry.assign(visualLines.size(),LineGeometry{});
         documentCountsDirty=documentPagesDirty=true;
+        pageTypingStart=pageTypingLast=0;
+    }
+
+    // The A4 estimate may lag typing briefly, but never indefinitely. All other
+    // layout changes retain immediate page calculation.
+    u64 typingPageRefreshStart()
+    {
+        if(pageTypingStart) return pageTypingStart;
+        return documentPagesDirty?0:osGetTime();
+    }
+    void deferTypingPageRefresh(u64 start)
+    {
+        if(start)
+        {
+            pageTypingStart=start;
+            pageTypingLast=osGetTime();
+        }
     }
 
     float cachedLineWidth(std::size_t line)
@@ -1372,7 +1461,9 @@ namespace
         paragraphLineSpacing=std::move(s.paragraphLineSpacing);
         paragraphListIds=std::move(s.paragraphListIds);
         paragraphTextStyles=std::move(s.paragraphTextStyles);
-        characterStyles=std::move(s.characterStyles);
+        characterStyles.clear();
+        for(const auto& entry:s.characterStyles)
+            characterStyles.emplace_hint(characterStyles.end(),entry.first,entry.second);
 
         boldEnabled=s.bold;
         italicEnabled=s.italic;
@@ -1414,6 +1505,34 @@ namespace
         redoHistory.pop_back();
 
         restoreSnapshot(std::move(s));
+    }
+
+    // Move existing map nodes instead of allocating a second per-character tree.
+    void shiftCharacterStylesForInsertion(std::size_t p,std::size_t length)
+    {
+        auto hint=characterStyles.end();
+        while(hint!=characterStyles.begin())
+        {
+            auto previous=std::prev(hint);
+            if(previous->first<p) break;
+            auto node=characterStyles.extract(previous);
+            node.key()+=length;
+            hint=characterStyles.insert(hint,std::move(node));
+        }
+    }
+
+    void eraseCharacterStyleRange(std::size_t a,std::size_t b)
+    {
+        if(b<=a) return;
+        auto it=characterStyles.lower_bound(b);
+        characterStyles.erase(characterStyles.lower_bound(a),it);
+        while(it!=characterStyles.end())
+        {
+            auto current=it++;
+            auto node=characterStyles.extract(current);
+            node.key()-=b-a;
+            characterStyles.insert(it,std::move(node));
+        }
     }
 
     void insertDocumentText(std::size_t p,const std::string& value)
@@ -1458,11 +1577,8 @@ namespace
         for(const auto& e:paragraphTextStyles)
             textStyles[e.first>p?e.first+value.size():e.first]=e.second;
 
-        std::map<std::size_t,TextStyle> styles;
-        for(const auto& e:characterStyles)
-            styles[e.first>=p?e.first+value.size():e.first]=e.second;
-
         document.insert(p,value);
+        shiftCharacterStylesForInsertion(p,value.size());
 
         for(std::size_t i=0;i<value.size();)
         {
@@ -1485,8 +1601,8 @@ namespace
 
             const std::size_t next=nextUTF8(value,i);
 
-            styles[p+i]={boldEnabled,italicEnabled,underlineEnabled,
-                         typingFontSize,typingTextColor,typingBackgroundColor,typingFamily};
+            characterStyles[p+i]={boldEnabled,italicEnabled,underlineEnabled,
+                                  typingFontSize,typingTextColor,typingBackgroundColor,typingFamily};
 
             i=next;
         }
@@ -1496,7 +1612,6 @@ namespace
         paragraphLineSpacing.swap(spacings);
         paragraphListIds.swap(listIds);
         paragraphTextStyles.swap(textStyles);
-        characterStyles.swap(styles);
 
         if(paragraphIndents.find(0)==paragraphIndents.end())
             paragraphIndents[0]=0;
@@ -1512,6 +1627,11 @@ namespace
     {
         if(value.empty()) return;
 
+        // Complex edits (selection replacement, paragraph/page breaks) use the full layout.
+        const bool simple=!hasSelection && value.find_first_of("\n\v\f\r")==std::string::npos &&
+            (static_cast<unsigned char>(value.front())&0xC0)!=0x80;
+        const auto local=simple?captureLocalReflow(cursorPosition,cursorPosition):LocalReflow{};
+        const u64 pageRefresh=simple?typingPageRefreshStart():0;
         pushUndo();
 
         if(hasSelection)
@@ -1524,8 +1644,9 @@ namespace
         clearSelection();
         preferredVerticalColumn=-1;
 
-        buildVisualLines();
+        rebuildAfterLocalEdit(local);
         updateScroll();
+        deferTypingPageRefresh(pageRefresh);
         markModified();
     }
 
@@ -1700,20 +1821,23 @@ namespace
 
         const std::size_t p=previousUTF8(document,cursorPosition);
         const int listId=getParagraphListId(p);
+        const bool simple=!isSeparator(document[p]);
+        const auto local=simple?captureLocalReflow(p,cursorPosition):LocalReflow{};
+        const u64 pageRefresh=simple?typingPageRefreshStart():0;
 
         pushUndo();
 
-        std::map<std::size_t,TextStyle> styles;
-
-        for(const auto&e:characterStyles)
-        {
-            if(e.first<p)
-                styles[e.first]=e.second;
-            else if(e.first>p)
-                styles[e.first-(cursorPosition-p)]=e.second;
-        }
-
         const std::size_t len=cursorPosition-p;
+        // Retain the original path for any unexpected interior-byte style keys.
+        const auto interior=characterStyles.upper_bound(p);
+        const bool unusualKeys=interior!=characterStyles.end() && interior->first<cursorPosition;
+        std::map<std::size_t,TextStyle> styles;
+        if(unusualKeys)
+            for(const auto& e:characterStyles)
+            {
+                if(e.first<p) styles[e.first]=e.second;
+                else if(e.first>p) styles[e.first-len]=e.second;
+            }
 
         std::map<std::size_t,int> indents;
         std::map<std::size_t,int> alignments;
@@ -1745,7 +1869,8 @@ namespace
         adjustParagraphStyleMetadataAfterDeletion(p,cursorPosition,mergedTextStyle);
         adjustListMetadataAfterDeletion(p,cursorPosition,listId);
 
-        characterStyles.swap(styles);
+        if(unusualKeys) characterStyles.swap(styles);
+        else eraseCharacterStyleRange(p,cursorPosition);
         paragraphIndents.swap(indents);
         paragraphAlignments.swap(alignments);
         paragraphLineSpacing.swap(spacings);
@@ -1755,8 +1880,9 @@ namespace
         clearSelection();
         preferredVerticalColumn=-1;
 
-        buildVisualLines();
+        rebuildAfterLocalEdit(unusualKeys?LocalReflow{}:local);
         updateScroll();
+        deferTypingPageRefresh(pageRefresh);
         markModified();
     }
 
@@ -4574,6 +4700,10 @@ namespace
     {
         static std::size_t pages=1;
         if(!documentPagesDirty) return pages;
+        const u64 now=osGetTime();
+        if(pageTypingStart && now-pageTypingLast<180 && now-pageTypingStart<1000)
+            return pages;
+        pageTypingStart=pageTypingLast=0;
         constexpr float pointsPerMm=72.0f/25.4f;
         constexpr float usableWidth=210.0f*pointsPerMm-144.0f;
         constexpr float usableHeight=297.0f*pointsPerMm-144.0f;
