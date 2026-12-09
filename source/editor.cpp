@@ -403,7 +403,7 @@ namespace
     };
     PageSlide manualPageSlide,aboutPageSlide;
     constexpr u32 ABOUT_AUDIO_RATE=44100,ABOUT_AUDIO_SAMPLES=130095;
-    constexpr u64 ABOUT_VISUAL_DELAY_MS=25,ABOUT_RETURN_MS=2265;
+    constexpr u64 ABOUT_VISUAL_DELAY_MS=26,ABOUT_RETURN_MS=2265;
     constexpr u64 ABOUT_REVEAL_MS=400;
     constexpr u64 ABOUT_KEY_MS[]={533,845,975,1204,1417};
     u64 aboutIntroStart=0,aboutIntroElapsed=0;
@@ -1225,10 +1225,15 @@ namespace
         return metrics;
     }
 
-    float getVisualLineHeight(std::size_t line)
+    float getVisualLineHeight(std::size_t line,GlyphMetrics* measuredMetrics=nullptr)
     {
-        if(line>=visualLines.size()) return LINE_HEIGHT;
+        if(line>=visualLines.size())
+        {
+            if(measuredMetrics) *measuredMetrics=GlyphMetrics{0,0};
+            return LINE_HEIGHT;
+        }
         const auto metrics=visualLineGlyphMetrics(line);
+        if(measuredMetrics) *measuredMetrics=metrics;
         float height=std::max(LINE_HEIGHT,metrics.ascent+metrics.descent+3.0f)*
                      getParagraphSpacing(visualLines[line].first);
         const auto end=visualLines[line].second;
@@ -3013,7 +3018,8 @@ namespace
         {
             const std::size_t a=visualLines[li].first;
             const std::size_t b=visualLines[li].second;
-            const float lineHeight=getVisualLineHeight(li);
+            GlyphMetrics lineMetrics{0,0};
+            const float lineHeight=getVisualLineHeight(li,&lineMetrics);
             if(y>=TEXT_BOTTOM || (li>firstVisibleLine && y+lineHeight>TEXT_BOTTOM))
                 break;
 
@@ -3021,7 +3027,6 @@ namespace
             const float x=getAlignedLineX(a,lineWidth);
             const float extraSpace=getJustificationExtra(a,b,lineWidth);
 
-            const auto lineMetrics=visualLineGlyphMetrics(li);
             const std::size_t paragraphStart=getParagraphStart(a);
             if(a==paragraphStart && getParagraphListId(paragraphStart)>0)
             {
