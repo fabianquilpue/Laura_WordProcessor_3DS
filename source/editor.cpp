@@ -1104,8 +1104,7 @@ namespace
 
             lineWidth+=charWidth;
             const std::size_t next=nextUTF8(document,p);
-            const std::string ch=document.substr(p,next-p);
-            if(ch==" " || ch=="\t") lastBreak=next;
+            if(next-p==1 && (document[p]==' ' || document[p]=='\t')) lastBreak=next;
             p=next;
         }
 
@@ -1225,16 +1224,20 @@ namespace
         return metrics;
     }
 
-    float getVisualLineHeight(std::size_t line)
+    float visualLineHeightFromMetrics(std::size_t line,const GlyphMetrics& metrics)
     {
-        if(line>=visualLines.size()) return LINE_HEIGHT;
-        const auto metrics=visualLineGlyphMetrics(line);
         float height=std::max(LINE_HEIGHT,metrics.ascent+metrics.descent+3.0f)*
                      getParagraphSpacing(visualLines[line].first);
         const auto end=visualLines[line].second;
         if(showParagraphMarks && end<document.size() && document[end]=='\n')
             height=std::max(height,metrics.ascent+metrics.descent+2.0f);
         return height;
+    }
+
+    float getVisualLineHeight(std::size_t line)
+    {
+        if(line>=visualLines.size()) return LINE_HEIGHT;
+        return visualLineHeightFromMetrics(line,visualLineGlyphMetrics(line));
     }
 
     float getLineY(std::size_t line)
@@ -2313,7 +2316,7 @@ namespace
         finishCursorMovement();
     }
 
-    std::string getCurrentWord()
+    std::string getCurrentWord(std::size_t& wordStart)
     {
         std::size_t a=cursorPosition,b=cursorPosition;
 
@@ -2337,6 +2340,7 @@ namespace
             b=n;
         }
 
+        wordStart=a;
         std::string w=document.substr(a,b-a);
 
         if(!pendingDeadKey.empty())
@@ -2731,11 +2735,8 @@ namespace
                     TEXT_SCALE*(std::max(MIN_FONT_SIZE,std::min(MAX_FONT_SIZE,st.size))/12.0f));
     }
 
-    float getCharacterWidthAt(std::size_t position)
+    float cachedGlyphWidth(const TextStyle& st,const std::string& ch)
     {
-        if(position>=document.size()) return 0.0f;
-        const auto ch=document.substr(position,nextUTF8(document,position)-position);
-        const TextStyle st=getCharacterStyleAt(position);
         const float size=std::max(MIN_FONT_SIZE,std::min(MAX_FONT_SIZE,st.size));
         const int k=static_cast<int>(std::round(size*10.0f))*32+validFamily(st.family)*4+fontFace(st);
         static std::map<std::pair<std::string,int>,float> cache;
@@ -2744,6 +2745,13 @@ namespace
         float w=0.0f; measureDocumentGlyph(st,ch,TEXT_SCALE*(size/12.0f),&w,nullptr);
         if(cache.size()>8192) cache.clear();
         cache[key]=w; return w;
+    }
+
+    float getCharacterWidthAt(std::size_t position)
+    {
+        if(position>=document.size()) return 0.0f;
+        const auto ch=document.substr(position,nextUTF8(document,position)-position);
+        return cachedGlyphWidth(getCharacterStyleAt(position),ch);
     }
 
     float measureStyledRangeWidth(std::size_t start,std::size_t end)
@@ -2855,8 +2863,8 @@ namespace
         for(std::size_t p=start;p<end;p=nextUTF8(document,p))
         {
             const auto ch=document.substr(p,nextUTF8(document,p)-p);
-            const float right=left+getCharacterWidthAt(p)+(ch==" "?extraSpace:0.0f);
             TextStyle visual=getCharacterStyleAt(p);
+            const float right=left+cachedGlyphWidth(visual,ch)+(ch==" "?extraSpace:0.0f);
             const u32 background=displayedGlyphBackground(p,visual,clean);
             if(dark)
             {
@@ -3012,7 +3020,8 @@ namespace
         {
             const std::size_t a=visualLines[li].first;
             const std::size_t b=visualLines[li].second;
-            const float lineHeight=getVisualLineHeight(li);
+            const auto lineMetrics=visualLineGlyphMetrics(li);
+            const float lineHeight=visualLineHeightFromMetrics(li,lineMetrics);
             if(y>=TEXT_BOTTOM || (li>firstVisibleLine && y+lineHeight>TEXT_BOTTOM))
                 break;
 
@@ -3020,7 +3029,6 @@ namespace
             const float x=getAlignedLineX(a,lineWidth);
             const float extraSpace=getJustificationExtra(a,b,lineWidth);
 
-            const auto lineMetrics=visualLineGlyphMetrics(li);
             const std::size_t paragraphStart=getParagraphStart(a);
             if(a==paragraphStart && getParagraphListId(paragraphStart)>0)
             {
@@ -4421,17 +4429,10 @@ namespace
     }
 
     std::vector<std::pair<float,std::size_t>> previewCursorStops;
-    void drawFormattedPreview(const std::string& word,float centerX)
+    void drawFormattedPreview(const std::string& word,std::size_t wordStart,float centerX)
     {
         if(word.empty()) return;
         constexpr float PREVIEW_SCALE=0.87f;
-        std::size_t wordStart=cursorPosition;
-        while(wordStart>0)
-        {
-            const auto prev=previousUTF8(document,wordStart);
-            if(isWhitespace(document.substr(prev,wordStart-prev))) break;
-            wordStart=prev;
-        }
         auto dimensions=[&](float scale,float& width,GlyphMetrics& metrics)
         {
             width=0; metrics={0,0};
@@ -4448,13 +4449,13 @@ namespace
         };
         float width=0; GlyphMetrics metrics{0,0}; dimensions(PREVIEW_SCALE,width,metrics);
         const float scale=PREVIEW_SCALE*std::min({1.0f,300.0f/std::max(1.0f,width),38.0f/std::max(1.0f,metrics.ascent+metrics.descent)});
-        dimensions(scale,width,metrics);
+        // At the default scale the first measurement is already exact.
+        if(scale!=PREVIEW_SCALE) dimensions(scale,width,metrics);
         const float height=metrics.ascent+metrics.descent;
         const float y=34.0f+(44.0f-height)*0.5f,baseline=y+metrics.ascent;
         struct PreviewGlyph { std::size_t p; float left,right,bearing; TextStyle style; u32 background; };
         std::vector<PreviewGlyph> glyphs;
         float x=centerX-width*0.5f;
-        previewCursorStops.clear();
         previewCursorStops.emplace_back(x,wordStart);
         const std::size_t sourceBytes=word.size()-std::min(word.size(),pendingDeadKey.size());
         for(std::size_t p=0;p<word.size();)
@@ -4510,7 +4511,8 @@ namespace
             6,34,0.6f,308,44,theme().paper
         );
 
-        const std::string word=getCurrentWord();
+        std::size_t wordStart=cursorPosition;
+        const std::string word=getCurrentWord(wordStart);
 
         if(word.empty())
         {
@@ -4521,34 +4523,24 @@ namespace
             return;
         }
 
-        drawFormattedPreview(word,160.0f);
+        drawFormattedPreview(word,wordStart,160.0f);
     }
 
-    std::size_t countWords()
+    void countDocumentWordsAndCharacters(std::size_t& words,std::size_t& characters)
     {
-        std::size_t count=0;
+        words=characters=0;
         bool inside=false;
-
         for(std::size_t p=0;p<document.size();)
         {
             const std::size_t q=nextUTF8(document,p);
-            const std::string ch=document.substr(p,q-p);
-            const bool space=isWhitespace(ch);
-
-            if(!space && !inside)
-            {
-                ++count;
-                inside=true;
-            }
-            else if(space)
-            {
-                inside=false;
-            }
-
+            // Preserve the original UTF-8 grouping and exact whitespace definition.
+            const char ch=document[p];
+            const bool space=q-p==1 && (ch==' ' || ch=='\t' || isSeparator(ch));
+            if(!space && !inside) ++words;
+            inside=!space;
+            ++characters;
             p=q;
         }
-
-        return count;
     }
 
     struct PrintGlyphMetrics { float advance,lineHeight; };
@@ -4790,8 +4782,7 @@ namespace
         static std::size_t words=0,characters=0;
         if(documentCountsDirty)
         {
-            words=countWords();
-            characters=countCharacters(document,0,document.size());
+            countDocumentWordsAndCharacters(words,characters);
             documentCountsDirty=false;
         }
 
