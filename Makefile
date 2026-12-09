@@ -205,50 +205,50 @@ $(ROMFS)/splash.t3x: assets/splash.png
 $(ROMFS)/diagram_es_resized.png: assets/manual/diagram_es.png
 	@mkdir -p $(ROMFS)
 	@if command -v magick >/dev/null 2>&1; then \
-		magick $< -resize '1024x1024>' $@; \
+		magick $< -filter Lanczos -resize '768x>' $@; \
 	else \
-		convert $< -resize '1024x1024>' $@; \
+		convert $< -filter Lanczos -resize '768x>' $@; \
 	fi
 
 $(ROMFS)/diagram_es.t3x: $(ROMFS)/diagram_es_resized.png
-	@echo "Convirtiendo diagrama del manual en español (máximo 1024 px)..."
+	@echo "Convirtiendo diagrama del manual en español (Lanczos, tamaño de visualización)..."
 	@tex3ds -o $@ $<
 
 $(ROMFS)/diagram_en_resized.png: assets/manual/diagram_en.png
 	@mkdir -p $(ROMFS)
 	@if command -v magick >/dev/null 2>&1; then \
-		magick $< -resize '1024x1024>' $@; \
+		magick $< -filter Lanczos -resize '768x>' $@; \
 	else \
-		convert $< -resize '1024x1024>' $@; \
+		convert $< -filter Lanczos -resize '768x>' $@; \
 	fi
 
 $(ROMFS)/diagram_en.t3x: $(ROMFS)/diagram_en_resized.png
-	@echo "Convirtiendo diagrama del manual en inglés (máximo 1024 px)..."
+	@echo "Convirtiendo diagrama del manual en inglés (Lanczos, tamaño de visualización)..."
 	@tex3ds -o $@ $<
 
 
 $(ROMFS)/manual_controls_es_resized.png: assets/manual/manual_controls_es.png
 	@mkdir -p $(ROMFS)
 	@if command -v magick >/dev/null 2>&1; then \
-		magick $< -resize '1024x1024>' $@; \
+		magick $< -filter Lanczos -resize '352x>' $@; \
 	else \
-		convert $< -resize '1024x1024>' $@; \
+		convert $< -filter Lanczos -resize '352x>' $@; \
 	fi
 
 $(ROMFS)/manual_controls_es.t3x: $(ROMFS)/manual_controls_es_resized.png
-	@echo "Convirtiendo indicación de controles del manual en español (máximo 1024 px)..."
+	@echo "Convirtiendo indicación de controles del manual en español (Lanczos, tamaño de visualización)..."
 	@tex3ds -o $@ $<
 
 $(ROMFS)/manual_controls_en_resized.png: assets/manual/manual_controls_en.png
 	@mkdir -p $(ROMFS)
 	@if command -v magick >/dev/null 2>&1; then \
-		magick $< -resize '1024x1024>' $@; \
+		magick $< -filter Lanczos -resize '352x>' $@; \
 	else \
-		convert $< -resize '1024x1024>' $@; \
+		convert $< -filter Lanczos -resize '352x>' $@; \
 	fi
 
 $(ROMFS)/manual_controls_en.t3x: $(ROMFS)/manual_controls_en_resized.png
-	@echo "Convirtiendo indicación de controles del manual en inglés (máximo 1024 px)..."
+	@echo "Convirtiendo indicación de controles del manual en inglés (Lanczos, tamaño de visualización)..."
 	@tex3ds -o $@ $<
 
 $(ROMFS)/flag_es.t3x: assets/flags/flag_es.png

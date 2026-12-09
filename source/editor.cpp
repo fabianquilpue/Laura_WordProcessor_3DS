@@ -8162,7 +8162,7 @@ namespace
         {.50f,.73f,1,{{.550f,.567f,.037f,.043f},{}}},
         {.87f,1,1,{{.650f,.786f,.047f,.035f},{}}}
     };
-    constexpr float MANUAL_DIAGRAM_SCALE=0.75f;
+    constexpr float MANUAL_DIAGRAM_SCALE=1.0f;
     bool getManualDiagram(C2D_Image& image)
     {
         return getValidFirstSpriteImage(mainMenuEnglish?manualDiagramEN:manualDiagramES,image) ||
@@ -8254,7 +8254,9 @@ namespace
         {
             updateManualPan(now);
             const float w=image.subtex->width*MANUAL_DIAGRAM_SCALE,h=image.subtex->height*MANUAL_DIAGRAM_SCALE;
-            const float x=w>400?-manualPanX:(400-w)*0.5f,y=h>240?-manualPanY:(240-h)*0.5f;
+            // Draw at whole LCD pixels; highlights share the identical origin.
+            const float x=std::round(w>400?-manualPanX:(400-w)*0.5f),
+                        y=std::round(h>240?-manualPanY:(240-h)*0.5f);
             C2D_DrawImageAt(image,x,y,0.90f,nullptr,MANUAL_DIAGRAM_SCALE,MANUAL_DIAGRAM_SCALE);
             const float t=manualPanProgress(now);
             if(manualDiagramPrevious==manualDiagramTarget)
@@ -8283,21 +8285,18 @@ namespace
             if(controlsReady)
             {
                 const float phase=static_cast<float>(osGetTime()%1800)*6.2831853f/1800.0f;
-                const float breath=1.0f+0.012f*std::sin(phase);
                 const u8 edge=static_cast<u8>(65.0f+190.0f*(0.5f+0.5f*std::sin(phase*1.35f)));
-                const float maxW=352.0f,maxH=192.0f;
-                float scale=std::min(maxW/static_cast<float>(controlsImage.subtex->width),
-                                     maxH/static_cast<float>(controlsImage.subtex->height))*breath;
-                const float w=static_cast<float>(controlsImage.subtex->width)*scale;
-                const float h=static_cast<float>(controlsImage.subtex->height)*scale;
-                const float x=(400.0f-w)*0.5f,y=(240.0f-h)*0.5f;
+                // The card is prefiltered to its original on-screen size.
+                const float w=static_cast<float>(controlsImage.subtex->width);
+                const float h=static_cast<float>(controlsImage.subtex->height);
+                const float x=std::round((400.0f-w)*0.5f),y=std::round((240.0f-h)*0.5f);
                 const float bx=10.0f,by=10.0f,bw=380.0f,bh=220.0f;
                 C2D_DrawRectSolid(bx,by,0.94f,bw,bh,COLOR_BLANCO);
                 C2D_DrawRectSolid(bx,by,0.95f,bw,3.0f,C2D_Color32(83,107,54,edge));
                 C2D_DrawRectSolid(bx,by+bh-3.0f,0.95f,bw,3.0f,C2D_Color32(83,107,54,edge));
                 C2D_DrawRectSolid(bx,by,0.95f,3.0f,bh,C2D_Color32(83,107,54,edge));
                 C2D_DrawRectSolid(bx+bw-3.0f,by,0.95f,3.0f,bh,C2D_Color32(83,107,54,edge));
-                C2D_DrawImageAt(controlsImage,x,y,0.97f,nullptr,scale,scale);
+                C2D_DrawImageAt(controlsImage,x,y,0.97f,nullptr,1.0f,1.0f);
             }
         }
 
@@ -9952,6 +9951,12 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
     manualDiagramEN=C2D_SpriteSheetLoad("romfs:/diagram_en.t3x");
     manualControlsES=C2D_SpriteSheetLoad("romfs:/manual_controls_es.t3x");
     manualControlsEN=C2D_SpriteSheetLoad("romfs:/manual_controls_en.t3x");
+    for(C2D_SpriteSheet sheet:{manualDiagramES,manualDiagramEN,manualControlsES,manualControlsEN})
+    {
+        C2D_Image image{};
+        if(getValidFirstSpriteImage(sheet,image))
+            C3D_TexSetFilter(image.tex,GPU_LINEAR,GPU_LINEAR);
+    }
     languageFlagES=C2D_SpriteSheetLoad("romfs:/flag_es.t3x");
     languageFlagEN=C2D_SpriteSheetLoad("romfs:/flag_en.t3x");
     handednessES[0]=C2D_SpriteSheetLoad("romfs:/diestro_es.t3x");
