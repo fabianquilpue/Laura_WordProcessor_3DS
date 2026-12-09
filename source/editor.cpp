@@ -6723,6 +6723,16 @@ namespace
         return best;
     }
 
+    // Slider edits change formatting or reading size, never document text.
+    void rebuildSliderLayout(bool printLayoutChanged)
+    {
+        const bool countsWereDirty=documentCountsDirty;
+        const bool pagesWereDirty=documentPagesDirty;
+        buildVisualLines();
+        documentCountsDirty=countsWereDirty;
+        documentPagesDirty=pagesWereDirty || printLayoutChanged;
+    }
+
     void applySliderFontSize(float size)
     {
         size=snapFontSize(size);
@@ -6730,7 +6740,8 @@ namespace
         if(plainTextMode)
         {
             plainViewSize=size; syncTypingStyleToCursor(); sliderLastAppliedSize=size;
-            preferredVerticalColumn=-1; buildVisualLines(); updateScroll(); cursorLastMoved=osGetTime(); return;
+            // TXT reading size does not change its printed A4 layout.
+            preferredVerticalColumn=-1; rebuildSliderLayout(false); updateScroll(); cursorLastMoved=osGetTime(); return;
         }
 
         if(hasSelection && !sliderUndoPushed)
@@ -6753,7 +6764,13 @@ namespace
         }
         sliderLastAppliedSize=size;
         preferredVerticalColumn=-1;
-        buildVisualLines();
+        // Fully styled RTF characters do not inherit the current typing size.
+        // Empty visual lines use live cursor metrics, so updateScroll is still needed.
+        if(hasSelection || layoutUsesTypingStyle || visualLines.empty())
+            rebuildSliderLayout(true);
+        else if(document.find('\v')!=std::string::npos)
+            // A leading soft break can use the typing style for its printed height.
+            documentPagesDirty=true;
         updateScroll();
         cursorLastMoved=osGetTime();
     }
@@ -9034,7 +9051,10 @@ namespace
                     if(mainTop>formatBottom)
                     {
                         clipBottomRegion(confirmRight,formatBottom,searchLeft,mainTop);
-                        drawWordViewer(); drawKeyboard(shift,alt);
+                        drawWordViewer();
+                        // The scissor already hides the keyboard; skip its draw calls
+                        // when the Start menu covers every key, including top edges.
+                        if(mainTop>KEY_START_Y-4.0f) drawKeyboard(shift,alt);
                         if(capsLock) drawText(uiText("MAY"),283,64,0.30f,theme().hint);
                     }
                 }
