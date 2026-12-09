@@ -8091,7 +8091,7 @@ namespace
                  {{"El botón X muestra o esconde las barras de información de la pantalla superior. ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" + X",COLOR_CARBON,true,false,false},{" permite Buscar y Reemplazar.",COLOR_CARBON,false,false,false}}},
                 {{{"R y ZR funcionan como Enter y Retroceso, respectivamente. Estos botones amplían su función mediante los modificadores ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" y ",COLOR_CARBON,false,false,false},{"ZL",COLOR_NARANJA,true,false,false},{". De este modo, R permite saltar párrafos y páginas, y ZR permite borrar palabras y líneas de una sola vez.",COLOR_CARBON,false,false,false}}},
                 {{{"El botón START accede al Menú de Inicio, y permite capturar pantalla al utilizarse con el modificador ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{".",COLOR_CARBON,false,false,false}},
-                 {{"Mantén SELECT para seleccionar texto; pulsa dos veces para seleccionar todo.",COLOR_CARBON,false,false,false}}},
+                 {{"Pulsa SELECT para activar o cancelar la selección. Dos pulsaciones seleccionan todo.",COLOR_CARBON,false,false,false}}},
                 {{{"El 3D Slider permite cambiar el tamaño del texto o de una selección.",COLOR_CARBON,false,false,false}},
                  {{"El C STICK permite navegar a lo largo de documentos largos sin mover la posición del cursor.",COLOR_CARBON,false,false,false}}}
             },
@@ -8129,7 +8129,7 @@ namespace
                  {{"The X button shows or hides the information bars on the upper screen. ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" + X",COLOR_CARBON,true,false,false},{" opens Find and Replace.",COLOR_CARBON,false,false,false}}},
                 {{{"R and ZR act as Enter and Backspace, respectively. These buttons extend their functions through the ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" and ",COLOR_CARBON,false,false,false},{"ZL",COLOR_NARANJA,true,false,false},{" modifiers. Thus, R allows paragraph and page breaks, and ZR allows entire words and lines to be deleted at once.",COLOR_CARBON,false,false,false}}},
                 {{{"The START button opens the Start Menu and allows screenshots to be taken when used with the ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" modifier.",COLOR_CARBON,false,false,false}},
-                 {{"Hold SELECT to select text; press twice to select all.",COLOR_CARBON,false,false,false}}},
+                 {{"Press SELECT to start or cancel selection. Press twice to select all.",COLOR_CARBON,false,false,false}}},
                 {{{"The 3D Slider allows you to change the size of text or a selection.",COLOR_CARBON,false,false,false}},
                  {{"The C STICK allows you to scroll through long documents without moving the cursor.",COLOR_CARBON,false,false,false}}}
             },
@@ -9936,13 +9936,13 @@ namespace
         // ZL + izquierda/derecha son acciones de una sola ejecución.
         if(modifier==KEY_ZL && (active==KEY_LEFT || active==KEY_RIGHT))
         {
-            if(down==KEY_LEFT || down==KEY_RIGHT) performNavigation(down,modifier,(held&KEY_SELECT)!=0);
+            if(down==KEY_LEFT || down==KEY_RIGHT) performNavigation(down,modifier,selectionMode);
             navigationKey=0; navigationModifier=modifier; nextNavigationRepeat=0;
             return;
         }
         if(down)
         {
-            performNavigation(down,modifier,(held&KEY_SELECT)!=0);
+            performNavigation(down,modifier,selectionMode);
             navigationKey=down; navigationModifier=modifier; nextNavigationRepeat=now+PHYSICAL_REPEAT_DELAY;
             return;
         }
@@ -9958,7 +9958,7 @@ namespace
         }
         if(now>=nextNavigationRepeat)
         {
-            performNavigation(active,modifier,(held&KEY_SELECT)!=0);
+            performNavigation(active,modifier,selectionMode);
             nextNavigationRepeat=now+PHYSICAL_REPEAT_INTERVAL;
         }
     }
@@ -10278,7 +10278,6 @@ void Editor_Run()
     // Evita que mantener B tras cerrar un menú active Deshacer en el editor.
     bool suppressBUndoUntilRelease=false;
     u64 lastSelectPress=0;
-    bool selectAllLatch=false;
     while(!editorExitRequested && !aptShouldClose() && aptMainLoop())
     {
         systemCheckpointTaken=false;
@@ -10293,7 +10292,6 @@ void Editor_Run()
         const bool alt=(held&KEY_ZL)!=0 || virtualAltGr;
 
         const u64 now=osGetTime();
-        if(!(held&KEY_SELECT)) selectAllLatch=false;
         // Only two isolated SELECT presses qualify. Navigation, modifiers,
         // touch input and modal transitions cancel a pending double press.
         const bool selectTapEligible=!formatMenuOpen && !noticeOpen && captureAllowed(now) &&
@@ -10940,7 +10938,8 @@ void Editor_Run()
             saveNameJustOpened=false;
             drawEditor(false,false); continue;
         }
-        // Consume the second SELECT press before ordinary selection resets its anchor.
+        // SELECT toggles a persistent selection mode. Release it before
+        // navigating with shoulder modifiers (notably the Rosalina chord).
         if(selectTapEligible && !mainMenuOpen && !formatMenuOpen && (pressed&KEY_SELECT))
         {
             if(lastSelectPress && now-lastSelectPress<=SELECT_DOUBLE_PRESS_MS)
@@ -10948,25 +10947,16 @@ void Editor_Run()
                 lastSelectPress=0;
                 selectionAnchor=0; cursorPosition=document.size();
                 selectionMode=false; hasSelection=!document.empty(); preferredVerticalColumn=-1;
-                selectAllLatch=true; finishCursorMovement(); drawEditor(shift,alt); continue;
+                finishCursorMovement(); drawEditor(shift,alt); continue;
             }
             lastSelectPress=now;
-        }
-        const bool selecting=(held&KEY_SELECT)!=0 && !selectAllLatch;
-        if(!mainMenuOpen)
-        {
-            if(selecting && !selectionMode)
+            if(selectionMode || hasSelection)
+                clearSelection();
+            else
             {
                 selectionMode=true;
                 selectionAnchor=cursorPosition;
                 hasSelection=false;
-            }
-            else if(!selecting && selectionMode)
-            {
-                selectionMode=false;
-                hasSelection=(cursorPosition!=selectionAnchor);
-                if(!hasSelection)
-                    selectionAnchor=cursorPosition;
             }
         }
 
@@ -10978,8 +10968,7 @@ void Editor_Run()
         if(!mainMenuOpen && !formatDropdown && !dropdownSliding(now))
         {
             const u32 editorPressed=formatMenuOpen?analogPressed:((pressed&dirs)?pressed:analogPressed);
-            const u32 rawEditorHeld=formatMenuOpen?((held&~dirs)|analogHeld):((held&dirs)?held:(held|analogHeld));
-            const u32 editorHeld=selectAllLatch?(rawEditorHeld&~KEY_SELECT):rawEditorHeld;
+            const u32 editorHeld=formatMenuOpen?((held&~dirs)|analogHeld):((held&dirs)?held:(held|analogHeld));
             processPhysicalNavigation(editorPressed,editorHeld,shift,alt,now);
         }
         if(!mainMenuOpen && formatMenuOpen && !formatDropdown && !dropdownSliding(now))
