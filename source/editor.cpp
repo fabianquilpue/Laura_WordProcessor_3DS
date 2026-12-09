@@ -651,6 +651,14 @@ namespace
     constexpr const char* SESSION_STATE_PATH = "sdmc:/3ds/Laura/session.state";
     u64 lastAutoSaveTime = 0;
 
+    // Inclusive endpoints of a sequence of explicitly styled UTF-8 characters.
+    // Missing style entries and noncanonical byte keys remain distinct.
+    struct HistoryStyleRun
+    {
+        std::size_t first,last;
+        TextStyle style;
+    };
+
     struct EditorSnapshot
     {
         std::string document;
@@ -660,7 +668,7 @@ namespace
         std::map<std::size_t,int> paragraphAlignments;
         std::map<std::size_t,float> paragraphLineSpacing;
         std::map<std::size_t,int> paragraphListIds,paragraphTextStyles;
-        std::vector<std::pair<std::size_t,TextStyle>> characterStyles;
+        std::vector<HistoryStyleRun> characterStyles;
         bool bold, italic, underline;
         float typingSize;
         u32 typingColor,typingBackground;
@@ -995,34 +1003,92 @@ namespace
         documentModified=true;
     }
 
+    bool sameHistoryStyle(const TextStyle& a,const TextStyle& b)
+    {
+        return a.bold==b.bold && a.italic==b.italic && a.underline==b.underline &&
+            a.size==b.size && a.color==b.color && a.background==b.background && a.family==b.family;
+    }
+
+    std::vector<HistoryStyleRun> captureHistoryStyles()
+    {
+        std::vector<HistoryStyleRun> runs;
+        for(const auto& entry:characterStyles)
+        {
+            if(!runs.empty() && runs.back().last<document.size() &&
+               entry.first<document.size() &&
+               nextUTF8(document,runs.back().last)==entry.first &&
+               sameHistoryStyle(runs.back().style,entry.second))
+                runs.back().last=entry.first;
+            else
+                runs.push_back({entry.first,entry.first,entry.second});
+        }
+        return runs;
+    }
+
+    void restoreHistoryStyles(const std::vector<HistoryStyleRun>& runs)
+    {
+        characterStyles.clear();
+        for(const auto& run:runs)
+        {
+            for(std::size_t p=run.first;;)
+            {
+                characterStyles.emplace_hint(characterStyles.end(),p,run.style);
+                if(p==run.last) break;
+                p=nextUTF8(document,p);
+            }
+        }
+    }
+
     EditorSnapshot makeSnapshot()
     {
         return {
             document,cursorPosition,selectionAnchor,hasSelection,selectionMode,
             paragraphIndents,paragraphAlignments,paragraphLineSpacing,
             paragraphListIds,paragraphTextStyles,
-            std::vector<std::pair<std::size_t,TextStyle>>(characterStyles.cbegin(),characterStyles.cend()),
+            captureHistoryStyles(),
             boldEnabled,italicEnabled,underlineEnabled,
             typingFontSize,typingTextColor,typingBackgroundColor,typingFamily
         };
     }
 
+    std::size_t historySnapshotBytes(const EditorSnapshot& s)
+    {
+        // Account for allocated contiguous storage and conservatively estimate
+        // remaining paragraph-map nodes, not the old per-character tree.
+        const std::size_t paragraphNodes=s.paragraphIndents.size()+s.paragraphAlignments.size()+
+            s.paragraphLineSpacing.size()+s.paragraphListIds.size()+s.paragraphTextStyles.size();
+        return sizeof(EditorSnapshot)+s.document.capacity()+1+
+            s.characterStyles.capacity()*sizeof(HistoryStyleRun)+paragraphNodes*64u;
+    }
+
+    void storeHistorySnapshot(std::vector<EditorSnapshot>& destination,
+                              std::vector<EditorSnapshot>& other,EditorSnapshot&& snapshot)
+    {
+        const std::size_t bytes=historySnapshotBytes(snapshot);
+        if(bytes>HISTORY_BUDGET_BYTES)
+        {
+            // Never leave a gap through which an undo/redo could skip an edit.
+            destination.clear();
+            return;
+        }
+        std::size_t total=bytes;
+        for(const auto& entry:destination) total+=historySnapshotBytes(entry);
+        for(const auto& entry:other) total+=historySnapshotBytes(entry);
+        while(total>HISTORY_BUDGET_BYTES || destination.size()+other.size()>=MAX_HISTORY)
+        {
+            // The front is the farthest state from the current document.
+            auto& discard=!destination.empty()?destination:other;
+            if(discard.empty()) break;
+            total-=historySnapshotBytes(discard.front());
+            discard.erase(discard.begin());
+        }
+        destination.push_back(std::move(snapshot));
+    }
+
     void pushUndo()
     {
-        // Full snapshots include a per-character map; bound cumulative history on Old 3DS.
-        const auto estimatedBytes=[](const auto& s)
-        { return s.document.size()+s.characterStyles.size()*64u; };
         redoHistory.clear();
-        const std::size_t nextBytes=document.size()+characterStyles.size()*64u;
-        std::size_t total=nextBytes;
-        for(const auto& s:undoHistory) total+=estimatedBytes(s);
-        while(!undoHistory.empty() && (total>HISTORY_BUDGET_BYTES || undoHistory.size()>=MAX_HISTORY))
-        {
-            total-=estimatedBytes(undoHistory.front());
-            undoHistory.erase(undoHistory.begin());
-        }
-        // Keep at least one undo step even for a larger document.
-        undoHistory.push_back(makeSnapshot());
+        storeHistorySnapshot(undoHistory,redoHistory,makeSnapshot());
     }
 
     float getCharacterWidthAt(std::size_t position);
@@ -1461,9 +1527,7 @@ namespace
         paragraphLineSpacing=std::move(s.paragraphLineSpacing);
         paragraphListIds=std::move(s.paragraphListIds);
         paragraphTextStyles=std::move(s.paragraphTextStyles);
-        characterStyles.clear();
-        for(const auto& entry:s.characterStyles)
-            characterStyles.emplace_hint(characterStyles.end(),entry.first,entry.second);
+        restoreHistoryStyles(s.characterStyles);
 
         boldEnabled=s.bold;
         italicEnabled=s.italic;
@@ -1486,10 +1550,10 @@ namespace
     {
         while(amount-->0 && !undoHistory.empty())
         {
-            redoHistory.push_back(makeSnapshot());
-
+            EditorSnapshot current=makeSnapshot();
             EditorSnapshot s=std::move(undoHistory.back());
             undoHistory.pop_back();
+            storeHistorySnapshot(redoHistory,undoHistory,std::move(current));
 
             restoreSnapshot(std::move(s));
         }
@@ -1499,10 +1563,10 @@ namespace
     {
         if(redoHistory.empty()) return;
 
-        undoHistory.push_back(makeSnapshot());
-
+        EditorSnapshot current=makeSnapshot();
         EditorSnapshot s=std::move(redoHistory.back());
         redoHistory.pop_back();
+        storeHistorySnapshot(undoHistory,redoHistory,std::move(current));
 
         restoreSnapshot(std::move(s));
     }
