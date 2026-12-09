@@ -2313,7 +2313,7 @@ namespace
         finishCursorMovement();
     }
 
-    std::string getCurrentWord()
+    std::string getCurrentWord(std::size_t& wordStart)
     {
         std::size_t a=cursorPosition,b=cursorPosition;
 
@@ -2337,6 +2337,7 @@ namespace
             b=n;
         }
 
+        wordStart=a;
         std::string w=document.substr(a,b-a);
 
         if(!pendingDeadKey.empty())
@@ -4421,17 +4422,10 @@ namespace
     }
 
     std::vector<std::pair<float,std::size_t>> previewCursorStops;
-    void drawFormattedPreview(const std::string& word,float centerX)
+    void drawFormattedPreview(const std::string& word,float centerX,std::size_t wordStart)
     {
         if(word.empty()) return;
         constexpr float PREVIEW_SCALE=0.87f;
-        std::size_t wordStart=cursorPosition;
-        while(wordStart>0)
-        {
-            const auto prev=previousUTF8(document,wordStart);
-            if(isWhitespace(document.substr(prev,wordStart-prev))) break;
-            wordStart=prev;
-        }
         auto dimensions=[&](float scale,float& width,GlyphMetrics& metrics)
         {
             width=0; metrics={0,0};
@@ -4510,7 +4504,8 @@ namespace
             6,34,0.6f,308,44,theme().paper
         );
 
-        const std::string word=getCurrentWord();
+        std::size_t wordStart=cursorPosition;
+        const std::string word=getCurrentWord(wordStart);
 
         if(word.empty())
         {
@@ -4521,7 +4516,7 @@ namespace
             return;
         }
 
-        drawFormattedPreview(word,160.0f);
+        drawFormattedPreview(word,160.0f,wordStart);
     }
 
     void countDocumentWordsAndCharacters(std::size_t& words,std::size_t& characters)
