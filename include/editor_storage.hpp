@@ -1,0 +1,13 @@
+#pragma once
+#include <ctime>
+#include <string>
+inline constexpr const char* DOCUMENT_DIRECTORY = "sdmc:/3ds/Laura";
+bool ensureDocumentDirectory();
+bool safeBrowserName(const std::string& name);
+bool isPlainPath(const std::string& path);
+bool scopedDocumentPath(const std::string& path);
+bool browserPath(const std::string& name,std::string& path);
+bool isProtectedLicensePath(const std::string& path);
+std::time_t readDocumentTimestamp(const std::string& path);
+void writeDocumentTimestamp(const std::string& path,std::time_t timestamp);
+bool writeAtomicTextFile(const std::string& path,const std::string& value);

@@ -24,6 +24,10 @@ jobs:
         run: |
           g++ -std=c++17 -O2 -Wall -Wextra -Werror -Iinclude source/editor_lists.cpp source/editor_text_io.cpp source/editor_casefold.cpp tests/editor_helpers_test.cpp -o /tmp/laura-editor-helpers-tests
           /tmp/laura-editor-helpers-tests
+      - name: Test extracted RTF codec and file helpers
+        run: |
+          g++ -std=c++17 -O2 -Wall -Wextra -Werror -Iinclude source/text_utils.cpp source/editor_text_io.cpp source/editor_rtf.cpp source/editor_storage.cpp tests/editor_rtf_storage_test.cpp -o /tmp/laura-rtf-storage-tests
+          /tmp/laura-rtf-storage-tests
   fonts:
     runs-on: ubuntu-latest
     timeout-minutes: 15
