@@ -21,6 +21,7 @@
 #include <utime.h>
 #include <ctime>
 #include <map>
+#include <iterator>
 #include <string>
 #include <utility>
 #include <vector>
@@ -673,6 +674,8 @@ namespace
         float typingSize;
         u32 typingColor,typingBackground;
         int typingFamily;
+        bool differential=false;
+        std::size_t editPosition=0,replaceLength=0;
     };
 
     std::vector<EditorSnapshot> undoHistory, redoHistory;
@@ -1009,11 +1012,13 @@ namespace
             a.size==b.size && a.color==b.color && a.background==b.background && a.family==b.family;
     }
 
-    std::vector<HistoryStyleRun> captureHistoryStyles()
+    std::vector<HistoryStyleRun> captureHistoryStyles(std::size_t begin=0,
+            std::size_t end=std::string::npos)
     {
         std::vector<HistoryStyleRun> runs;
-        for(const auto& entry:characterStyles)
+        for(auto it=characterStyles.lower_bound(begin);it!=characterStyles.end() && it->first<end;++it)
         {
+            const auto& entry=*it;
             if(!runs.empty() && runs.back().last<document.size() &&
                entry.first<document.size() &&
                nextUTF8(document,runs.back().last)==entry.first &&
@@ -1025,30 +1030,65 @@ namespace
         return runs;
     }
 
-    void restoreHistoryStyles(const std::vector<HistoryStyleRun>& runs)
+    void restoreHistoryStyles(const std::vector<HistoryStyleRun>& runs,bool clear=true)
     {
-        characterStyles.clear();
+        if(clear) characterStyles.clear();
         for(const auto& run:runs)
         {
+            const auto hint=characterStyles.lower_bound(run.first);
             for(std::size_t p=run.first;;)
             {
-                characterStyles.emplace_hint(characterStyles.end(),p,run.style);
+                characterStyles.emplace_hint(hint,p,run.style);
                 if(p==run.last) break;
                 p=nextUTF8(document,p);
             }
         }
     }
 
-    EditorSnapshot makeSnapshot()
+    EditorSnapshot makeHistoryState()
     {
         return {
-            document,cursorPosition,selectionAnchor,hasSelection,selectionMode,
+            {},cursorPosition,selectionAnchor,hasSelection,selectionMode,
             paragraphIndents,paragraphAlignments,paragraphLineSpacing,
-            paragraphListIds,paragraphTextStyles,
-            captureHistoryStyles(),
+            paragraphListIds,paragraphTextStyles,{},
             boldEnabled,italicEnabled,underlineEnabled,
             typingFontSize,typingTextColor,typingBackgroundColor,typingFamily
         };
+    }
+
+    EditorSnapshot makeSnapshot()
+    {
+        auto state=makeHistoryState();
+        state.document=document;
+        state.characterStyles=captureHistoryStyles();
+        return state;
+    }
+
+    // The saved substring replaces the indicated bytes in the successor state.
+    // Absolute style keys and paragraph metadata reproduce the original state.
+    EditorSnapshot makeDifferentialSnapshot(std::size_t position,std::size_t length,
+                                            std::size_t successorLength)
+    {
+        auto state=makeHistoryState();
+        state.differential=true;
+        state.editPosition=position;
+        state.replaceLength=successorLength;
+        state.document=document.substr(position,length);
+        state.characterStyles=captureHistoryStyles(position,position+length);
+        return state;
+    }
+
+    bool historyTargetValid(const EditorSnapshot& state)
+    {
+        return !state.differential || (state.editPosition<=document.size() &&
+            state.replaceLength<=document.size()-state.editPosition);
+    }
+
+    EditorSnapshot inverseHistoryState(const EditorSnapshot& target)
+    {
+        return target.differential?
+            makeDifferentialSnapshot(target.editPosition,target.replaceLength,target.document.size()):
+            makeSnapshot();
     }
 
     std::size_t historySnapshotBytes(const EditorSnapshot& s)
@@ -1091,6 +1131,13 @@ namespace
         storeHistorySnapshot(undoHistory,redoHistory,makeSnapshot());
     }
 
+    void pushDifferentialUndo(std::size_t position,std::size_t length,std::size_t successorLength)
+    {
+        redoHistory.clear();
+        storeHistorySnapshot(undoHistory,redoHistory,
+            makeDifferentialSnapshot(position,length,successorLength));
+    }
+
     float getCharacterWidthAt(std::size_t position);
     float measureStyledRangeWidth(std::size_t start,std::size_t end);
 
@@ -1111,6 +1158,7 @@ namespace
     LayoutTypingStyle builtTypingStyle{};
     bool layoutUsesTypingStyle=false;
     void resetLineGeometryCache();
+    void replaceLocalLineGeometry(std::size_t first,std::size_t last,std::size_t count);
 
     void appendVisualLines(std::size_t begin,std::size_t end,
                            std::vector<std::pair<std::size_t,std::size_t>>& lines,
@@ -1247,7 +1295,7 @@ namespace
         visualLines.insert(visualLines.begin()+old.first,replacement.begin(),replacement.end());
         builtTypingStyle=layoutTypingStyle();
         layoutUsesTypingStyle=plainTextMode;
-        resetLineGeometryCache();
+        replaceLocalLineGeometry(old.first,old.last,replacement.size());
     }
 
     void ensureVisualLines()
@@ -1279,6 +1327,20 @@ namespace
     void resetLineGeometryCache()
     {
         lineGeometry.assign(visualLines.size(),LineGeometry{});
+        documentCountsDirty=documentPagesDirty=true;
+        pageTypingStart=pageTypingLast=0;
+    }
+
+    void replaceLocalLineGeometry(std::size_t first,std::size_t last,std::size_t count)
+    {
+        if(first>last || last>lineGeometry.size() ||
+           lineGeometry.size()-(last-first)+count!=visualLines.size())
+        {
+            resetLineGeometryCache();
+            return;
+        }
+        lineGeometry.erase(lineGeometry.begin()+first,lineGeometry.begin()+last);
+        lineGeometry.insert(lineGeometry.begin()+first,count,LineGeometry{});
         documentCountsDirty=documentPagesDirty=true;
         pageTypingStart=pageTypingLast=0;
     }
@@ -1513,9 +1575,22 @@ namespace
         preferredVerticalColumn=-1;
     }
 
+    void shiftCharacterStylesForInsertion(std::size_t p,std::size_t length);
+    void eraseCharacterStyleRange(std::size_t a,std::size_t b);
+
     void restoreSnapshot(EditorSnapshot&& s)
     {
-        document=std::move(s.document);
+        const auto local=s.differential?
+            captureLocalReflow(s.editPosition,s.editPosition+s.replaceLength):LocalReflow{};
+        const u64 pageRefresh=s.differential?typingPageRefreshStart():0;
+        if(s.differential)
+        {
+            const auto p=s.editPosition;
+            document.replace(p,s.replaceLength,s.document);
+            eraseCharacterStyleRange(p,p+s.replaceLength);
+            shiftCharacterStylesForInsertion(p,s.document.size());
+        }
+        else document=std::move(s.document);
         cursorPosition=std::min(s.cursor,document.size());
         selectionAnchor=std::min(s.anchor,document.size());
 
@@ -1527,7 +1602,7 @@ namespace
         paragraphLineSpacing=std::move(s.paragraphLineSpacing);
         paragraphListIds=std::move(s.paragraphListIds);
         paragraphTextStyles=std::move(s.paragraphTextStyles);
-        restoreHistoryStyles(s.characterStyles);
+        restoreHistoryStyles(s.characterStyles,!s.differential);
 
         boldEnabled=s.bold;
         italicEnabled=s.italic;
@@ -1541,8 +1616,9 @@ namespace
         pendingDeadKey.clear();
         preferredVerticalColumn=-1;
 
-        buildVisualLines();
+        rebuildAfterLocalEdit(local);
         updateScroll();
+        deferTypingPageRefresh(pageRefresh);
         markModified();
     }
 
@@ -1550,7 +1626,11 @@ namespace
     {
         while(amount-->0 && !undoHistory.empty())
         {
-            EditorSnapshot current=makeSnapshot();
+            if(!historyTargetValid(undoHistory.back()))
+            {
+                undoHistory.clear(); redoHistory.clear(); return;
+            }
+            EditorSnapshot current=inverseHistoryState(undoHistory.back());
             EditorSnapshot s=std::move(undoHistory.back());
             undoHistory.pop_back();
             storeHistorySnapshot(redoHistory,undoHistory,std::move(current));
@@ -1563,7 +1643,11 @@ namespace
     {
         if(redoHistory.empty()) return;
 
-        EditorSnapshot current=makeSnapshot();
+        if(!historyTargetValid(redoHistory.back()))
+        {
+            undoHistory.clear(); redoHistory.clear(); return;
+        }
+        EditorSnapshot current=inverseHistoryState(redoHistory.back());
         EditorSnapshot s=std::move(redoHistory.back());
         redoHistory.pop_back();
         storeHistorySnapshot(undoHistory,redoHistory,std::move(current));
@@ -1574,6 +1658,7 @@ namespace
     // Move existing map nodes instead of allocating a second per-character tree.
     void shiftCharacterStylesForInsertion(std::size_t p,std::size_t length)
     {
+        if(!length) return;
         auto hint=characterStyles.end();
         while(hint!=characterStyles.begin())
         {
@@ -1696,7 +1781,9 @@ namespace
             (static_cast<unsigned char>(value.front())&0xC0)!=0x80;
         const auto local=simple?captureLocalReflow(cursorPosition,cursorPosition):LocalReflow{};
         const u64 pageRefresh=simple?typingPageRefreshStart():0;
-        pushUndo();
+        if(local.valid && (!plainTextMode || characterStyles.empty()))
+            pushDifferentialUndo(cursorPosition,0,value.size());
+        else pushUndo();
 
         if(hasSelection)
             deleteSelection();
@@ -1854,6 +1941,22 @@ namespace
         pendingDeadKey=a;
     }
 
+    template<class T>
+    void shiftParagraphMapAfterBackspace(std::map<std::size_t,T>& entries,
+                                         std::size_t a,std::size_t b)
+    {
+        if(b<=a) return;
+        auto it=entries.upper_bound(b);
+        entries.erase(entries.upper_bound(a),it);
+        while(it!=entries.end())
+        {
+            auto current=it++;
+            auto node=entries.extract(current);
+            node.key()-=b-a;
+            entries.insert(it,std::move(node));
+        }
+    }
+
     void backspace()
     {
         if(!pendingDeadKey.empty())
@@ -1888,13 +1991,13 @@ namespace
         const bool simple=!isSeparator(document[p]);
         const auto local=simple?captureLocalReflow(p,cursorPosition):LocalReflow{};
         const u64 pageRefresh=simple?typingPageRefreshStart():0;
-
-        pushUndo();
-
         const std::size_t len=cursorPosition-p;
         // Retain the original path for any unexpected interior-byte style keys.
         const auto interior=characterStyles.upper_bound(p);
         const bool unusualKeys=interior!=characterStyles.end() && interior->first<cursorPosition;
+        if(local.valid && !unusualKeys && (!plainTextMode || characterStyles.empty()))
+            pushDifferentialUndo(p,len,0);
+        else pushUndo();
         std::map<std::size_t,TextStyle> styles;
         if(unusualKeys)
             for(const auto& e:characterStyles)
@@ -1903,31 +2006,6 @@ namespace
                 else if(e.first>p) styles[e.first-len]=e.second;
             }
 
-        std::map<std::size_t,int> indents;
-        std::map<std::size_t,int> alignments;
-        std::map<std::size_t,float> spacings;
-
-        for(const auto&e:paragraphIndents)
-        {
-            if(e.first>p && e.first<=cursorPosition) continue;
-
-            indents[e.first>cursorPosition?e.first-len:e.first]=e.second;
-        }
-
-        for(const auto&e:paragraphAlignments)
-        {
-            if(e.first>p && e.first<=cursorPosition) continue;
-
-            alignments[e.first>cursorPosition?e.first-len:e.first]=e.second;
-        }
-
-        for(const auto&e:paragraphLineSpacing)
-        {
-            if(e.first>p && e.first<=cursorPosition) continue;
-
-            spacings[e.first>cursorPosition?e.first-len:e.first]=e.second;
-        }
-
         const int mergedTextStyle=explicitParagraphStyle(p);
         document.erase(p,len);
         adjustParagraphStyleMetadataAfterDeletion(p,cursorPosition,mergedTextStyle);
@@ -1935,9 +2013,9 @@ namespace
 
         if(unusualKeys) characterStyles.swap(styles);
         else eraseCharacterStyleRange(p,cursorPosition);
-        paragraphIndents.swap(indents);
-        paragraphAlignments.swap(alignments);
-        paragraphLineSpacing.swap(spacings);
+        shiftParagraphMapAfterBackspace(paragraphIndents,p,cursorPosition);
+        shiftParagraphMapAfterBackspace(paragraphAlignments,p,cursorPosition);
+        shiftParagraphMapAfterBackspace(paragraphLineSpacing,p,cursorPosition);
 
         cursorPosition=p;
 
@@ -7362,7 +7440,7 @@ namespace
     {
         if(x<NEW_NOTICE_X || x>=NEW_NOTICE_X+NEW_NOTICE_W ||
            y<NEW_NOTICE_BUTTON_Y || y>=NEW_NOTICE_Y+NEW_NOTICE_H) return -1;
-        return threeChoices?std::min(2,static_cast<int>(x-NEW_NOTICE_X)/EXIT_NOTICE_BUTTON_W):(x<160?1:0);
+        return threeChoices?2-std::min(2,static_cast<int>(x-NEW_NOTICE_X)/EXIT_NOTICE_BUTTON_W):(x<160?1:0);
     }
     void drawWarningHeading(float y,u32 ink)
     {
@@ -7487,7 +7565,7 @@ namespace
         const float buttonWidth=w/buttonCount;
         for(int side=0;side<buttonCount;++side)
         {
-            const int choice=threeChoices?side:(side==0?1:0);
+            const int choice=threeChoices?2-side:(side==0?1:0);
             const bool focused=selection==choice;
             const u32 accent=choice==0?COLOR_LAURA:C2D_Color32(190,82,82,255);
             const float amount=focused?(darkVisual()?0.27f+0.22f*pulse:0.17f+0.31f*pulse):0.0f;
@@ -7503,9 +7581,9 @@ namespace
                 if(right>left) C2D_DrawRectSolid(left,yy,0.980f,right-left,1,blendRgb(a,b,row/38.0f));
             }
             const char* label=threeChoices?
-                (side==0?(mainMenuEnglish?"Save":"Guardar"):side==1?(mainMenuEnglish?"Discard":"Descartar"):(mainMenuEnglish?"Cancel":"Cancelar")):
+                (side==0?(mainMenuEnglish?"Cancel":"Cancelar"):side==1?(mainMenuEnglish?"Discard":"Descartar"):(mainMenuEnglish?"Save":"Guardar")):
                 (side==0?(mainMenuEnglish?"Cancel":"Cancelar"):(mainMenuEnglish?"Accept":"Aceptar"));
-            const bool showGlyph=!threeChoices || side==2;
+            const bool showGlyph=!threeChoices || side==0;
             const float diameter=threeChoices?14.0f:16.0f,gap=threeChoices?4.0f:6.0f;
             const float glyphWidth=showGlyph?diameter+gap:0.0f;
             const float maxScale=threeChoices?0.53f:0.58f;
@@ -10964,8 +11042,8 @@ void Editor_Run()
                     const bool threeChoices=confirmationAction==3 && documentModified;
                     if(threeChoices)
                     {
-                        if(pressed&(KEY_LEFT|KEY_UP)) confirmationSelection=(confirmationSelection+2)%3;
-                        else if(pressed&(KEY_RIGHT|KEY_DOWN)) confirmationSelection=(confirmationSelection+1)%3;
+                        if(pressed&(KEY_LEFT|KEY_UP)) confirmationSelection=(confirmationSelection+1)%3;
+                        else if(pressed&(KEY_RIGHT|KEY_DOWN)) confirmationSelection=(confirmationSelection+2)%3;
                     }
                     else
                     {
