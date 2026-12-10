@@ -3610,6 +3610,30 @@ namespace
     }
 
     void drawStartRoundedFace(float x,float y,float w,float h,float radius,u32 top,u32 bottom,float z);
+
+    // Shared two-layer face. Keep the original geometry and depth of each layer.
+    void drawInsetRoundedFace(float x,float y,float w,float h,float radius,float inset,
+                              u32 outerTop,u32 outerBottom,u32 innerTop,u32 innerBottom,
+                              float outerDepth,float innerDepth)
+    {
+        drawStartRoundedFace(x,y,w,h,radius,outerTop,outerBottom,outerDepth);
+        drawStartRoundedFace(x+inset,y+inset,w-2*inset,h-2*inset,radius-inset,
+                             innerTop,innerBottom,innerDepth);
+    }
+
+    void drawLauraBannerFace(float x,float y,float w,float h,float radius,float inset,
+                             float outerDepth,float innerDepth)
+    {
+        drawInsetRoundedFace(x,y,w,h,radius,inset,
+                             C2D_Color32(140,156,111,255),C2D_Color32(54,72,35,255),
+                             COLOR_LAURA,COLOR_LAURA,outerDepth,innerDepth);
+    }
+
+    void drawStandardBannerFace()
+    {
+        drawLauraBannerFace(3,0,314,29,6,1,0.24f,0.26f);
+    }
+
     void drawStartTile(const KeyRect& r,bool selected);
     void drawStartCloseBar(bool back=false);
     void drawSearchActionIcon(int index,float x,float y,u32 ink)
@@ -6817,8 +6841,7 @@ namespace
     void drawFileBrowserTop()
     {
         C2D_DrawRectSolid(0,0,0.94f,400,240,theme().paper);
-        drawStartRoundedFace(4,3,392,35,7,C2D_Color32(140,156,111,255),C2D_Color32(54,72,35,255),0.95f);
-        drawStartRoundedFace(5,4,390,33,6,COLOR_LAURA,COLOR_LAURA,0.96f);
+        drawLauraBannerFace(4,3,392,35,7,1,0.95f,0.96f);
         drawInterfaceBold(mainMenuEnglish?"Open Document":"Abrir Documento",10,3,380,35,0.90f,COLOR_PAPEL,0.985f,true);
         if(fileBrowserSelection<0 || fileBrowserSelection>=static_cast<int>(fileBrowserEntries.size()))
         {
@@ -6934,8 +6957,7 @@ namespace
             const u32 top=blendRgb(themed(C2D_Color32(245,243,247,255),C2D_Color32(79,79,76,255)),accent,amount);
             const u32 bottom=blendRgb(themed(C2D_Color32(213,212,219,255),C2D_Color32(54,54,52,255)),accent,amount);
             const u32 edge=themed(C2D_Color32(150,149,153,255),C2D_Color32(87,88,84,255));
-            drawStartRoundedFace(x,y,BROWSER_ACTION_W,BROWSER_ACTION_H,6,edge,edge,0.70f);
-            drawStartRoundedFace(x+1,y+1,BROWSER_ACTION_W-2,BROWSER_ACTION_H-2,5,top,bottom,0.74f);
+            drawInsetRoundedFace(x,y,BROWSER_ACTION_W,BROWSER_ACTION_H,6,1,edge,edge,top,bottom,0.70f,0.74f);
             drawInterfaceBold(labels[i],x+4,y+1,BROWSER_ACTION_W-8,BROWSER_ACTION_H-2,0.67f,
                               enabled?theme().ink:theme().secondary,0.92f,true);
         }
@@ -7703,10 +7725,7 @@ namespace
     {
         C2D_DrawRectSolid(0,0,0.20f,320,240,theme().paper);
         constexpr float bannerMargin=3.0f;
-        drawStartRoundedFace(bannerMargin,START_BANNER_Y,320-2*bannerMargin,START_BANNER_H,6,
-                             C2D_Color32(140,156,111,255),C2D_Color32(54,72,35,255),0.24f);
-        drawStartRoundedFace(bannerMargin+1,START_BANNER_Y+1,318-2*bannerMargin,START_BANNER_H-2,5,
-                             COLOR_LAURA,COLOR_LAURA,0.26f);
+        drawLauraBannerFace(bannerMargin,START_BANNER_Y,320-2*bannerMargin,START_BANNER_H,6,1,0.24f,0.26f);
         drawInterfaceBold(mainMenuEnglish?"Start Menu":"Menú de Inicio",8,START_BANNER_Y,304,
                           START_BANNER_H,0.82f,COLOR_PAPEL,0.92f,true);
 
@@ -7837,8 +7856,7 @@ namespace
     void drawSettingsMenu()
     {
         C2D_DrawRectSolid(0,0,0.20f,320,240,theme().paper);
-        drawStartRoundedFace(3,0,314,29,6,C2D_Color32(140,156,111,255),C2D_Color32(54,72,35,255),0.24f);
-        drawStartRoundedFace(4,1,312,27,5,COLOR_LAURA,COLOR_LAURA,0.26f);
+        drawStandardBannerFace();
         drawInterfaceBold(mainMenuEnglish?"Settings":"Ajustes",8,0,304,29,0.82f,COLOR_PAPEL,0.92f,true);
         const char* first[]={mainMenuEnglish?"Cambiar":"Switch",mainMenuEnglish?(darkMode?"Light":"Dark"):"Modo",mainMenuEnglish?"Left-handed":"Modo",mainMenuEnglish?"Editor":"Preferencias"};
         const char* second[]={mainMenuEnglish?"idioma":"Language",mainMenuEnglish?"mode":(darkMode?"claro":"oscuro"),mainMenuEnglish?"mode":"zurdo",mainMenuEnglish?"preferences":"del editor"};
@@ -7860,8 +7878,7 @@ namespace
     void drawPreferencesMenu()
     {
         C2D_DrawRectSolid(0,0,0.20f,320,240,theme().paper);
-        drawStartRoundedFace(3,0,314,29,6,C2D_Color32(140,156,111,255),C2D_Color32(54,72,35,255),0.24f);
-        drawStartRoundedFace(4,1,312,27,5,COLOR_LAURA,COLOR_LAURA,0.26f);
+        drawStandardBannerFace();
         drawInterfaceBold(mainMenuEnglish?"Editor Preferences":"Preferencias del Editor",8,0,304,29,0.82f,COLOR_PAPEL,0.92f,true);
         const char* labels[]={mainMenuEnglish?"Default font":"Fuente predeterminada",
                              mainMenuEnglish?"Default font size":"Tamaño de fuente predeterminado"};
@@ -7992,8 +8009,7 @@ namespace
     void drawHandednessMenu()
     {
         C2D_DrawRectSolid(0,0,0.20f,320,240,theme().paper);
-        drawStartRoundedFace(3,0,314,29,6,C2D_Color32(140,156,111,255),C2D_Color32(54,72,35,255),0.24f);
-        drawStartRoundedFace(4,1,312,27,5,COLOR_LAURA,COLOR_LAURA,0.26f);
+        drawStandardBannerFace();
         drawInterfaceBold(mainMenuEnglish?"Left-handed mode":"Modo Zurdo",8,0,304,29,0.82f,COLOR_PAPEL,0.92f,true);
         constexpr float scale=0.60f;
         const u32 orange=themed(C2D_Color32(184,94,47,255),C2D_Color32(239,169,108,255)),ink=theme().ink;
@@ -8607,8 +8623,7 @@ namespace
     void drawManualPanel(int section,int page,int focus)
     {
         C2D_DrawRectSolid(0,0,0.20f,320,240,theme().paper);
-        drawStartRoundedFace(3,0,314,29,6,C2D_Color32(140,156,111,255),C2D_Color32(54,72,35,255),0.24f);
-        drawStartRoundedFace(4,1,312,27,5,COLOR_LAURA,COLOR_LAURA,0.26f);
+        drawStandardBannerFace();
         drawInterfaceBold(manualSectionTitle(section),8,0,section<0?304:276,29,0.82f,COLOR_PAPEL,0.92f,true);
         if(section<0)
         {
@@ -8687,8 +8702,7 @@ namespace
     void drawSavePanel()
     {
         C2D_DrawRectSolid(0,0,0.20f,320,240,theme().paper);
-        drawStartRoundedFace(3,0,314,29,6,C2D_Color32(140,156,111,255),C2D_Color32(54,72,35,255),0.24f);
-        drawStartRoundedFace(4,1,312,27,5,COLOR_LAURA,COLOR_LAURA,0.26f);
+        drawStandardBannerFace();
         drawInterfaceBold(saveAsTitle?(mainMenuEnglish?"Save As":"Guardar Como"):(mainMenuEnglish?"Save":"Guardar"),8,0,304,29,0.90f,COLOR_PAPEL,0.92f,true);
         drawInterfaceBold(mainMenuEnglish?"File name":"Nombre del archivo",10,34,300,21,0.65f,theme().ink,0.92f,false);
         drawFocusableTextField(SAVE_FIELD_X,SAVE_FIELD_Y,SAVE_FIELD_W,SAVE_FIELD_H,savePanelFocus==0);
@@ -8964,8 +8978,7 @@ namespace
 
         aboutPage=page;
         C2D_DrawRectSolid(0,0,0.20f,320,240,theme().paper);
-        drawStartRoundedFace(3,0,314,29,6,C2D_Color32(140,156,111,255),C2D_Color32(54,72,35,255),0.24f);
-        drawStartRoundedFace(4,1,312,27,5,COLOR_LAURA,COLOR_LAURA,0.26f);
+        drawStandardBannerFace();
         drawSpecialTextInRect(mainMenuEnglish?"ABOUT LAURA":"ACERCA DE LAURA",8,0,276,29,0.78f,COLOR_PAPEL,0.92f);
         drawCloseButton(290,3,0.93f,23);
         drawAboutFlow(paragraphs);
