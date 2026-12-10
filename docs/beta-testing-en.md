@@ -1,8 +1,9 @@
 # Laura – WP 3DS | Beta testing 1.0
 
-Status: closed-beta preparation, not a public release.
+Status: closed Beta 1, not a public release.
 Executable source: 5d3aff917e26dfbb94379d86ed7d78524f76e431.
-CI-validated main build: fddd98949f58463df8f84eb738607512934ac4e3, Actions 48491333030.
+Updated diagrams validated by CI: 930b3181e0bb75c18443f5d015d6172cf1e517c7, Actions 48673258459 (build 498).
+Exact tester reference: commit and build in LAURA_BUILD_INFO.txt of the Beta 1 package distributed by the project owner. Do not mix builds.
 Previous architecture backup: stable/pre-format-runs.
 
 ## Scope and precautions

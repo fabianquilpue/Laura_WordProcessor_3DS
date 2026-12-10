@@ -1,8 +1,9 @@
 # Laura – WP 3DS | Protocolo de Beta Testing 1.0
 
-Estado: preparación de beta cerrada; todavía no es una release pública.
+Estado: Beta 1 cerrada; todavía no es una release pública.
 Referencia de código ejecutable: 5d3aff917e26dfbb94379d86ed7d78524f76e431.
-Compilación de main validada por CI: fddd98949f58463df8f84eb738607512934ac4e3, Actions 48491333030.
+Diagramas actualizados y validados por CI: 930b3181e0bb75c18443f5d015d6172cf1e517c7, Actions 48673258459 (compilación 498).
+Referencia exacta para cada evaluador: commit y compilación de LAURA_BUILD_INFO.txt del paquete Beta 1 distribuido por el responsable del proyecto. No mezclar compilaciones.
 La arquitectura anterior se conserva en stable/pre-format-runs.
 
 ## Alcance y precauciones
