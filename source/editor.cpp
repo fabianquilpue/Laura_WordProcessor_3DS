@@ -180,8 +180,8 @@ namespace
     u64 plainRejectedAt=0;
     std::size_t cursorPosition = 0, firstVisibleLine = 0;
     bool viewportDetached=false;
-    int cstickScrollDirection=0;
-    u64 nextCstickScroll=0;
+    float viewportPixelOffset=0.0f;
+    u64 lastCstickScroll=0;
     std::vector<std::pair<std::size_t,std::size_t>> visualLines;
 
     int preferredVerticalColumn = -1;
@@ -1162,6 +1162,7 @@ namespace
     void updateScroll()
     {
         viewportDetached=false;
+        viewportPixelOffset=0.0f;
         ensureVisualLines();
         if(visualLines.empty()) { firstVisibleLine=0; return; }
 
@@ -2691,9 +2692,18 @@ namespace
         return x;
     }
 
-    void drawDocument(bool clean=false)
+    void drawDocument(bool clean=false,int clipRight=400,bool outerClip=false)
     {
-        float y=TEXT_Y;
+        // Pixel scrolling may expose partial lines at either edge. Intersect
+        // the document's vertical clip with the active top-screen slide clip.
+        const bool smooth=viewportDetached;
+        if(smooth)
+        {
+            C2D_Flush();
+            C3D_SetScissor(GPU_SCISSOR_NORMAL,240-static_cast<int>(TEXT_BOTTOM),
+                400-clipRight,240-static_cast<int>(TEXT_Y),400);
+        }
+        float y=TEXT_Y-(smooth?std::round(viewportPixelOffset):0.0f);
         const std::size_t cursorLine=clean?visualLines.size():findCursorLine();
         bool cursorLineVisible=false;
         float cursorLineY=TEXT_Y;
@@ -2704,7 +2714,7 @@ namespace
             const std::size_t b=visualLines[li].second;
             GlyphMetrics lineMetrics{0,0};
             const float lineHeight=getVisualLineHeight(li,&lineMetrics);
-            if(y>=TEXT_BOTTOM || (li>firstVisibleLine && y+lineHeight>TEXT_BOTTOM))
+            if(y>=TEXT_BOTTOM || (!smooth && li>firstVisibleLine && y+lineHeight>TEXT_BOTTOM))
                 break;
 
             // Keep only this frame's cursor-line geometry; no persistent cache.
@@ -2758,8 +2768,21 @@ namespace
             u32 background=cursorPosition<visualLines[line].second
                 ?displayedGlyphBackground(cursorPosition,getCharacterStyleAt(cursorPosition)):theme().paper;
             if(background==COLOR_BLANCO) background=theme().paper;
-            if(cursorY>=TEXT_Y && cursorY<TEXT_BOTTOM)
+            if(smooth)
+            {
+                const float visibleTop=std::max(TEXT_Y,cursorY);
+                const float visibleBottom=std::min(TEXT_BOTTOM,cursorY+cursorHeight);
+                if(visibleBottom>visibleTop)
+                    drawInsertionCursor(x,visibleTop,visibleBottom-visibleTop,background);
+            }
+            else if(cursorY>=TEXT_Y && cursorY<TEXT_BOTTOM)
                 drawInsertionCursor(x,cursorY,std::min(cursorHeight,TEXT_BOTTOM-cursorY),background);
+        }
+        if(smooth)
+        {
+            C2D_Flush();
+            if(outerClip) C3D_SetScissor(GPU_SCISSOR_NORMAL,0,400-clipRight,240,400);
+            else C3D_SetScissor(GPU_SCISSOR_DISABLE,0,0,0,0);
         }
     }
 
@@ -4758,7 +4781,7 @@ namespace
         if(paragraphIndents.empty()) paragraphIndents[0]=0;
         if(paragraphAlignments.empty()) paragraphAlignments[0]=0;
         if(paragraphLineSpacing.empty()) paragraphLineSpacing[0]=1.0f;
-        cursorPosition=firstVisibleLine=0; preferredVerticalColumn=-1;
+        cursorPosition=firstVisibleLine=0; viewportPixelOffset=0; lastCstickScroll=0; preferredVerticalColumn=-1;
         hasSelection=selectionMode=false; selectionAnchor=0;
         typingFontSize=12.0f;
         typingFamily=FONT_LIBERATION;
@@ -5879,6 +5902,7 @@ namespace
         currentFilePath.clear();
         documentModified=false;
         cursorPosition=firstVisibleLine=0;
+        viewportPixelOffset=0; lastCstickScroll=0;
         preferredVerticalColumn=-1;
         paragraphIndents.clear();
         paragraphIndents[0]=0;
@@ -7787,8 +7811,20 @@ namespace
             }
             drawPage();
             if(!viewportDetached) updateScroll();
-            else { ensureVisualLines(); if(visualLines.empty()) firstVisibleLine=0; else firstVisibleLine=std::min(firstVisibleLine,visualLines.size()-1); }
-            drawDocument();
+            else
+            {
+                ensureVisualLines();
+                if(visualLines.empty()) { firstVisibleLine=0; viewportPixelOffset=0; }
+                else
+                {
+                    firstVisibleLine=std::min(firstVisibleLine,visualLines.size()-1);
+                    viewportPixelOffset=std::max(0.0f,std::min(viewportPixelOffset,
+                        std::max(0.0f,getVisualLineHeight(firstVisibleLine)-0.01f)));
+                }
+            }
+            const int documentClipRight=browserTopLeft<400?browserTopLeft:
+                (sectionTransition?sectionTopLeft:400);
+            drawDocument(false,documentClipRight,sectionTransition || browserTopLeft<400);
             if(hudFadeActive)
             {
                 constexpr u64 INFO_FADE_DURATION=180;
@@ -8407,26 +8443,19 @@ namespace
     {
         circlePosition stick{}; hidCstickRead(&stick);
         const int dy=stick.dy,dx=stick.dx;
-        const int direction=enabled && std::abs(dy)>18 && std::abs(dy)>=std::abs(dx)?(dy>0?-1:1):0;
-        if(!direction) { cstickScrollDirection=0; nextCstickScroll=0; return; }
-        if(direction==cstickScrollDirection && now<nextCstickScroll) return;
-        const bool first=direction!=cstickScrollDirection;
-        cstickScrollDirection=direction;
-        nextCstickScroll=now+(first?PHYSICAL_REPEAT_DELAY:PHYSICAL_REPEAT_INTERVAL);
+        if(!enabled || std::abs(dy)<=18 || std::abs(dy)<std::abs(dx))
+        { lastCstickScroll=0; return; }
+        // Match manual panning: 0.035 pixels per analog unit per 60 Hz frame.
+        // Normalize by elapsed time, avoiding jumps after menus or suspended frames.
+        const float frames=lastCstickScroll && now>=lastCstickScroll && now-lastCstickScroll<=50?
+            static_cast<float>(now-lastCstickScroll)*0.06f:1.0f;
+        lastCstickScroll=now;
         ensureVisualLines();
         if(visualLines.empty()) return;
-        std::size_t lastFirst=visualLines.size()-1;
-        float height=getVisualLineHeight(lastFirst);
-        while(lastFirst>0)
-        {
-            const float previousHeight=getVisualLineHeight(lastFirst-1);
-            if(!(height+previousHeight<=TEXT_BOTTOM-TEXT_Y)) break;
-            --lastFirst;
-            height+=previousHeight;
-        }
-        if(direction<0 && firstVisibleLine>0) --firstVisibleLine;
-        else if(direction>0 && firstVisibleLine<lastFirst) ++firstVisibleLine;
-        viewportDetached=true;
+        const float delta=-static_cast<float>(dy)*0.035f*frames;
+        if(scrollViewportPixels(firstVisibleLine,viewportPixelOffset,visualLines.size(),
+            TEXT_BOTTOM-TEXT_Y,delta,[](std::size_t line){return getVisualLineHeight(line);}))
+            viewportDetached=true;
     }
 
     u32 logicalShoulderKeys(u32 keys) { return ::logicalShoulderKeys(keys,leftHanded); }
@@ -8554,7 +8583,7 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
     documentModified=false;
 
     cursorPosition=firstVisibleLine=0;
-    viewportDetached=false; cstickScrollDirection=0; nextCstickScroll=0;
+    viewportDetached=false; viewportPixelOffset=0; lastCstickScroll=0;
     preferredVerticalColumn=-1;
 
     paragraphIndents.clear();
@@ -8864,7 +8893,7 @@ void Editor_Run()
         if(settingsOpen || handednessOpen || preferencesOpen || preferencesFontOpen || preferencesSizeOpen || settingsSlide.moving(now) || handednessSlide.moving(now) || preferencesSlide.moving(now) || preferencesFontSlide.moving(now))
         {
             if(!(held&KEY_TOUCH)) menuTouchLatch=false;
-            cstickScrollDirection=0; nextCstickScroll=0;
+            lastCstickScroll=0;
             if(!settingsSlide.moving(now) && !handednessSlide.moving(now) && !handednessSwitch.moving(now) && !preferencesSlide.moving(now) && !preferencesFontSlide.moving(now))
             {
                 if(preferencesSizeOpen)

@@ -198,3 +198,42 @@ std::size_t countA4Pages(const PrintLayoutSource& source)
     }
     return pages;
 }
+
+
+bool scrollViewportPixels(std::size_t& first,float& offset,std::size_t count,float viewportHeight,
+                          float delta,float (*lineHeight)(std::size_t))
+{
+    if(!count || viewportHeight<=0.0f || delta==0.0f) return false;
+    const auto originalFirst=first;
+    const float originalOffset=offset;
+    first=std::min(first,count-1);
+    const auto height=[&](std::size_t i){return std::max(0.01f,lineHeight(i));};
+    offset=std::max(0.0f,std::min(offset,height(first)-0.001f));
+    if(delta<0.0f)
+    {
+        offset+=delta;
+        while(offset<0.0f && first>0) { --first; offset+=height(first); }
+        offset=std::max(0.0f,offset);
+    }
+    else
+    {
+        // Compute the last legal viewport by walking only the visible suffix.
+        std::size_t last=count-1;
+        float tail=height(last);
+        while(last>0 && tail<viewportHeight) { --last; tail+=height(last); }
+        const float lastOffset=std::max(0.0f,tail-viewportHeight);
+        // Cursor-following mode may start below this bound. Never jump
+        // backwards when the user requests downward movement.
+        if(first<last || (first==last && offset<lastOffset))
+        {
+            offset+=delta;
+            while(first<last && offset>=height(first))
+            {
+                offset-=height(first);
+                ++first;
+            }
+            if(first==last) offset=std::min(offset,lastOffset);
+        }
+    }
+    return first!=originalFirst || offset!=originalOffset;
+}

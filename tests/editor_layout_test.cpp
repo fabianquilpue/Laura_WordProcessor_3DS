@@ -13,6 +13,8 @@ float range(std::size_t a,std::size_t b) { return 100.0f*(b-a); }
 float spacing(std::size_t) { return 1.0f; }
 TextStyle style(std::size_t) { return {}; }
 PrintGlyphMetrics print(const TextStyle&,const std::string&) { return {10.0f,12.0f}; }
+float lineHeight(std::size_t i) { const float h[]={10,20,30,40}; return h[i]; }
+float tallLine(std::size_t) { return 100; }
 }
 int main()
 {
@@ -33,4 +35,20 @@ int main()
     assert(words==2 && characters==8);
     const PrintLayoutSource printable{text,false,end,spacing,zero,zero,zero,style,print};
     assert(countA4Pages(printable)==1);
+    std::size_t first=0; float offset=0;
+    assert(scrollViewportPixels(first,offset,4,50,4,lineHeight));
+    assert(first==0 && offset==4);
+    assert(scrollViewportPixels(first,offset,4,50,11,lineHeight));
+    assert(first==1 && offset==5);
+    assert(scrollViewportPixels(first,offset,4,50,100,lineHeight));
+    assert(first==2 && offset==20);
+    assert(!scrollViewportPixels(first,offset,4,50,5,lineHeight));
+    assert(scrollViewportPixels(first,offset,4,50,-25,lineHeight));
+    assert(first==1 && offset==15);
+    assert(scrollViewportPixels(first,offset,4,50,-100,lineHeight));
+    assert(first==0 && offset==0);
+    assert(!scrollViewportPixels(first,offset,2,50,10,lineHeight));
+    assert(scrollViewportPixels(first,offset,1,50,100,tallLine));
+    assert(first==0 && offset==50);
+    assert(!scrollViewportPixels(first,offset,1,50,5,tallLine));
 }

@@ -45,3 +45,7 @@ float getAlignedLineX(const LayoutSource& source,std::size_t a,float lineWidth);
 float getJustificationExtra(const LayoutSource& source,std::size_t a,std::size_t b,float lineWidth);
 void countDocumentWordsAndCharacters(const std::string& document,std::size_t& words,std::size_t& characters);
 std::size_t countA4Pages(const PrintLayoutSource& source);
+
+// Move a variable-height viewport by a signed pixel distance. Positive is down.
+bool scrollViewportPixels(std::size_t& first,float& offset,std::size_t count,float viewportHeight,
+                          float delta,float (*lineHeight)(std::size_t));
