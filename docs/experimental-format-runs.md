@@ -17,3 +17,12 @@ The editor now stores canonical UTF-8 explicit styles in FormatRuns through Char
 
 ## Phase F2: direct RTF import and rich clipboard
 RTF decoding now writes explicit styles directly to CharacterStyles, and the session clipboard stores a rebased slice of runs. Paste overlays explicit ranges without overwriting implicit gaps. Legacy noncanonical byte keys remain supported. The editor clears selection after a successful copy; cut still deletes the selection before clearing it. Host tests cover uniform long RTF, raw UTF-8 legacy keys, truncated preview, mixed clipboard styles and implicit gaps. Hardware validation and quantitative benchmarking remain required.
+
+## Phase G: reproducible comparative benchmarking
+The host workflow runs tests/format_benchmark.cpp against the actual CharacterStyles implementation and the previous std::map shift/erase routines, with five deterministic workloads: 100k uniform, mixed (64-character blocks), sparse (implicit gaps), 8192 alternating styles, and 500k uniform. Fixtures include multibyte UTF-8. Three trials per scenario report median milliseconds for style construction, lookup, 12 insert/erase pairs, copying half the document, and formatting 128 glyphs. Each stage checks equality against the old map. Memory counts requested allocator bytes for the old map plus its container, and allocated vector capacity plus the new wrapper. Excludes text, layout, history, allocator bookkeeping, temporary allocations and whole-process RSS. Results are host-specific, not Nintendo 3DS timings or peak memory. Fragmented input is reported rather than hidden; no timing threshold is used on variable CI hardware. CSV is published as a workflow artifact and in the job summary.
+
+Reproduce from repository root:
+```sh
+g++ -std=c++17 -O2 -Wall -Wextra -Werror -Iinclude source/text_utils.cpp source/format_runs.cpp source/character_styles.cpp source/editor_operations.cpp tests/format_benchmark.cpp -o /tmp/laura-format-benchmark
+/tmp/laura-format-benchmark
+```

@@ -44,6 +44,22 @@ jobs:
         run: |
           g++ -std=c++17 -O2 -Wall -Wextra -Werror -Iinclude source/editor_geometry.cpp tests/editor_geometry_test.cpp -o /tmp/laura-geometry-tests
           /tmp/laura-geometry-tests
+      - name: Benchmark legacy map versus live format runs
+        run: |
+          g++ -std=c++17 -O2 -Wall -Wextra -Werror -Iinclude source/text_utils.cpp source/format_runs.cpp source/character_styles.cpp source/editor_operations.cpp tests/format_benchmark.cpp -o /tmp/laura-format-benchmark
+          set -o pipefail
+          /tmp/laura-format-benchmark | tee format-benchmark.csv
+          {
+            echo '### Format engine benchmark (host, milliseconds / allocated bytes)'
+            echo '```csv'
+            cat format-benchmark.csv
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload benchmark results
+        uses: actions/upload-artifact@v4
+        with:
+          name: format-benchmark
+          path: format-benchmark.csv
   fonts:
     runs-on: ubuntu-latest
     timeout-minutes: 15
