@@ -161,9 +161,9 @@ endif
 # Objetivos principales
 # --------------------------------------------------
 
-.PHONY: all clean
+.PHONY: all clean purge-legacy-manual-png
 
-all: $(BUILD) $(GFXBUILD) $(DEPSDIR) \
+all: purge-legacy-manual-png $(BUILD) $(GFXBUILD) $(DEPSDIR) \
      $(ROMFS)/splash.t3x $(ROMFS)/about_audio.pcm \
      $(ROMFS)/diagram_es.t3x \
      $(ROMFS)/diagram_en.t3x \
@@ -175,6 +175,10 @@ all: $(BUILD) $(GFXBUILD) $(DEPSDIR) \
      $(ROMFS)/diestro_es.t3x $(ROMFS)/diestro_en.t3x \
      $(ROMFS_T3XFILES) $(T3XHFILES)
 	@$(MAKE) --no-print-directory -C $(BUILD) -f $(CURDIR)/Makefile APP_TITLE="$(APP_TITLE)" APP_DESCRIPTION="$(APP_DESCRIPTION)" APP_AUTHOR="$(APP_AUTHOR)"
+
+purge-legacy-manual-png:
+	@rm -f $(ROMFS)/diagram_es_resized.png $(ROMFS)/diagram_en_resized.png \
+	       $(ROMFS)/manual_controls_es_resized.png $(ROMFS)/manual_controls_en_resized.png
 
 $(BUILD):
 	@mkdir -p $@
@@ -202,52 +206,52 @@ $(ROMFS)/splash.t3x: assets/splash.png
 	@mkdir -p $(ROMFS)
 	@tex3ds -o $@ $<
 
-$(ROMFS)/diagram_es_resized.png: assets/manual/diagram_es.png
-	@mkdir -p $(ROMFS)
+$(BUILD)/diagram_es_resized.png: assets/manual/diagram_es.png | $(BUILD)
 	@if command -v magick >/dev/null 2>&1; then \
 		magick $< -filter Lanczos -resize '768x>' $@; \
 	else \
 		convert $< -filter Lanczos -resize '768x>' $@; \
 	fi
 
-$(ROMFS)/diagram_es.t3x: $(ROMFS)/diagram_es_resized.png
+$(ROMFS)/diagram_es.t3x: $(BUILD)/diagram_es_resized.png
+	@mkdir -p $(ROMFS)
 	@echo "Convirtiendo diagrama del manual en español (Lanczos, tamaño de visualización)..."
 	@tex3ds -o $@ $<
 
-$(ROMFS)/diagram_en_resized.png: assets/manual/diagram_en.png
-	@mkdir -p $(ROMFS)
+$(BUILD)/diagram_en_resized.png: assets/manual/diagram_en.png | $(BUILD)
 	@if command -v magick >/dev/null 2>&1; then \
 		magick $< -filter Lanczos -resize '768x>' $@; \
 	else \
 		convert $< -filter Lanczos -resize '768x>' $@; \
 	fi
 
-$(ROMFS)/diagram_en.t3x: $(ROMFS)/diagram_en_resized.png
+$(ROMFS)/diagram_en.t3x: $(BUILD)/diagram_en_resized.png
+	@mkdir -p $(ROMFS)
 	@echo "Convirtiendo diagrama del manual en inglés (Lanczos, tamaño de visualización)..."
 	@tex3ds -o $@ $<
 
 
-$(ROMFS)/manual_controls_es_resized.png: assets/manual/manual_controls_es.png
-	@mkdir -p $(ROMFS)
+$(BUILD)/manual_controls_es_resized.png: assets/manual/manual_controls_es.png | $(BUILD)
 	@if command -v magick >/dev/null 2>&1; then \
 		magick $< -filter Lanczos -resize '352x>' $@; \
 	else \
 		convert $< -filter Lanczos -resize '352x>' $@; \
 	fi
 
-$(ROMFS)/manual_controls_es.t3x: $(ROMFS)/manual_controls_es_resized.png
+$(ROMFS)/manual_controls_es.t3x: $(BUILD)/manual_controls_es_resized.png
+	@mkdir -p $(ROMFS)
 	@echo "Convirtiendo indicación de controles del manual en español (Lanczos, tamaño de visualización)..."
 	@tex3ds -o $@ $<
 
-$(ROMFS)/manual_controls_en_resized.png: assets/manual/manual_controls_en.png
-	@mkdir -p $(ROMFS)
+$(BUILD)/manual_controls_en_resized.png: assets/manual/manual_controls_en.png | $(BUILD)
 	@if command -v magick >/dev/null 2>&1; then \
 		magick $< -filter Lanczos -resize '352x>' $@; \
 	else \
 		convert $< -filter Lanczos -resize '352x>' $@; \
 	fi
 
-$(ROMFS)/manual_controls_en.t3x: $(ROMFS)/manual_controls_en_resized.png
+$(ROMFS)/manual_controls_en.t3x: $(BUILD)/manual_controls_en_resized.png
+	@mkdir -p $(ROMFS)
 	@echo "Convirtiendo indicación de controles del manual en inglés (Lanczos, tamaño de visualización)..."
 	@tex3ds -o $@ $<
 

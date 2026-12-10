@@ -4586,10 +4586,18 @@ namespace
         drawKeyboardKey(r,label,activeTouchKey==104,0.37f);
     }
 
-    void drawKeyboard(bool shift,bool alt)
+    void drawKeyboard(bool shift,bool alt,int visibleTop,int visibleBottom)
     {
+        // The existing scissor clips boundary rows. Avoid submitting fully
+        // covered rows, with a conservative margin for the native font labels.
+        const auto rowVisible=[&](float y,float height)
+        {
+            constexpr float margin=8.0f;
+            return y-margin<visibleBottom && y+height+margin>visibleTop;
+        };
         for(int r=0;r<5;++r)
         {
+            if(!rowVisible(KEY_START_Y+r*KEY_ROW_STEP,KEY_HEIGHT)) continue;
             for(int c=0;c<10;++c)
             {
                 const int key=r*10+c;
@@ -4607,14 +4615,16 @@ namespace
 
         const char* deleteLabel=alt?"LINE":(shift?"WORD":"DEL");
 
-        drawKeyboardKey(
-            {KEY_SPECIAL_X,KEY_START_Y,KEY_SPECIAL_WIDTH,KEY_HEIGHT},
-            deleteLabel,
-            activeTouchKey==103,
-            0.34f,COLOR_TECLA,COLOR_CARBON,true,false
-        );
+        if(rowVisible(KEY_START_Y,KEY_HEIGHT))
+            drawKeyboardKey(
+                {KEY_SPECIAL_X,KEY_START_Y,KEY_SPECIAL_WIDTH,KEY_HEIGHT},
+                deleteLabel,
+                activeTouchKey==103,
+                0.34f,COLOR_TECLA,COLOR_CARBON,true,false
+            );
 
-        drawEnterKey(shift,alt);
+        if(rowVisible(KEY_START_Y+KEY_ROW_STEP,KEY_HEIGHT*2.0f))
+            drawEnterKey(shift,alt);
 
         const char* label=(shift&&alt)?"RESET":
                           (alt?(mainMenuEnglish?"INDENT":"SANGRÍA"):
@@ -4623,6 +4633,7 @@ namespace
         // La fila inferior se divide en tres teclas contiguas: SHIFT, ESPACIO y ALT GR.
         // Los modificadores ocupan los extremos y ceden el ancho central a la barra.
         const float modifierHeight=KEY_HEIGHT+3.0f, modifierY=KEY_BOTTOM_Y-1.5f;
+        if(!rowVisible(modifierY,modifierHeight)) return;
         drawKeyboardKey({KEY_START_X,modifierY,KEY_SHIFT_WIDTH,modifierHeight},"SHIFT",shift||capsLock,0.31f,COLOR_MODIFIER_FACE,COLOR_CARBON,true,true);
         drawKeyboardKey({KEY_SPACE_X,modifierY,KEY_SPACE_WIDTH,modifierHeight},label,activeTouchKey==101,0.42f,COLOR_TECLA,COLOR_CARBON,true,false);
         drawKeyboardKey({KEY_ALTGR_X,modifierY,KEY_ALTGR_WIDTH,modifierHeight},"ALT GR",alt,0.33f,COLOR_MODIFIER_FACE,COLOR_CARBON,true,false);
@@ -9263,11 +9274,13 @@ namespace
                     if(mainTop>formatBottom)
                     {
                         clipBottomRegion(confirmRight,formatBottom,searchLeft,mainTop);
-                        drawWordViewer();
-                        // The scissor already hides the keyboard; skip its draw calls
-                        // when the Start menu covers every key, including top edges.
-                        if(mainTop>KEY_START_Y-4.0f) drawKeyboard(shift,alt);
-                        if(capsLock) drawText(uiText("MAY"),283,64,0.30f,theme().hint);
+                        // Skip the preview only when the entire band, including
+                        // its text and cursor, is outside the visible editor strip.
+                        if(mainTop>25 && formatBottom<85) drawWordViewer();
+                        else previewCursorStops.clear();
+                        drawKeyboard(shift,alt,formatBottom,mainTop);
+                        if(capsLock && mainTop>56 && formatBottom<82)
+                            drawText(uiText("MAY"),283,64,0.30f,theme().hint);
                     }
                 }
             }
