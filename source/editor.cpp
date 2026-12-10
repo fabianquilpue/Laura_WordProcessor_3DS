@@ -2228,6 +2228,16 @@ namespace
     }
 
     TextStyle getCharacterStyleAt(std::size_t position);
+    TextStyle formattingFallback()
+    {
+        if(plainTextMode) return {false,false,false,plainViewSize,COLOR_CARBON,COLOR_BLANCO,plainViewFamily};
+        return {boldEnabled,italicEnabled,underlineEnabled,typingFontSize,typingTextColor,typingBackgroundColor,typingFamily};
+    }
+    template<class F>
+    void transformSelectionStyles(std::size_t a,std::size_t b,bool skipSeparators,F change)
+    {
+        characterStyles.transform(document,a,b,formattingFallback(),skipSeparators,change,plainTextMode);
+    }
     void toggleStyle(bool TextStyle::*member,bool& enabled)
     {
         const bool italic=member==&TextStyle::italic;
@@ -2243,13 +2253,9 @@ namespace
         }
         if(!any) return;
         pushUndo();
-        for(std::size_t p=a;p<b;p=nextUTF8(document,p))
-        {
-            if(isSeparator(document[p])) continue;
-            TextStyle st=getCharacterStyleAt(p);
+        transformSelectionStyles(a,b,true,[&](TextStyle& st){
             st.*member=!(italic && st.family==FONT_SPECIAL) && !all;
-            characterStyles.set(document,p,st);
-        }
+        });
         enabled=!all && (!italic || typingFamily!=FONT_SPECIAL);
         buildVisualLines(); updateScroll(); markModified();
     }
@@ -3427,13 +3433,9 @@ namespace
         if(changed)
         {
             pushUndo();
-            for(std::size_t p=a;p<b;p=nextUTF8(document,p))
-            {
-                if(isSeparator(document[p])) continue;
-                TextStyle st=getCharacterStyleAt(p);
+            transformSelectionStyles(a,b,true,[&](TextStyle& st){
                 st.size=std::max(MIN_FONT_SIZE,std::min(MAX_FONT_SIZE,st.size+delta));
-                characterStyles.set(document,p,st);
-            }
+            });
             markModified();
         }
         typingFontSize=std::max(MIN_FONT_SIZE,std::min(MAX_FONT_SIZE,referenceSize+delta));
@@ -3473,9 +3475,7 @@ namespace
 
         pushUndo();
 
-        for(std::size_t p=a;p<b;p=nextUTF8(document,p))
-        {
-            TextStyle st=getCharacterStyleAt(p);
+        transformSelectionStyles(a,b,false,[&](TextStyle& st){
             if(background)
             {
                 st.background=color;
@@ -3483,8 +3483,7 @@ namespace
                 else if(st.color==COLOR_BLANCO) st.color=COLOR_CARBON;
             }
             else st.color=color;
-            characterStyles.set(document,p,st);
-        }
+        });
 
         markModified();
     }
@@ -3500,13 +3499,10 @@ namespace
         pushUndo();
         if(hasSelection)
         {
-            for(std::size_t p=selectionStart();p<selectionEnd();p=nextUTF8(document,p))
-            {
-                if(isSeparator(document[p])) continue;
-                TextStyle st=getCharacterStyleAt(p); st.family=family;
+            transformSelectionStyles(selectionStart(),selectionEnd(),true,[&](TextStyle& st){
+                st.family=family;
                 if(family==FONT_SPECIAL) st.italic=false;
-                characterStyles.set(document,p,st);
-            }
+            });
             markModified();
         }
         typingFamily=family;
@@ -3525,23 +3521,21 @@ namespace
             ?previousUTF8(document,selectionEnd()):cursorPosition;
         const std::size_t last=getParagraphStart(endpoint);
         pushUndo();
+        std::size_t formatEnd=first;
         for(std::size_t p=first;p<=last;)
         {
             setParagraphPreset(p,id);
             const std::size_t end=getParagraphEnd(p);
-            for(std::size_t c=p;c<end;c=nextUTF8(document,c))
-            {
-                if(isSeparator(document[c])) continue;
-                TextStyle style=getCharacterStyleAt(c);
-                style.size=preset.size;
-                style.bold=preset.bold;
-                style.italic=preset.italic && style.family!=FONT_SPECIAL;
-                style.underline=false;
-                characterStyles.set(document,c,style);
-            }
+            formatEnd=end;
             if(end>=document.size()) break;
             p=end+1;
         }
+        transformSelectionStyles(first,formatEnd,true,[&](TextStyle& style){
+            style.size=preset.size;
+            style.bold=preset.bold;
+            style.italic=preset.italic && style.family!=FONT_SPECIAL;
+            style.underline=false;
+        });
         setTypingParagraphStyle(id);
         reset3DSliderAnchor();
         preferredVerticalColumn=-1;
@@ -3632,15 +3626,8 @@ namespace
         if(changed)
         {
             pushUndo();
-            for(std::size_t p=start;p<end;p=nextUTF8(document,p))
-            {
-                if(isSeparator(document[p])) continue;
-                // Se modifica exclusivamente size: el resto de atributos
-                // individuales de cada carácter permanece intacto.
-                TextStyle st=getCharacterStyleAt(p);
-                st.size=size;
-                characterStyles.set(document,p,st);
-            }
+            // Modify only size, retaining the other character attributes.
+            transformSelectionStyles(start,end,true,[&](TextStyle& st){st.size=size;});
             markModified();
         }
         typingFontSize=size;
@@ -5579,13 +5566,7 @@ namespace
         if(hasSelection)
         {
             const std::size_t a=selectionStart(),b=selectionEnd();
-            for(std::size_t p=a;p<b;p=nextUTF8(document,p))
-            {
-                if(isSeparator(document[p])) continue;
-                TextStyle style=getCharacterStyleAt(p);
-                style.size=size;
-                characterStyles.set(document,p,style);
-            }
+            transformSelectionStyles(a,b,true,[&](TextStyle& st){st.size=size;});
             markModified();
         }
         sliderLastAppliedSize=size;

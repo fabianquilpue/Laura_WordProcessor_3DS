@@ -15,6 +15,35 @@ int main() {
     CharacterStyles::LegacyMap odd{{0,a},{1,b},{2,a}};
     store.importLegacy(sample,std::move(odd));
     assert(store.usesLegacyKeys() && store.find(sample,2) && store.hasInteriorKeys(1,3));
+    // Compare bulk transformation with the exact previous per-key path.
+    const std::string mixed="año\nÉ\vfin\fñ";
+    std::vector<std::size_t> boundaries;
+    for(std::size_t p=0;p<mixed.size();p=nextUTF8(mixed,p)) boundaries.push_back(p);
+    boundaries.push_back(mixed.size());
+    TextStyle fallback; fallback.family=FONT_SPECIAL; fallback.italic=true;
+    for(bool legacy:{false,true}) for(bool skip:{false,true}) for(bool ignore:{false,true}) {
+        for(std::size_t i=0;i<boundaries.size();++i) for(std::size_t j=i;j<boundaries.size();++j) {
+            CharacterStyles expected,actual;
+            for(std::size_t k=0;k+1<boundaries.size();++k) if(k%3!=1) {
+                expected.set(mixed,boundaries[k],k%2?a:b);
+            }
+            if(legacy) expected.set(mixed,2,b);
+            actual=expected;
+            auto change=[](TextStyle& st){st.size+=2; st.underline=true; if(st.family==FONT_SPECIAL) st.italic=false;};
+            for(auto p=boundaries[i];p<boundaries[j];p=nextUTF8(mixed,p)) {
+                if(skip && isSeparator(mixed[p])) continue;
+                const auto* old=expected.find(mixed,p);
+                TextStyle st=old && !ignore?*old:fallback;
+                change(st); expected.set(mixed,p,st);
+            }
+            actual.transform(mixed,boundaries[i],boundaries[j],fallback,skip,change,ignore);
+            assert(actual.spans().invariant());
+            for(std::size_t p=0;p<=mixed.size();++p) {
+                const auto* lhs=expected.find(mixed,p); const auto* rhs=actual.find(mixed,p);
+                assert(bool(lhs)==bool(rhs)); if(lhs) assert(equalStyle(*lhs,*rhs));
+            }
+        }
+    }
     store.clear();
     std::string text;
     CharacterStyles::LegacyMap expected;

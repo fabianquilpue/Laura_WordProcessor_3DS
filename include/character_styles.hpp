@@ -26,6 +26,48 @@ public:
     void overlay(const std::string& text,std::size_t start,const std::string& sourceText,
                  const CharacterStyles& source);
     void normalizeSpecialItalic();
+    // Transform a selection in a single ordered pass. Preserve implicit
+    // gaps at skipped separators and all styles outside the selection.
+    template<class F>
+    void transform(const std::string& text,std::size_t a,std::size_t b,
+                   const TextStyle& fallback,bool skipSeparators,F change,bool ignoreStored=false) {
+        if(a>=b || b>text.size()) return;
+        if(legacyMode_ || !boundary(text,a) || (b<text.size() && !boundary(text,b))) {
+            for(std::size_t p=a;p<b;p=nextUTF8(text,p)) {
+                if(skipSeparators && isSeparator(text[p])) continue;
+                const auto* old=find(text,p);
+                TextStyle st=old && !ignoreStored?*old:fallback;
+                change(st); set(text,p,st);
+            }
+            return;
+        }
+        FormatRuns result;
+        const auto& spans=runs_.runs();
+        auto it=spans.begin();
+        while(it!=spans.end() && it->end<=a) {
+            result.assign(it->begin,it->end,it->style);
+            ++it;
+        }
+        if(it!=spans.end() && it->begin<a)
+            result.assign(it->begin,a,it->style);
+        for(std::size_t p=a;p<b;) {
+            const auto next=nextUTF8(text,p);
+            while(it!=spans.end() && it->end<=p) ++it;
+            const TextStyle* old=it!=spans.end() && it->begin<=p?&it->style:nullptr;
+            if(skipSeparators && isSeparator(text[p])) {
+                if(old) result.assign(p,next,*old);
+            } else {
+                TextStyle st=old && !ignoreStored?*old:fallback;
+                change(st);
+                result.assign(p,next,st);
+            }
+            p=next;
+        }
+        while(it!=spans.end() && it->end<=b) ++it;
+        for(;it!=spans.end();++it)
+            result.assign(std::max(b,it->begin),it->end,it->style);
+        runs_=std::move(result);
+    }
     void insert(std::size_t p,std::size_t length);
     void erase(std::size_t a,std::size_t b);
     bool hasInteriorKeys(std::size_t a,std::size_t b) const;

@@ -93,7 +93,7 @@ void benchmark(const Workload& w) {
     const auto f=makeFixture(w);
     const auto middle=f.offsets[w.characters/2];
     const auto sliceStart=f.offsets[w.characters/4],sliceEnd=f.offsets[w.characters*3/4];
-    std::vector<double> oldBuild,newBuild,oldRead,newRead,oldEdit,newEdit,oldCopy,newCopy,oldFormat,newFormat;
+    std::vector<double> oldBuild,newBuild,oldRead,newRead,oldEdit,newEdit,oldCopy,newCopy,oldFormat,newFormat,previousFormat,oldLarge,newLarge;
     std::size_t entries=0,runs=0,oldBytes=0,newBytes=0;
     for(int trial=0;trial<3;++trial) {
         Legacy old; CharacterStyles now;
@@ -142,21 +142,42 @@ void benchmark(const Workload& w) {
         newCopy.push_back(elapsed([&]{newClip=now.slice(f.text,sliceStart,sliceEnd);}));
         equivalent(oldClip,newClip,f.text.substr(sliceStart,sliceEnd-sliceStart));
         TextStyle replacement; replacement.underline=true; replacement.size=24;
-        // Match the current editor's per-glyph update path, including a
-        // deliberately fragmented case, rather than timing a theoretical bulk API.
+        // Compare the legacy map, the previous per-glyph run path and the
+        // production bulk operation on the exact same selection.
         const auto end=std::min(w.characters,w.characters/2+128);
+        auto previous=now;
         oldFormat.push_back(elapsed([&]{
             for(auto i=w.characters/2;i<end;++i) old[f.offsets[i]]=replacement;
         }));
+        previousFormat.push_back(elapsed([&]{
+            for(auto i=w.characters/2;i<end;++i) previous.set(f.text,f.offsets[i],replacement);
+        }));
         newFormat.push_back(elapsed([&]{
-            for(auto i=w.characters/2;i<end;++i) now.set(f.text,f.offsets[i],replacement);
+            now.transform(f.text,middle,f.offsets[end],TextStyle{},false,
+                [&](TextStyle& st){st=replacement;});
+        }));
+        equivalent(old,previous,f.text);
+        equivalent(old,now,f.text);
+        // Realistic large selection: change a single attribute, retaining others.
+        const TextStyle fallback;
+        oldLarge.push_back(elapsed([&]{
+            for(auto i=w.characters/4;i<w.characters*3/4;++i) {
+                auto it=old.find(f.offsets[i]);
+                TextStyle st=it==old.end()?fallback:it->second;
+                st.italic=true; old[f.offsets[i]]=st;
+            }
+        }));
+        newLarge.push_back(elapsed([&]{
+            now.transform(f.text,sliceStart,sliceEnd,fallback,true,
+                [](TextStyle& st){st.italic=true;});
         }));
         equivalent(old,now,f.text);
     }
     std::cout<<w.name<<','<<w.characters<<','<<f.text.size()<<','<<entries<<','<<runs<<','
         <<oldBytes<<','<<newBytes<<','<<median(oldBuild)<<','<<median(newBuild)<<','
         <<median(oldRead)<<','<<median(newRead)<<','<<median(oldEdit)<<','<<median(newEdit)<<','
-        <<median(oldCopy)<<','<<median(newCopy)<<','<<median(oldFormat)<<','<<median(newFormat)<<'\n';
+        <<median(oldCopy)<<','<<median(newCopy)<<','<<median(oldFormat)<<','<<median(newFormat)<<','
+        <<median(previousFormat)<<','<<median(oldLarge)<<','<<median(newLarge)<<'\n';
 }
 }
 
@@ -164,7 +185,7 @@ int main() {
     std::cout<<std::fixed<<std::setprecision(4);
     std::cout<<"case,characters,utf8_bytes,legacy_entries,runs,legacy_allocated_bytes,run_allocated_bytes,"
         "legacy_build_ms,runs_build_ms,legacy_lookup_ms,runs_lookup_ms,legacy_12_edit_pairs_ms,runs_12_edit_pairs_ms,"
-        "legacy_copy_ms,runs_copy_ms,legacy_format128_ms,runs_format128_ms\n";
+        "legacy_copy_ms,runs_copy_ms,legacy_format128_ms,runs_format128_ms,previous_runs_format128_ms,legacy_format_half_ms,runs_format_half_ms\n";
     const Workload cases[]={
         {"uniform100k",100000,100000,false},
         {"mixed100k",100000,64,false},

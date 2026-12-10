@@ -26,3 +26,6 @@ Reproduce from repository root:
 g++ -std=c++17 -O2 -Wall -Wextra -Werror -Iinclude source/text_utils.cpp source/format_runs.cpp source/character_styles.cpp source/editor_operations.cpp tests/format_benchmark.cpp -o /tmp/laura-format-benchmark
 /tmp/laura-format-benchmark
 ```
+
+## Phase G2: bulk selection formatting
+The initial benchmark exposed repeated vector rebuilding for individual glyphs. CharacterStyles::transform performs a single ordered pass over the selected glyphs and surrounding runs. All seven production selection-formatting paths use it (toggle, relative size, colors, font, paragraph preset, absolute size, 3D slider). It retains explicit/implicit separator behavior, fallback styles and legacy keys; tests compare it against the prior per-glyph path across UTF-8 boundaries. The benchmark now includes the previous run path on the same 128-glyph selection and a realistic attribute-only transformation over half of each fixture. The old and new outputs must match exactly. No UI changes or merge in this phase.
