@@ -6797,7 +6797,7 @@ namespace
         {.68f,.62f,2,{{.719f,.314f,.023f,.102f},{.647f,.550f,.026f,.047f}}},
         {.50f,.73f,1,{{.352f,.544f,.291f,.090f},{}}},
         {.50f,.73f,1,{{.550f,.567f,.037f,.043f},{}}},
-        {.87f,1,1,{{.650f,.786f,.047f,.035f},{}}}
+        {.87f,1,1,{{.650f,.786f,.055f,.035f},{}}}
     };
     constexpr float MANUAL_DIAGRAM_SCALE=1.0f;
     bool getManualDiagram(C2D_Image& image)
