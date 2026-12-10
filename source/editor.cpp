@@ -2927,11 +2927,9 @@ namespace
                     TEXT_SCALE*(std::max(MIN_FONT_SIZE,std::min(MAX_FONT_SIZE,st.size))/12.0f));
     }
 
-    float getCharacterWidthAt(std::size_t position)
+    // Share the existing width cache with callers that already resolved a glyph.
+    float cachedGlyphWidth(const TextStyle& st,const std::string& ch)
     {
-        if(position>=document.size()) return 0.0f;
-        const auto ch=document.substr(position,nextUTF8(document,position)-position);
-        const TextStyle st=getCharacterStyleAt(position);
         const float size=std::max(MIN_FONT_SIZE,std::min(MAX_FONT_SIZE,st.size));
         const int k=static_cast<int>(std::round(size*10.0f))*32+validFamily(st.family)*4+fontFace(st);
         static std::map<std::pair<std::string,int>,float> cache;
@@ -2940,6 +2938,14 @@ namespace
         float w=0.0f; measureDocumentGlyph(st,ch,TEXT_SCALE*(size/12.0f),&w,nullptr);
         if(cache.size()>8192) cache.clear();
         cache[key]=w; return w;
+    }
+
+    float getCharacterWidthAt(std::size_t position)
+    {
+        if(position>=document.size()) return 0.0f;
+        const auto ch=document.substr(position,nextUTF8(document,position)-position);
+        const TextStyle st=getCharacterStyleAt(position);
+        return cachedGlyphWidth(st,ch);
     }
 
     float measureStyledRangeWidth(std::size_t start,std::size_t end)
@@ -3051,8 +3057,8 @@ namespace
         for(std::size_t p=start;p<end;p=nextUTF8(document,p))
         {
             const auto ch=document.substr(p,nextUTF8(document,p)-p);
-            const float right=left+getCharacterWidthAt(p)+(ch==" "?extraSpace:0.0f);
             TextStyle visual=getCharacterStyleAt(p);
+            const float right=left+cachedGlyphWidth(visual,ch)+(ch==" "?extraSpace:0.0f);
             const u32 background=displayedGlyphBackground(p,visual,clean);
             if(dark)
             {
@@ -4643,7 +4649,8 @@ namespace
         };
         float width=0; GlyphMetrics metrics{0,0}; dimensions(PREVIEW_SCALE,width,metrics);
         const float scale=PREVIEW_SCALE*std::min({1.0f,300.0f/std::max(1.0f,width),38.0f/std::max(1.0f,metrics.ascent+metrics.descent)});
-        dimensions(scale,width,metrics);
+        // The first measurement is already final when the preview fits.
+        if(scale!=PREVIEW_SCALE) dimensions(scale,width,metrics);
         const float height=metrics.ascent+metrics.descent;
         const float y=34.0f+(44.0f-height)*0.5f,baseline=y+metrics.ascent;
         struct PreviewGlyph { std::size_t p; float left,right,bearing; TextStyle style; u32 background; };
