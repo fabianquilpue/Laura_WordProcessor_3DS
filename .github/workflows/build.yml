@@ -5,11 +5,21 @@ on:
   push:
     branches:
       - main
+      - experimental/format-runs
 
 permissions:
   contents: read
 
 jobs:
+  host-tests:
+    if: github.ref == 'refs/heads/experimental/format-runs'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test text utilities and experimental format runs
+        run: |
+          g++ -std=c++17 -O2 -Wall -Wextra -Werror -Iinclude source/text_utils.cpp source/format_runs.cpp tests/format_runs_test.cpp -o /tmp/laura-format-tests
+          /tmp/laura-format-tests
   fonts:
     runs-on: ubuntu-latest
     timeout-minutes: 15

@@ -1,4 +1,6 @@
 #include "editor.hpp"
+#include "text_utils.hpp"
+#include "text_style.hpp"
 #include "capture.hpp"
 
 #include <3ds.h>
@@ -206,17 +208,6 @@ namespace
     std::map<std::size_t,int> numberedListOrdinalCache;
     std::map<int,float> listMarkerWidths;
 
-    enum FontFamily { FONT_NATIVE,FONT_LIBERATION,FONT_MONO,FONT_LORA,FONT_SPECIAL,FONT_COUNT };
-    struct TextStyle
-    {
-        bool bold = false;
-        bool italic = false;
-        bool underline = false;
-        float size = 12.0f;
-        u32 color = COLOR_CARBON;
-        u32 background = COLOR_BLANCO;
-        int family=FONT_LIBERATION;
-    };
     constexpr const char* FONT_NAMES[]={"Nintendo 3DS","Liberation Sans","Liberation Mono","Lora","Special Elite"};
     constexpr const char* FONT_RTF_NAMES[]={"Arial","Liberation Sans","Liberation Mono","Lora","Special Elite"};
     constexpr const char* FONT_FILES[]={"","LauraSans","LauraMono","LauraSerif","LauraTypewriter"};
@@ -733,53 +724,6 @@ namespace
           {"(","[","{",false},{"-","–","–",false},{"‘","“","“",false},
           {")","]","}",false},{"?","?","?",false},{"!","!","!",false},{"»","»","»",false}}}
     }};
-
-    std::size_t nextUTF8(const std::string& s,std::size_t p)
-    {
-        if(p>=s.size()) return s.size();
-
-        ++p;
-
-        while(p<s.size() && (static_cast<unsigned char>(s[p])&0xC0)==0x80)
-            ++p;
-
-        return p;
-    }
-
-    std::size_t previousUTF8(const std::string& s,std::size_t p)
-    {
-        if(!p) return 0;
-
-        --p;
-
-        while(p>0 && (static_cast<unsigned char>(s[p])&0xC0)==0x80)
-            --p;
-
-        return p;
-    }
-
-    std::size_t countCharacters(const std::string& s,std::size_t a,std::size_t b)
-    {
-        std::size_t n=0;
-
-        while(a<b)
-        {
-            a=nextUTF8(s,a);
-            ++n;
-        }
-
-        return n;
-    }
-
-    bool isSeparator(char c)
-    {
-        return c=='\n' || c=='\v' || c=='\f';
-    }
-
-    bool isWhitespace(const std::string& c)
-    {
-        return c==" " || c=="\t" || c=="\n" || c=="\v" || c=="\f";
-    }
 
     std::size_t getParagraphStart(std::size_t p)
     {
