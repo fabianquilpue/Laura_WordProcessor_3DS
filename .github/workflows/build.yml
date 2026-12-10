@@ -28,6 +28,10 @@ jobs:
         run: |
           g++ -std=c++17 -O2 -Wall -Wextra -Werror -Iinclude source/text_utils.cpp source/editor_text_io.cpp source/editor_rtf.cpp source/editor_storage.cpp tests/editor_rtf_storage_test.cpp -o /tmp/laura-rtf-storage-tests
           /tmp/laura-rtf-storage-tests
+      - name: Test extracted history, clipboard and editing operations
+        run: |
+          g++ -std=c++17 -O2 -Wall -Wextra -Werror -Iinclude source/text_utils.cpp source/editor_history.cpp source/editor_clipboard.cpp source/editor_operations.cpp tests/editor_editing_test.cpp -o /tmp/laura-editing-tests
+          /tmp/laura-editing-tests
   fonts:
     runs-on: ubuntu-latest
     timeout-minutes: 15

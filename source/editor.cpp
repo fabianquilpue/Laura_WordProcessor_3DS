@@ -7,6 +7,9 @@
 #include "editor_document_config.hpp"
 #include "editor_rtf.hpp"
 #include "editor_storage.hpp"
+#include "editor_history.hpp"
+#include "editor_clipboard.hpp"
+#include "editor_operations.hpp"
 #include "capture.hpp"
 
 #include <3ds.h>
@@ -61,8 +64,6 @@ namespace
     constexpr u64 SELECT_DOUBLE_PRESS_MS = 350;
     constexpr u64 KEY_REPEAT_DELAY = 350, KEY_REPEAT_INTERVAL = 65;
     constexpr u64 PHYSICAL_REPEAT_DELAY = 350, PHYSICAL_REPEAT_INTERVAL = 65;
-    constexpr std::size_t MAX_HISTORY = 100;
-    constexpr std::size_t HISTORY_BUDGET_BYTES=8u*1024u*1024u;
 
     constexpr u32 COLOR_CREMA = C2D_Color32(247,245,238,255);
     constexpr u32 COLOR_PAPEL = C2D_Color32(252,251,247,255);
@@ -259,15 +260,6 @@ namespace
 
     std::map<std::size_t,TextStyle> characterStyles;
 
-    struct CopiedParagraphStyle { int id,alignment,indent; float spacing; };
-
-    struct ClipboardData
-    {
-        std::string text;
-        std::map<std::size_t,TextStyle> styles;
-        std::map<std::size_t,int> listIds;
-        std::map<std::size_t,CopiedParagraphStyle> paragraphStyles;
-    };
 
     // Session clipboard: independent of the currently opened document and undo history.
     ClipboardData clipboard;
@@ -617,31 +609,6 @@ namespace
     constexpr const char* SESSION_STATE_PATH = "sdmc:/3ds/Laura/session.state";
     u64 lastAutoSaveTime = 0;
 
-    // Inclusive endpoints of a sequence of explicitly styled UTF-8 characters.
-    // Missing style entries and noncanonical byte keys remain distinct.
-    struct HistoryStyleRun
-    {
-        std::size_t first,last;
-        TextStyle style;
-    };
-
-    struct EditorSnapshot
-    {
-        std::string document;
-        std::size_t cursor, anchor;
-        bool selection, selectionMode;
-        std::map<std::size_t,int> paragraphIndents;
-        std::map<std::size_t,int> paragraphAlignments;
-        std::map<std::size_t,float> paragraphLineSpacing;
-        std::map<std::size_t,int> paragraphListIds,paragraphTextStyles;
-        std::vector<HistoryStyleRun> characterStyles;
-        bool bold, italic, underline;
-        float typingSize;
-        u32 typingColor,typingBackground;
-        int typingFamily;
-        bool differential=false;
-        std::size_t editPosition=0,replaceLength=0;
-    };
 
     std::vector<EditorSnapshot> undoHistory, redoHistory;
 
@@ -892,43 +859,14 @@ namespace
         documentModified=true;
     }
 
-    bool sameHistoryStyle(const TextStyle& a,const TextStyle& b)
-    {
-        return a.bold==b.bold && a.italic==b.italic && a.underline==b.underline &&
-            a.size==b.size && a.color==b.color && a.background==b.background && a.family==b.family;
-    }
-
     std::vector<HistoryStyleRun> captureHistoryStyles(std::size_t begin=0,
             std::size_t end=std::string::npos)
     {
-        std::vector<HistoryStyleRun> runs;
-        for(auto it=characterStyles.lower_bound(begin);it!=characterStyles.end() && it->first<end;++it)
-        {
-            const auto& entry=*it;
-            if(!runs.empty() && runs.back().last<document.size() &&
-               entry.first<document.size() &&
-               nextUTF8(document,runs.back().last)==entry.first &&
-               sameHistoryStyle(runs.back().style,entry.second))
-                runs.back().last=entry.first;
-            else
-                runs.push_back({entry.first,entry.first,entry.second});
-        }
-        return runs;
+        return ::captureHistoryStyles(document,characterStyles,begin,end);
     }
-
     void restoreHistoryStyles(const std::vector<HistoryStyleRun>& runs,bool clear=true)
     {
-        if(clear) characterStyles.clear();
-        for(const auto& run:runs)
-        {
-            const auto hint=characterStyles.lower_bound(run.first);
-            for(std::size_t p=run.first;;)
-            {
-                characterStyles.emplace_hint(hint,p,run.style);
-                if(p==run.last) break;
-                p=nextUTF8(document,p);
-            }
-        }
+        ::restoreHistoryStyles(document,characterStyles,runs,clear);
     }
 
     EditorSnapshot makeHistoryState()
@@ -966,8 +904,7 @@ namespace
 
     bool historyTargetValid(const EditorSnapshot& state)
     {
-        return !state.differential || (state.editPosition<=document.size() &&
-            state.replaceLength<=document.size()-state.editPosition);
+        return ::historyTargetValid(state,document.size());
     }
 
     EditorSnapshot inverseHistoryState(const EditorSnapshot& target)
@@ -977,39 +914,6 @@ namespace
             makeSnapshot();
     }
 
-    std::size_t historySnapshotBytes(const EditorSnapshot& s)
-    {
-        // Account for allocated contiguous storage and conservatively estimate
-        // remaining paragraph-map nodes, not the old per-character tree.
-        const std::size_t paragraphNodes=s.paragraphIndents.size()+s.paragraphAlignments.size()+
-            s.paragraphLineSpacing.size()+s.paragraphListIds.size()+s.paragraphTextStyles.size();
-        return sizeof(EditorSnapshot)+s.document.capacity()+1+
-            s.characterStyles.capacity()*sizeof(HistoryStyleRun)+paragraphNodes*64u;
-    }
-
-    void storeHistorySnapshot(std::vector<EditorSnapshot>& destination,
-                              std::vector<EditorSnapshot>& other,EditorSnapshot&& snapshot)
-    {
-        const std::size_t bytes=historySnapshotBytes(snapshot);
-        if(bytes>HISTORY_BUDGET_BYTES)
-        {
-            // Never leave a gap through which an undo/redo could skip an edit.
-            destination.clear();
-            return;
-        }
-        std::size_t total=bytes;
-        for(const auto& entry:destination) total+=historySnapshotBytes(entry);
-        for(const auto& entry:other) total+=historySnapshotBytes(entry);
-        while(total>HISTORY_BUDGET_BYTES || destination.size()+other.size()>=MAX_HISTORY)
-        {
-            // The front is the farthest state from the current document.
-            auto& discard=!destination.empty()?destination:other;
-            if(discard.empty()) break;
-            total-=historySnapshotBytes(discard.front());
-            discard.erase(discard.begin());
-        }
-        destination.push_back(std::move(snapshot));
-    }
 
     void pushUndo()
     {
@@ -1544,30 +1448,12 @@ namespace
     // Move existing map nodes instead of allocating a second per-character tree.
     void shiftCharacterStylesForInsertion(std::size_t p,std::size_t length)
     {
-        if(!length) return;
-        auto hint=characterStyles.end();
-        while(hint!=characterStyles.begin())
-        {
-            auto previous=std::prev(hint);
-            if(previous->first<p) break;
-            auto node=characterStyles.extract(previous);
-            node.key()+=length;
-            hint=characterStyles.insert(hint,std::move(node));
-        }
+        ::shiftCharacterStylesForInsertion(characterStyles,p,length);
     }
 
     void eraseCharacterStyleRange(std::size_t a,std::size_t b)
     {
-        if(b<=a) return;
-        auto it=characterStyles.lower_bound(b);
-        characterStyles.erase(characterStyles.lower_bound(a),it);
-        while(it!=characterStyles.end())
-        {
-            auto current=it++;
-            auto node=characterStyles.extract(current);
-            node.key()-=b-a;
-            characterStyles.insert(it,std::move(node));
-        }
+        ::eraseCharacterStyleRange(characterStyles,a,b);
     }
 
     void insertDocumentText(std::size_t p,const std::string& value)
@@ -1694,26 +1580,9 @@ namespace
         const std::size_t a=selectionStart();
         const std::size_t b=selectionEnd();
 
-        if(a>=b || b>document.size()) return false;
-        clipboard.text=document.substr(a,b-a);
-        clipboard.styles.clear();
-        clipboard.listIds.clear();
-        clipboard.paragraphStyles.clear();
-        const std::size_t firstParagraph=getParagraphStart(a);
-        for(std::size_t paragraph=firstParagraph;paragraph<b;)
-        {
-            const std::size_t offset=paragraph<=a?0:paragraph-a;
-            clipboard.listIds[offset]=getParagraphListId(paragraph);
-            clipboard.paragraphStyles[offset]={explicitParagraphStyle(paragraph),getParagraphAlignment(paragraph),
-                                               getParagraphIndent(paragraph),getParagraphSpacing(paragraph)};
-            const std::size_t end=getParagraphEnd(paragraph);
-            if(end>=b || end>=document.size()) break;
-            paragraph=end+1;
-        }
-
-        for(auto it=characterStyles.lower_bound(a);it!=characterStyles.end() && it->first<b;++it)
-            clipboard.styles.emplace(it->first-a,it->second);
-        return true;
+        const ClipboardSource source{document,characterStyles,getParagraphStart,getParagraphEnd,
+            getParagraphListId,explicitParagraphStyle,getParagraphAlignment,getParagraphIndent,getParagraphSpacing};
+        return ::copySelection(clipboard,source,a,b);
     }
 
     void pasteClipboard(bool plain)
@@ -1732,37 +1601,9 @@ namespace
 
         if(!plain)
         {
-            for(const auto& e:clipboard.styles)
-                characterStyles[start+e.first]=e.second;
-            std::map<int,int> remappedIds;
-            int nextListId=0;
-            for(const auto& e:paragraphListIds) nextListId=std::max(nextListId,e.second/LIST_ID_BASE);
-            for(const auto& e:clipboard.listIds)
-            {
-                int destinationId=0;
-                if(e.second>0)
-                {
-                    auto mapped=remappedIds.find(e.second);
-                    if(mapped==remappedIds.end())
-                        mapped=remappedIds.emplace(e.second,(++nextListId)*LIST_ID_BASE+listStyleOf(e.second)).first;
-                    destinationId=mapped->second;
-                }
-                const std::size_t destination=getParagraphStart(start+e.first);
-                if(destinationId>0) paragraphListIds[destination]=destinationId;
-                else paragraphListIds.erase(destination);
-            }
-            for(const auto& e:clipboard.paragraphStyles)
-            {
-                const std::size_t destination=getParagraphStart(start+e.first);
-                if(e.second.id>=0)
-                {
-                    paragraphTextStyles[destination]=e.second.id;
-                    paragraphAlignments[destination]=e.second.alignment;
-                    paragraphIndents[destination]=e.second.indent;
-                    paragraphLineSpacing[destination]=e.second.spacing;
-                }
-                else paragraphTextStyles.erase(destination);
-            }
+            const ClipboardDestination target{characterStyles,paragraphListIds,paragraphTextStyles,
+                paragraphAlignments,paragraphIndents,paragraphLineSpacing,getParagraphStart};
+            applyClipboardFormat(clipboard,target,start);
         }
 
         cursorPosition+=clipboard.text.size();
@@ -1790,33 +1631,7 @@ namespace
         const std::string dead=pendingDeadKey;
         pendingDeadKey.clear();
 
-        struct C
-        {
-            const char*d;
-            const char*l;
-            const char*r;
-        };
-
-        static const C combos[]={
-            {"´","a","á"},{"´","e","é"},{"´","i","í"},{"´","o","ó"},{"´","u","ú"},
-            {"´","A","Á"},{"´","E","É"},{"´","I","Í"},{"´","O","Ó"},{"´","U","Ú"},
-            {"¨","u","ü"},{"¨","U","Ü"},
-            {"`","a","à"},{"`","e","è"},{"`","i","ì"},{"`","o","ò"},{"`","u","ù"},
-            {"^","a","â"},{"^","e","ê"},{"^","i","î"},{"^","o","ô"},{"^","u","û"}
-        };
-
-        std::string result=dead+value;
-
-        for(const C& c:combos)
-        {
-            if(dead==c.d && value==c.l)
-            {
-                result=c.r;
-                break;
-            }
-        }
-
-        insertRaw(result);
+        insertRaw(composeDeadKey(dead,value));
     }
 
     void activateDeadKey(const std::string& a)
