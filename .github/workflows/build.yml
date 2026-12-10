@@ -12,7 +12,6 @@ permissions:
 
 jobs:
   host-tests:
-    if: github.ref == 'refs/heads/experimental/format-runs'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -242,7 +241,7 @@ jobs:
           retention-days: 90
 
   build:
-    needs: fonts
+    needs: [fonts, host-tests]
     name: Compilacion Nintendo 3DS
 
     runs-on: ubuntu-latest
