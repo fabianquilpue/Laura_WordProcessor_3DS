@@ -20,6 +20,10 @@ jobs:
         run: |
           g++ -std=c++17 -O2 -Wall -Wextra -Werror -Iinclude source/text_utils.cpp source/format_runs.cpp tests/format_runs_test.cpp -o /tmp/laura-format-tests
           /tmp/laura-format-tests
+      - name: Test extracted editor helpers
+        run: |
+          g++ -std=c++17 -O2 -Wall -Wextra -Werror -Iinclude source/editor_lists.cpp source/editor_text_io.cpp source/editor_casefold.cpp tests/editor_helpers_test.cpp -o /tmp/laura-editor-helpers-tests
+          /tmp/laura-editor-helpers-tests
   fonts:
     runs-on: ubuntu-latest
     timeout-minutes: 15

@@ -1,6 +1,9 @@
 #include "editor.hpp"
 #include "text_utils.hpp"
 #include "text_style.hpp"
+#include "editor_lists.hpp"
+#include "editor_text_io.hpp"
+#include "editor_casefold.hpp"
 #include "capture.hpp"
 
 #include <3ds.h>
@@ -819,35 +822,6 @@ namespace
         int highest=0;
         for(const auto& entry:paragraphListIds) highest=std::max(highest,entry.second/LIST_ID_BASE);
         return (highest+1)*LIST_ID_BASE+style;
-    }
-    std::string listMarker(int style,int ordinal)
-    {
-        if(style==1) return "-";
-        if(style==2) return "•";
-        if(ordinal<=0) return {};
-        if(style==3 || style==4) return std::to_string(ordinal)+(style==4?")":".");
-        if(style>=5 && style<=7)
-        {
-            std::string label;
-            const char base=style==5?'A':'a';
-            for(int n=ordinal;n>0;n=(n-1)/26)
-                label.insert(label.begin(),static_cast<char>(base+(n-1)%26));
-            return label+(style==7?")":".");
-        }
-        if(style==8 || style==9)
-        {
-            static const int values[]={1000,900,500,400,100,90,50,40,10,9,5,4,1};
-            static const char* symbols[]={"M","CM","D","CD","C","XC","L","XL","X","IX","V","IV","I"};
-            std::string label;
-            // Evitar marcadores desmesurados en documentos extraordinariamente largos.
-            if(ordinal>3999) return std::to_string(ordinal)+".";
-            for(int i=0;i<13;++i)
-                while(ordinal>=values[i]) { label+=symbols[i]; ordinal-=values[i]; }
-            if(style==9)
-                for(char& c:label) c=static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-            return label+".";
-        }
-        return {};
     }
 
     float measureTextWidthAtScale(const std::string& s,float scale);
@@ -2207,47 +2181,6 @@ namespace
     }
 
     // TXT list prefixes are characters; no RTF list metadata is used.
-    int plainMarkerOrdinal(const std::string& prefix,int style)
-    {
-        if(style==1 || style==2) return prefix==listMarker(style,1)?1:0;
-        if(style==3 || style==4)
-        {
-            if(prefix.size()<2 || prefix.back()!=(style==3?'.':')')) return 0;
-            int n=0;
-            for(std::size_t i=0;i+1<prefix.size();++i)
-            {
-                if(prefix[i]<'0'||prefix[i]>'9'||n>1000000) return 0;
-                n=n*10+prefix[i]-'0';
-            }
-            return n>0 && listMarker(style,n)==prefix?n:0;
-        }
-        if(style>=5 && style<=7)
-        {
-            if(prefix.size()<2 || prefix.back()!=(style==7?')':'.')) return 0;
-            int n=0; const char base=style==5?'A':'a';
-            for(std::size_t i=0;i+1<prefix.size();++i)
-            {
-                if(prefix[i]<base||prefix[i]>base+25||n>1000000) return 0;
-                n=n*26+prefix[i]-base+1;
-            }
-            return n>0 && listMarker(style,n)==prefix?n:0;
-        }
-        if(style==8 || style==9)
-        {
-            if(prefix.size()<2 || prefix.size()>16 || prefix.back()!='.') return 0;
-            int n=0,previous=0;
-            for(std::size_t i=prefix.size()-1;i>0;--i)
-            {
-                const char c=prefix[i-1];
-                const char upper=static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
-                const int value=upper=='I'?1:upper=='V'?5:upper=='X'?10:upper=='L'?50:upper=='C'?100:upper=='D'?500:upper=='M'?1000:0;
-                if(!value) return 0;
-                n+=value<previous?-value:value; previous=value;
-            }
-            return n>0 && listMarker(style,n)==prefix?n:0;
-        }
-        return 0;
-    }
     int detectPlainMarker(std::size_t p,int& ordinal,std::size_t& length)
     {
         p=getParagraphStart(p); ordinal=0; length=0;
@@ -3501,26 +3434,6 @@ namespace
         }
     }
 
-    std::string foldSearchText(const std::string& value)
-    {
-        std::string folded=value;
-        for(std::size_t i=0;i<folded.size();)
-        {
-            const unsigned char lead=static_cast<unsigned char>(folded[i]);
-            if(lead<0x80) { folded[i]=static_cast<char>(std::tolower(lead)); ++i; }
-            else if((lead&0xE0)==0xC0 && i+1<folded.size())
-            {
-                const unsigned char trail=static_cast<unsigned char>(folded[i+1]);
-                std::uint32_t cp=((lead&0x1F)<<6)|(trail&0x3F);
-                if((cp>=0x00C0 && cp<=0x00D6) || (cp>=0x00D8 && cp<=0x00DE)) cp+=0x20;
-                folded[i]=static_cast<char>(0xC0|(cp>>6)); folded[i+1]=static_cast<char>(0x80|(cp&0x3F)); i+=2;
-            }
-            else if((lead&0xF0)==0xE0) i=std::min(folded.size(),i+3);
-            else if((lead&0xF8)==0xF0) i=std::min(folded.size(),i+4);
-            else ++i;
-        }
-        return folded;
-    }
 
     bool searchWordCharacter(std::size_t p)
     {
@@ -5136,47 +5049,7 @@ namespace
 
     void resetDocumentForNewFile();
 
-    std::string rtfEscapeText(const std::string& input)
-    {
-        std::string out;
-        for(std::size_t i=0;i<input.size();)
-        {
-            const unsigned char c=static_cast<unsigned char>(input[i]);
-            if(c<0x80)
-            {
-                if(c=='\\' || c=='{' || c=='}') { out.push_back('\\'); out.push_back(static_cast<char>(c)); }
-                else if(c=='\n') out+="\\par\n";
-                else if(c=='\v') out+="\\line ";
-                else if(c=='\f') out+="\\page ";
-                else if(c=='\t') out+="\\tab ";
-                else out.push_back(static_cast<char>(c));
-                ++i;
-                continue;
-            }
-            std::uint32_t cp=0; std::size_t n=1;
-            if((c&0xE0)==0xC0 && i+1<input.size()) { cp=((c&0x1F)<<6)|(static_cast<unsigned char>(input[i+1])&0x3F); n=2; }
-            else if((c&0xF0)==0xE0 && i+2<input.size()) { cp=((c&0x0F)<<12)|((static_cast<unsigned char>(input[i+1])&0x3F)<<6)|(static_cast<unsigned char>(input[i+2])&0x3F); n=3; }
-            else if((c&0xF8)==0xF0 && i+3<input.size()) { cp=((c&7)<<18)|((static_cast<unsigned char>(input[i+1])&0x3F)<<12)|((static_cast<unsigned char>(input[i+2])&0x3F)<<6)|(static_cast<unsigned char>(input[i+3])&0x3F); n=4; }
-            if(cp<=0xFFFF) out+="\\u"+std::to_string(static_cast<int>(static_cast<std::int16_t>(cp)))+"?";
-            else
-            {
-                cp-=0x10000;
-                const int hi=static_cast<int>(0xD800+(cp>>10));
-                const int lo=static_cast<int>(0xDC00+(cp&0x3FF));
-                out+="\\u"+std::to_string(static_cast<int>(static_cast<std::int16_t>(hi)))+"?\\u"+std::to_string(static_cast<int>(static_cast<std::int16_t>(lo)))+"?";
-            }
-            i+=n;
-        }
-        return out;
-    }
 
-    void appendUtf8(std::string& out,std::uint32_t cp)
-    {
-        if(cp<=0x7F) out.push_back(static_cast<char>(cp));
-        else if(cp<=0x7FF) { out.push_back(static_cast<char>(0xC0|(cp>>6))); out.push_back(static_cast<char>(0x80|(cp&0x3F))); }
-        else if(cp<=0xFFFF) { out.push_back(static_cast<char>(0xE0|(cp>>12))); out.push_back(static_cast<char>(0x80|((cp>>6)&0x3F))); out.push_back(static_cast<char>(0x80|(cp&0x3F))); }
-        else { out.push_back(static_cast<char>(0xF0|(cp>>18))); out.push_back(static_cast<char>(0x80|((cp>>12)&0x3F))); out.push_back(static_cast<char>(0x80|((cp>>6)&0x3F))); out.push_back(static_cast<char>(0x80|(cp&0x3F))); }
-    }
 
     std::vector<u32> collectRtfColors()
     {
@@ -5341,90 +5214,7 @@ namespace
         return true;
     }
 
-    void appendCp1252(std::string& out,unsigned char value)
-    {
-        static const std::uint16_t table[32]={
-            0x20AC,0x0081,0x201A,0x0192,0x201E,0x2026,0x2020,0x2021,
-            0x02C6,0x2030,0x0160,0x2039,0x0152,0x008D,0x017D,0x008F,
-            0x0090,0x2018,0x2019,0x201C,0x201D,0x2022,0x2013,0x2014,
-            0x02DC,0x2122,0x0161,0x203A,0x0153,0x009D,0x017E,0x0178
-        };
-        const std::uint32_t cp=(value>=0x80&&value<=0x9F)?table[value-0x80]:value;
-        appendUtf8(out,cp);
-    }
 
-    std::map<int,int> readRtfListStyles(const std::string& input)
-    {
-        std::map<int,int> definitions,overrides;
-        auto groupEnd=[&](std::size_t start)
-        {
-            int depth=0;
-            for(std::size_t p=start;p<input.size();++p)
-            {
-                if(input[p]=='\\') { if(p+1<input.size()) ++p; continue; }
-                if(input[p]=='{') ++depth;
-                else if(input[p]=='}' && --depth==0) return p;
-            }
-            return input.size();
-        };
-        auto controlInt=[](const std::string& group,const std::string& word,int fallback)
-        {
-            const std::string key="\\"+word;
-            std::size_t p=0;
-            while((p=group.find(key,p))!=std::string::npos)
-            {
-                p+=key.size();
-                if(p<group.size() && (std::isdigit(static_cast<unsigned char>(group[p])) || group[p]=='-'))
-                    return std::atoi(group.c_str()+p);
-            }
-            return fallback;
-        };
-        auto scan=[&](const std::string& table,const std::string& child,bool definition)
-        {
-            const auto tableStart=input.find(table);
-            if(tableStart==std::string::npos) return;
-            const auto end=groupEnd(tableStart);
-            std::size_t p=tableStart+table.size();
-            while((p=input.find(child,p))!=std::string::npos && p<end)
-            {
-                const std::size_t childEnd=groupEnd(p);
-                if(childEnd>end) break;
-                const std::string group=input.substr(p,childEnd-p+1);
-                const int id=controlInt(group,"listid",0);
-                if(definition && id!=0)
-                {
-                    const int nfc=controlInt(group,"levelnfc",0);
-                    const auto start=group.find("\\leveltext");
-                    const auto finish=start==std::string::npos?start:group.find('}',start);
-                    const std::string levelText=start==std::string::npos?"":group.substr(start,finish-start);
-                    const bool paren=levelText.find(')')!=std::string::npos;
-                    int style=3;
-                    switch(nfc)
-                    {
-                        case 23: style=(levelText.find('-')!=std::string::npos ||
-                                        levelText.find("\\'2d")!=std::string::npos ||
-                                        levelText.find("\\'96")!=std::string::npos)?1:2; break;
-                        case 0: style=paren?4:3; break;
-                        case 1: style=8; break;
-                        case 2: style=9; break;
-                        case 3: style=5; break;
-                        case 4: style=paren?7:6; break;
-                    }
-                    definitions[id]=style;
-                }
-                else if(!definition)
-                {
-                    const int ls=controlInt(group,"ls",0);
-                    const auto it=definitions.find(id);
-                    if(ls>0) overrides[ls]=it==definitions.end()?3:it->second;
-                }
-                p=childEnd+1;
-            }
-        };
-        scan("{\\*\\listtable","{\\list\\",true);
-        scan("{\\*\\listoverridetable","{\\listoverride\\",false);
-        return overrides;
-    }
 
     std::map<int,int> readRtfParagraphStyleIds(const std::string& input)
     {
@@ -6074,30 +5864,6 @@ namespace
         preferredVerticalColumn=-1;
         buildVisualLines(); updateScroll();
     }
-    bool parsePlainDocument(const std::string& data,std::string& out)
-    {
-        out.clear(); out.reserve(data.size());
-        std::size_t i=data.compare(0,3,"\xef\xbb\xbf")==0?3:0;
-        while(i<data.size())
-        {
-            const unsigned char c=data[i];
-            if(c<128)
-            {
-                if(c==0 || (c<32 && c!='\t' && c!='\r' && c!='\n' && c!='\f' && c!='\v')) return false;
-                if(c=='\r')
-                { out+='\n'; ++i; if(i<data.size() && data[i]=='\n') ++i; }
-                else { out+=(c=='\f'||c=='\v')?'\n':static_cast<char>(c); ++i; }
-                continue;
-            }
-            const int n=c>=0xc2 && c<=0xdf?2:c>=0xe0 && c<=0xef?3:c>=0xf0 && c<=0xf4?4:0;
-            if(!n || i+static_cast<std::size_t>(n)>data.size()) return false;
-            for(int j=1;j<n;++j) if((static_cast<unsigned char>(data[i+j])&0xc0)!=0x80) return false;
-            const unsigned char next=data[i+1];
-            if((c==0xe0 && next<0xa0)||(c==0xed && next>=0xa0)||(c==0xf0 && next<0x90)||(c==0xf4 && next>=0x90)) return false;
-            out.append(data,i,n); i+=n;
-        }
-        return true;
-    }
 
     bool saveDocumentToPath(const std::string& path)
     {
@@ -6398,11 +6164,6 @@ namespace
         fileBrowserSelection=row;
         if(row<fileBrowserFirstVisible) fileBrowserFirstVisible=row;
         if(row>=fileBrowserFirstVisible+BROWSER_VISIBLE_ROWS) fileBrowserFirstVisible=row-BROWSER_VISIBLE_ROWS+1;
-    }
-    std::string foldBrowserName(std::string name)
-    {
-        std::transform(name.begin(),name.end(),name.begin(),[](unsigned char c){return static_cast<char>(std::tolower(c));});
-        return name;
     }
     bool prepareBrowserRename(const std::string& oldName)
     {
