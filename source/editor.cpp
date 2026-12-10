@@ -3203,7 +3203,10 @@ namespace
     void drawDocument(bool clean=false)
     {
         float y=TEXT_Y;
-        std::size_t visibleEnd=firstVisibleLine;
+        const std::size_t cursorLine=clean?visualLines.size():findCursorLine();
+        bool cursorLineVisible=false;
+        float cursorLineY=TEXT_Y;
+        GlyphMetrics cursorLineMetrics{0,0};
         for(std::size_t li=firstVisibleLine;li<visualLines.size();++li)
         {
             const std::size_t a=visualLines[li].first;
@@ -3212,6 +3215,14 @@ namespace
             const float lineHeight=getVisualLineHeight(li,&lineMetrics);
             if(y>=TEXT_BOTTOM || (li>firstVisibleLine && y+lineHeight>TEXT_BOTTOM))
                 break;
+
+            // Keep only this frame's cursor-line geometry; no persistent cache.
+            if(li==cursorLine)
+            {
+                cursorLineVisible=true;
+                cursorLineY=y;
+                cursorLineMetrics=lineMetrics;
+            }
 
             const float lineWidth=cachedLineWidth(li);
             const float x=getAlignedLineX(a,lineWidth);
@@ -3238,16 +3249,12 @@ namespace
                (document[b]=='\n' || document[b]=='\v' || document[b]=='\f'))
                 drawParagraphMark(document[b],x+lineWidth+2.0f,y,lineHeight,y+lineMetrics.ascent);
             y+=lineHeight;
-            visibleEnd=li+1;
         }
 
-        if(clean) return;
-        const std::size_t line=findCursorLine();
-
-        if(line>=firstVisibleLine && line<visibleEnd)
+        if(cursorLineVisible)
         {
+            const std::size_t line=cursorLine;
             const float x=getCursorX(line);
-            const float y=getLineY(line);
 
             const TextStyle cursorStyle=getCursorStyle();
             const float cursorSize=std::max(MIN_FONT_SIZE,
@@ -3255,8 +3262,7 @@ namespace
             const float cursorScale=TEXT_SCALE*(cursorSize/12.0f);
             const auto cursorMetrics=documentGlyphMetrics(cursorStyle,"M",cursorScale);
             const float cursorHeight=std::max(10.0f,cursorMetrics.ascent+cursorMetrics.descent);
-            const auto lineMetrics=visualLineGlyphMetrics(line);
-            const float baselineY=y+std::max(lineMetrics.ascent,cursorMetrics.ascent);
+            const float baselineY=cursorLineY+std::max(cursorLineMetrics.ascent,cursorMetrics.ascent);
             const float cursorY=baselineY-cursorMetrics.ascent;
             u32 background=cursorPosition<visualLines[line].second
                 ?displayedGlyphBackground(cursorPosition,getCharacterStyleAt(cursorPosition)):theme().paper;
@@ -10041,8 +10047,13 @@ namespace
         if(visualLines.empty()) return;
         std::size_t lastFirst=visualLines.size()-1;
         float height=getVisualLineHeight(lastFirst);
-        while(lastFirst>0 && height+getVisualLineHeight(lastFirst-1)<=TEXT_BOTTOM-TEXT_Y)
-        { --lastFirst; height+=getVisualLineHeight(lastFirst); }
+        while(lastFirst>0)
+        {
+            const float previousHeight=getVisualLineHeight(lastFirst-1);
+            if(!(height+previousHeight<=TEXT_BOTTOM-TEXT_Y)) break;
+            --lastFirst;
+            height+=previousHeight;
+        }
         if(direction<0 && firstVisibleLine>0) --firstVisibleLine;
         else if(direction>0 && firstVisibleLine<lastFirst) ++firstVisibleLine;
         viewportDetached=true;
