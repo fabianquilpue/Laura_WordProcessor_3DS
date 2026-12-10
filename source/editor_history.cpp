@@ -13,37 +13,36 @@ bool sameHistoryStyle(const TextStyle& a,const TextStyle& b)
 }
 
 std::vector<HistoryStyleRun> captureHistoryStyles(const std::string& document,
-        const std::map<std::size_t,TextStyle>& characterStyles,std::size_t begin,std::size_t end)
+        const laura::CharacterStyles& characterStyles,std::size_t begin,std::size_t end)
 {
     std::vector<HistoryStyleRun> runs;
-    for(auto it=characterStyles.lower_bound(begin);it!=characterStyles.end() && it->first<end;++it)
-    {
-        const auto& entry=*it;
-        if(!runs.empty() && runs.back().last<document.size() &&
-           entry.first<document.size() &&
-           nextUTF8(document,runs.back().last)==entry.first &&
-           sameHistoryStyle(runs.back().style,entry.second))
-            runs.back().last=entry.first;
-        else
-            runs.push_back({entry.first,entry.first,entry.second});
+    if(!characterStyles.usesLegacyKeys()) {
+        for(const auto& span:characterStyles.spans().runs()) {
+            if(span.end<=begin) continue;
+            if(span.begin>=end) break;
+            auto first=std::max(begin,span.begin);
+            if(first>span.begin && first<document.size() &&
+                (static_cast<unsigned char>(document[first])&0xc0)==0x80) first=nextUTF8(document,first);
+            const auto limit=std::min(end,span.end);
+            if(first>=limit) continue;
+            runs.push_back({first,previousUTF8(document,limit),span.style});
+        }
+    } else {
+        characterStyles.forEachKey(document,begin,end,[&](std::size_t p,const TextStyle& st){
+            if(!runs.empty() && runs.back().last<document.size() && p<document.size() &&
+                nextUTF8(document,runs.back().last)==p && sameHistoryStyle(runs.back().style,st))
+                runs.back().last=p;
+            else runs.push_back({p,p,st});
+        });
     }
     return runs;
 }
 
-void restoreHistoryStyles(const std::string& document,std::map<std::size_t,TextStyle>& characterStyles,
+void restoreHistoryStyles(const std::string& document,laura::CharacterStyles& characterStyles,
         const std::vector<HistoryStyleRun>& runs,bool clear)
 {
     if(clear) characterStyles.clear();
-    for(const auto& run:runs)
-    {
-        const auto hint=characterStyles.lower_bound(run.first);
-        for(std::size_t p=run.first;;)
-        {
-            characterStyles.emplace_hint(hint,p,run.style);
-            if(p==run.last) break;
-            p=nextUTF8(document,p);
-        }
-    }
+    for(const auto& run:runs) characterStyles.restoreSpan(document,run.first,run.last,run.style);
 }
 
 bool historyTargetValid(const EditorSnapshot& state,std::size_t documentSize)

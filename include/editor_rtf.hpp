@@ -1,5 +1,6 @@
 #pragma once
 #include "text_style.hpp"
+#include "character_styles.hpp"
 #include <map>
 #include <string>
 #include <cstddef>
@@ -7,7 +8,7 @@
 struct RtfDocumentView
 {
     const std::string& document;
-    const std::map<std::size_t,TextStyle>& characterStyles;
+    const laura::CharacterStyles& characterStyles;
     TextStyle fallbackStyle;
     bool plainTextMode;
     std::size_t (*getParagraphEnd)(std::size_t);

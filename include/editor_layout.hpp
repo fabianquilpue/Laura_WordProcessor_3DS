@@ -1,5 +1,6 @@
 #pragma once
 #include "text_style.hpp"
+#include "character_styles.hpp"
 #include <cstddef>
 #include <map>
 #include <string>
@@ -15,7 +16,7 @@ inline constexpr float TEXT_BOTTOM = 213.0f;
 struct LayoutSource
 {
     const std::string& document;
-    const std::map<std::size_t,TextStyle>& characterStyles;
+    const laura::CharacterStyles& characterStyles;
     std::size_t (*getParagraphStart)(std::size_t);
     int (*getParagraphIndent)(std::size_t);
     float (*getNumberedListMarkerWidth)(std::size_t);

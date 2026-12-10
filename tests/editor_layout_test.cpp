@@ -17,7 +17,7 @@ PrintGlyphMetrics print(const TextStyle&,const std::string&) { return {10.0f,12.
 int main()
 {
     std::string text="ab cd";
-    std::map<std::size_t,TextStyle> styles;
+    laura::CharacterStyles styles;
     const LayoutSource source{text,styles,start,zero,marker,width,range,right};
     std::vector<std::pair<std::size_t,std::size_t>> lines;
     bool implicit=false;

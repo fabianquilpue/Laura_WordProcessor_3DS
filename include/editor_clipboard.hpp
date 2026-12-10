@@ -1,5 +1,6 @@
 #pragma once
 #include "text_style.hpp"
+#include "character_styles.hpp"
 #include <cstddef>
 #include <cstdint>
 #include <map>
@@ -19,7 +20,7 @@ struct ClipboardData
 struct ClipboardSource
 {
     const std::string& document;
-    const std::map<std::size_t,TextStyle>& characterStyles;
+    const laura::CharacterStyles& characterStyles;
     std::size_t (*getParagraphStart)(std::size_t);
     std::size_t (*getParagraphEnd)(std::size_t);
     int (*getParagraphListId)(std::size_t);
@@ -30,7 +31,8 @@ struct ClipboardSource
 };
 struct ClipboardDestination
 {
-    std::map<std::size_t,TextStyle>& characterStyles;
+    const std::string& document;
+    laura::CharacterStyles& characterStyles;
     std::map<std::size_t,int>& paragraphListIds;
     std::map<std::size_t,int>& paragraphTextStyles;
     std::map<std::size_t,int>& paragraphAlignments;

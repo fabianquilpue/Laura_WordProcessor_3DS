@@ -15,16 +15,17 @@ int main()
 {
     const std::string text="año";
     TextStyle bold; bold.bold=true;
-    std::map<std::size_t,TextStyle> styles{{0,bold},{1,bold},{3,bold}};
+    laura::CharacterStyles styles;
+    styles.set(text,0,bold); styles.set(text,1,bold); styles.set(text,3,bold);
     const auto runs=captureHistoryStyles(text,styles,0,std::string::npos);
     assert(runs.size()==1 && runs[0].first==0 && runs[0].last==3);
-    std::map<std::size_t,TextStyle> restored;
+    laura::CharacterStyles restored;
     restoreHistoryStyles(text,restored,runs,true);
-    assert(restored.size()==3 && restored.at(1).bold);
-    shiftCharacterStylesForInsertion(restored,1,2);
-    assert(restored.count(3) && restored.count(5) && !restored.count(1));
-    eraseCharacterStyleRange(restored,1,3);
-    assert(restored.size()==3 && restored.count(1) && restored.count(3));
+    assert(restored.spans().runs().size()==1 && restored.find(text,1)->bold);
+    restored.insert(1,2);
+    assert(restored.find("a  ño",3) && restored.find("a  ño",5) && !restored.find("a  ño",1));
+    restored.erase(1,3);
+    assert(restored.spans().runs().size()==1 && restored.find(text,1) && restored.find(text,3));
     ClipboardData clip;
     const ClipboardSource source{text,styles,start,end,list,preset,zero,zero,spacing};
     assert(copySelection(clip,source,1,4));
@@ -32,9 +33,9 @@ int main()
     std::map<std::size_t,int> lists,presets,alignments,indents;
     std::map<std::size_t,float> spacings;
     restored.clear();
-    const ClipboardDestination dest{restored,lists,presets,alignments,indents,spacings,start};
+    const ClipboardDestination dest{clip.text,restored,lists,presets,alignments,indents,spacings,start};
     applyClipboardFormat(clip,dest,0);
-    assert(lists.at(0)==19 && presets.at(0)==2 && restored.at(2).bold);
+    assert(lists.at(0)==19 && presets.at(0)==2 && restored.find(clip.text,2)->bold);
     assert(composeDeadKey("´","a")=="á");
     assert(composeDeadKey("¨","U")=="Ü");
     assert(composeDeadKey("´","z")=="´z");

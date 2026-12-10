@@ -11,7 +11,6 @@ void appendVisualLines(const LayoutSource& source,std::size_t begin,std::size_t 
     float lineWidth=0.0f;
     float availableWidth=0.0f;
     bool paragraphWidthDirty=true;
-    auto style=source.characterStyles.lower_bound(begin);
 
     while(p<end)
     {
@@ -36,8 +35,7 @@ void appendVisualLines(const LayoutSource& source,std::size_t begin,std::size_t 
         }
         if(!usesTypingStyle)
         {
-            while(style!=source.characterStyles.cend() && style->first<p) ++style;
-            usesTypingStyle=style==source.characterStyles.cend() || style->first!=p;
+            usesTypingStyle=source.characterStyles.find(source.document,p)==nullptr;
         }
         const float charWidth=source.getCharacterWidthAt(p);
 

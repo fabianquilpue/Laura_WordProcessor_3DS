@@ -22,7 +22,7 @@ std::vector<u32> collectRtfColors(const RtfDocumentView& view)
     std::vector<u32> colors={COLOR_CARBON,COLOR_BLANCO};
     auto add=[&](u32 c){ if(std::find(colors.begin(),colors.end(),c)==colors.end()) colors.push_back(c); };
     add(view.fallbackStyle.color); add(view.fallbackStyle.background);
-    for(const auto& e:view.characterStyles) { add(e.second.color); add(e.second.background); }
+    view.characterStyles.forEachStyle([&](const TextStyle& st){add(st.color); add(st.background);});
     return colors;
 }
 
@@ -201,13 +201,12 @@ bool buildRtfDocument(const RtfDocumentView& view,std::string& out)
         }
         if(std::fabs(spacing-lastSpacing)>0.001f) { out+="\\sl"+std::to_string(static_cast<int>(spacing*240.0f))+"\\slmult1 "; lastSpacing=spacing; }
     };
-    auto styleIt=view.characterStyles.cbegin();
     const TextStyle& fallbackStyle=view.fallbackStyle;
     const auto styleAt=[&](std::size_t p)
     {
         if(view.plainTextMode) return TextStyle{};
-        while(styleIt!=view.characterStyles.cend() && styleIt->first<p) ++styleIt;
-        return styleIt!=view.characterStyles.cend() && styleIt->first==p?styleIt->second:fallbackStyle;
+        const auto* style=view.characterStyles.find(view.document,p);
+        return style?*style:fallbackStyle;
     };
     const auto sameStyle=[](const TextStyle& a,const TextStyle& b)
     {

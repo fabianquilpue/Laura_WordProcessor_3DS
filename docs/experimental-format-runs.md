@@ -11,3 +11,6 @@ Build host tests:
 g++ -std=c++17 -O2 -Wall -Wextra -Werror -Iinclude source/text_utils.cpp source/format_runs.cpp tests/format_runs_test.cpp -o /tmp/laura-format-tests
 /tmp/laura-format-tests
 ```
+
+## Phase F1: live format runs
+The editor now stores canonical UTF-8 explicit styles in FormatRuns through CharacterStyles. Editing, rendering lookup, layout, history capture/restore, and RTF serialization use the live store. Noncanonical keys retain the exact legacy map semantics. The RTF parser and clipboard payload still use their legacy maps at the boundary; eliminate those transient maps after hardware validation. No file format or UI change is intended.

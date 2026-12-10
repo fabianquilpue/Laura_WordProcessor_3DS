@@ -20,21 +20,25 @@ jobs:
         run: |
           g++ -std=c++17 -O2 -Wall -Wextra -Werror -Iinclude source/text_utils.cpp source/format_runs.cpp tests/format_runs_test.cpp -o /tmp/laura-format-tests
           /tmp/laura-format-tests
+      - name: Test live UTF-8 style store against legacy map
+        run: |
+          g++ -std=c++17 -O2 -Wall -Wextra -Werror -Iinclude source/text_utils.cpp source/format_runs.cpp source/character_styles.cpp tests/character_styles_test.cpp -o /tmp/laura-character-styles-tests
+          /tmp/laura-character-styles-tests
       - name: Test extracted editor helpers
         run: |
           g++ -std=c++17 -O2 -Wall -Wextra -Werror -Iinclude source/editor_lists.cpp source/editor_text_io.cpp source/editor_casefold.cpp tests/editor_helpers_test.cpp -o /tmp/laura-editor-helpers-tests
           /tmp/laura-editor-helpers-tests
       - name: Test extracted RTF codec and file helpers
         run: |
-          g++ -std=c++17 -O2 -Wall -Wextra -Werror -Iinclude source/text_utils.cpp source/editor_text_io.cpp source/editor_rtf.cpp source/editor_storage.cpp tests/editor_rtf_storage_test.cpp -o /tmp/laura-rtf-storage-tests
+          g++ -std=c++17 -O2 -Wall -Wextra -Werror -Iinclude source/text_utils.cpp source/editor_text_io.cpp source/editor_rtf.cpp source/character_styles.cpp source/format_runs.cpp source/editor_storage.cpp tests/editor_rtf_storage_test.cpp -o /tmp/laura-rtf-storage-tests
           /tmp/laura-rtf-storage-tests
       - name: Test extracted history, clipboard and editing operations
         run: |
-          g++ -std=c++17 -O2 -Wall -Wextra -Werror -Iinclude source/text_utils.cpp source/editor_history.cpp source/editor_clipboard.cpp source/editor_operations.cpp tests/editor_editing_test.cpp -o /tmp/laura-editing-tests
+          g++ -std=c++17 -O2 -Wall -Wextra -Werror -Iinclude source/text_utils.cpp source/editor_history.cpp source/character_styles.cpp source/format_runs.cpp source/editor_clipboard.cpp source/editor_operations.cpp tests/editor_editing_test.cpp -o /tmp/laura-editing-tests
           /tmp/laura-editing-tests
       - name: Test text wrapping, alignment and pagination
         run: |
-          g++ -std=c++17 -O2 -Wall -Wextra -Werror -Iinclude source/text_utils.cpp source/editor_layout.cpp tests/editor_layout_test.cpp -o /tmp/laura-layout-tests
+          g++ -std=c++17 -O2 -Wall -Wextra -Werror -Iinclude source/text_utils.cpp source/editor_layout.cpp source/character_styles.cpp source/format_runs.cpp tests/editor_layout_test.cpp -o /tmp/laura-layout-tests
           /tmp/laura-layout-tests
       - name: Test keyboard and menu geometry
         run: |

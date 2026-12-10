@@ -1,5 +1,6 @@
 #pragma once
 #include "text_style.hpp"
+#include "character_styles.hpp"
 #include <cstddef>
 #include <cstdint>
 #include <map>
@@ -34,8 +35,8 @@ struct EditorSnapshot
 
 bool sameHistoryStyle(const TextStyle& a,const TextStyle& b);
 std::vector<HistoryStyleRun> captureHistoryStyles(const std::string& document,
-        const std::map<std::size_t,TextStyle>& characterStyles,std::size_t begin,std::size_t end);
-void restoreHistoryStyles(const std::string& document,std::map<std::size_t,TextStyle>& characterStyles,
+        const laura::CharacterStyles& characterStyles,std::size_t begin,std::size_t end);
+void restoreHistoryStyles(const std::string& document,laura::CharacterStyles& characterStyles,
         const std::vector<HistoryStyleRun>& runs,bool clear);
 bool historyTargetValid(const EditorSnapshot& state,std::size_t documentSize);
 std::size_t historySnapshotBytes(const EditorSnapshot& s);

@@ -25,6 +25,12 @@ void FormatRuns::assign(std::size_t begin,std::size_t end,const TextStyle& style
     if(begin>=end) return;
     // Copy before replacing storage: style can refer to a run inside this object.
     const FormatRun added{begin,end,style};
+    // Sequential import/typing extends a run without rebuilding the vector.
+    if(runs_.empty() || runs_.back().end<=begin) { append(runs_,added); return; }
+    const auto first=std::lower_bound(runs_.begin(),runs_.end(),begin,
+        [](const FormatRun& r,std::size_t p){return r.end<=p;});
+    if(first!=runs_.end() && first->begin<=begin && first->end>=end &&
+        equalStyle(first->style,added.style)) return;
     std::vector<FormatRun> out;
     out.reserve(runs_.size()+2);
     bool emitted=false;

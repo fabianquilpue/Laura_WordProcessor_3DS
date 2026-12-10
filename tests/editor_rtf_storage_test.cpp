@@ -16,10 +16,10 @@ float spacing(std::size_t) { return 1.0f; }
 int main()
 {
     std::string input="Hola ñ!";
-    std::map<std::size_t,TextStyle> original;
+    laura::CharacterStyles original;
     TextStyle fallback;
     TextStyle bold=fallback; bold.bold=true; bold.color=0xff123456u;
-    original[0]=bold;
+    original.set(input,0,bold);
     const RtfDocumentView view{input,original,fallback,false,endParagraph,zero,zero,zero,spacing,zero,absent};
     std::string encoded,decoded;
     std::map<std::size_t,TextStyle> styles;

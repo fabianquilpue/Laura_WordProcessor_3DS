@@ -1,6 +1,7 @@
 #include "editor.hpp"
 #include "text_utils.hpp"
 #include "text_style.hpp"
+#include "character_styles.hpp"
 #include "editor_lists.hpp"
 #include "editor_text_io.hpp"
 #include "editor_casefold.hpp"
@@ -241,7 +242,7 @@ namespace
             }
     }
 
-    std::map<std::size_t,TextStyle> characterStyles;
+    laura::CharacterStyles characterStyles;
 
 
     // Session clipboard: independent of the currently opened document and undo history.
@@ -1205,15 +1206,6 @@ namespace
         const float spacing=getParagraphSpacing(a);
         const int listId=getParagraphListId(a);
 
-        std::map<std::size_t,TextStyle> styles;
-
-        for(const auto& e:characterStyles)
-        {
-            if(e.first<a)
-                styles[e.first]=e.second;
-            else if(e.first>=b)
-                styles[e.first-removed]=e.second;
-        }
 
         std::map<std::size_t,int> indents;
 
@@ -1250,7 +1242,7 @@ namespace
         adjustParagraphStyleMetadataAfterDeletion(a,b,mergedTextStyle);
         adjustListMetadataAfterDeletion(a,b,listId);
 
-        characterStyles.swap(styles);
+        characterStyles.erase(a,b);
         paragraphIndents.swap(indents);
         paragraphAlignments.swap(alignments);
         paragraphLineSpacing.swap(spacings);
@@ -1349,12 +1341,12 @@ namespace
     // Move existing map nodes instead of allocating a second per-character tree.
     void shiftCharacterStylesForInsertion(std::size_t p,std::size_t length)
     {
-        ::shiftCharacterStylesForInsertion(characterStyles,p,length);
+        characterStyles.insert(p,length);
     }
 
     void eraseCharacterStyleRange(std::size_t a,std::size_t b)
     {
-        ::eraseCharacterStyleRange(characterStyles,a,b);
+        characterStyles.erase(a,b);
     }
 
     void insertDocumentText(std::size_t p,const std::string& value)
@@ -1423,8 +1415,8 @@ namespace
 
             const std::size_t next=nextUTF8(value,i);
 
-            characterStyles[p+i]={boldEnabled,italicEnabled,underlineEnabled,
-                                  typingFontSize,typingTextColor,typingBackgroundColor,typingFamily};
+            characterStyles.set(document,p+i,{boldEnabled,italicEnabled,underlineEnabled,
+                                  typingFontSize,typingTextColor,typingBackgroundColor,typingFamily});
 
             i=next;
         }
@@ -1502,7 +1494,7 @@ namespace
 
         if(!plain)
         {
-            const ClipboardDestination target{characterStyles,paragraphListIds,paragraphTextStyles,
+            const ClipboardDestination target{document,characterStyles,paragraphListIds,paragraphTextStyles,
                 paragraphAlignments,paragraphIndents,paragraphLineSpacing,getParagraphStart};
             applyClipboardFormat(clipboard,target,start);
         }
@@ -1595,25 +1587,17 @@ namespace
         const u64 pageRefresh=simple?typingPageRefreshStart():0;
         const std::size_t len=cursorPosition-p;
         // Retain the original path for any unexpected interior-byte style keys.
-        const auto interior=characterStyles.upper_bound(p);
-        const bool unusualKeys=interior!=characterStyles.end() && interior->first<cursorPosition;
+        const bool unusualKeys=characterStyles.hasInteriorKeys(p,cursorPosition);
         if(local.valid && !unusualKeys && (!plainTextMode || characterStyles.empty()))
             pushDifferentialUndo(p,len,0);
         else pushUndo();
-        std::map<std::size_t,TextStyle> styles;
-        if(unusualKeys)
-            for(const auto& e:characterStyles)
-            {
-                if(e.first<p) styles[e.first]=e.second;
-                else if(e.first>p) styles[e.first-len]=e.second;
-            }
 
         const int mergedTextStyle=explicitParagraphStyle(p);
         document.erase(p,len);
         adjustParagraphStyleMetadataAfterDeletion(p,cursorPosition,mergedTextStyle);
         adjustListMetadataAfterDeletion(p,cursorPosition,listId);
 
-        if(unusualKeys) characterStyles.swap(styles);
+        if(unusualKeys) characterStyles.eraseLegacyBackspace(p,cursorPosition);
         else eraseCharacterStyleRange(p,cursorPosition);
         shiftParagraphMapAfterBackspace(paragraphIndents,p,cursorPosition);
         shiftParagraphMapAfterBackspace(paragraphAlignments,p,cursorPosition);
@@ -1718,17 +1702,7 @@ namespace
             const std::size_t len=cursorPosition-p;
             const int listId=getParagraphListId(p);
 
-            std::map<std::size_t,TextStyle> styles;
-
-            for(const auto&e:characterStyles)
-            {
-                if(e.first<p)
-                    styles[e.first]=e.second;
-                else if(e.first>=cursorPosition)
-                    styles[e.first-len]=e.second;
-            }
-
-            characterStyles.swap(styles);
+            characterStyles.erase(p,cursorPosition);
 
             std::map<std::size_t,int> indents;
             std::map<std::size_t,int> alignments;
@@ -1807,17 +1781,7 @@ namespace
             const std::size_t len=b-a;
             const int listId=getParagraphListId(a);
 
-            std::map<std::size_t,TextStyle> styles;
-
-            for(const auto&e:characterStyles)
-            {
-                if(e.first<a)
-                    styles[e.first]=e.second;
-                else if(e.first>=b)
-                    styles[e.first-len]=e.second;
-            }
-
-            characterStyles.swap(styles);
+            characterStyles.erase(a,b);
 
             std::map<std::size_t,int> indents;
             std::map<std::size_t,int> alignments;
@@ -2283,7 +2247,7 @@ namespace
             if(isSeparator(document[p])) continue;
             TextStyle st=getCharacterStyleAt(p);
             st.*member=!(italic && st.family==FONT_SPECIAL) && !all;
-            characterStyles[p]=st;
+            characterStyles.set(document,p,st);
         }
         enabled=!all && (!italic || typingFamily!=FONT_SPECIAL);
         buildVisualLines(); updateScroll(); markModified();
@@ -2292,9 +2256,7 @@ namespace
     TextStyle getCharacterStyleAt(std::size_t position)
     {
         if(plainTextMode) return {false,false,false,plainViewSize,COLOR_CARBON,COLOR_BLANCO,plainViewFamily};
-        auto it=characterStyles.find(position);
-        if(it!=characterStyles.end())
-            return it->second;
+        if(const auto* st=characterStyles.find(document,position)) return *st;
 
         return {boldEnabled,italicEnabled,underlineEnabled,
                 typingFontSize,typingTextColor,typingBackgroundColor,typingFamily};
@@ -2310,23 +2272,21 @@ namespace
         {
             return {boldEnabled,italicEnabled,underlineEnabled,typingFontSize,typingTextColor,typingBackgroundColor,typingFamily};
         }
-        auto it=characterStyles.find(cursorPosition);
+        const auto* style=characterStyles.find(document,cursorPosition);
         if(cursorPosition<document.size())
         {
             const std::size_t next=nextUTF8(document,cursorPosition);
             if(isWhitespace(document.substr(cursorPosition,next-cursorPosition)) && cursorPosition>0)
             {
-                const std::size_t previous=previousUTF8(document,cursorPosition);
-                it=characterStyles.find(previous);
-                if(it!=characterStyles.end()) return it->second;
+                const auto* previous=characterStyles.find(document,previousUTF8(document,cursorPosition));
+                if(previous) return *previous;
             }
         }
-        if(it!=characterStyles.end()) return it->second;
+        if(style) return *style;
         if(cursorPosition>0)
         {
-            const std::size_t previous=previousUTF8(document,cursorPosition);
-            it=characterStyles.find(previous);
-            if(it!=characterStyles.end()) return it->second;
+            const auto* previous=characterStyles.find(document,previousUTF8(document,cursorPosition));
+            if(previous) return *previous;
         }
         return getCharacterStyleAt(cursorPosition);
     }
@@ -3449,7 +3409,7 @@ namespace
                 if(isSeparator(document[p])) continue;
                 TextStyle st=getCharacterStyleAt(p);
                 st.size=std::max(MIN_FONT_SIZE,std::min(MAX_FONT_SIZE,st.size+delta));
-                characterStyles[p]=st;
+                characterStyles.set(document,p,st);
             }
             markModified();
         }
@@ -3492,28 +3452,15 @@ namespace
 
         for(std::size_t p=a;p<b;p=nextUTF8(document,p))
         {
-            auto it=characterStyles.find(p);
-            if(it==characterStyles.end())
-            {
-                TextStyle inherited{
-                    boldEnabled,italicEnabled,underlineEnabled,
-                    typingFontSize,typingTextColor,typingBackgroundColor,typingFamily
-                };
-                it=characterStyles.emplace(p,inherited).first;
-            }
-
+            TextStyle st=getCharacterStyleAt(p);
             if(background)
             {
-                it->second.background=color;
-                if(color!=COLOR_BLANCO)
-                    it->second.color=COLOR_BLANCO;
-                else if(it->second.color==COLOR_BLANCO)
-                    it->second.color=COLOR_CARBON;
+                st.background=color;
+                if(color!=COLOR_BLANCO) st.color=COLOR_BLANCO;
+                else if(st.color==COLOR_BLANCO) st.color=COLOR_CARBON;
             }
-            else
-            {
-                it->second.color=color;
-            }
+            else st.color=color;
+            characterStyles.set(document,p,st);
         }
 
         markModified();
@@ -3535,7 +3482,7 @@ namespace
                 if(isSeparator(document[p])) continue;
                 TextStyle st=getCharacterStyleAt(p); st.family=family;
                 if(family==FONT_SPECIAL) st.italic=false;
-                characterStyles[p]=st;
+                characterStyles.set(document,p,st);
             }
             markModified();
         }
@@ -3567,7 +3514,7 @@ namespace
                 style.bold=preset.bold;
                 style.italic=preset.italic && style.family!=FONT_SPECIAL;
                 style.underline=false;
-                characterStyles[c]=style;
+                characterStyles.set(document,c,style);
             }
             if(end>=document.size()) break;
             p=end+1;
@@ -3669,7 +3616,7 @@ namespace
                 // individuales de cada carácter permanece intacto.
                 TextStyle st=getCharacterStyleAt(p);
                 st.size=size;
-                characterStyles[p]=st;
+                characterStyles.set(document,p,st);
             }
             markModified();
         }
@@ -4806,7 +4753,7 @@ namespace
         // File changes reset document state only; the session clipboard survives.
         persistDocumentView();
         plainTextMode=fromPlain; plainViewSize=12.0f; plainViewFamily=FONT_LIBERATION; plainListStyle=0; plainRejectedButton=-1;
-        document.swap(loaded); characterStyles.swap(styles);
+        document.swap(loaded); characterStyles.importLegacy(document,std::move(styles));
         paragraphIndents.swap(indents); paragraphAlignments.swap(alignments); paragraphLineSpacing.swap(spacings); paragraphListIds.swap(listIds); paragraphTextStyles.swap(textStyleIds);
         if(paragraphIndents.empty()) paragraphIndents[0]=0;
         if(paragraphAlignments.empty()) paragraphAlignments[0]=0;
@@ -5614,7 +5561,7 @@ namespace
                 if(isSeparator(document[p])) continue;
                 TextStyle style=getCharacterStyleAt(p);
                 style.size=size;
-                characterStyles[p]=style;
+                characterStyles.set(document,p,style);
             }
             markModified();
         }
