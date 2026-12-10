@@ -254,7 +254,7 @@ bool buildRtfDocument(const RtfDocumentView& view,std::string& out)
 }
 
 bool parseRtfDocument(const std::string& input,std::string& out,
-                      std::map<std::size_t,TextStyle>& styles,
+                      laura::CharacterStyles& styles,
                       std::map<std::size_t,int>& indents,
                       std::map<std::size_t,int>& alignments,
                       std::map<std::size_t,float>& spacings,
@@ -323,24 +323,24 @@ bool parseRtfDocument(const std::string& input,std::string& out,
             if(c=='\\' && i<input.size() && (input[i]=='{' || input[i]=='}' || input[i]=='\\')) ++i;
             continue;
         }
-        if(c!='\\') { if(c=='\r'||c=='\n') continue; const std::size_t pos=out.size(); out.push_back(c); styles[pos]=st.style; continue; }
+        if(c!='\\') { if(c=='\r'||c=='\n') continue; const std::size_t pos=out.size(); out.push_back(c); styles.set(out,pos,st.style); continue; }
         if(i>=input.size()) break;
         char sym=input[i++];
-        if(sym=='\\'||sym=='{'||sym=='}') { const std::size_t pos=out.size(); out.push_back(sym); styles[pos]=st.style; continue; }
+        if(sym=='\\'||sym=='{'||sym=='}') { const std::size_t pos=out.size(); out.push_back(sym); styles.set(out,pos,st.style); continue; }
         if(sym=='\'')
         {
             if(i+1<input.size())
             {
                 char hex[3]={input[i],input[i+1],0}; i+=2;
                 const unsigned char v=static_cast<unsigned char>(std::strtoul(hex,nullptr,16));
-                const std::size_t pos=out.size(); appendCp1252(out,v); styles[pos]=st.style;
+                const std::size_t pos=out.size(); appendCp1252(out,v); styles.set(out,pos,st.style);
             }
             continue;
         }
         if(!std::isalpha(static_cast<unsigned char>(sym)))
         {
-            if(sym=='~') { const std::size_t pos=out.size(); out.push_back(' '); styles[pos]=st.style; }
-            else if(sym=='-'||sym=='_') { const std::size_t pos=out.size(); out.push_back('-'); styles[pos]=st.style; }
+            if(sym=='~') { const std::size_t pos=out.size(); out.push_back(' '); styles.set(out,pos,st.style); }
+            else if(sym=='-'||sym=='_') { const std::size_t pos=out.size(); out.push_back('-'); styles.set(out,pos,st.style); }
             continue;
         }
         std::string word(1,sym);
@@ -435,7 +435,7 @@ bool parseRtfDocument(const std::string& input,std::string& out,
                 }
                 fallback=0;
             }
-            const std::size_t pos=out.size(); appendUtf8(out,cp); styles[pos]=st.style;
+            const std::size_t pos=out.size(); appendUtf8(out,cp); styles.set(out,pos,st.style);
             fallback=consumedSurrogateFallback?0:st.uc;
         }
         else if(word=="par"||word=="line"||word=="page"||word=="tab")
@@ -444,12 +444,11 @@ bool parseRtfDocument(const std::string& input,std::string& out,
             if(word=="par") { out.push_back('\n'); indents[pos+1]=st.indent; alignments[pos+1]=st.align; spacings[pos+1]=st.spacing; if(st.listId>0) listIds[pos+1]=st.listId; else listIds.erase(pos+1); if(st.paragraphStyle>=0) textStyleIds[pos+1]=st.paragraphStyle; else textStyleIds.erase(pos+1); }
             else if(word=="line") out.push_back('\v');
             else if(word=="page") { out.push_back('\f'); indents[pos+1]=st.indent; alignments[pos+1]=st.align; spacings[pos+1]=st.spacing; if(st.listId>0) listIds[pos+1]=st.listId; else listIds.erase(pos+1); if(st.paragraphStyle>=0) textStyleIds[pos+1]=st.paragraphStyle; else textStyleIds.erase(pos+1); }
-            else { out.push_back('\t'); styles[pos]=st.style; }
+            else { out.push_back('\t'); styles.set(out,pos,st.style); }
         }
         if(fallback>0 && i<input.size() && input[i]!='\\') { ++i; --fallback; }
     }
     if((!stack.empty() && !(previewLimit && truncatedInput)) || out.size()>MAX_DECODED_DOCUMENT_BYTES) return false;
-    for(auto& e:styles)
-        if(e.second.family==FONT_SPECIAL) e.second.italic=false;
+    styles.normalizeSpecialItalic();
     return true;
 }

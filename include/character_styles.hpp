@@ -20,6 +20,12 @@ public:
     const TextStyle* find(const std::string& text,std::size_t p) const noexcept;
     void set(const std::string& text,std::size_t p,const TextStyle& style);
     void importLegacy(const std::string& text,LegacyMap&& styles);
+    // Copy explicit styles only, rebasing the selected byte range.
+    CharacterStyles slice(const std::string& text,std::size_t a,std::size_t b) const;
+    // Overlay source styles without replacing implicit gaps.
+    void overlay(const std::string& text,std::size_t start,const std::string& sourceText,
+                 const CharacterStyles& source);
+    void normalizeSpecialItalic();
     void insert(std::size_t p,std::size_t length);
     void erase(std::size_t a,std::size_t b);
     bool hasInteriorKeys(std::size_t a,std::size_t b) const;

@@ -88,4 +88,57 @@ void CharacterStyles::restoreSpan(const std::string& text,std::size_t first,std:
         p=next;
     }
 }
+
+CharacterStyles CharacterStyles::slice(const std::string& text,std::size_t a,std::size_t b) const {
+    CharacterStyles result;
+    if(a>=b || b>text.size()) return result;
+    if(!legacyMode_ && boundary(text,a) && (b==text.size() || boundary(text,b))) {
+        const auto& spans=runs_.runs();
+        auto it=std::lower_bound(spans.begin(),spans.end(),a,
+            [](const FormatRun& r,std::size_t p){return r.end<=p;});
+        for(;it!=spans.end() && it->begin<b;++it)
+            result.runs_.assign(std::max(a,it->begin)-a,std::min(b,it->end)-a,it->style);
+    } else {
+        // Preserve exact legacy keys, even when the first selected byte
+        // is itself a continuation byte.
+        result.legacyMode_=true;
+        forEachKey(text,a,b,[&](std::size_t p,const TextStyle& st){
+            result.legacy_.emplace(p-a,st);
+        });
+    }
+    return result;
+}
+void CharacterStyles::overlay(const std::string& text,std::size_t start,const std::string& sourceText,
+                              const CharacterStyles& source) {
+    if(this==&source) {
+        const CharacterStyles copy=source;
+        overlay(text,start,sourceText,copy); return;
+    }
+    if(!legacyMode_ && !source.legacyMode_ && start<=text.size() &&
+       sourceText.size()<=text.size()-start &&
+       (sourceText.empty() || boundary(text,start)) &&
+       (start+sourceText.size()==text.size() || boundary(text,start+sourceText.size()))) {
+        for(const auto& span:source.runs_.runs())
+            runs_.assign(start+span.begin,start+span.end,span.style);
+    } else {
+        source.forEachKey(sourceText,0,std::string::npos,[&](std::size_t p,const TextStyle& st){
+            set(text,start+p,st);
+        });
+    }
+}
+void CharacterStyles::normalizeSpecialItalic() {
+    if(legacyMode_) {
+        for(auto& entry:legacy_)
+            if(entry.second.family==FONT_SPECIAL) entry.second.italic=false;
+        return;
+    }
+    FormatRuns normalized;
+    for(const auto& span:runs_.runs()) {
+        TextStyle st=span.style;
+        if(st.family==FONT_SPECIAL) st.italic=false;
+        normalized.assign(span.begin,span.end,st);
+    }
+    runs_=std::move(normalized);
+}
+
 }

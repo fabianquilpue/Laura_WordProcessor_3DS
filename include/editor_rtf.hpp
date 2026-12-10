@@ -21,7 +21,7 @@ struct RtfDocumentView
 };
 bool buildRtfDocument(const RtfDocumentView& view,std::string& out);
 bool parseRtfDocument(const std::string& input,std::string& out,
-                      std::map<std::size_t,TextStyle>& styles,
+                      laura::CharacterStyles& styles,
                       std::map<std::size_t,int>& indents,
                       std::map<std::size_t,int>& alignments,
                       std::map<std::size_t,float>& spacings,

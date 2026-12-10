@@ -4761,7 +4761,7 @@ namespace
         const std::size_t got=std::fread(&data[0],1,data.size(),file); std::fclose(file);
         if(got!=data.size()) { reportFileError("Lectura incompleta"); return false; }
         std::string loaded;
-        std::map<std::size_t,TextStyle> styles;
+        laura::CharacterStyles styles;
         std::map<std::size_t,int> indents,alignments;
         std::map<std::size_t,float> spacings;
         std::map<std::size_t,int> listIds,textStyleIds;
@@ -4776,7 +4776,7 @@ namespace
         // File changes reset document state only; the session clipboard survives.
         persistDocumentView();
         plainTextMode=fromPlain; plainViewSize=12.0f; plainViewFamily=FONT_LIBERATION; plainListStyle=0; plainRejectedButton=-1;
-        document.swap(loaded); characterStyles.importLegacy(document,std::move(styles));
+        document.swap(loaded); characterStyles=std::move(styles);
         paragraphIndents.swap(indents); paragraphAlignments.swap(alignments); paragraphLineSpacing.swap(spacings); paragraphListIds.swap(listIds); paragraphTextStyles.swap(textStyleIds);
         if(paragraphIndents.empty()) paragraphIndents[0]=0;
         if(paragraphAlignments.empty()) paragraphAlignments[0]=0;
@@ -5388,7 +5388,7 @@ namespace
         }
         else
         {
-            std::map<std::size_t,TextStyle> styles;
+            laura::CharacterStyles styles;
             std::map<std::size_t,int> indents,alignments,listIds,textStyles;
             std::map<std::size_t,float> spacings;
             browserPreviewValid=parseRtfDocument(data,excerpt,styles,indents,alignments,spacings,listIds,textStyles,1024,truncated);
@@ -9507,7 +9507,11 @@ void Editor_Run()
                     markModified();
                     showClipboardFeedback(ClipboardFeedback::Cut);
                 }
-                else showClipboardFeedback(ClipboardFeedback::Copy);
+                else
+                {
+                    clearSelection();
+                    showClipboardFeedback(ClipboardFeedback::Copy);
+                }
             }
         }
 

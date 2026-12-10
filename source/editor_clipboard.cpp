@@ -21,16 +21,13 @@ bool copySelection(ClipboardData& clipboard,const ClipboardSource& source,std::s
         paragraph=end+1;
     }
 
-    source.characterStyles.forEachKey(source.document,a,b,[&](std::size_t p,const TextStyle& st){
-        clipboard.styles.emplace(p-a,st);
-    });
+    clipboard.styles=source.characterStyles.slice(source.document,a,b);
     return true;
 }
 
 void applyClipboardFormat(const ClipboardData& clipboard,const ClipboardDestination& target,std::size_t start)
 {
-    for(const auto& e:clipboard.styles)
-        target.characterStyles.set(target.document,start+e.first,e.second);
+    target.characterStyles.overlay(target.document,start,clipboard.text,clipboard.styles);
     std::map<int,int> remappedIds;
     int nextListId=0;
     for(const auto& e:target.paragraphListIds) nextListId=std::max(nextListId,e.second/LIST_ID_BASE);

@@ -12,7 +12,7 @@ struct CopiedParagraphStyle { int id,alignment,indent; float spacing; };
 struct ClipboardData
 {
     std::string text;
-    std::map<std::size_t,TextStyle> styles;
+    laura::CharacterStyles styles;
     std::map<std::size_t,int> listIds;
     std::map<std::size_t,CopiedParagraphStyle> paragraphStyles;
 };
