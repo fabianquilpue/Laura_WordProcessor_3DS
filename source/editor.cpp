@@ -10,6 +10,8 @@
 #include "editor_history.hpp"
 #include "editor_clipboard.hpp"
 #include "editor_operations.hpp"
+#include "editor_layout.hpp"
+#include "editor_render.hpp"
 #include "capture.hpp"
 
 #include <3ds.h>
@@ -42,11 +44,6 @@ namespace
 
     constexpr float PAGE_X = 24.0f, PAGE_Y = 12.0f;
     constexpr float PAGE_WIDTH = 352.0f, PAGE_HEIGHT = 216.0f;
-    constexpr float TEXT_X = 43.0f, TEXT_Y = 29.0f;
-    constexpr float TEXT_SCALE = 0.48f, LINE_HEIGHT = 12.5f;
-    constexpr float INDENT_WIDTH = 12.0f;
-    constexpr float TEXT_WIDTH = 310.0f;
-    constexpr float TEXT_BOTTOM = 213.0f;
     constexpr float FONT_SIZE_STEPS[] = {8,9,10,11,12,14,16,18,20,24,28,36,48};
 
     constexpr float KEY_WIDTH = 25.0f, KEY_HEIGHT = 24.0f;
@@ -950,68 +947,16 @@ namespace
     void resetLineGeometryCache();
     void replaceLocalLineGeometry(std::size_t first,std::size_t last,std::size_t count);
 
+    LayoutSource layoutSource()
+    {
+        return {document,characterStyles,getParagraphStart,getParagraphIndent,getNumberedListMarkerWidth,
+                getCharacterWidthAt,measureStyledRangeWidth,getParagraphAlignment};
+    }
     void appendVisualLines(std::size_t begin,std::size_t end,
                            std::vector<std::pair<std::size_t,std::size_t>>& lines,
                            bool& usesTypingStyle)
     {
-        std::size_t start=begin,p=begin,lastBreak=std::string::npos;
-        float lineWidth=0.0f;
-        float availableWidth=0.0f;
-        bool paragraphWidthDirty=true;
-        auto style=characterStyles.lower_bound(begin);
-
-        while(p<end)
-        {
-            if(isSeparator(document[p]))
-            {
-                lines.push_back({start,p});
-                if(document[p]!='\v') paragraphWidthDirty=true;
-                ++p;
-                start=p;
-                lineWidth=0.0f;
-                lastBreak=std::string::npos;
-                continue;
-            }
-
-            if(paragraphWidthDirty)
-            {
-                const std::size_t paragraphStart=getParagraphStart(start);
-                availableWidth=std::max(40.0f,
-                    TEXT_WIDTH-getParagraphIndent(start)*INDENT_WIDTH-
-                    getNumberedListMarkerWidth(paragraphStart));
-                paragraphWidthDirty=false;
-            }
-            if(!usesTypingStyle)
-            {
-                while(style!=characterStyles.cend() && style->first<p) ++style;
-                usesTypingStyle=style==characterStyles.cend() || style->first!=p;
-            }
-            const float charWidth=getCharacterWidthAt(p);
-
-            if(p>start && lineWidth+charWidth>availableWidth)
-            {
-                if(lastBreak!=std::string::npos && lastBreak>start)
-                {
-                    lines.push_back({start,lastBreak});
-                    start=lastBreak;
-                    lineWidth=measureStyledRangeWidth(start,p);
-                }
-                else
-                {
-                    lines.push_back({start,p});
-                    start=p;
-                    lineWidth=0.0f;
-                }
-                lastBreak=std::string::npos;
-            }
-
-            lineWidth+=charWidth;
-            const std::size_t next=nextUTF8(document,p);
-            if(next-p==1 && (document[p]==' ' || document[p]=='\t')) lastBreak=next;
-            p=next;
-        }
-
-        lines.push_back({start,end});
+        ::appendVisualLines(layoutSource(),begin,end,lines,usesTypingStyle);
     }
 
     void buildVisualLines()
@@ -1103,7 +1048,6 @@ namespace
     }
 
     float measureTextHeightAtScale(const std::string& s,float scale);
-    struct GlyphMetrics { float ascent,descent; };
     struct LineGeometry
     {
         GlyphMetrics metrics{0,0};
@@ -2722,35 +2666,10 @@ namespace
         );
     }
 
-    void drawTabMark(float x,float y,float width)
-    {
-        const float cy=y+6.0f;
-        const float end=x+std::min(width-2.0f,14.0f);
-
-        if(end<=x+2.0f) return;
-
-        C2D_DrawRectSolid(
-            x,cy,0.30f,end-x,1.1f,theme().hint
-        );
-
-        C2D_DrawRectSolid(
-            end-3.0f,cy-2.0f,0.30f,1.1f,5.0f,theme().hint
-        );
-
-        C2D_DrawRectSolid(
-            end-3.0f,cy-2.0f,0.30f,3.0f,1.1f,theme().hint
-        );
-
-        C2D_DrawRectSolid(
-            end-3.0f,cy+2.0f,0.30f,3.0f,1.1f,theme().hint
-        );
-    }
 
     void drawHighlightSpan(float left,float right,float y,float height,u32 color,float depth)
     {
-        const float x0=std::round(left),x1=std::round(right);
-        const float y0=std::round(y),y1=std::round(y+height);
-        if(x1>x0 && y1>y0) C2D_DrawRectSolid(x0,y0,depth,x1-x0,y1-y0,color);
+        laura_render::drawHighlightSpan(left,right,y,height,color,depth);
     }
 
     // Resolve the actual painted background, without changing document colors.
@@ -2780,69 +2699,9 @@ namespace
     void drawStyledLine(std::size_t start,std::size_t end,float x,float y,
                         float extraSpace,float lineHeight,const GlyphMetrics& metrics,bool clean=false)
     {
-        const float baselineY=y+metrics.ascent;
-        const float underlineY=std::round(baselineY+1.0f);
-        const float thickness=std::max(1.0f,std::round(metrics.ascent*0.055f));
-        // Resolve visible colors once per glyph, reusing the contrast result
-        // for adjacent glyphs with the same stored ink and visible background.
-        // Never write these display-only colors back to characterStyles.
-        struct GlyphRun { std::size_t p; float left,right; TextStyle style; u32 background; };
-        std::vector<GlyphRun> glyphs;
-        const bool dark=darkVisual();
-        float left=x;
-        u32 previousInk=0,previousBackground=0,previousVisibleInk=0;
-        bool cached=false;
-        for(std::size_t p=start;p<end;p=nextUTF8(document,p))
-        {
-            const auto ch=document.substr(p,nextUTF8(document,p)-p);
-            TextStyle visual=getCharacterStyleAt(p);
-            const float right=left+cachedGlyphWidth(visual,ch)+(ch==" "?extraSpace:0.0f);
-            const u32 background=displayedGlyphBackground(p,visual,clean);
-            if(dark)
-            {
-                if(!cached || previousInk!=visual.color || previousBackground!=background)
-                {
-                    previousInk=visual.color;
-                    previousBackground=background;
-                    previousVisibleInk=visibleDocumentInk(visual.color,background);
-                    cached=true;
-                }
-                visual.color=previousVisibleInk;
-            }
-            glyphs.push_back({p,left,right,visual,background});
-            left=right;
-        }
-        // Adjacent equal colors share integer pixel edges, including justified spaces.
-        for(std::size_t i=0;i<glyphs.size();)
-        {
-            const u32 color=glyphs[i].background;
-            std::size_t j=i+1;
-            while(j<glyphs.size() && glyphs[j].background==color) ++j;
-            if(color!=(dark?theme().paper:COLOR_BLANCO))
-                drawHighlightSpan(glyphs[i].left,glyphs[j-1].right,y,lineHeight,color,0.72f);
-            i=j;
-        }
-        for(const auto& g:glyphs)
-        {
-            const auto ch=document.substr(g.p,nextUTF8(document,g.p)-g.p);
-            if(ch=="\t")
-            {
-                if(!clean && showParagraphMarks) drawTabMark(g.left,y,g.right-g.left);
-                continue;
-            }
-            const float scale=TEXT_SCALE*(std::max(MIN_FONT_SIZE,std::min(MAX_FONT_SIZE,g.style.size))/12.0f);
-            drawDocumentGlyph(g.style,ch,g.left,baselineY,scale);
-        }
-        // Continuous underlines have a single position and thickness per visual line.
-        for(std::size_t i=0;i<glyphs.size();)
-        {
-            if(!glyphs[i].style.underline) { ++i; continue; }
-            const u32 color=glyphs[i].style.color;
-            std::size_t j=i+1;
-            while(j<glyphs.size() && glyphs[j].style.underline && glyphs[j].style.color==color) ++j;
-            drawHighlightSpan(glyphs[i].left,glyphs[j-1].right,underlineY,thickness,color,0.85f);
-            i=j;
-        }
+        const laura_render::LineSource source{document,showParagraphMarks,darkVisual,getCharacterStyleAt,
+            cachedGlyphWidth,displayedGlyphBackground,visibleDocumentInk,drawDocumentGlyph,theme().paper,theme().hint};
+        laura_render::drawStyledLine(source,start,end,x,y,extraSpace,lineHeight,metrics,clean);
     }
 
     void drawParagraphMark(char separator,float x,float y,float lineHeight,float baseline)
@@ -2873,41 +2732,12 @@ namespace
 
     float getAlignedLineX(std::size_t a,float lineWidth)
     {
-        const float baseX=TEXT_X+getParagraphIndent(a)*INDENT_WIDTH;
-        const float markerWidth=getNumberedListMarkerWidth(a);
-        const float contentX=baseX+markerWidth;
-        const float contentWidth=std::max(40.0f,TEXT_WIDTH-markerWidth);
-        const int alignment=getParagraphAlignment(a);
-        if(alignment==1) return contentX+std::max(0.0f,contentWidth-lineWidth);
-        if(alignment==2) return contentX+std::max(0.0f,(contentWidth-lineWidth)*0.5f);
-        return contentX;
+        return ::getAlignedLineX(layoutSource(),a,lineWidth);
     }
 
     float getJustificationExtra(std::size_t a,std::size_t b,float lineWidth)
     {
-        if(getParagraphAlignment(a)!=3)
-            return 0.0f;
-
-        const bool isLastLine=(b>=document.size() || isSeparator(document[b]));
-
-        if(isLastLine)
-            return 0.0f;
-
-        std::size_t spaces=0;
-
-        for(std::size_t p=a;p<b;)
-        {
-            const std::size_t q=nextUTF8(document,p);
-
-            if(document.substr(p,q-p)==" ")
-                ++spaces;
-
-            p=q;
-        }
-
-        const float availableWidth=std::max(40.0f,TEXT_WIDTH-getNumberedListMarkerWidth(a));
-        if(!spaces || lineWidth>=availableWidth) return 0.0f;
-        return (availableWidth-lineWidth)/spaces;
+        return ::getJustificationExtra(layoutSource(),a,b,lineWidth);
     }
 
     float getCursorX(std::size_t line)
@@ -4482,22 +4312,9 @@ namespace
 
     void countDocumentWordsAndCharacters(std::size_t& words,std::size_t& characters)
     {
-        words=characters=0;
-        bool inside=false;
-        for(std::size_t p=0;p<document.size();)
-        {
-            const std::size_t q=nextUTF8(document,p);
-            // Preserve the original UTF-8 grouping and whitespace definition.
-            const char ch=document[p];
-            const bool space=q-p==1 && (ch==' ' || ch=='\t' || isSeparator(ch));
-            if(!space && !inside) ++words;
-            inside=!space;
-            ++characters;
-            p=q;
-        }
+        ::countDocumentWordsAndCharacters(document,words,characters);
     }
 
-    struct PrintGlyphMetrics { float advance,lineHeight; };
 
     PrintGlyphMetrics printGlyphMetrics(const TextStyle& style,const std::string& glyph)
     {
@@ -4534,79 +4351,9 @@ namespace
         if(pageTypingStart && now-pageTypingLast<180 && now-pageTypingStart<1000)
             return pages;
         pageTypingStart=pageTypingLast=0;
-        constexpr float pointsPerMm=72.0f/25.4f;
-        constexpr float usableWidth=210.0f*pointsPerMm-144.0f;
-        constexpr float usableHeight=297.0f*pointsPerMm-144.0f;
-        pages=1;
-        float usedHeight=0.0f;
-        auto addLine=[&](float height)
-        {
-            if(usedHeight>0.0f && usedHeight+height>usableHeight)
-            {
-                ++pages;
-                usedHeight=0.0f;
-            }
-            usedHeight+=height;
-        };
-        for(std::size_t paragraph=0;paragraph<=document.size();)
-        {
-            const auto end=getParagraphEnd(paragraph);
-            const float spacing=getParagraphSpacing(paragraph);
-            const float width=std::max(40.0f,usableWidth-12.0f*getParagraphIndent(paragraph)-
-                (getParagraphListId(paragraph)>0?18.0f:0.0f));
-            TextStyle defaultStyle;
-            defaultStyle.size=paragraphStylePreset(getParagraphTextStyle(paragraph)).size;
-            if(plainTextMode) defaultStyle=TextStyle{};
-            else if(paragraph<end) defaultStyle=getCharacterStyleAt(paragraph);
-            const float emptyHeight=printGlyphMetrics(defaultStyle,"M").lineHeight;
-            std::size_t p=paragraph;
-            bool needsEmptyLine=true;
-            while(p<end)
-            {
-                const std::size_t start=p;
-                std::size_t lastBreak=std::string::npos;
-                float lineWidth=0.0f,lineHeight=0.0f,breakHeight=0.0f;
-                while(p<end && document[p]!='\v')
-                {
-                    const auto next=nextUTF8(document,p);
-                    const auto glyph=document.substr(p,next-p);
-                    const auto metrics=printGlyphMetrics(plainTextMode?TextStyle{}:getCharacterStyleAt(p),glyph);
-                    if(p>start && lineWidth+metrics.advance>width)
-                    {
-                        if(lastBreak!=std::string::npos)
-                        {
-                            p=lastBreak;
-                            lineHeight=breakHeight;
-                        }
-                        break;
-                    }
-                    lineWidth+=metrics.advance;
-                    lineHeight=std::max(lineHeight,metrics.lineHeight);
-                    p=next;
-                    if(glyph==" " || glyph=="\t")
-                    {
-                        lastBreak=p;
-                        breakHeight=lineHeight;
-                    }
-                }
-                addLine((lineHeight>0.0f?lineHeight:emptyHeight)*spacing);
-                needsEmptyLine=false;
-                if(p<end && document[p]=='\v')
-                {
-                    ++p;
-                    needsEmptyLine=true;
-                }
-            }
-            if(needsEmptyLine && !(paragraph==end && end<document.size() && document[end]=='\f'))
-                addLine(emptyHeight*spacing);
-            if(end>=document.size()) break;
-            if(document[end]=='\f')
-            {
-                ++pages;
-                usedHeight=0.0f;
-            }
-            paragraph=end+1;
-        }
+        const PrintLayoutSource source{document,plainTextMode,getParagraphEnd,getParagraphSpacing,
+            getParagraphIndent,getParagraphListId,getParagraphTextStyle,getCharacterStyleAt,printGlyphMetrics};
+        pages=::countA4Pages(source);
         documentPagesDirty=false;
         return pages;
     }

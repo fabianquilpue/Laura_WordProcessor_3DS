@@ -1,0 +1,46 @@
+#pragma once
+#include "text_style.hpp"
+#include <cstddef>
+#include <map>
+#include <string>
+#include <utility>
+#include <vector>
+
+inline constexpr float TEXT_X = 43.0f, TEXT_Y = 29.0f;
+inline constexpr float TEXT_SCALE = 0.48f, LINE_HEIGHT = 12.5f;
+inline constexpr float INDENT_WIDTH = 12.0f;
+inline constexpr float TEXT_WIDTH = 310.0f;
+inline constexpr float TEXT_BOTTOM = 213.0f;
+
+struct LayoutSource
+{
+    const std::string& document;
+    const std::map<std::size_t,TextStyle>& characterStyles;
+    std::size_t (*getParagraphStart)(std::size_t);
+    int (*getParagraphIndent)(std::size_t);
+    float (*getNumberedListMarkerWidth)(std::size_t);
+    float (*getCharacterWidthAt)(std::size_t);
+    float (*measureStyledRangeWidth)(std::size_t,std::size_t);
+    int (*getParagraphAlignment)(std::size_t);
+};
+struct GlyphMetrics { float ascent,descent; };
+struct PrintGlyphMetrics { float advance,lineHeight; };
+struct PrintLayoutSource
+{
+    const std::string& document;
+    bool plainTextMode;
+    std::size_t (*getParagraphEnd)(std::size_t);
+    float (*getParagraphSpacing)(std::size_t);
+    int (*getParagraphIndent)(std::size_t);
+    int (*getParagraphListId)(std::size_t);
+    int (*getParagraphTextStyle)(std::size_t);
+    TextStyle (*getCharacterStyleAt)(std::size_t);
+    PrintGlyphMetrics (*printGlyphMetrics)(const TextStyle&,const std::string&);
+};
+void appendVisualLines(const LayoutSource& source,std::size_t begin,std::size_t end,
+                       std::vector<std::pair<std::size_t,std::size_t>>& lines,
+                       bool& usesTypingStyle);
+float getAlignedLineX(const LayoutSource& source,std::size_t a,float lineWidth);
+float getJustificationExtra(const LayoutSource& source,std::size_t a,std::size_t b,float lineWidth);
+void countDocumentWordsAndCharacters(const std::string& document,std::size_t& words,std::size_t& characters);
+std::size_t countA4Pages(const PrintLayoutSource& source);

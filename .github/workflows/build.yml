@@ -32,6 +32,10 @@ jobs:
         run: |
           g++ -std=c++17 -O2 -Wall -Wextra -Werror -Iinclude source/text_utils.cpp source/editor_history.cpp source/editor_clipboard.cpp source/editor_operations.cpp tests/editor_editing_test.cpp -o /tmp/laura-editing-tests
           /tmp/laura-editing-tests
+      - name: Test text wrapping, alignment and pagination
+        run: |
+          g++ -std=c++17 -O2 -Wall -Wextra -Werror -Iinclude source/text_utils.cpp source/editor_layout.cpp tests/editor_layout_test.cpp -o /tmp/laura-layout-tests
+          /tmp/laura-layout-tests
   fonts:
     runs-on: ubuntu-latest
     timeout-minutes: 15
