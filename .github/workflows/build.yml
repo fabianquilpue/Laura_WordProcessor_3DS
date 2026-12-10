@@ -36,6 +36,10 @@ jobs:
         run: |
           g++ -std=c++17 -O2 -Wall -Wextra -Werror -Iinclude source/text_utils.cpp source/editor_layout.cpp tests/editor_layout_test.cpp -o /tmp/laura-layout-tests
           /tmp/laura-layout-tests
+      - name: Test keyboard and menu geometry
+        run: |
+          g++ -std=c++17 -O2 -Wall -Wextra -Werror -Iinclude source/editor_geometry.cpp tests/editor_geometry_test.cpp -o /tmp/laura-geometry-tests
+          /tmp/laura-geometry-tests
   fonts:
     runs-on: ubuntu-latest
     timeout-minutes: 15

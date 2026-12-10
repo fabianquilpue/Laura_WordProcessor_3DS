@@ -12,6 +12,9 @@
 #include "editor_operations.hpp"
 #include "editor_layout.hpp"
 #include "editor_render.hpp"
+#include "editor_geometry.hpp"
+#include "editor_input.hpp"
+#include "editor_ui.hpp"
 #include "capture.hpp"
 
 #include <3ds.h>
@@ -46,15 +49,6 @@ namespace
     constexpr float PAGE_WIDTH = 352.0f, PAGE_HEIGHT = 216.0f;
     constexpr float FONT_SIZE_STEPS[] = {8,9,10,11,12,14,16,18,20,24,28,36,48};
 
-    constexpr float KEY_WIDTH = 25.0f, KEY_HEIGHT = 24.0f;
-    constexpr float KEY_START_X = 19.0f;
-    constexpr float KEY_START_Y = 85.0f, KEY_ROW_STEP = 24.0f;
-    constexpr float KEY_SPECIAL_X = KEY_START_X + 10.0f * KEY_WIDTH;
-    constexpr float KEY_SPECIAL_WIDTH = 34.0f;
-    constexpr float KEY_BOTTOM_Y = KEY_START_Y + 4.0f * KEY_ROW_STEP + KEY_HEIGHT;
-    constexpr float KEY_SHIFT_WIDTH=38.0f, KEY_SPACE_X=KEY_START_X+KEY_SHIFT_WIDTH;
-    constexpr float KEY_ALTGR_X=KEY_SPECIAL_X, KEY_SPACE_WIDTH=KEY_ALTGR_X-KEY_SPACE_X;
-    constexpr float KEY_ALTGR_WIDTH=36.0f;
 
     constexpr u64 CURSOR_BLINK_INTERVAL = 500;
     constexpr u64 CAPS_DOUBLE_PRESS_MS = 350;
@@ -137,14 +131,6 @@ namespace
     {
         const float x=relativeLuminance(a),y=relativeLuminance(b);
         return (std::max(x,y)+0.05f)/(std::min(x,y)+0.05f);
-    }
-    u32 blendRgb(u32 a,u32 b,float t)
-    {
-        const auto channel=[&](int shift)->u8 {
-            const float x=(a>>shift)&255,y=(b>>shift)&255;
-            return static_cast<u8>(std::round(x+(y-x)*t));
-        };
-        return C2D_Color32(channel(0),channel(8),channel(16),255);
     }
     u32 visibleDocumentInk(u32 ink,u32 background)
     {
@@ -488,24 +474,7 @@ namespace
         constexpr int actions[]={320,321,322,323,324,326,327,328,329};
         return actions[searchFocus];
     }
-    void moveSearchFocus(u32 directions)
-    {
-        const int c=searchFocus;
-        if(!searchResultsOpen)
-        {
-            if(directions&KEY_UP) searchFocus=c==7?6:0;
-            else if(directions&KEY_DOWN) searchFocus=c==0?6:c==6?7:c;
-            else if(directions&KEY_LEFT) searchFocus=c==8?6:c;
-            else if(directions&KEY_RIGHT) searchFocus=c==6||c==7?8:c;
-        }
-        else
-        {
-            if(directions&KEY_UP) searchFocus=c>=4?c-2:1;
-            else if(directions&KEY_DOWN) searchFocus=c==1?2:c<4?c+2:c;
-            else if(directions&KEY_LEFT) searchFocus=c==3||c==5?c-1:c;
-            else if(directions&KEY_RIGHT) searchFocus=c==2||c==4?c+1:c;
-        }
-    }
+    void moveSearchFocus(u32 directions) { ::moveSearchFocus(searchFocus,searchResultsOpen,directions); }
     void setSearchResults(bool open)
     {
         searchResultsOpen=open;
@@ -631,18 +600,6 @@ namespace
 
     int activeTouchKey = -1;
 
-    struct KeyDefinition
-    {
-        const char* base;
-        const char* shift;
-        const char* altGr;
-        bool letter;
-    };
-
-    struct KeyRect
-    {
-        float x,y,width,height;
-    };
 
     const std::array<std::array<KeyDefinition,10>,5> keyboard = {{
         {{{"1","*","|",false},{"2","@","+",false},{"3","·","#",false},
@@ -2846,15 +2803,6 @@ namespace
         }
     }
 
-    KeyRect getKeyRect(int r,int c)
-    {
-        return {
-            KEY_START_X+c*KEY_WIDTH,
-            KEY_START_Y+r*KEY_ROW_STEP,
-            KEY_WIDTH,
-            KEY_HEIGHT
-        };
-    }
 
     void drawKey(const KeyRect&r,const char*label,bool active=false,
                  float scale=0.48f,u32 faceColor=COLOR_TECLA,
@@ -2910,21 +2858,6 @@ namespace
         }
     }
 
-    const char* getKeyLabel(const KeyDefinition&k,bool shift,bool alt,bool caps)
-    {
-        if(k.letter)
-        {
-            if(alt && k.altGr[0])
-                return k.altGr;
-
-            return (caps!=shift)?k.shift:k.base;
-        }
-
-        if(alt && k.altGr[0])
-            return k.altGr;
-
-        return shift?k.shift:k.base;
-    }
 
     void drawAlignmentIcon(float x,float y)
     {
@@ -2966,18 +2899,6 @@ namespace
         C2D_DrawRectSolid(0.0f,0.0f,0.20f,320.0f,240.0f,theme().paper);
     }
 
-    void drawCloseButton(float x,float y,float depth=0.90f,float size=22.0f)
-    {
-        const float center=x+size*0.5f;
-        const float radius=size*0.5f;
-        C2D_DrawCircleSolid(center,y+radius,depth-0.02f,radius,C2D_Color32(112,35,35,255));
-        C2D_DrawCircleSolid(center,y+radius,depth-0.01f,radius-1.0f,C2D_Color32(205,76,72,255));
-        C2D_DrawCircleSolid(center,y+radius-0.5f,depth,radius-2.0f,C2D_Color32(225,91,84,255));
-        const float iconDepth=std::min(0.998f,depth+0.01f);
-        const float cy=y+radius-0.5f,d=size*0.19f;
-        C2D_DrawLine(center-d,cy-d,COLOR_BLANCO,center+d,cy+d,COLOR_BLANCO,size*0.12f,iconDepth);
-        C2D_DrawLine(center+d,cy-d,COLOR_BLANCO,center-d,cy+d,COLOR_BLANCO,size*0.12f,iconDepth);
-    }
 
     void drawInterfaceBold(const char* label,float x,float y,float w,float h,float scale,u32 color,float depth,bool centered,const char* second=nullptr)
     {
@@ -3135,58 +3056,13 @@ namespace
         refreshSearchMatches(); searchReplacementCount=count; return count;
     }
 
-    void drawStartRoundedFace(float x,float y,float w,float h,float radius,u32 top,u32 bottom,float z);
 
     // Shared two-layer face. Keep the original geometry and depth of each layer.
-    void drawInsetRoundedFace(float x,float y,float w,float h,float radius,float inset,
-                              u32 outerTop,u32 outerBottom,u32 innerTop,u32 innerBottom,
-                              float outerDepth,float innerDepth)
-    {
-        drawStartRoundedFace(x,y,w,h,radius,outerTop,outerBottom,outerDepth);
-        drawStartRoundedFace(x+inset,y+inset,w-2*inset,h-2*inset,radius-inset,
-                             innerTop,innerBottom,innerDepth);
-    }
 
-    void drawLauraBannerFace(float x,float y,float w,float h,float radius,float inset,
-                             float outerDepth,float innerDepth)
-    {
-        drawInsetRoundedFace(x,y,w,h,radius,inset,
-                             C2D_Color32(140,156,111,255),C2D_Color32(54,72,35,255),
-                             COLOR_LAURA,COLOR_LAURA,outerDepth,innerDepth);
-    }
 
-    void drawStandardBannerFace()
-    {
-        drawLauraBannerFace(3,0,314,29,6,1,0.24f,0.26f);
-    }
 
     void drawStartTile(const KeyRect& r,bool selected);
     void drawStartCloseBar(bool back=false);
-    void drawSearchActionIcon(int index,float x,float y,u32 ink)
-    {
-        const auto line=[&](float a,float b,float c,float d){ C2D_DrawLine(x+a,y+b,ink,x+c,y+d,ink,2.0f,0.92f); };
-        if(index==8)
-        {
-            for(int n=0;n<24;++n)
-            {
-                const float a=n*0.2617994f,b=(n+1)*0.2617994f;
-                line(10+8*std::cos(a),10+8*std::sin(a),10+8*std::cos(b),10+8*std::sin(b));
-            }
-            line(16,16,24,24);
-        }
-        else if(index==2 || index==3)
-        {
-            line(2,12,24,12);
-            const float tip=index==2?2:24,tail=index==2?11:15;
-            line(tip,12,tail,4); line(tip,12,tail,20);
-        }
-        else
-        {
-            line(2,7,23,7); line(23,7,18,2); line(23,7,18,12);
-            line(23,17,2,17); line(2,17,7,12); line(2,17,7,22);
-            if(index==5) { line(1,1,27,1); line(27,1,27,23); line(1,24,27,24); }
-        }
-    }
     // Shared field focus for every editor-owned text entry panel.
     void drawFocusableTextField(float x,float y,float w,float h,bool focused)
     {
@@ -3276,7 +3152,6 @@ namespace
         const float h=gridButtonHeight(count),step=h+3.0f;
         return (LARGE_SELECTOR.y+LARGE_SELECTOR.footer)*0.5f-(h+(rows-1)*step)*0.5f+(index/2)*step;
     }
-    const KeyRect SIZE_BUTTONS[]={{32,78,53,66},{89,78,142,66},{235,78,53,66}};
     u32 selectorWindowEdge() { return themed(C2D_Color32(177,175,179,255),C2D_Color32(87,88,84,255)); }
     u32 selectorWindowBottom() { return themed(C2D_Color32(231,229,234,255),C2D_Color32(48,48,47,255)); }
     void drawSelectorWindow(const SelectorWindow& r)
@@ -3328,21 +3203,6 @@ namespace
             drawSelectorWindowTile(r.x,r.y,r.width,r.height,false,focus==actions[i],reading);
             drawInterfaceBold(labels[i],r.x,r.y,r.width,r.height,i==1?0.93f:1.05f,theme().ink,0.986f,true);
         }
-    }
-    int sizeSelectorAction(float x,float y)
-    {
-        constexpr int actions[]={201,208,202};
-        for(int i=0;i<3;++i)
-        {
-            const auto& r=SIZE_BUTTONS[i];
-            if(x>=r.x && x<r.x+r.width && y>=r.y && y<r.y+r.height) return actions[i];
-        }
-        return -1;
-    }
-    void moveSizeSelectorFocus(int& focus,u32 direction)
-    {
-        if(direction&(KEY_LEFT|KEY_UP)) focus=focus==202?208:201;
-        else if(direction&(KEY_RIGHT|KEY_DOWN)) focus=focus==201?208:202;
     }
 
     void drawFontNameInRect(int family,float x,float y,float width,float height,float scale,u32 ink,float depth)
@@ -3429,46 +3289,8 @@ namespace
     }
     void drawFormatSelectorWindow() { drawFormatDropdown(formatModalKind); }
 
-    bool formatActionAvailable(int action)
-    { return !plainTextMode || (action!=207 && !(action>=210 && action<242) && !(action>=260 && action<260+PARAGRAPH_STYLE_COUNT)); }
-    struct FormatControl { int action; float x,y,w,h; };
-    std::array<FormatControl,29> formatControls()
-    {
-        std::array<FormatControl,29> controls{};
-        controls[0]={205,7,36,152,41};
-        controls[1]={203,161,36,152,41};
-        controls[2]={206,7,80,152,41};
-        controls[3]={207,161,80,152,41};
-        for(int i=0;i<12;++i)
-        {
-            controls[4+i]={210+i,18.0f+i*24.0f,146,20,18};
-            controls[16+i]={230+i,18.0f+i*24.0f,184,20,18};
-        }
-        controls[28]={204,0,208,320,32};
-        return controls;
-    }
-    void moveFormatFocus(u32 direction)
-    {
-        const auto controls=formatControls();
-        const FormatControl* current=nullptr;
-        for(const auto& c:controls) if(c.action==formatFocus) current=&c;
-        if(!current) { formatFocus=205; return; }
-        const float cx=current->x+current->w*0.5f,cy=current->y+current->h*0.5f;
-        const bool horizontal=(direction&(KEY_LEFT|KEY_RIGHT))!=0;
-        float best=1e9f;
-        int next=formatFocus;
-        for(const auto& c:controls)
-        {
-            if(!formatActionAvailable(c.action)) continue;
-            const float dx=c.x+c.w*0.5f-cx,dy=c.y+c.h*0.5f-cy;
-            const float primary=horizontal?((direction&KEY_LEFT)?-dx:dx):((direction&KEY_UP)?-dy:dy);
-            const float cross=horizontal?std::fabs(dy):std::fabs(dx);
-            if(primary<=0.5f || (horizontal && cross>1.0f)) continue;
-            const float score=primary*4.0f+cross;
-            if(score<best) { best=score; next=c.action; }
-        }
-        formatFocus=next;
-    }
+    bool formatActionAvailable(int action) { return ::formatActionAvailable(action,plainTextMode); }
+    void moveFormatFocus(u32 direction) { ::moveFormatFocus(formatFocus,plainTextMode,direction); }
     void drawFormatFocus()
     {
         const float pulse=0.5f+0.5f*std::sin(static_cast<float>(osGetTime()%1200)*6.2831853f/1200.0f);
@@ -6135,46 +5957,12 @@ namespace
     }
 
     // One geometry source for rendering and stylus hit testing.
-    constexpr float START_BANNER_Y=0.0f,START_BANNER_H=29.0f;
-    constexpr float START_CLOSE_Y=208.0f,START_CLOSE_H=32.0f;
-    KeyRect startMenuButtonRect(int index)
-    {
-        return {2.0f+(index%2)*159.0f,32.0f+(index/2)*44.0f,157.0f,42.0f};
-    }
 
     // Rounded bevel primitives for the native-inspired Start layout.
     // Row strips are used only in the corners; the center is a single gradient.
-    void drawStartRoundedFace(float x,float y,float w,float h,float radius,
-                              u32 top,u32 bottom,float z)
-    {
-        const int rows=static_cast<int>(radius);
-        const auto colorAt=[&](float yy){ return blendRgb(top,bottom,yy/h); };
-        for(int row=0;row<rows;++row)
-        {
-            const float dy=radius-row-0.5f;
-            const float inset=std::ceil(radius-std::sqrt(std::max(0.0f,radius*radius-dy*dy)));
-            C2D_DrawRectSolid(x+inset,y+row,z,w-2*inset,1,colorAt(row+0.5f));
-            C2D_DrawRectSolid(x+inset,y+h-row-1,z,w-2*inset,1,colorAt(h-row-0.5f));
-        }
-        const float middle=h-2*rows;
-        if(middle>0)
-        {
-            const u32 a=colorAt(rows),b=colorAt(h-rows);
-            C2D_DrawRectangle(x,y+rows,z,w,middle,a,a,b,b);
-        }
-    }
 
     // Native System Settings reference: approximately 87% of the 320x240 screen
     // width and 85% of its height. The bottom row shares the modal's corners.
-    constexpr int NEW_NOTICE_X=22,NEW_NOTICE_Y=18,NEW_NOTICE_W=276,NEW_NOTICE_H=204;
-    constexpr int NEW_NOTICE_BUTTON_Y=NEW_NOTICE_Y+NEW_NOTICE_H-41;
-    constexpr int EXIT_NOTICE_BUTTON_W=NEW_NOTICE_W/3;
-    int nativeNoticeTouchChoice(float x,float y,bool threeChoices=false)
-    {
-        if(x<NEW_NOTICE_X || x>=NEW_NOTICE_X+NEW_NOTICE_W ||
-           y<NEW_NOTICE_BUTTON_Y || y>=NEW_NOTICE_Y+NEW_NOTICE_H) return -1;
-        return threeChoices?2-std::min(2,static_cast<int>(x-NEW_NOTICE_X)/EXIT_NOTICE_BUTTON_W):(x<160?1:0);
-    }
     void drawWarningHeading(float y,u32 ink)
     {
         // Center the title as a group with its yellow, black-bordered warning triangle.
@@ -6396,97 +6184,6 @@ namespace
     }
 
     // All eight pictograms share a 24x24 pixel box; no additional texture assets.
-    void drawStartMenuIcon(int index,float x,float y,u32 ink,float scale=1.0f)
-    {
-        constexpr float z=0.92f;
-        const auto line=[&](float ax,float ay,float bx,float by,float thick=1.7f)
-        { C2D_DrawLine(x+ax*scale,y+ay*scale,ink,x+bx*scale,y+by*scale,ink,thick*scale,z); };
-        const auto rect=[&](float ax,float ay,float w,float h)
-        { C2D_DrawRectSolid(x+ax*scale,y+ay*scale,z,w*scale,h*scale,ink); };
-        const auto circle=[&](float cx,float cy,float radius)
-        {
-            constexpr int sides=24;
-            constexpr float tau=6.28318530718f;
-            for(int i=0;i<sides;++i)
-            {
-                const float a=tau*i/sides,b=tau*(i+1)/sides;
-                line(cx+radius*std::cos(a),cy+radius*std::sin(a),
-                     cx+radius*std::cos(b),cy+radius*std::sin(b));
-            }
-        };
-        if(index==0)
-        {
-            line(5,1,15,1); line(15,1,20,6); line(20,6,20,23); line(20,23,5,23); line(5,23,5,1);
-            line(15,1,15,6); line(15,6,20,6);
-            line(9,13,16,13,2); line(12.5f,9.5f,12.5f,16.5f,2);
-        }
-        else if(index==1)
-        {
-            // Page projecting above the folder's open front.
-            line(7,1,16,1); line(16,1,20,5); line(20,5,20,11); line(7,1,7,10);
-            line(16,1,16,5); line(16,5,20,5);
-            line(10,6,13,6,1.2f); line(10,9,17,9,1.2f);
-            line(1,9,5,9); line(5,9,7,12); line(1,9,1,22);
-            line(1,22,5,12); line(5,12,23,12); line(23,12,19,22); line(19,22,1,22);
-        }
-        else if(index==2 || index==3)
-        {
-            if(index==2)
-            {
-                line(2,1,18,1); line(18,1,22,5); line(22,5,22,23); line(22,23,2,23); line(2,23,2,1);
-                line(6,1,6,9); line(6,9,17,9); line(17,9,17,1); rect(13,3,2,4);
-                line(6,23,6,14); line(6,14,18,14); line(18,14,18,23);
-                line(9,18,15,18,1.2f); line(9,20,15,20,1.2f);
-            }
-            else
-            {
-                // Save As: smaller floppy disk with a diagonal pencil.
-                line(1,1,15,1); line(15,1,19,5); line(19,5,19,10);
-                line(1,1,1,21); line(1,21,8,21);
-                line(5,1,5,8); line(5,8,14,8); line(14,8,14,1);
-                line(5,21,5,12); line(5,12,13,12);
-                line(10,23,11,18,1.8f); line(11,18,20,9,1.8f);
-                line(20,9,23,12,1.8f); line(23,12,14,21,1.8f);
-                line(14,21,10,23,1.8f); line(18,11,21,14,1.3f);
-            }
-        }
-        else if(index==4)
-        {
-            line(1,3,6,2); line(6,2,12,4); line(12,4,18,2); line(18,2,23,3);
-            line(1,3,1,21); line(23,3,23,21); line(1,21,6,20); line(6,20,12,22);
-            line(12,22,18,20); line(18,20,23,21); line(12,4,12,22);
-            for(int i=0;i<3;++i)
-            {
-                const float yy=7.0f+i*4.0f;
-                line(4,yy,9,yy+1,1.25f); line(15,yy+1,20,yy,1.25f);
-            }
-        }
-        else if(index==5)
-        {
-            constexpr float tau=6.28318530718f;
-            for(int i=0;i<32;++i)
-            {
-                const float a=tau*i/32,b=tau*(i+1)/32;
-                const float ra=(i%4==1 || i%4==2)?11.0f:8.0f;
-                const int next=(i+1)%4;
-                const float rb=(next==1 || next==2)?11.0f:8.0f;
-                line(12+ra*std::cos(a),12+ra*std::sin(a),12+rb*std::cos(b),12+rb*std::sin(b),1.8f);
-            }
-            circle(12,12,3.6f);
-        }
-        else if(index==6)
-        {
-            circle(12,12,10.5f);
-            C2D_DrawCircleSolid(x+12*scale,y+6.8f*scale,z,1.35f*scale,ink);
-            rect(10.8f,10,2.4f,8); rect(9.5f,10,2,1.4f); rect(9.5f,17,5,1.5f);
-        }
-        else if(index==7)
-        {
-            line(14,2,2,2,2); line(2,2,2,22,2); line(2,22,14,22,2);
-            line(14,2,14,7,2); line(14,17,14,22,2);
-            line(9,12,23,12,2); line(17,6,23,12,2); line(23,12,17,18,2);
-        }
-    }
 
     void drawMainMenu()
     {
@@ -6542,19 +6239,6 @@ namespace
         drawText(label,groupX+(hasFlag?flagW+gap:0.0f),centeredLabelY(y,h,scale),scale,theme().ink,0.92f);
     }
 
-    KeyRect settingsButtonRect(int index)
-    {
-        return {1.0f+(index%2)*160.0f,31.0f+(index/2)*88.0f,158.0f,87.0f};
-    }
-    int hitSettingsButton(float x,float y)
-    {
-        for(int i=0;i<4;++i)
-        {
-            const auto r=settingsButtonRect(i);
-            if(x>=r.x && x<r.x+r.width && y>=r.y && y<r.y+r.height) return i;
-        }
-        return -1;
-    }
     void drawSettingsIcon(int index,float x,float y,u32 ink,float scale=1.0f)
     {
         constexpr float z=0.92f;
@@ -6637,10 +6321,6 @@ namespace
             drawInterfaceBold(first[i],r.x+54,r.y+2,r.width-58,r.height-4,0.73f,theme().ink,0.92f,true,second[i]);
         }
         drawStartCloseBar(true);
-    }
-    KeyRect preferencesButtonRect(int index)
-    {
-        return {8.0f,61.0f+index*86.0f,304.0f,53.0f};
     }
     void drawPreferencesMenu()
     {
@@ -7151,30 +6831,6 @@ namespace
         clearBottomClip();
     }
 
-    int normalizePageFocus(int page,int total,int focus)
-    {
-        if(page==0) return 1;
-        if(page+1>=total) return 0;
-        return focus;
-    }
-    constexpr int MANUAL_NAV_Y=208,MANUAL_NAV_W=121;
-    int pageNavigationInput(u32 pressed,int page,int total,int& focus)
-    {
-        focus=normalizePageFocus(page,total,focus);
-        if((pressed&(KEY_LEFT|KEY_UP)) && page>0) focus=0;
-        else if((pressed&(KEY_RIGHT|KEY_DOWN)) && page+1<total) focus=1;
-        else if(pressed&KEY_A) return focus==0?(page>0?-1:0):(page+1<total?1:0);
-        else if(pressed&KEY_TOUCH)
-        {
-            touchPosition t; hidTouchRead(&t);
-            if(t.py>=MANUAL_NAV_Y && t.py<240)
-            {
-                if(t.px<MANUAL_NAV_W && page>0) { focus=0; return -1; }
-                if(t.px>=320-MANUAL_NAV_W && page+1<total) { focus=1; return 1; }
-            }
-        }
-        return 0;
-    }
 
     struct DiagramRect { float x,y,w,h; };
     struct DiagramFocus { float panX,panY; int count; DiagramRect rects[2]; };
@@ -7336,10 +6992,6 @@ namespace
         static const char* en[]={"Overview","Buttons","Formatting","Files"};
         return section<0?(mainMenuEnglish?"User Manual":"Manual del Usuario"):(mainMenuEnglish?en[section]:es[section]);
     }
-    KeyRect manualSectionRect(int index)
-    {
-        return {1.0f+(index%2)*160.0f,31.0f+(index/2)*88.0f,158.0f,87.0f};
-    }
     void drawManualSectionIcon(int index,float x,float y)
     {
         const u32 ink=themed(COLOR_LAURA,theme().hint);
@@ -7458,14 +7110,6 @@ namespace
             [](){drawManualPanel(manualSection,manualPage,manualPageActionSelection);});
     }
 
-    constexpr float SAVE_FIELD_X=10,SAVE_FIELD_Y=58,SAVE_FIELD_W=300,SAVE_FIELD_H=34;
-    constexpr float SAVE_FORMAT_Y=105;
-    KeyRect saveFormatRect(int action)
-    {
-        if(action==1) return {10,SAVE_FORMAT_Y,150,39};
-        if(action==2) return {160,SAVE_FORMAT_Y,150,39};
-        return {10,157,300,43};
-    }
     void drawSavePanel()
     {
         C2D_DrawRectSolid(0,0,0.20f,320,240,theme().paper);
@@ -8393,38 +8037,7 @@ namespace
             return getFormatMenuAction(x,y);
         }
 
-        if(y>=KEY_START_Y &&
-           y<=KEY_START_Y+KEY_HEIGHT &&
-           x>=KEY_SPECIAL_X &&
-           x<=KEY_SPECIAL_X+KEY_SPECIAL_WIDTH)
-        {
-            return 103;
-        }
-
-        if(y>=KEY_START_Y+KEY_ROW_STEP && y<=KEY_START_Y+KEY_ROW_STEP+KEY_HEIGHT*2 &&
-           x>=KEY_SPECIAL_X && x<=KEY_SPECIAL_X+KEY_SPECIAL_WIDTH) return 104;
-        if(y>=KEY_BOTTOM_Y-1.5f && y<=KEY_BOTTOM_Y+KEY_HEIGHT+1.5f)
-        {
-            if(x>=KEY_START_X && x<KEY_SPACE_X) return 105;
-            if(x>=KEY_SPACE_X && x<KEY_ALTGR_X) return 101;
-            if(x>=KEY_ALTGR_X && x<=KEY_ALTGR_X+KEY_ALTGR_WIDTH) return 106;
-        }
-
-        for(int r=0;r<5;++r)
-        {
-            for(int c=0;c<10;++c)
-            {
-                const KeyRect q=getKeyRect(r,c);
-
-                if(x>=q.x && x<=q.x+q.width &&
-                   y>=q.y && y<=q.y+q.height)
-                {
-                    return r*10+c;
-                }
-            }
-        }
-
-        return -1;
+        return hitKeyboard(x,y);
     }
 
     void activateToolbar(int n)
@@ -8805,18 +8418,6 @@ namespace
 
     u32 navigationModifier=0;
 
-    u32 readAnalogDirections()
-    {
-        circlePosition pad{};
-        hidCircleRead(&pad);
-        const auto direction=[](const circlePosition& p)->u32 {
-            const int x=p.dx,y=p.dy;
-            if(std::max(std::abs(x),std::abs(y))<=18) return 0;
-            if(std::abs(x)>=std::abs(y)) return x<0?KEY_LEFT:KEY_RIGHT;
-            return y<0?KEY_DOWN:KEY_UP;
-        };
-        return direction(pad);
-    }
     void processPhysicalNavigation(u32 pressed,u32 held,bool shift,bool alt,u64 now)
     {
         const u32 dirs[]={KEY_UP,KEY_DOWN,KEY_LEFT,KEY_RIGHT};
@@ -8881,16 +8482,7 @@ namespace
         viewportDetached=true;
     }
 
-    u32 logicalShoulderKeys(u32 keys)
-    {
-        if(!leftHanded) return keys;
-        u32 mapped=keys&~static_cast<u32>(KEY_L|KEY_R|KEY_ZL|KEY_ZR);
-        if(keys&KEY_L) mapped|=KEY_R;
-        if(keys&KEY_R) mapped|=KEY_L;
-        if(keys&KEY_ZL) mapped|=KEY_ZR;
-        if(keys&KEY_ZR) mapped|=KEY_ZL;
-        return mapped;
-    }
+    u32 logicalShoulderKeys(u32 keys) { return ::logicalShoulderKeys(keys,leftHanded); }
 
     void releaseAboutTurn()
     {
