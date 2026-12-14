@@ -548,7 +548,7 @@ namespace
             {"Error al reemplazar el documento","Error replacing the document"},{"Documento guardado","Document saved"},
             {"No se pudo abrir el archivo","Could not open the file"},{"Archivo demasiado grande","File is too large"},
             {"Lectura incompleta","Incomplete read"},{"Archivo RTF no válido.","Invalid RTF file."},
-            {"Documento recuperado","Document recovered"},{"Carpeta Laura inaccesible.","Laura folder inaccessible."},
+            {"Documento recuperado","Document recovered"},{"No se puede acceder a la carpeta Laura","Cannot access the Laura folder"},
             {"Nombre del archivo","File name"},
             {"No se pudo recuperar el documento","Could not recover the document"},
             {"¿Quieres proceder?","Do you want to continue?"},
@@ -560,10 +560,10 @@ namespace
             {"LICENSE.RTF está protegido.","LICENSE.RTF is protected."},
             {"Documento duplicado","Document duplicated"},{"Documento eliminado","Document deleted"},
             {"Documento renombrado","Document renamed"},{"No se pudo renombrar el documento","Could not rename the document"},
-            {"Nombre de archivo no válido","Invalid file name"},{"El nombre ya existe.","The name already exists."},
+            {"Nombre de archivo no válido","Invalid file name"},{"Ya existe un archivo con ese nombre","A file with that name already exists"},
             {"No se pudo duplicar el documento","Could not duplicate the document"},{"No se pudo eliminar el documento","Could not delete the document"},
             {"AVISO","NOTICE"},{"Documento protegido","Protected document"},
-            {"Introduce un nombre.","Enter a name."},
+            {"Introduce un nombre de archivo","Enter a file name"},
             {"Documento no disponible","Document unavailable"},{"Archivo TXT con UTF-8 no válido.","Invalid UTF-8 in TXT file."}
         };
         for(const Translation& item:translations)
@@ -4981,7 +4981,7 @@ namespace
         { showNotice("Nombre de archivo no válido",NoticeKind::Invalid); return false; }
         const std::string destination=std::string(DOCUMENT_DIRECTORY)+"/"+name;
         if(access(destination.c_str(),F_OK)==0 || foldBrowserName(name)==foldBrowserName(oldName))
-        { showNotice("El nombre ya existe."); return false; }
+        { showNotice("Ya existe un archivo con ese nombre"); return false; }
         pendingRenameName=name;
         return true;
     }
@@ -5035,7 +5035,7 @@ namespace
            isProtectedLicensePath(newName) || foldBrowserName(newName)=="recovery.rtf") return false;
         const std::string destination=std::string(DOCUMENT_DIRECTORY)+"/"+newName;
         if(access(destination.c_str(),F_OK)==0)
-        { showNotice("El nombre ya existe."); return false; }
+        { showNotice("Ya existe un archivo con ese nombre"); return false; }
         const bool current=foldBrowserName(currentFilePath)==foldBrowserName(source);
         if(current) persistDocumentView();
         const char* suffixes[]={".laura-meta",".laura-view"};
@@ -5152,7 +5152,7 @@ namespace
     {
         if(!ensureDocumentDirectory())
         {
-            reportFileError("Carpeta Laura inaccesible.",NoticeKind::WriteError); return false;
+            reportFileError("No se puede acceder a la carpeta Laura",NoticeKind::WriteError); return false;
         }
         saveAsTitle=asTitle; saveAsText=plainTextMode; saveStem.clear();
         if(!currentFilePath.empty())
@@ -5192,7 +5192,7 @@ namespace
         }
         if(name.empty())
         {
-            showNotice("Introduce un nombre."); return;
+            showNotice("Introduce un nombre de archivo"); return;
         }
         for(char& ch:name)
             if(ch=='/' || ch=='\\' || ch==':' || ch=='*' || ch=='?' || ch=='"' || ch=='<' || ch=='>' || ch=='|') ch='_';
@@ -6002,7 +6002,7 @@ namespace
             drawInterfaceBold(mainMenuEnglish?"Unsaved changes":"Se perderán los",
                               x+12,y+50,w-24,52,NOTICE_BODY_SCALE,ink,0.985f,true,
                               mainMenuEnglish?"will be lost.":"cambios sin guardar.");
-            drawInterfaceBold(mainMenuEnglish?"Continue?":"¿Continuar?",x+12,y+113,w-24,30,NOTICE_BODY_SCALE,ink,0.985f,true);
+            drawInterfaceBold(mainMenuEnglish?"Do you wish to continue?":"¿Deseas continuar?",x+12,y+134,w-24,26,NOTICE_BODY_SCALE,ink,0.985f,true);
         }
         else if(fileOperation==4)
         {
@@ -6012,23 +6012,26 @@ namespace
             drawInterfaceBold(pendingRenameName.c_str(),x+9,y+94,w-18,28,NOTICE_BODY_SCALE,ink,0.985f,true);
             drawInterfaceBold(mainMenuEnglish?"Is this correct?":"¿Está correcto?",x+10,y+126,w-20,28,NOTICE_BODY_SCALE,ink,0.985f,true);
         }
+        else if(fileOperation==0 || fileOperation==2)
+        {
+            // Consequence first, then a common final question directly above the buttons.
+            const bool opening=fileOperation==0;
+            drawInterfaceBold(opening?(mainMenuEnglish?"Unsaved changes":"Se perderán los"):
+                                      (mainMenuEnglish?"You will not be able":"No podrás recuperar"),
+                              x+12,y+50,w-24,52,NOTICE_BODY_SCALE,ink,0.985f,true,
+                              opening?(mainMenuEnglish?"will be lost.":"cambios sin guardar."):
+                                      (mainMenuEnglish?"to recover this document.":"este documento."));
+            drawInterfaceBold(mainMenuEnglish?"Do you wish to continue?":"¿Deseas continuar?",x+12,y+134,w-24,26,NOTICE_BODY_SCALE,ink,0.985f,true);
+        }
+        else if(fileOperation==1)
+        {
+            drawInterfaceBold(mainMenuEnglish?"Duplicate the document?":"¿Duplicar el documento?",x+10,y+100,w-20,34,NOTICE_BODY_SCALE,ink,0.985f,true);
+        }
         else
         {
-            const char* question=fileOperation==0?(mainMenuEnglish?"Open the document?":"¿Abrir el documento?"):
-                fileOperation==1?(mainMenuEnglish?"Duplicate the document?":"¿Duplicar el documento?"):
-                fileOperation==2?(mainMenuEnglish?"Delete the document?":"¿Eliminar el documento?"):
-                (mainMenuEnglish?"Cannot be undone.":"No se puede deshacer.");
-            drawInterfaceBold(question,x+10,y+48,w-20,34,NOTICE_BODY_SCALE,ink,0.985f,true);
-            if(fileOperation==0)
-                drawInterfaceBold(mainMenuEnglish?"Unsaved changes":"Se perderán los",
-                    x+10,y+90,w-20,52,NOTICE_BODY_SCALE,ink,0.985f,true,
-                    mainMenuEnglish?"will be lost.":"cambios sin guardar.");
-            else if(fileOperation==2)
-                drawInterfaceBold(mainMenuEnglish?"You cannot":"No podrás",
-                    x+10,y+90,w-20,52,NOTICE_BODY_SCALE,ink,0.985f,true,
-                    mainMenuEnglish?"recover it.":"recuperarlo.");
-            else if(fileOperation==3)
-                drawInterfaceBold(mainMenuEnglish?"Continue?":"¿Continuar?",x+10,y+103,w-20,34,NOTICE_BODY_SCALE,ink,0.985f,true);
+            drawInterfaceBold(mainMenuEnglish?"Cannot be undone.":"No se puede deshacer.",x+10,y+48,w-20,34,NOTICE_BODY_SCALE,ink,0.985f,true);
+            if(fileOperation==3)
+                drawInterfaceBold(mainMenuEnglish?"Continue?":"¿Continuar?",x+10,y+134,w-20,26,NOTICE_BODY_SCALE,ink,0.985f,true);
         }
 
         const float pulse=0.5f+0.5f*std::sin(static_cast<float>(osGetTime()%1200)*6.2831853f/1200.0f);
@@ -7524,7 +7527,7 @@ namespace
     {
         return x>=SMALL_SELECTOR.x && x<SMALL_SELECTOR.x+SMALL_SELECTOR.w && y>=SMALL_SELECTOR.footer && y<SMALL_SELECTOR.y+SMALL_SELECTOR.h;
     }
-    void drawErrorWindow(const std::string& message)
+    void drawErrorWindow(const std::string& message,bool italicLaura=false)
     {
         drawSelectorWindow(SMALL_SELECTOR);
         drawWarningHeading(SMALL_SELECTOR.y,theme().ink);
@@ -7533,14 +7536,29 @@ namespace
         constexpr float maxWidth=250.0f;
         TextStyle style; style.family=FONT_LIBERATION; style.bold=true;
         C2D_Font font=getDocumentFont(style);
+        style.italic=true;
+        C2D_Font italicFont=italicLaura?getDocumentFont(style):nullptr;
+        const auto fragments=[&](const std::string& value,auto visit)
+        {
+            const auto pos=italicLaura?value.find("Laura"):std::string::npos;
+            if(pos==std::string::npos || !italicFont) { visit(value,font); return; }
+            if(pos) visit(value.substr(0,pos),font);
+            visit(value.substr(pos,5),italicFont);
+            if(pos+5<value.size()) visit(value.substr(pos+5),font);
+        };
         const auto width=[&](const std::string& value)
         {
-            C2D_Text sample;
-            C2D_TextFontParse(&sample,font,textBuffer,value.c_str());
-            C2D_TextOptimize(&sample);
-            float w=0.0f;
-            C2D_TextGetDimensions(&sample,NOTICE_BODY_SCALE,NOTICE_BODY_SCALE,&w,nullptr);
-            return w;
+            float total=0.0f;
+            fragments(value,[&](const std::string& part,C2D_Font face)
+            {
+                C2D_Text sample;
+                C2D_TextFontParse(&sample,face,textBuffer,part.c_str());
+                C2D_TextOptimize(&sample);
+                float w=0.0f;
+                C2D_TextGetDimensions(&sample,NOTICE_BODY_SCALE,NOTICE_BODY_SCALE,&w,nullptr);
+                total+=w;
+            });
+            return total;
         };
         const auto addWord=[&]()
         {
@@ -7570,7 +7588,25 @@ namespace
             scale=std::min(scale,NOTICE_BODY_SCALE*maxWidth/std::max(1.0f,width(item)));
         const float top=126.0f-step*lines.size()*0.5f;
         for(std::size_t i=0;i<lines.size();++i)
-            drawInterfaceBold(lines[i].c_str(),35,top+i*step,maxWidth,step,scale,theme().ink,0.985f,true);
+        {
+            if(!italicLaura || !italicFont || lines[i].find("Laura")==std::string::npos)
+            {
+                drawInterfaceBold(lines[i].c_str(),35,top+i*step,maxWidth,step,scale,theme().ink,0.985f,true);
+                continue;
+            }
+            float tx=160.0f-width(lines[i])*scale/NOTICE_BODY_SCALE*0.5f;
+            const float ty=top+i*step+(step-30.0f*scale)*0.5f;
+            fragments(lines[i],[&](const std::string& part,C2D_Font face)
+            {
+                C2D_Text text;
+                C2D_TextFontParse(&text,face,textBuffer,part.c_str());
+                C2D_TextOptimize(&text);
+                C2D_DrawText(&text,C2D_WithColor,tx,ty,0.985f,scale,scale,theme().ink);
+                float w=0.0f;
+                C2D_TextGetDimensions(&text,scale,scale,&w,nullptr);
+                tx+=w;
+            });
+        }
         drawSelectorWindowBack(SMALL_SELECTOR);
     }
     void drawCaptureConfirmation()
@@ -7582,8 +7618,8 @@ namespace
             const char* line1;const char* line2;
             if(captureStage==CaptureStage::Collision)
             {
-                line1=mainMenuEnglish?"The name already exists.":"El nombre ya existe.";
-                line2=mainMenuEnglish?"Enter another name.":"Introduce otro.";
+                line1=mainMenuEnglish?"A file with that name already exists":"Ya existe un archivo con ese nombre";
+                line2=nullptr;
             }
             else if(captureStage==CaptureStage::Invalid)
             {
@@ -7600,12 +7636,12 @@ namespace
                 line1=mainMenuEnglish?"Could not save screenshot.":"No se pudo guardar la captura.";
                 line2=mainMenuEnglish?"Check the SD card.":"Comprueba la tarjeta SD.";
             }
-            drawErrorWindow(std::string(line1)+"\n"+line2);
+            drawErrorWindow(line2?std::string(line1)+"\n"+line2:std::string(line1));
         }
     }
     void drawNotice()
     {
-        drawErrorWindow(uiText(noticeMessage.c_str()));
+        drawErrorWindow(uiText(noticeMessage.c_str()),noticeMessage=="No se puede acceder a la carpeta Laura");
     }
     void drawFloatingNoticeOverlay(u64 now)
     {
