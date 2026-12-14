@@ -161,10 +161,14 @@ endif
 # Objetivos principales
 # --------------------------------------------------
 
-.PHONY: all clean purge-legacy-manual-png
+# The full-screen welcome artwork is optional until its source is uploaded.
+WELCOME_ART := $(wildcard assets/bienvenida.png)
+WELCOME_RESOURCE := $(if $(WELCOME_ART),$(ROMFS)/bienvenida.t3x)
 
-all: purge-legacy-manual-png $(BUILD) $(GFXBUILD) $(DEPSDIR) \
-     $(ROMFS)/splash.t3x $(ROMFS)/about_audio.pcm \
+.PHONY: all clean purge-legacy-manual-png purge-unused-welcome
+
+all: purge-legacy-manual-png purge-unused-welcome $(BUILD) $(GFXBUILD) $(DEPSDIR) \
+     $(ROMFS)/splash.t3x $(WELCOME_RESOURCE) $(ROMFS)/about_audio.pcm \
      $(ROMFS)/diagram_es.t3x \
      $(ROMFS)/diagram_en.t3x \
      $(ROMFS)/manual_controls_es.t3x \
@@ -179,6 +183,9 @@ all: purge-legacy-manual-png $(BUILD) $(GFXBUILD) $(DEPSDIR) \
 purge-legacy-manual-png:
 	@rm -f $(ROMFS)/diagram_es_resized.png $(ROMFS)/diagram_en_resized.png \
 	       $(ROMFS)/manual_controls_es_resized.png $(ROMFS)/manual_controls_en_resized.png
+
+purge-unused-welcome:
+	@if [ ! -f assets/bienvenida.png ]; then rm -f $(ROMFS)/bienvenida.t3x; fi
 
 $(BUILD):
 	@mkdir -p $@
@@ -204,6 +211,20 @@ $(ROMFS)/about_audio.pcm: assets/banner.bin tools/extract_about_audio.py
 $(ROMFS)/splash.t3x: assets/splash.png
 	@echo "Convirtiendo splash original a formato T3X..."
 	@mkdir -p $(ROMFS)
+	@tex3ds -o $@ $<
+
+# 800x480 artwork is downsampled to the top screen's 400x240 pixels.
+# Centered crop handles small aspect-ratio differences without stretching.
+$(BUILD)/bienvenida_resized.png: assets/bienvenida.png | $(BUILD)
+	@if command -v magick >/dev/null 2>&1; then \
+		magick $< -filter Lanczos -resize '400x240^' -gravity center -extent 400x240 -alpha off -strip $@; \
+	else \
+		convert $< -filter Lanczos -resize '400x240^' -gravity center -extent 400x240 -alpha off -strip $@; \
+	fi
+
+$(ROMFS)/bienvenida.t3x: $(BUILD)/bienvenida_resized.png
+	@mkdir -p $(ROMFS)
+	@echo "Convirtiendo bienvenida a pantalla completa (400x240)..."
 	@tex3ds -o $@ $<
 
 $(BUILD)/diagram_es_resized.png: assets/manual/diagram_es.png | $(BUILD)
@@ -291,7 +312,7 @@ clean:
 	@echo "Limpiando compilacion..."
 	@rm -fr $(BUILD) $(TARGET).3dsx \
 	        $(TARGET).smdh $(TARGET).elf \
-	        $(ROMFS)/splash.t3x $(ROMFS)/about_audio.pcm \
+	        $(ROMFS)/splash.t3x $(ROMFS)/bienvenida.t3x $(ROMFS)/about_audio.pcm \
 	        $(ROMFS)/diagram_es.t3x $(ROMFS)/diagram_es_resized.png \
 	        $(ROMFS)/diagram_en.t3x $(ROMFS)/diagram_en_resized.png \
 	        $(ROMFS)/manual_controls_es.t3x $(ROMFS)/manual_controls_en.t3x \

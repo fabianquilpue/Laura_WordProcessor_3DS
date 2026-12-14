@@ -26,6 +26,7 @@ namespace
     C3D_RenderTarget* bottomScreen = nullptr;
 
     C2D_SpriteSheet splashSheet = nullptr;
+    C2D_SpriteSheet welcomeSheet = nullptr;
     C2D_TextBuf textBuffer = nullptr;
     constexpr float WELCOME_TITLE_SCALE = 1.02f;
     float welcomeSubtitleScale = 0.49f;
@@ -130,6 +131,21 @@ namespace
         );
     }
 
+    bool validWelcomeSheet(C2D_SpriteSheet sheet)
+    {
+        if (!sheet || C2D_SpriteSheetCount(sheet)==0)
+            return false;
+        const C2D_Image image=C2D_SpriteSheetGetImage(sheet,0);
+        return image.tex && image.subtex &&
+               image.subtex->width==400 && image.subtex->height==240;
+    }
+
+    void drawWelcomeImage()
+    {
+        const C2D_Image image=C2D_SpriteSheetGetImage(welcomeSheet,0);
+        C2D_DrawImageAt(image,0.0f,0.0f,0.0f,nullptr,1.0f,1.0f);
+    }
+
     u32 welcomeBreathingColor(u64 elapsed)
     {
         const float breathPhase =
@@ -156,15 +172,21 @@ namespace
         C2D_TargetClear(topScreen, Editor_ThemeCanvas());
         C2D_SceneBegin(topScreen);
 
-        drawLogo();
-
-        drawCenteredText(
-            &titleText, TOP_WIDTH, 120.0f, WELCOME_TITLE_SCALE, Editor_ThemeInk()
-        );
-
-        drawCenteredText(
-            &subtitleText, TOP_WIDTH, 171.0f, welcomeSubtitleScale, Editor_ThemeInk()
-        );
+        if (welcomeSheet)
+        {
+            // The bilingual artwork already includes the title and subtitles.
+            drawWelcomeImage();
+        }
+        else
+        {
+            drawLogo();
+            drawCenteredText(
+                &titleText, TOP_WIDTH, 120.0f, WELCOME_TITLE_SCALE, Editor_ThemeInk()
+            );
+            drawCenteredText(
+                &subtitleText, TOP_WIDTH, 171.0f, welcomeSubtitleScale, Editor_ThemeInk()
+            );
+        }
 
         drawFadeOverlay(TOP_WIDTH, blackAlpha);
         Editor_DrawCaptureFeedback();
@@ -363,11 +385,17 @@ int main(int argc, char* argv[])
 
     prepareText(&titleText, "Laura v1.0");
 
-    splashSheet = C2D_SpriteSheetLoad(
-        "romfs:/splash.t3x"
-    );
+    welcomeSheet = C2D_SpriteSheetLoad("romfs:/bienvenida.t3x");
+    if (!validWelcomeSheet(welcomeSheet))
+    {
+        if (welcomeSheet)
+            C2D_SpriteSheetFree(welcomeSheet);
+        welcomeSheet=nullptr;
+        // Preserve the previous welcome while the new artwork is not supplied.
+        splashSheet=C2D_SpriteSheetLoad("romfs:/splash.t3x");
+    }
 
-    if (splashSheet == nullptr)
+    if (!welcomeSheet && !splashSheet)
     {
         showError("ERROR: NO SE CARGO SPLASH.T3X");
     }
@@ -393,6 +421,8 @@ int main(int argc, char* argv[])
 
     if (splashSheet != nullptr)
         C2D_SpriteSheetFree(splashSheet);
+    if (welcomeSheet != nullptr)
+        C2D_SpriteSheetFree(welcomeSheet);
 
     C2D_TextBufDelete(textBuffer);
 
