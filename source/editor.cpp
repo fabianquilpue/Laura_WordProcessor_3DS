@@ -541,30 +541,31 @@ namespace
             {"• Puntos","• Bullets"},{"- Guiones","- Hyphens"},{"Ninguna","None"},
             {"Título","Title"},{"Subtítulo","Subtitle"},{"Encabezado 1","Heading 1"},{"Encabezado 2","Heading 2"},{"Encabezado 3","Heading 3"},{"Cita","Quote"},{"Nota","Note"},
             {"COLOR DE TEXTO","TEXT COLOR"},{"FONDO DE TEXTO","TEXT BACKGROUND"},{"Sin título","Untitled"},
-            {"No se pudo acceder a la SD","Could not access the SD card"},{"No se pudo abrir la carpeta","Could not open the folder"},
+            {"No se pudo acceder a la SD.","Could not access the SD card."},{"No se pudo abrir la carpeta.","Could not open the folder."},
             {"No hay documentos","No documents found"},{"Selecciona un documento","Select a document"},
-            {"Error: tarjeta SD no disponible","Error: SD card unavailable"},{"No se pudo crear el archivo","Could not create the file"},
-            {"Error al escribir el documento","Error writing the document"},{"No se pudo preparar el reemplazo.","Could not prepare replacement."},
-            {"Error al reemplazar el documento","Error replacing the document"},{"Documento guardado","Document saved"},
-            {"No se pudo abrir el archivo","Could not open the file"},{"Archivo demasiado grande","File is too large"},
-            {"Lectura incompleta","Incomplete read"},{"Archivo RTF no válido.","Invalid RTF file."},
-            {"Documento recuperado","Document recovered"},{"No se puede acceder a la carpeta Laura","Cannot access the Laura folder"},
+            {"Error: tarjeta SD no disponible","Error: SD card unavailable"},{"No se pudo crear el archivo.","Could not create the file."},
+            {"No se pudo guardar el documento.","Could not save the document."},{"No se pudo preparar el reemplazo.","Could not prepare replacement."},
+            {"Error al reemplazar el documento.","Error replacing the document."},{"Documento guardado","Document saved"},
+            {"No se pudo abrir el archivo.","Could not open the file."},{"Archivo demasiado grande","File is too large"},
+            {"No se pudo leer el archivo completo.","Could not read the entire file."},{"Archivo RTF no válido.","Invalid RTF file."},
+            {"Documento recuperado","Document recovered"},{"No se puede acceder a la carpeta Laura.","Cannot access the Laura folder."},
             {"Nombre del archivo","File name"},
-            {"No se pudo recuperar el documento","Could not recover the document"},
-            {"¿Quieres proceder?","Do you want to continue?"},
-            {"Accion no disponible","Action unavailable"},
+            {"No se pudo recuperar el documento.","Could not recover the document."},
+            {"¿Deseas continuar?","Would you like to continue?"},
+            {"¿Es correcto?","Is this correct?"},
+            {"Acción no disponible","Action unavailable"},
             {"No se pudo cargar el diagrama del manual.","Could not load the manual diagram."},{"MAY","CAPS"},
             {"BUSCAR","SEARCH"},
             {"Anterior","Previous"},{"Siguiente","Next"},{"Reemplazar","Replace"},
             {"Texto que deseas buscar","Text to find"},{"Texto de reemplazo","Replacement text"},
             {"LICENSE.RTF está protegido.","LICENSE.RTF is protected."},
             {"Documento duplicado","Document duplicated"},{"Documento eliminado","Document deleted"},
-            {"Documento renombrado","Document renamed"},{"No se pudo renombrar el documento","Could not rename the document"},
-            {"Nombre de archivo no válido","Invalid file name"},{"Ya existe un archivo con ese nombre","A file with that name already exists"},
-            {"No se pudo duplicar el documento","Could not duplicate the document"},{"No se pudo eliminar el documento","Could not delete the document"},
+            {"Documento renombrado","Document renamed"},{"No se pudo renombrar el documento.","Could not rename the document."},
+            {"Nombre de archivo no válido","Invalid file name"},{"Ya existe un archivo con ese nombre.","A file with that name already exists."},
+            {"No se pudo duplicar el documento.","Could not duplicate the document."},{"No se pudo eliminar el documento.","Could not delete the document."},
             {"AVISO","NOTICE"},{"Documento protegido","Protected document"},
-            {"Introduce un nombre de archivo","Enter a file name"},
-            {"Documento no disponible","Document unavailable"},{"Archivo TXT con UTF-8 no válido.","Invalid UTF-8 in TXT file."}
+            {"Escribe un nombre de archivo.","Enter a file name."},
+            {"Documento no disponible","Document unavailable"},{"El archivo TXT no contiene texto UTF-8 válido.","The TXT file does not contain valid UTF-8 text."}
         };
         for(const Translation& item:translations)
             if(std::strcmp(spanish,item.es)==0) return item.en;
@@ -3086,7 +3087,8 @@ namespace
                     C2D_DrawLine(17,y+27,COLOR_BLANCO,22,y+32,COLOR_BLANCO,2,0.93f);
                     C2D_DrawLine(22,y+32,COLOR_BLANCO,30,y+20,COLOR_BLANCO,2,0.93f);
                 }
-                drawInterfaceBold(i==0?(mainMenuEnglish?"Match case":"Mayús / minús"):(mainMenuEnglish?"Whole word":"Palabra completa"),39,y+2,151,49,0.70f,theme().ink,0.92f,false);
+                drawInterfaceBold(i==0?(mainMenuEnglish?"Match case":"Distinguir mayúsculas"):(mainMenuEnglish?"Whole word":"Palabra completa"),39,y+2,151,49,0.70f,theme().ink,0.92f,false,
+                                  i==0&&!mainMenuEnglish?"y minúsculas":nullptr);
             }
             drawStartTile({201,84,112,110},searchFocus==8);
             drawSearchActionIcon(8,244,105,themed(COLOR_LAURA,theme().hint));
@@ -3097,8 +3099,8 @@ namespace
             const char* labels[]={mainMenuEnglish?"Previous":"Anterior",mainMenuEnglish?"Next":"Siguiente",mainMenuEnglish?"Replace":"Reemplazar",mainMenuEnglish?"Replace":"Reemplazar"};
             const auto match=std::lower_bound(searchMatches.begin(),searchMatches.end(),searchMatchStart);
             const int ordinal=match!=searchMatches.end() && *match==searchMatchStart?static_cast<int>(match-searchMatches.begin())+1:0;
-            char status[48];
-            if(searchReplacementCount>=0) std::snprintf(status,sizeof(status),mainMenuEnglish?"Replaced: %d / %u matches":"Reemplazadas: %d / %u coincidencias",searchReplacementCount,static_cast<unsigned>(searchMatches.size()));
+            char status[96];
+            if(searchReplacementCount>=0) std::snprintf(status,sizeof(status),mainMenuEnglish?"Replacements: %d · Remaining matches: %u":"Reemplazos: %d · Coincidencias restantes: %u",searchReplacementCount,static_cast<unsigned>(searchMatches.size()));
             else std::snprintf(status,sizeof(status),mainMenuEnglish?"Matches: %d / %u":"Coincidencias: %d / %u",ordinal,static_cast<unsigned>(searchMatches.size()));
             drawInterfaceBold(status,8,2,304,25,0.65f,themed(COLOR_LAURA,theme().hint),0.92f,true);
             for(int i=0;i<4;++i)
@@ -3107,7 +3109,7 @@ namespace
                 drawStartTile({x,y,155,51},searchFocus==i+2);
                 drawSearchActionIcon(i+2,x+8,y+13,themed(COLOR_LAURA,theme().hint));
                 C2D_DrawRectSolid(x+42,y+7,0.90f,1,37,theme().infoBorder);
-                drawInterfaceBold(labels[i],x+46,y+1,105,49,0.65f,theme().ink,0.92f,true,i==3?(mainMenuEnglish?"all":"todos"):nullptr);
+                drawInterfaceBold(labels[i],x+46,y+1,105,49,0.65f,theme().ink,0.92f,true,i==3?(mainMenuEnglish?"all":"todo"):nullptr);
             }
         }
         drawStartCloseBar(true);
@@ -3302,9 +3304,9 @@ namespace
         C2D_DrawRectSolid(0,29,0.20f,320,211,theme().paper);
         {
             const auto controls=formatControls();
-            const char* labels[]={plainTextMode?(mainMenuEnglish?"Size":"Tamaño"):(mainMenuEnglish?"Text":"Tamaño"),
+            const char* labels[]={plainTextMode?(mainMenuEnglish?"Size":"Tamaño"):(mainMenuEnglish?"Font":"Tamaño"),
                 mainMenuEnglish?"Lists":"Listas",mainMenuEnglish?"Font":"Fuente",mainMenuEnglish?"Style":"Estilo"};
-            const char* second[]={plainTextMode?(mainMenuEnglish?"(reading)":"(lectura)"):(mainMenuEnglish?"size":"de texto"),
+            const char* second[]={plainTextMode?(mainMenuEnglish?"(reading)":"(lectura)"):(mainMenuEnglish?"size":"de fuente"),
                 nullptr,plainTextMode?(mainMenuEnglish?"(reading)":"(lectura)"):nullptr,nullptr};
             for(int i=0;i<4;++i)
             {
@@ -4548,9 +4550,9 @@ namespace
         fileBrowserEntries.clear(); fileBrowserSelection=0; fileBrowserFirstVisible=0;
         browserPreviewPath.clear(); browserPreviewLines.clear(); browserNameLines.clear();
         browserPreviewTimestamp=0; browserPreviewValid=false;
-        if(!ensureDocumentDirectory()) { reportFileError("No se pudo acceder a la SD"); return; }
+        if(!ensureDocumentDirectory()) { reportFileError("No se pudo acceder a la SD."); return; }
         DIR* dir=opendir(DOCUMENT_DIRECTORY);
-        if(!dir) { reportFileError("No se pudo abrir la carpeta"); return; }
+        if(!dir) { reportFileError("No se pudo abrir la carpeta."); return; }
         dirent* ent;
         while((ent=readdir(dir))!=nullptr)
         {
@@ -4690,13 +4692,13 @@ namespace
         { showNotice("Archivo demasiado grande"); return false; }
         const std::string temporaryPath=path+".tmp";
         FILE* file=std::fopen(temporaryPath.c_str(),"wb");
-        if(!file) { reportFileError("No se pudo crear el archivo",NoticeKind::WriteError); return false; }
+        if(!file) { reportFileError("No se pudo crear el archivo.",NoticeKind::WriteError); return false; }
         const std::size_t written=std::fwrite(rtf.data(),1,rtf.size(),file);
         const int closeResult=std::fclose(file);
         if(written!=rtf.size() || closeResult!=0)
         {
             std::remove(temporaryPath.c_str());
-            reportFileError("Error al escribir el documento",NoticeKind::WriteError);
+            reportFileError("No se pudo guardar el documento.",NoticeKind::WriteError);
             return false;
         }
         const std::string backupPath=path+".bak";
@@ -4712,7 +4714,7 @@ namespace
         {
             if(hadPreviousFile) std::rename(backupPath.c_str(),path.c_str());
             std::remove(temporaryPath.c_str());
-            reportFileError("Error al reemplazar el documento",NoticeKind::WriteError);
+            reportFileError("Error al reemplazar el documento.",NoticeKind::WriteError);
             return false;
         }
         if(hadPreviousFile) std::remove(backupPath.c_str());
@@ -4740,13 +4742,13 @@ namespace
     {
         if(!scopedDocumentPath(path)) { reportFileError("Documento no disponible"); return false; }
         FILE* file=std::fopen(path.c_str(),"rb");
-        if(!file) { reportFileError("No se pudo abrir el archivo"); return false; }
+        if(!file) { reportFileError("No se pudo abrir el archivo."); return false; }
         if(std::fseek(file,0,SEEK_END)!=0) { std::fclose(file); return false; }
         const long length=std::ftell(file);
         if(length<0 || static_cast<unsigned long>(length)>MAX_DOCUMENT_FILE_BYTES) { std::fclose(file); reportFileError("Archivo demasiado grande"); return false; }
         std::rewind(file); std::string data(static_cast<std::size_t>(length),'\0');
         const std::size_t got=std::fread(&data[0],1,data.size(),file); std::fclose(file);
-        if(got!=data.size()) { reportFileError("Lectura incompleta"); return false; }
+        if(got!=data.size()) { reportFileError("No se pudo leer el archivo completo."); return false; }
         std::string loaded;
         laura::CharacterStyles styles;
         std::map<std::size_t,int> indents,alignments;
@@ -4756,7 +4758,7 @@ namespace
         if(fromPlain?!parsePlainDocument(data,loaded):!parseRtfDocument(data,loaded,styles,indents,alignments,spacings,listIds,textStyleIds))
         {
             if(loaded.size()>MAX_DECODED_DOCUMENT_BYTES) showNotice("Archivo demasiado grande");
-            else reportFileError(fromPlain?"Archivo TXT con UTF-8 no válido.":"Archivo RTF no válido.",NoticeKind::Invalid);
+            else reportFileError(fromPlain?"El archivo TXT no contiene texto UTF-8 válido.":"Archivo RTF no válido.",NoticeKind::Invalid);
             return false;
         }
         if(loaded.size()>MAX_DECODED_DOCUMENT_BYTES) { showNotice("Archivo demasiado grande"); return false; }
@@ -4981,7 +4983,7 @@ namespace
         { showNotice("Nombre de archivo no válido",NoticeKind::Invalid); return false; }
         const std::string destination=std::string(DOCUMENT_DIRECTORY)+"/"+name;
         if(access(destination.c_str(),F_OK)==0 || foldBrowserName(name)==foldBrowserName(oldName))
-        { showNotice("Ya existe un archivo con ese nombre"); return false; }
+        { showNotice("Ya existe un archivo con ese nombre."); return false; }
         pendingRenameName=name;
         return true;
     }
@@ -5035,7 +5037,7 @@ namespace
            isProtectedLicensePath(newName) || foldBrowserName(newName)=="recovery.rtf") return false;
         const std::string destination=std::string(DOCUMENT_DIRECTORY)+"/"+newName;
         if(access(destination.c_str(),F_OK)==0)
-        { showNotice("Ya existe un archivo con ese nombre"); return false; }
+        { showNotice("Ya existe un archivo con ese nombre."); return false; }
         const bool current=foldBrowserName(currentFilePath)==foldBrowserName(source);
         if(current) persistDocumentView();
         const char* suffixes[]={".laura-meta",".laura-view"};
@@ -5103,11 +5105,11 @@ namespace
                 if(it!=fileBrowserEntries.end()) selectBrowserEntry(static_cast<int>(it-fileBrowserEntries.begin()));
                 fileBrowserMessage="Documento duplicado";
             }
-            else reportFileError("No se pudo duplicar el documento",NoticeKind::WriteError);
+            else reportFileError("No se pudo duplicar el documento.",NoticeKind::WriteError);
         }
         else if(fileOperation==4)
         {
-            fileBrowserMessage="No se pudo renombrar el documento";
+            fileBrowserMessage="No se pudo renombrar el documento.";
             if(renameBrowserDocument(path,pendingRenameName))
             {
                 const std::string name=pendingRenameName;
@@ -5116,7 +5118,7 @@ namespace
                 if(it!=fileBrowserEntries.end()) selectBrowserEntry(static_cast<int>(it-fileBrowserEntries.begin()));
                 fileBrowserMessage="Documento renombrado";
             }
-            else if(!noticeOpen) reportFileError("No se pudo renombrar el documento",NoticeKind::WriteError);
+            else if(!noticeOpen) reportFileError("No se pudo renombrar el documento.",NoticeKind::WriteError);
         }
         else if(fileOperation==3)
         {
@@ -5136,7 +5138,7 @@ namespace
                 selectBrowserEntry(std::min(previous,static_cast<int>(fileBrowserEntries.size())-1));
                 fileBrowserMessage="Documento eliminado";
             }
-            else reportFileError("No se pudo eliminar el documento",NoticeKind::WriteError);
+            else reportFileError("No se pudo eliminar el documento.",NoticeKind::WriteError);
         }
         pendingBrowserName.clear(); pendingRenameName.clear();
     }
@@ -5152,7 +5154,7 @@ namespace
     {
         if(!ensureDocumentDirectory())
         {
-            reportFileError("No se puede acceder a la carpeta Laura",NoticeKind::WriteError); return false;
+            reportFileError("No se puede acceder a la carpeta Laura.",NoticeKind::WriteError); return false;
         }
         saveAsTitle=asTitle; saveAsText=plainTextMode; saveStem.clear();
         if(!currentFilePath.empty())
@@ -5192,7 +5194,7 @@ namespace
         }
         if(name.empty())
         {
-            showNotice("Introduce un nombre de archivo"); return;
+            showNotice("Escribe un nombre de archivo."); return;
         }
         for(char& ch:name)
             if(ch=='/' || ch=='\\' || ch==':' || ch=='*' || ch=='?' || ch=='"' || ch=='<' || ch=='>' || ch=='|') ch='_';
@@ -5287,7 +5289,7 @@ namespace
                 {
                     mainMenuOpen=true;
 
-                    if(!noticeOpen) reportFileError("No se pudo recuperar el documento");
+                    if(!noticeOpen) reportFileError("No se pudo recuperar el documento.");
                 }
             }
             else
@@ -5388,7 +5390,7 @@ namespace
     {
         C2D_DrawRectSolid(0,0,0.94f,400,240,theme().paper);
         drawLauraBannerFace(4,3,392,35,7,1,0.95f,0.96f);
-        drawInterfaceBold(mainMenuEnglish?"Open Document":"Abrir Documento",10,3,380,35,0.90f,COLOR_PAPEL,0.985f,true);
+        drawInterfaceBold(mainMenuEnglish?"Open Document":"Abrir documento",10,3,380,35,0.90f,COLOR_PAPEL,0.985f,true);
         if(fileBrowserSelection<0 || fileBrowserSelection>=static_cast<int>(fileBrowserEntries.size()))
         {
             drawCenteredText(uiText(fileBrowserMessage.c_str()),200,113,0.56f,theme().secondary,0.99f);
@@ -5398,7 +5400,7 @@ namespace
         const u32 rule=theme().infoBorder;
         C2D_DrawRectSolid(213,45,0.97f,1,189,rule);
         C2D_DrawRectSolid(12,126,0.97f,191,1,rule);
-        drawInterfaceBold(mainMenuEnglish?"File name:":"Nombre de archivo:",12,49,191,29,0.72f,theme().ink,0.985f,false);
+        drawInterfaceBold(mainMenuEnglish?"File name:":"Nombre del archivo:",12,49,191,29,0.72f,theme().ink,0.985f,false);
         for(std::size_t i=0;i<browserNameLines.size();++i)
             drawInterfaceBold(browserNameLines[i].c_str(),12,77+i*24,191,24,0.83f,theme().ink,0.99f,false);
         drawInterfaceBold(mainMenuEnglish?"Last modified:":"Fecha de",12,130,191,45,0.70f,theme().ink,0.985f,false,mainMenuEnglish?nullptr:"modificación:");
@@ -5427,7 +5429,7 @@ namespace
         C2D_DrawLine(x+w-fold,y+fold,edge,x+w,y+fold,edge,1,0.978f);
         if(!browserPreviewValid || browserPreviewLines.empty())
         {
-            const char* label=!browserPreviewValid?(mainMenuEnglish?"Preview unavailable":"Vista no disponible"):
+            const char* label=!browserPreviewValid?(mainMenuEnglish?"Preview unavailable":"Vista previa no disponible"):
                 (mainMenuEnglish?"Empty document":"Documento vacío");
             drawInterfaceBold(label,x+7,y+73,w-14,30,0.45f,COLOR_CARBON,0.99f,true);
         }
@@ -5938,6 +5940,7 @@ namespace
         drawInterfaceBold(title,titleX+31,y+7,titleWidth+5,36,0.78f,ink,0.985f,true);
     }
     constexpr float NOTICE_BODY_SCALE=0.78f;
+    constexpr float NOTICE_QUESTION_Y=134.0f,NOTICE_QUESTION_H=26.0f;
     void drawNativeNotice(int kind,int selection)
     {
         constexpr float x=NEW_NOTICE_X,y=NEW_NOTICE_Y,w=NEW_NOTICE_W,h=NEW_NOTICE_H,radius=15;
@@ -5950,6 +5953,10 @@ namespace
         drawStartRoundedFace(x+1,y+1,w-2,h-2,radius-1,top,bottom,0.970f);
 
         drawWarningHeading(y,ink);
+        const auto drawContinueQuestion=[&]()
+        {
+            drawInterfaceBold(uiText("¿Deseas continuar?"),x+9,y+NOTICE_QUESTION_Y,w-18,NOTICE_QUESTION_H,NOTICE_BODY_SCALE,ink,0.985f,true);
+        };
 
         if(kind==2 || kind==3)
         {
@@ -5965,28 +5972,29 @@ namespace
             {
                 drawInterfaceBold(mainMenuEnglish?"All text will lose":"Todo el texto",x+9,y+85,w-18,48,NOTICE_BODY_SCALE,ink,0.985f,true,
                                   mainMenuEnglish?"its formatting.":"perderá su formato.");
-                drawInterfaceBold(mainMenuEnglish?"Do you want to continue?":"¿Quieres continuar?",x+9,y+134,w-18,26,NOTICE_BODY_SCALE,ink,0.985f,true);
+                drawContinueQuestion();
             }
             else if(overwriting)
             {
                 drawInterfaceBold(mainMenuEnglish?"A file with this name":"Ya existe un archivo",
-                    x+12,y+48,w-24,49,NOTICE_BODY_SCALE,ink,0.985f,true,
-                    mainMenuEnglish?"already exists.":"con este nombre.");
+                    x+12,y+43,w-24,43,NOTICE_BODY_SCALE,ink,0.985f,true,
+                    mainMenuEnglish?"already exists.":"con ese nombre.");
                 drawInterfaceBold(mainMenuEnglish?"Its previous contents":"Su contenido anterior",
-                    x+12,y+104,w-24,49,NOTICE_BODY_SCALE,ink,0.985f,true,
+                    x+12,y+88,w-24,43,NOTICE_BODY_SCALE,ink,0.985f,true,
                     mainMenuEnglish?"will be replaced.":"será reemplazado.");
+                drawContinueQuestion();
             }
-            else drawInterfaceBold(mainMenuEnglish?"Is this correct?":"¿Está correcto?",x+9,y+100,w-18,34,NOTICE_BODY_SCALE,ink,0.985f,true);
+            else drawInterfaceBold(uiText("¿Es correcto?"),x+9,y+NOTICE_QUESTION_Y,w-18,NOTICE_QUESTION_H,NOTICE_BODY_SCALE,ink,0.985f,true);
         }
         else if(kind==5)
         {
             drawInterfaceBold(captureName.c_str(),x+9,y+48,w-18,33,NOTICE_BODY_SCALE,ink,0.985f,true);
-            drawInterfaceBold(mainMenuEnglish?"Is this correct?":"¿Está correcto?",x+9,y+100,w-18,34,NOTICE_BODY_SCALE,ink,0.985f,true);
+            drawInterfaceBold(uiText("¿Es correcto?"),x+9,y+NOTICE_QUESTION_Y,w-18,NOTICE_QUESTION_H,NOTICE_BODY_SCALE,ink,0.985f,true);
         }
         else if(kind==6)
         {
             drawInterfaceBold(mainMenuEnglish?"Unexpected shutdown.":"Cierre inesperado.",x+12,y+48,w-24,40,NOTICE_BODY_SCALE,ink,0.985f,true);
-            drawInterfaceBold(mainMenuEnglish?"Recover the":"¿Recuperar el guardado",x+12,y+94,w-24,55,NOTICE_BODY_SCALE,ink,0.985f,true,
+            drawInterfaceBold(mainMenuEnglish?"Recover the":"¿Recuperar el guardado",x+12,y+108,w-24,52,NOTICE_BODY_SCALE,ink,0.985f,true,
                               mainMenuEnglish?"autosave?":"automático?");
         }
         else if(kind==4 && documentModified)
@@ -5995,14 +6003,14 @@ namespace
                               x+12,y+48,w-24,50,NOTICE_BODY_SCALE,ink,0.985f,true,
                               mainMenuEnglish?"changes.":"sin guardar.");
             drawInterfaceBold(mainMenuEnglish?"Save before exiting?":"¿Guardar antes de salir?",
-                              x+12,y+108,w-24,36,NOTICE_BODY_SCALE,ink,0.985f,true);
+                              x+12,y+NOTICE_QUESTION_Y,w-24,NOTICE_QUESTION_H,NOTICE_BODY_SCALE,ink,0.985f,true);
         }
         else if(kind==0 || kind==4)
         {
             drawInterfaceBold(mainMenuEnglish?"Unsaved changes":"Se perderán los",
                               x+12,y+50,w-24,52,NOTICE_BODY_SCALE,ink,0.985f,true,
                               mainMenuEnglish?"will be lost.":"cambios sin guardar.");
-            drawInterfaceBold(mainMenuEnglish?"Do you wish to continue?":"¿Deseas continuar?",x+12,y+134,w-24,26,NOTICE_BODY_SCALE,ink,0.985f,true);
+            drawContinueQuestion();
         }
         else if(fileOperation==4)
         {
@@ -6010,7 +6018,7 @@ namespace
             C2D_DrawRectSolid(158,y+77,0.985f,4,9,COLOR_LAURA);
             C2D_DrawTriangle(153,y+85,COLOR_LAURA,167,y+85,COLOR_LAURA,160,y+93,COLOR_LAURA,0.985f);
             drawInterfaceBold(pendingRenameName.c_str(),x+9,y+94,w-18,28,NOTICE_BODY_SCALE,ink,0.985f,true);
-            drawInterfaceBold(mainMenuEnglish?"Is this correct?":"¿Está correcto?",x+10,y+126,w-20,28,NOTICE_BODY_SCALE,ink,0.985f,true);
+            drawInterfaceBold(uiText("¿Es correcto?"),x+9,y+NOTICE_QUESTION_Y,w-18,NOTICE_QUESTION_H,NOTICE_BODY_SCALE,ink,0.985f,true);
         }
         else if(fileOperation==0 || fileOperation==2)
         {
@@ -6021,7 +6029,7 @@ namespace
                               x+12,y+50,w-24,52,NOTICE_BODY_SCALE,ink,0.985f,true,
                               opening?(mainMenuEnglish?"will be lost.":"cambios sin guardar."):
                                       (mainMenuEnglish?"to recover this document.":"este documento."));
-            drawInterfaceBold(mainMenuEnglish?"Do you wish to continue?":"¿Deseas continuar?",x+12,y+134,w-24,26,NOTICE_BODY_SCALE,ink,0.985f,true);
+            drawContinueQuestion();
         }
         else if(fileOperation==1)
         {
@@ -6031,7 +6039,7 @@ namespace
         {
             drawInterfaceBold(mainMenuEnglish?"Cannot be undone.":"No se puede deshacer.",x+10,y+48,w-20,34,NOTICE_BODY_SCALE,ink,0.985f,true);
             if(fileOperation==3)
-                drawInterfaceBold(mainMenuEnglish?"Continue?":"¿Continuar?",x+10,y+134,w-20,26,NOTICE_BODY_SCALE,ink,0.985f,true);
+                drawContinueQuestion();
         }
 
         const float pulse=0.5f+0.5f*std::sin(static_cast<float>(osGetTime()%1200)*6.2831853f/1200.0f);
@@ -6146,14 +6154,14 @@ namespace
         C2D_DrawRectSolid(0,0,0.20f,320,240,theme().paper);
         constexpr float bannerMargin=3.0f;
         drawLauraBannerFace(bannerMargin,START_BANNER_Y,320-2*bannerMargin,START_BANNER_H,6,1,0.24f,0.26f);
-        drawInterfaceBold(mainMenuEnglish?"Start Menu":"Menú de Inicio",8,START_BANNER_Y,304,
+        drawInterfaceBold(mainMenuEnglish?"Start Menu":"Menú de inicio",8,START_BANNER_Y,304,
                           START_BANNER_H,0.82f,COLOR_PAPEL,0.92f,true);
 
         const char* first[]={
             mainMenuEnglish?"New":"Nuevo",
             mainMenuEnglish?"Open":"Abrir",
             mainMenuEnglish?"Save":"Guardar",
-            mainMenuEnglish?"Save As":"Guardar Como",
+            mainMenuEnglish?"Save As":"Guardar como",
             mainMenuEnglish?"User Manual":"Manual del",
             mainMenuEnglish?"Settings":"Ajustes",
             mainMenuEnglish?"About":"Acerca de",
@@ -6282,7 +6290,7 @@ namespace
     {
         C2D_DrawRectSolid(0,0,0.20f,320,240,theme().paper);
         drawStandardBannerFace();
-        drawInterfaceBold(mainMenuEnglish?"Editor Preferences":"Preferencias del Editor",8,0,304,29,0.82f,COLOR_PAPEL,0.92f,true);
+        drawInterfaceBold(mainMenuEnglish?"Editor Preferences":"Preferencias del editor",8,0,304,29,0.82f,COLOR_PAPEL,0.92f,true);
         const char* labels[]={mainMenuEnglish?"Default font":"Fuente predeterminada",
                              mainMenuEnglish?"Default font size":"Tamaño de fuente predeterminado"};
         char size[24]; std::snprintf(size,sizeof(size),"%g pt",static_cast<double>(defaultFontSize));
@@ -6329,7 +6337,7 @@ namespace
     {
         if(!preferencesSizeVisible) { drawPreferencesFontMenu(); return; }
         drawSelectorWindow(SMALL_SELECTOR);
-        drawInterfaceBold(mainMenuEnglish?"Default font size":"Tamaño predeterminado",28,22,264,30,0.72f,theme().ink,0.985f,true);
+        drawInterfaceBold(mainMenuEnglish?"Default font size":"Tamaño de fuente predeterminado",28,22,264,30,0.72f,theme().ink,0.985f,true);
         drawSizeSelectorControls(defaultFontSize,preferencesSizeFocus);
         drawSelectorWindowBack(SMALL_SELECTOR);
     }
@@ -6413,7 +6421,7 @@ namespace
     {
         C2D_DrawRectSolid(0,0,0.20f,320,240,theme().paper);
         drawStandardBannerFace();
-        drawInterfaceBold(mainMenuEnglish?"Left-handed mode":"Modo Zurdo",8,0,304,29,0.82f,COLOR_PAPEL,0.92f,true);
+        drawInterfaceBold(mainMenuEnglish?"Left-handed mode":"Modo zurdo",8,0,304,29,0.82f,COLOR_PAPEL,0.92f,true);
         constexpr float scale=0.60f;
         const u32 orange=themed(C2D_Color32(184,94,47,255),C2D_Color32(239,169,108,255)),ink=theme().ink;
         struct Part { const char* text; u32 color; bool bold; };
@@ -6442,7 +6450,7 @@ namespace
             line(38,{{"El modo zurdo permite mover",ink,false}});
             line(60,{{"los ",ink,false},{"modificadores",orange,true},{" hacia los",ink,false}});
             line(82,{{"botones ",ink,false},{"R",orange,false},{" y ",ink,false},{"ZR",orange,false},{".",ink,false}});
-            line(111,{{"ENTER y RETROCEDER pasan",ink,false}});
+            line(111,{{"ENTER y RETROCESO pasan",ink,false}});
             line(133,{{"a ser ",ink,false},{"L",ink,true},{" y ",ink,false},{"ZL",ink,true},{", respectivamente.",ink,false}});
         }
         drawTwoOptionSelector(163,leftHanded?0:1,handednessFocus);
@@ -6460,7 +6468,7 @@ namespace
         else
         {
             C2D_DrawRectSolid(x,0,0.9999f,400,240,COLOR_BLANCO);
-            drawCenteredText(mainMenuEnglish?"Diagram unavailable":"Gráfica no disponible",x+200,110,0.48f,COLOR_CARBON,1.0f);
+            drawCenteredText(mainMenuEnglish?"Diagram unavailable":"Diagrama no disponible",x+200,110,0.48f,COLOR_CARBON,1.0f);
         }
     }
 
@@ -6605,10 +6613,10 @@ namespace
 
             {
                 {{{"«",COLOR_CARBON,false,false,false},{"Laura",COLOR_LAURA,true,false,false},{"» es un procesador de textos diseñado para Nintendo 3DS. Posee herramientas esenciales para la edición básica de texto:",COLOR_CARBON,false,false,false}},
-                 {{"Formato de texto",COLOR_CARBON,true,false,false},{": ",COLOR_CARBON,false,false,false},{"negrita",COLOR_CARBON,true,false,false},{", ",COLOR_CARBON,false,false,false},{"cursiva",COLOR_CARBON,false,true,false},{", ",COLOR_CARBON,false,false,false},{"subrayado",COLOR_CARBON,false,false,true},{", tamaño de texto, color y tipo de fuente.",COLOR_CARBON,false,false,false}}},
-                {{{"Disposición de texto",COLOR_CARBON,true,false,false},{": alineación, interlineado, estilos de texto y lista, marcas de formato (¶).",COLOR_CARBON,false,false,false}},
-                 {{"Navegación avanzada",COLOR_CARBON,true,false,false},{": por carácter, palabra, línea o párrafo; selección de texto, modo para zurdos (menú de ajustes), buscar y reemplazar.",COLOR_CARBON,false,false,false}}},
-                {{{"Portapapeles",COLOR_CARBON,true,false,false},{": copiar, cortar, pegar, pegar sin formato, deshacer y rehacer.",COLOR_CARBON,false,false,false}},
+                 {{"Formato de texto",COLOR_CARBON,true,false,false},{": ",COLOR_CARBON,false,false,false},{"negrita",COLOR_CARBON,true,false,false},{", ",COLOR_CARBON,false,false,false},{"cursiva",COLOR_CARBON,false,true,false},{", ",COLOR_CARBON,false,false,false},{"subrayado",COLOR_CARBON,false,false,true},{", tamaño de fuente, color y tipo de fuente.",COLOR_CARBON,false,false,false}}},
+                {{{"Disposición de texto",COLOR_CARBON,true,false,false},{": alineación, interlineado, estilos de texto y de lista, marcas de formato (¶).",COLOR_CARBON,false,false,false}},
+                 {{"Navegación avanzada",COLOR_CARBON,true,false,false},{": por carácter, palabra, línea o párrafo; selección de texto, modo zurdo (menú de ajustes), buscar y reemplazar.",COLOR_CARBON,false,false,false}}},
+                {{{"Edición",COLOR_CARBON,true,false,false},{": copiar, cortar, pegar, pegar sin formato, deshacer y rehacer.",COLOR_CARBON,false,false,false}},
                  {{"Este software ha sido diseñado ergonómicamente en torno a la consola, contando con un teclado táctil de tres capas y funciones de acceso rápido mediante botones físicos.",COLOR_CARBON,false,false,false}}},
                 {{{"Cuenta con un ",COLOR_CARBON,false,false,false},{"modo oscuro",COLOR_CARBON,true,false,false},{" para mejor visualización en entornos de poca luz (menú de ajustes).",COLOR_CARBON,false,false,false}},
                  {{"Los botones ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" y ",COLOR_CARBON,false,false,false},{"ZL",COLOR_NARANJA,true,false,false},{" sirven como modificadores, tanto para el teclado como para los botones. El diagrama superior muestra las funciones disponibles.",COLOR_CARBON,false,false,false}}}
@@ -6616,25 +6624,25 @@ namespace
             {
                 {{{"L",COLOR_NARANJA,true,false,false},{" y ",COLOR_CARBON,false,false,false},{"ZL",COLOR_NARANJA,true,false,false},{" actúan como los modificadores SHIFT y ALT GR, dando acceso a todas las capas del teclado, como también a las funciones alternativas de los botones físicos de la consola.",COLOR_CARBON,false,false,false}}},
                 {{{"El ",COLOR_CARBON,false,false,false},{"D-PAD",COLOR_CARBON,true,false,false},{" y el ",COLOR_CARBON,false,false,false},{"CIRCLE PAD",COLOR_CARBON,true,false,false},{" sirven para navegar a lo largo del documento. Puedes navegar por porciones mayores de texto (palabra, línea, párrafo) utilizando los modificadores ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" y ",COLOR_CARBON,false,false,false},{"ZL",COLOR_NARANJA,true,false,false},{" más cualquier dirección.",COLOR_CARBON,false,false,false}}},
-                {{{"Los botones de acciones rápidas contienen las funciones básicas del portapapeles (copiar, cortar, pegar, deshacer y rehacer).",COLOR_CARBON,false,false,false}},
-                 {{"El botón ",COLOR_CARBON,false,false,false},{"X",COLOR_CARBON,true,false,false},{" muestra o esconde las barras de información de la pantalla superior. ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" + X",COLOR_CARBON,true,false,false},{" permite Buscar y Reemplazar.",COLOR_CARBON,false,false,false}}},
+                {{{"Los botones de acciones rápidas contienen funciones básicas de edición (copiar, cortar, pegar, deshacer y rehacer).",COLOR_CARBON,false,false,false}},
+                 {{"El botón ",COLOR_CARBON,false,false,false},{"X",COLOR_CARBON,true,false,false},{" muestra o esconde las barras de información de la pantalla superior. ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" + X",COLOR_CARBON,true,false,false},{" abre Buscar y reemplazar.",COLOR_CARBON,false,false,false}}},
                 {{{"R",COLOR_CARBON,true,false,false},{" y ",COLOR_CARBON,false,false,false},{"ZR",COLOR_CARBON,true,false,false},{" funcionan como Enter y Retroceso, respectivamente. Estos botones amplían su función mediante los modificadores ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" y ",COLOR_CARBON,false,false,false},{"ZL",COLOR_NARANJA,true,false,false},{". De este modo, ",COLOR_CARBON,false,false,false},{"R",COLOR_CARBON,true,false,false},{" permite saltar párrafos y páginas, y ",COLOR_CARBON,false,false,false},{"ZR",COLOR_CARBON,true,false,false},{" permite borrar palabras y líneas de una sola vez.",COLOR_CARBON,false,false,false}}},
-                {{{"El botón ",COLOR_CARBON,false,false,false},{"START",COLOR_CARBON,true,false,false},{" accede al Menú de Inicio, y permite capturar pantalla al utilizarse con el modificador ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{".",COLOR_CARBON,false,false,false}},
+                {{{"El botón ",COLOR_CARBON,false,false,false},{"START",COLOR_CARBON,true,false,false},{" abre el menú de inicio y permite capturar pantalla al utilizarse con el modificador ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{".",COLOR_CARBON,false,false,false}},
                  {{"Pulsa ",COLOR_CARBON,false,false,false},{"SELECT",COLOR_CARBON,true,false,false},{" para activar o cancelar la selección. Dos pulsaciones seleccionan todo.",COLOR_CARBON,false,false,false}}},
-                {{{"El ",COLOR_CARBON,false,false,false},{"3D Slider",COLOR_CARBON,true,false,false},{" permite cambiar el tamaño del texto o de una selección.",COLOR_CARBON,false,false,false}},
-                 {{"El ",COLOR_CARBON,false,false,false},{"C STICK",COLOR_CARBON,true,false,false},{" permite navegar a lo largo de documentos largos sin mover la posición del cursor.",COLOR_CARBON,false,false,false}}}
+                {{{"El ",COLOR_CARBON,false,false,false},{"3D Slider",COLOR_CARBON,true,false,false},{" permite cambiar el tamaño de fuente del texto o de una selección.",COLOR_CARBON,false,false,false}},
+                 {{"El ",COLOR_CARBON,false,false,false},{"C STICK",COLOR_CARBON,true,false,false},{" permite desplazarse por el documento sin mover el cursor.",COLOR_CARBON,false,false,false}}}
             },
             {
                 {{{"Laura cuenta con las funciones esenciales para la edición de texto en formato plano o enriquecido:",COLOR_CARBON,false,false,false}},
                  {{"La ",COLOR_CARBON,false,false,false},{"barra de formato",COLOR_CARBON,true,false,false},{" permite aplicar estilos de ",COLOR_CARBON,false,false,false},{"negrita",COLOR_CARBON,true,false,false},{", ",COLOR_CARBON,false,false,false},{"cursiva",COLOR_CARBON,false,true,false},{", ",COLOR_CARBON,false,false,false},{"subrayado",COLOR_CARBON,false,false,true},{", alineación e interlineado.",COLOR_CARBON,false,false,false}}},
                 {{{"El ",COLOR_CARBON,false,false,false},{"menú de formato",COLOR_CARBON,true,false,false},{" te permite cambiar el tamaño de fuente, insertar listas, seleccionar fuente y estilo, como también el color del texto y su fondo.",COLOR_CARBON,false,false,false}},
-                 {{"Puedes aplicar modificaciones de formato sobre el texto seleccionado. No olvides utilizar saltos de párrafo (",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" + ENTER",COLOR_CARBON,true,false,false},{") para separar el formato entre un párrafo y otro.",COLOR_CARBON,false,false,false}}},
-                {{{"Al trabajar con archivos (.TXT), el ",COLOR_CARBON,false,false,false},{"menú de formato",COLOR_CARBON,true,false,false},{" se limita a ofrecer opciones de visualización del texto (tamaño y fuente), y a insertar listas en formato de texto plano.",COLOR_CARBON,false,false,false}}}
+                 {{"Puedes aplicar modificaciones de formato sobre el texto seleccionado. Recuerda utilizar saltos de párrafo (",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" + ENTER",COLOR_CARBON,true,false,false},{") para separar el formato entre un párrafo y otro.",COLOR_CARBON,false,false,false}}},
+                {{{"Al trabajar con archivos TXT, el ",COLOR_CARBON,false,false,false},{"menú de formato",COLOR_CARBON,true,false,false},{" se limita a ofrecer opciones de visualización del texto (tamaño y fuente), y a insertar listas en formato de texto plano.",COLOR_CARBON,false,false,false}}}
             },
             {
-                {{{"Laura permite exportar archivos en formato RTF y TXT mediante las opciones GUARDAR y GUARDAR COMO en el Menú de Inicio (",COLOR_CARBON,false,false,false},{"START",COLOR_CARBON,true,false,false},{").",COLOR_CARBON,false,false,false}}},
+                {{{"Laura permite guardar documentos en formato RTF y TXT mediante las opciones GUARDAR y GUARDAR COMO en el menú de inicio (",COLOR_CARBON,false,false,false},{"START",COLOR_CARBON,true,false,false},{").",COLOR_CARBON,false,false,false}}},
                 {{{"También puedes realizar capturas de la pantalla superior utilizando ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" + START",COLOR_CARBON,true,false,false},{". La captura será guardada en formato JPG en la carpeta 3ds/Laura/Capturas, como también en el carrete de la cámara de Nintendo 3DS, ¡para que puedas compartir tus creaciones vía StreetPass!",COLOR_CARBON,false,false,false}}},
-                {{{"Abrir Documento permite además duplicar, renombrar y eliminar documentos de la carpeta 3ds/Laura.",COLOR_CARBON,false,false,false}},
+                {{{"Abrir documento permite además duplicar, renombrar y eliminar documentos de la carpeta 3ds/Laura.",COLOR_CARBON,false,false,false}},
                  {{"Laura permite recuperar el contenido de un documento tras un cierre inesperado del programa.",COLOR_CARBON,false,false,false}}}
             }
 
@@ -6643,10 +6651,10 @@ namespace
 
             {
                 {{{"«",COLOR_CARBON,false,false,false},{"Laura",COLOR_LAURA,true,false,false},{"» is a word processor designed for Nintendo 3DS. It includes essential tools for basic text editing:",COLOR_CARBON,false,false,false}},
-                 {{"Text formatting",COLOR_CARBON,true,false,false},{": ",COLOR_CARBON,false,false,false},{"bold",COLOR_CARBON,true,false,false},{", ",COLOR_CARBON,false,false,false},{"italic",COLOR_CARBON,false,true,false},{", ",COLOR_CARBON,false,false,false},{"underline",COLOR_CARBON,false,false,true},{", text size, font color and typeface.",COLOR_CARBON,false,false,false}}},
+                 {{"Text formatting",COLOR_CARBON,true,false,false},{": ",COLOR_CARBON,false,false,false},{"bold",COLOR_CARBON,true,false,false},{", ",COLOR_CARBON,false,false,false},{"italic",COLOR_CARBON,false,true,false},{", ",COLOR_CARBON,false,false,false},{"underline",COLOR_CARBON,false,false,true},{", font size, text color and typeface.",COLOR_CARBON,false,false,false}}},
                 {{{"Text layout",COLOR_CARBON,true,false,false},{": alignment, line spacing, text and list styles, formatting marks (¶).",COLOR_CARBON,false,false,false}},
                  {{"Advanced navigation",COLOR_CARBON,true,false,false},{": by character, word, line or paragraph; text selection, left-handed mode (Settings menu), find and replace.",COLOR_CARBON,false,false,false}}},
-                {{{"Clipboard",COLOR_CARBON,true,false,false},{": copy, cut, paste, paste without formatting, undo and redo.",COLOR_CARBON,false,false,false}},
+                {{{"Editing",COLOR_CARBON,true,false,false},{": copy, cut, paste, paste without formatting, undo and redo.",COLOR_CARBON,false,false,false}},
                  {{"This software has been ergonomically designed around the console, featuring a three-layer touch keyboard and quick-access functions through physical buttons.",COLOR_CARBON,false,false,false}}},
                 {{{"It includes a ",COLOR_CARBON,false,false,false},{"dark mode",COLOR_CARBON,true,false,false},{" for better visibility in low-light environments (Settings menu).",COLOR_CARBON,false,false,false}},
                  {{"The ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" and ",COLOR_CARBON,false,false,false},{"ZL",COLOR_NARANJA,true,false,false},{" buttons act as modifiers for both the keyboard and physical buttons. The upper diagram shows the available functions.",COLOR_CARBON,false,false,false}}}
@@ -6654,23 +6662,23 @@ namespace
             {
                 {{{"L",COLOR_NARANJA,true,false,false},{" and ",COLOR_CARBON,false,false,false},{"ZL",COLOR_NARANJA,true,false,false},{" act as the SHIFT and ALT GR modifiers, providing access to all keyboard layers as well as the alternative functions of the console's physical buttons.",COLOR_CARBON,false,false,false}}},
                 {{{"The ",COLOR_CARBON,false,false,false},{"D-PAD",COLOR_CARBON,true,false,false},{" and ",COLOR_CARBON,false,false,false},{"CIRCLE PAD",COLOR_CARBON,true,false,false},{" are used to navigate throughout the document. You can navigate larger portions of text (word, line, paragraph) using the ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" and ",COLOR_CARBON,false,false,false},{"ZL",COLOR_NARANJA,true,false,false},{" modifiers together with any direction.",COLOR_CARBON,false,false,false}}},
-                {{{"The quick-action buttons provide basic clipboard functions (copy, cut, paste, undo and redo).",COLOR_CARBON,false,false,false}},
+                {{{"The quick-action buttons provide basic editing functions (copy, cut, paste, undo and redo).",COLOR_CARBON,false,false,false}},
                  {{"The ",COLOR_CARBON,false,false,false},{"X",COLOR_CARBON,true,false,false},{" button shows or hides the information bars on the upper screen. ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" + X",COLOR_CARBON,true,false,false},{" opens Find and Replace.",COLOR_CARBON,false,false,false}}},
                 {{{"R",COLOR_CARBON,true,false,false},{" and ",COLOR_CARBON,false,false,false},{"ZR",COLOR_CARBON,true,false,false},{" act as Enter and Backspace, respectively. These buttons extend their functions through the ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" and ",COLOR_CARBON,false,false,false},{"ZL",COLOR_NARANJA,true,false,false},{" modifiers. Thus, ",COLOR_CARBON,false,false,false},{"R",COLOR_CARBON,true,false,false},{" allows paragraph and page breaks, and ",COLOR_CARBON,false,false,false},{"ZR",COLOR_CARBON,true,false,false},{" allows entire words and lines to be deleted at once.",COLOR_CARBON,false,false,false}}},
                 {{{"The ",COLOR_CARBON,false,false,false},{"START",COLOR_CARBON,true,false,false},{" button opens the Start Menu and allows screenshots to be taken when used with the ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" modifier.",COLOR_CARBON,false,false,false}},
                  {{"Press ",COLOR_CARBON,false,false,false},{"SELECT",COLOR_CARBON,true,false,false},{" to start or cancel selection. Press twice to select all.",COLOR_CARBON,false,false,false}}},
-                {{{"The ",COLOR_CARBON,false,false,false},{"3D Slider",COLOR_CARBON,true,false,false},{" allows you to change the size of text or a selection.",COLOR_CARBON,false,false,false}},
-                 {{"The ",COLOR_CARBON,false,false,false},{"C STICK",COLOR_CARBON,true,false,false},{" allows you to scroll through long documents without moving the cursor.",COLOR_CARBON,false,false,false}}}
+                {{{"The ",COLOR_CARBON,false,false,false},{"3D Slider",COLOR_CARBON,true,false,false},{" allows you to change the font size of text or a selection.",COLOR_CARBON,false,false,false}},
+                 {{"The ",COLOR_CARBON,false,false,false},{"C STICK",COLOR_CARBON,true,false,false},{" allows you to scroll through the document without moving the cursor.",COLOR_CARBON,false,false,false}}}
             },
             {
                 {{{"Laura includes essential tools for editing plain or rich text:",COLOR_CARBON,false,false,false}},
                  {{"The ",COLOR_CARBON,false,false,false},{"format bar",COLOR_CARBON,true,false,false},{" allows you to apply ",COLOR_CARBON,false,false,false},{"bold",COLOR_CARBON,true,false,false},{", ",COLOR_CARBON,false,false,false},{"italic",COLOR_CARBON,false,true,false},{", ",COLOR_CARBON,false,false,false},{"underline",COLOR_CARBON,false,false,true},{", alignment and line spacing.",COLOR_CARBON,false,false,false}}},
                 {{{"The ",COLOR_CARBON,false,false,false},{"Format menu",COLOR_CARBON,true,false,false},{" allows you to change the font size, insert lists, select a typeface and style, and change the text and background colors.",COLOR_CARBON,false,false,false}},
                  {{"You can apply formatting changes to selected text. Remember to use paragraph breaks (",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" + ENTER",COLOR_CARBON,true,false,false},{") to separate formatting between paragraphs.",COLOR_CARBON,false,false,false}}},
-                {{{"When working with (.TXT) files, the ",COLOR_CARBON,false,false,false},{"Format menu",COLOR_CARBON,true,false,false},{" is limited to text display options (size and typeface) and inserting plain-text lists.",COLOR_CARBON,false,false,false}}}
+                {{{"When working with TXT files, the ",COLOR_CARBON,false,false,false},{"Format menu",COLOR_CARBON,true,false,false},{" is limited to text display options (size and typeface) and inserting plain-text lists.",COLOR_CARBON,false,false,false}}}
             },
             {
-                {{{"Laura allows you to export RTF and TXT files using the SAVE and SAVE AS options in the Start Menu (",COLOR_CARBON,false,false,false},{"START",COLOR_CARBON,true,false,false},{").",COLOR_CARBON,false,false,false}}},
+                {{{"Laura allows you to save documents in RTF and TXT formats using the SAVE and SAVE AS options in the Start Menu (",COLOR_CARBON,false,false,false},{"START",COLOR_CARBON,true,false,false},{").",COLOR_CARBON,false,false,false}}},
                 {{{"You can also take screenshots of the upper screen using ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" + START",COLOR_CARBON,true,false,false},{". The screenshot is saved as a JPG in the 3ds/Laura/Capturas folder and in the Nintendo 3DS camera album, so you can share your creations via StreetPass!",COLOR_CARBON,false,false,false}}},
                 {{{"Open Document also allows you to duplicate, rename and delete documents in the 3ds/Laura folder.",COLOR_CARBON,false,false,false}},
                  {{"Laura allows you to recover the contents of a document after an unexpected shutdown of the program.",COLOR_CARBON,false,false,false}}}
@@ -6946,7 +6954,7 @@ namespace
     {
         static const char* es[]={"General","Botones","Formato","Archivos"};
         static const char* en[]={"Overview","Buttons","Formatting","Files"};
-        return section<0?(mainMenuEnglish?"User Manual":"Manual del Usuario"):(mainMenuEnglish?en[section]:es[section]);
+        return section<0?(mainMenuEnglish?"User Manual":"Manual del usuario"):(mainMenuEnglish?en[section]:es[section]);
     }
     void drawManualSectionIcon(int index,float x,float y)
     {
@@ -7070,7 +7078,7 @@ namespace
     {
         C2D_DrawRectSolid(0,0,0.20f,320,240,theme().paper);
         drawStandardBannerFace();
-        drawInterfaceBold(saveAsTitle?(mainMenuEnglish?"Save As":"Guardar Como"):(mainMenuEnglish?"Save":"Guardar"),8,0,304,29,0.90f,COLOR_PAPEL,0.92f,true);
+        drawInterfaceBold(saveAsTitle?(mainMenuEnglish?"Save As":"Guardar como"):(mainMenuEnglish?"Save":"Guardar"),8,0,304,29,0.90f,COLOR_PAPEL,0.92f,true);
         drawInterfaceBold(mainMenuEnglish?"File name":"Nombre del archivo",10,34,300,21,0.65f,theme().ink,0.92f,false);
         drawFocusableTextField(SAVE_FIELD_X,SAVE_FIELD_Y,SAVE_FIELD_W,SAVE_FIELD_H,savePanelFocus==0);
         const std::string field=saveStem.empty()?(mainMenuEnglish?"Tap to enter file name":"Toca para escribir el nombre"):saveStem;
@@ -7618,13 +7626,13 @@ namespace
             const char* line1;const char* line2;
             if(captureStage==CaptureStage::Collision)
             {
-                line1=mainMenuEnglish?"A file with that name already exists":"Ya existe un archivo con ese nombre";
+                line1=mainMenuEnglish?"A file with that name already exists.":"Ya existe un archivo con ese nombre.";
                 line2=nullptr;
             }
             else if(captureStage==CaptureStage::Invalid)
             {
                 line1=mainMenuEnglish?"Invalid file name.":"Nombre de archivo no válido.";
-                line2=mainMenuEnglish?"Enter a new name.":"Introduce un nuevo nombre.";
+                line2=mainMenuEnglish?"Enter another file name.":"Escribe otro nombre de archivo.";
             }
             else if(captureStage==CaptureStage::AlbumError)
             {
@@ -7641,7 +7649,7 @@ namespace
     }
     void drawNotice()
     {
-        drawErrorWindow(uiText(noticeMessage.c_str()),noticeMessage=="No se puede acceder a la carpeta Laura");
+        drawErrorWindow(uiText(noticeMessage.c_str()),noticeMessage=="No se puede acceder a la carpeta Laura.");
     }
     void drawFloatingNoticeOverlay(u64 now)
     {
@@ -7909,11 +7917,11 @@ namespace
                 const bool searching=searchProgress>=formatProgress;
                 const float modalProgress=formatModalSlide.value(manualNow);
                 const int sub=modalProgress>=0.5f?formatModalKind:0;
-                const char* title=searching?(mainMenuEnglish?"Search and Replace":"Buscar y reemplazar"):
+                const char* title=searching?(mainMenuEnglish?"Find and Replace":"Buscar y reemplazar"):
                     sub==1?(mainMenuEnglish?"FORMAT - LISTS":"FORMATO - LISTAS"):
-                    sub==2?(mainMenuEnglish?"FORMAT - FONTS":"FORMATO - FUENTES"):
+                    sub==2?(mainMenuEnglish?"FORMAT - FONT":"FORMATO - FUENTE"):
                     sub==3?(mainMenuEnglish?"FORMAT - STYLE":"FORMATO - ESTILO"):
-                    sub==4?(mainMenuEnglish?"FORMAT - TEXT SIZE":"FORMATO - TAMAÑO DE TEXTO"):
+                    sub==4?(mainMenuEnglish?"FORMAT - FONT SIZE":"FORMATO - TAMAÑO DE FUENTE"):
                     (mainMenuEnglish?"FORMAT":"FORMATO");
                 float progress=bannerProgress;
                 if(!searching && dropdownSliding(manualNow))
@@ -8158,7 +8166,7 @@ namespace
             activeTouchKey=-1; nextRepeatTime=0;
         }
         else
-            showNotice("Accion no disponible");
+            showNotice("Acción no disponible");
     }
 
     void activateKeyboardKey(int key,bool shift,bool alt)
