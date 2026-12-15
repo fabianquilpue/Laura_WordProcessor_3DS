@@ -164,24 +164,29 @@ endif
 # Both theme variants are required for a complete release.
 WELCOME_IMAGES := bienvenida bienvenida_oscura
 WELCOME_RESOURCES := $(addprefix $(ROMFS)/,$(addsuffix .t3x,$(WELCOME_IMAGES)))
+MANUAL_DIAGRAMS := diagrama_es diagrama_en diagrama_es_dark diagrama_en_dark
+MANUAL_CONTROLS_LIGHT := manual_controls_es manual_controls_en
+MANUAL_CONTROLS_DARK := $(addsuffix _dark,$(MANUAL_CONTROLS_LIGHT))
+MANUAL_CONTROLS := $(MANUAL_CONTROLS_LIGHT) $(MANUAL_CONTROLS_DARK)
+HANDEDNESS_LIGHT := zurdo_es zurdo_en diestro_es diestro_en
+HANDEDNESS_DARK := $(addsuffix _dark,$(HANDEDNESS_LIGHT))
+HANDEDNESS_IMAGES := $(HANDEDNESS_LIGHT) $(HANDEDNESS_DARK)
+MANUAL_RESOURCES := $(addprefix $(ROMFS)/,$(addsuffix .t3x,$(MANUAL_DIAGRAMS) $(MANUAL_CONTROLS)))
+HANDEDNESS_RESOURCES := $(addprefix $(ROMFS)/,$(addsuffix .t3x,$(HANDEDNESS_IMAGES)))
+export LAURA_VISUAL_RESOURCES := $(addprefix $(CURDIR)/,$(WELCOME_RESOURCES) $(MANUAL_RESOURCES) $(HANDEDNESS_RESOURCES))
 
 .PHONY: all clean purge-legacy-manual-png purge-obsolete-splash
 
 all: purge-legacy-manual-png purge-obsolete-splash $(BUILD) $(GFXBUILD) $(DEPSDIR) \
      $(WELCOME_RESOURCES) $(ROMFS)/about_audio.pcm \
-     $(ROMFS)/diagram_es.t3x \
-     $(ROMFS)/diagram_en.t3x \
-     $(ROMFS)/manual_controls_es.t3x \
-     $(ROMFS)/manual_controls_en.t3x \
-     $(ROMFS)/flag_es.t3x \
-     $(ROMFS)/flag_en.t3x \
-     $(ROMFS)/zurdo_es.t3x $(ROMFS)/zurdo_en.t3x \
-     $(ROMFS)/diestro_es.t3x $(ROMFS)/diestro_en.t3x \
+     $(MANUAL_RESOURCES) $(HANDEDNESS_RESOURCES) \
+     $(ROMFS)/flag_es.t3x $(ROMFS)/flag_en.t3x \
      $(ROMFS_T3XFILES) $(T3XHFILES)
 	@$(MAKE) --no-print-directory -C $(BUILD) -f $(CURDIR)/Makefile APP_TITLE="$(APP_TITLE)" APP_DESCRIPTION="$(APP_DESCRIPTION)" APP_AUTHOR="$(APP_AUTHOR)"
 
 purge-legacy-manual-png:
-	@rm -f $(ROMFS)/diagram_es_resized.png $(ROMFS)/diagram_en_resized.png \
+	@rm -f $(ROMFS)/diagram_es.t3x $(ROMFS)/diagram_en.t3x \
+	       $(ROMFS)/diagram_es_resized.png $(ROMFS)/diagram_en_resized.png \
 	       $(ROMFS)/manual_controls_es_resized.png $(ROMFS)/manual_controls_en_resized.png
 
 purge-obsolete-splash:
@@ -222,53 +227,33 @@ $(WELCOME_RESOURCES): $(ROMFS)/%.t3x: $(BUILD)/%_resized.png
 	@echo "Convirtiendo bienvenida a pantalla completa (400x240)..."
 	@tex3ds -o $@ $<
 
-$(BUILD)/diagram_es_resized.png: assets/manual/diagram_es.png | $(BUILD)
+# Preserve the large manual texture for interactive panning. Dark originals
+# are 800x480 with vertical padding; the renderer accounts for that padding.
+$(addprefix $(BUILD)/,$(addsuffix _resized.png,$(MANUAL_DIAGRAMS))): $(BUILD)/%_resized.png: assets/manual/%.png | $(BUILD)
 	@if command -v magick >/dev/null 2>&1; then \
 		magick $< -filter Lanczos -resize '768x>' $@; \
 	else \
 		convert $< -filter Lanczos -resize '768x>' $@; \
 	fi
 
-$(ROMFS)/diagram_es.t3x: $(BUILD)/diagram_es_resized.png
-	@mkdir -p $(ROMFS)
-	@echo "Convirtiendo diagrama del manual en español (Lanczos, tamaño de visualización)..."
-	@tex3ds -o $@ $<
-
-$(BUILD)/diagram_en_resized.png: assets/manual/diagram_en.png | $(BUILD)
-	@if command -v magick >/dev/null 2>&1; then \
-		magick $< -filter Lanczos -resize '768x>' $@; \
-	else \
-		convert $< -filter Lanczos -resize '768x>' $@; \
-	fi
-
-$(ROMFS)/diagram_en.t3x: $(BUILD)/diagram_en_resized.png
-	@mkdir -p $(ROMFS)
-	@echo "Convirtiendo diagrama del manual en inglés (Lanczos, tamaño de visualización)..."
-	@tex3ds -o $@ $<
-
-
-$(BUILD)/manual_controls_es_resized.png: assets/manual/manual_controls_es.png | $(BUILD)
+$(addprefix $(BUILD)/,$(addsuffix _resized.png,$(MANUAL_CONTROLS_LIGHT))): $(BUILD)/%_resized.png: assets/manual/%.png | $(BUILD)
 	@if command -v magick >/dev/null 2>&1; then \
 		magick $< -filter Lanczos -resize '352x>' $@; \
 	else \
 		convert $< -filter Lanczos -resize '352x>' $@; \
 	fi
 
-$(ROMFS)/manual_controls_es.t3x: $(BUILD)/manual_controls_es_resized.png
-	@mkdir -p $(ROMFS)
-	@echo "Convirtiendo indicación de controles del manual en español (Lanczos, tamaño de visualización)..."
-	@tex3ds -o $@ $<
-
-$(BUILD)/manual_controls_en_resized.png: assets/manual/manual_controls_en.png | $(BUILD)
+# The Circle Pad instruction card is monochrome. Derive the dark variant
+# from its original artwork rather than duplicating the source PNG.
+$(addprefix $(BUILD)/,$(addsuffix _resized.png,$(MANUAL_CONTROLS_DARK))): $(BUILD)/%_dark_resized.png: $(BUILD)/%_resized.png
 	@if command -v magick >/dev/null 2>&1; then \
-		magick $< -filter Lanczos -resize '352x>' $@; \
+		magick $< -background white -alpha remove -alpha off -colorspace gray -negate +level 7%,96% $@; \
 	else \
-		convert $< -filter Lanczos -resize '352x>' $@; \
+		convert $< -background white -alpha remove -alpha off -colorspace gray -negate +level 7%,96% $@; \
 	fi
 
-$(ROMFS)/manual_controls_en.t3x: $(BUILD)/manual_controls_en_resized.png
+$(MANUAL_RESOURCES): $(ROMFS)/%.t3x: $(BUILD)/%_resized.png
 	@mkdir -p $(ROMFS)
-	@echo "Convirtiendo indicación de controles del manual en inglés (Lanczos, tamaño de visualización)..."
 	@tex3ds -o $@ $<
 
 $(ROMFS)/flag_es.t3x: assets/flags/flag_es.png
@@ -287,15 +272,21 @@ $(ROMFS)/flag_en.t3x: assets/flags/flag_en.png
 # El PNG intermedio permanece en build, no aumenta el ROMFS.
 # --------------------------------------------------
 
-HANDEDNESS_IMAGES := zurdo_es zurdo_en diestro_es diestro_en
-$(addprefix $(BUILD)/,$(addsuffix .png,$(HANDEDNESS_IMAGES))): $(BUILD)/%.png: assets/handedness/%.jpg | $(BUILD)
+$(addprefix $(BUILD)/,$(addsuffix .png,$(HANDEDNESS_LIGHT))): $(BUILD)/%.png: assets/handedness/%.jpg | $(BUILD)
 	@if command -v magick >/dev/null 2>&1; then \
 		magick $< -resize 400x240 -strip $@; \
 	else \
 		convert $< -resize 400x240 -strip $@; \
 	fi
 
-$(addprefix $(ROMFS)/,$(addsuffix .t3x,$(HANDEDNESS_IMAGES))): $(ROMFS)/%.t3x: $(BUILD)/%.png
+$(addprefix $(BUILD)/,$(addsuffix .png,$(HANDEDNESS_DARK))): $(BUILD)/%.png: assets/handedness/%.png | $(BUILD)
+	@if command -v magick >/dev/null 2>&1; then \
+		magick $< -filter Lanczos -resize 400x240 -alpha off -strip $@; \
+	else \
+		convert $< -filter Lanczos -resize 400x240 -alpha off -strip $@; \
+	fi
+
+$(HANDEDNESS_RESOURCES): $(ROMFS)/%.t3x: $(BUILD)/%.png
 	@mkdir -p $(ROMFS)
 	@tex3ds -o $@ $<
 
@@ -308,12 +299,11 @@ clean:
 	@rm -fr $(BUILD) $(TARGET).3dsx \
 	        $(TARGET).smdh $(TARGET).elf \
 	        $(ROMFS)/splash.t3x $(WELCOME_RESOURCES) $(ROMFS)/about_audio.pcm \
-	        $(ROMFS)/diagram_es.t3x $(ROMFS)/diagram_es_resized.png \
-	        $(ROMFS)/diagram_en.t3x $(ROMFS)/diagram_en_resized.png \
-	        $(ROMFS)/manual_controls_es.t3x $(ROMFS)/manual_controls_en.t3x \
+	        $(ROMFS)/diagram_es.t3x $(ROMFS)/diagram_en.t3x \
+	        $(ROMFS)/diagram_es_resized.png $(ROMFS)/diagram_en_resized.png \
 	        $(ROMFS)/manual_controls_es_resized.png $(ROMFS)/manual_controls_en_resized.png \
 	        $(ROMFS)/flag_es.t3x $(ROMFS)/flag_en.t3x \
-	        $(addprefix $(ROMFS)/,$(addsuffix .t3x,$(HANDEDNESS_IMAGES)))
+	        $(MANUAL_RESOURCES) $(HANDEDNESS_RESOURCES)
 
 # --------------------------------------------------
 # Conversion de graficos adicionales
@@ -331,7 +321,7 @@ $(GFXBUILD)/%.t3x $(BUILD)/%.h: %.t3s
 
 else
 
-$(OUTPUT).3dsx: $(OUTPUT).elf $(_3DSXDEPS)
+$(OUTPUT).3dsx: $(OUTPUT).elf $(_3DSXDEPS) $(LAURA_VISUAL_RESOURCES)
 
 $(OFILES_SOURCES): $(HFILES)
 

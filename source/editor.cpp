@@ -173,6 +173,42 @@ namespace
         return image.subtex && image.subtex->width>0 && image.subtex->height>0;
     }
 
+    // Keep only the selected theme in linear memory. Theme changes happen
+    // between frames; synchronize before releasing textures used by the GPU.
+    void releaseReferenceSheets()
+    {
+        C2D_SpriteSheet* const sheets[]={
+            &manualDiagramES,&manualDiagramEN,&manualControlsES,&manualControlsEN,
+            &handednessES[0],&handednessES[1],&handednessEN[0],&handednessEN[1]
+        };
+        for(auto* sheet:sheets)
+        {
+            if(*sheet) C2D_SpriteSheetFree(*sheet);
+            *sheet=nullptr;
+        }
+    }
+
+    void loadReferenceSheets(bool dark)
+    {
+        releaseReferenceSheets();
+        manualDiagramES=C2D_SpriteSheetLoad(dark?"romfs:/diagrama_es_dark.t3x":"romfs:/diagrama_es.t3x");
+        manualDiagramEN=C2D_SpriteSheetLoad(dark?"romfs:/diagrama_en_dark.t3x":"romfs:/diagrama_en.t3x");
+        manualControlsES=C2D_SpriteSheetLoad(dark?"romfs:/manual_controls_es_dark.t3x":"romfs:/manual_controls_es.t3x");
+        manualControlsEN=C2D_SpriteSheetLoad(dark?"romfs:/manual_controls_en_dark.t3x":"romfs:/manual_controls_en.t3x");
+        handednessES[0]=C2D_SpriteSheetLoad(dark?"romfs:/diestro_es_dark.t3x":"romfs:/diestro_es.t3x");
+        handednessES[1]=C2D_SpriteSheetLoad(dark?"romfs:/zurdo_es_dark.t3x":"romfs:/zurdo_es.t3x");
+        handednessEN[0]=C2D_SpriteSheetLoad(dark?"romfs:/diestro_en_dark.t3x":"romfs:/diestro_en.t3x");
+        handednessEN[1]=C2D_SpriteSheetLoad(dark?"romfs:/zurdo_en_dark.t3x":"romfs:/zurdo_en.t3x");
+        for(C2D_SpriteSheet sheet:{manualDiagramES,manualDiagramEN,manualControlsES,manualControlsEN})
+        {
+            C2D_Image image{};
+            if(getValidFirstSpriteImage(sheet,image))
+                C3D_TexSetFilter(image.tex,GPU_LINEAR,GPU_LINEAR);
+        }
+    }
+    constexpr u32 DARK_REFERENCE_BACKGROUND=C2D_Color32(18,18,18,255);
+
+
     std::string document;
     bool plainTextMode=false;
     float plainViewSize=12.0f;
@@ -6477,8 +6513,8 @@ namespace
             C2D_DrawImageAt(image,x,0,1.0f,nullptr,400.0f/image.subtex->width,240.0f/image.subtex->height);
         else
         {
-            C2D_DrawRectSolid(x,0,0.9999f,400,240,COLOR_BLANCO);
-            drawCenteredText(mainMenuEnglish?"Diagram unavailable":"Diagrama no disponible",x+200,110,0.48f,COLOR_CARBON,1.0f);
+            C2D_DrawRectSolid(x,0,0.9999f,400,240,themed(COLOR_BLANCO,DARK_REFERENCE_BACKGROUND));
+            drawCenteredText(mainMenuEnglish?"Diagram unavailable":"Diagrama no disponible",x+200,110,0.48f,theme().ink,1.0f);
         }
     }
 
@@ -6534,6 +6570,8 @@ namespace
         else if(selection==1)
         {
             darkMode=!darkMode;
+            C3D_FrameSync();
+            loadReferenceSheets(darkMode);
             writeAtomicTextFile(THEME_PATH,darkMode?"DARK":"LIGHT");
 
         }
@@ -6878,7 +6916,12 @@ namespace
         for(int i=0;i<focus.count;++i)
         {
             const auto& a=focus.rects[i];
-            const float rx=x+a.x*w,ry=y+a.y*h,rw=a.w*w,rh=a.h*h;
+            // Dark 800x480 artwork contains the original 800x436 content,
+            // centered with 22 px of vertical padding on either side.
+            const float contentY=darkVisual()?22.0f/480.0f:0.0f;
+            const float contentH=darkVisual()?436.0f/480.0f:1.0f;
+            const float rx=x+a.x*w,ry=y+(contentY+a.y*contentH)*h,
+                        rw=a.w*w,rh=a.h*contentH*h;
             const float radius=std::min(7.0f,std::min(rw,rh)*0.5f);
             // Non-overlapping horizontal strips: no alpha accumulation at corners.
             const int rows=std::max(1,static_cast<int>(std::ceil(rh)));
@@ -6893,7 +6936,7 @@ namespace
     }
     void drawManualTop(u64 now)
     {
-        C2D_DrawRectSolid(0,0,0.10f,400,240,COLOR_CREMA);
+        C2D_DrawRectSolid(0,0,0.10f,400,240,themed(COLOR_CREMA,DARK_REFERENCE_BACKGROUND));
         C2D_Image image{};
         if(getManualDiagram(image))
         {
@@ -6914,7 +6957,7 @@ namespace
             }
         }
         else
-            drawCenteredText(uiText("No se pudo cargar el diagrama del manual."),200,110,0.36f,COLOR_CARBON,0.90f);
+            drawCenteredText(uiText("No se pudo cargar el diagrama del manual."),200,110,0.36f,theme().ink,0.90f);
         if(manualNavigationHintVisible && manualSection<=0)
         {
             // La tarjeta inicial ocupa la pantalla superior: la imagen ya contiene
@@ -6936,7 +6979,7 @@ namespace
                 const float h=static_cast<float>(controlsImage.subtex->height);
                 const float x=std::round((400.0f-w)*0.5f),y=std::round((240.0f-h)*0.5f);
                 const float bx=10.0f,by=10.0f,bw=380.0f,bh=220.0f;
-                C2D_DrawRectSolid(bx,by,0.94f,bw,bh,COLOR_BLANCO);
+                C2D_DrawRectSolid(bx,by,0.94f,bw,bh,themed(COLOR_BLANCO,DARK_REFERENCE_BACKGROUND));
                 C2D_DrawRectSolid(bx,by,0.95f,bw,3.0f,C2D_Color32(83,107,54,edge));
                 C2D_DrawRectSolid(bx,by+bh-3.0f,0.95f,bw,3.0f,C2D_Color32(83,107,54,edge));
                 C2D_DrawRectSolid(bx,by,0.95f,3.0f,bh,C2D_Color32(83,107,54,edge));
@@ -7072,7 +7115,7 @@ namespace
     }
     void drawManualPage(u64 now)
     {
-        C2D_TargetClear(topScreen,COLOR_CREMA);
+        C2D_TargetClear(topScreen,themed(COLOR_CREMA,DARK_REFERENCE_BACKGROUND));
         C2D_SceneBegin(topScreen);
         drawManualTop(now);
         drawClipboardFeedback(now);
@@ -8684,11 +8727,8 @@ namespace
         if(textBuffer) C2D_TextBufDelete(textBuffer);
         textBuffer=fontMeasureBuffer=nullptr;
 
-        C2D_SpriteSheet* const sheets[]={
-            &manualDiagramES,&manualDiagramEN,
-            &manualControlsES,&manualControlsEN,&languageFlagES,&languageFlagEN,
-            &handednessES[0],&handednessES[1],&handednessEN[0],&handednessEN[1]
-        };
+        releaseReferenceSheets();
+        C2D_SpriteSheet* const sheets[]={&languageFlagES,&languageFlagEN};
         for(auto* sheet:sheets)
         {
             if(*sheet) C2D_SpriteSheetFree(*sheet);
@@ -8715,22 +8755,8 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
     // Mantiene una copia legible de la licencia en la carpeta de documentos.
     // Si ya existe, se conserva para no sobrescribir archivos del usuario.
     ensureLicenseFile();
-    manualDiagramES=C2D_SpriteSheetLoad("romfs:/diagram_es.t3x");
-    manualDiagramEN=C2D_SpriteSheetLoad("romfs:/diagram_en.t3x");
-    manualControlsES=C2D_SpriteSheetLoad("romfs:/manual_controls_es.t3x");
-    manualControlsEN=C2D_SpriteSheetLoad("romfs:/manual_controls_en.t3x");
-    for(C2D_SpriteSheet sheet:{manualDiagramES,manualDiagramEN,manualControlsES,manualControlsEN})
-    {
-        C2D_Image image{};
-        if(getValidFirstSpriteImage(sheet,image))
-            C3D_TexSetFilter(image.tex,GPU_LINEAR,GPU_LINEAR);
-    }
     languageFlagES=C2D_SpriteSheetLoad("romfs:/flag_es.t3x");
     languageFlagEN=C2D_SpriteSheetLoad("romfs:/flag_en.t3x");
-    handednessES[0]=C2D_SpriteSheetLoad("romfs:/diestro_es.t3x");
-    handednessES[1]=C2D_SpriteSheetLoad("romfs:/zurdo_es.t3x");
-    handednessEN[0]=C2D_SpriteSheetLoad("romfs:/diestro_en.t3x");
-    handednessEN[1]=C2D_SpriteSheetLoad("romfs:/zurdo_en.t3x");
 
     textBuffer=C2D_TextBufNew(32768);
     fontMeasureBuffer=C2D_TextBufNew(64);
@@ -8842,6 +8868,7 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
         std::fclose(savedTheme);
         darkMode=std::string(value,n)=="DARK";
     }
+    loadReferenceSheets(darkMode);
 
     confirmationAction=0;
     confirmationSelection=1;

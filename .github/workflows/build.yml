@@ -321,8 +321,14 @@ jobs:
           test -f assets/bienvenida.png
           test -f assets/bienvenida_oscura.png
           test ! -e assets/splash.png
-          test -f assets/manual/diagram_es.png
-          test -f assets/manual/diagram_en.png
+          test -f assets/manual/diagrama_es.png
+          test -f assets/manual/diagrama_en.png
+          test -f assets/manual/diagrama_es_dark.png
+          test -f assets/manual/diagrama_en_dark.png
+          for name in diestro_es diestro_en zurdo_es zurdo_en; do
+            test -f "assets/handedness/$name.jpg"
+            test -f "assets/handedness/${name}_dark.png"
+          done
           test -f assets/manual/manual_controls_es.png
           test -f assets/manual/manual_controls_en.png
           test -f assets/flags/flag_es.png
@@ -333,6 +339,10 @@ jobs:
           expected_dimensions = {"assets/icon.png": (48, 48),
                                  "assets/flags/flag_es.png": (96, 64),
                                  "assets/flags/flag_en.png": (96, 64)}
+          for name in ("diagrama_es", "diagrama_en"):
+              expected_dimensions[f"assets/manual/{name}_dark.png"] = (800, 480)
+          for name in ("diestro_es", "diestro_en", "zurdo_es", "zurdo_en"):
+              expected_dimensions[f"assets/handedness/{name}_dark.png"] = (800, 480)
           for filename, expected in expected_dimensions.items():
               data = Path(filename).read_bytes()
               if data[:8] != bytes((137, 80, 78, 71, 13, 10, 26, 10)) or data[12:16] != b"IHDR":
@@ -373,15 +383,25 @@ jobs:
           if len(fonts) != 13:
               raise SystemExit(f"Se esperaban 13 fuentes, hay {len(fonts)}")
           assets = [Path("romfs") / name for name in (
-              "diagram_es.t3x", "diagram_en.t3x",
+              "diagrama_es.t3x", "diagrama_en.t3x",
+              "diagrama_es_dark.t3x", "diagrama_en_dark.t3x",
               "manual_controls_es.t3x", "manual_controls_en.t3x",
+              "manual_controls_es_dark.t3x", "manual_controls_en_dark.t3x",
               "bienvenida.t3x", "bienvenida_oscura.t3x", "flag_es.t3x", "flag_en.t3x",
-              "zurdo_es.t3x", "zurdo_en.t3x", "diestro_es.t3x", "diestro_en.t3x", "about_audio.pcm")]
+              "zurdo_es.t3x", "zurdo_en.t3x", "diestro_es.t3x", "diestro_en.t3x",
+              "zurdo_es_dark.t3x", "zurdo_en_dark.t3x", "diestro_es_dark.t3x", "diestro_en_dark.t3x",
+              "about_audio.pcm")]
           for name in ("bienvenida", "bienvenida_oscura"):
               resized = Path(f"build/{name}_resized.png").read_bytes()
               assert resized[:8] == bytes((137, 80, 78, 71, 13, 10, 26, 10)), f"PNG inválido: {name}"
               assert struct.unpack(">II", resized[16:24]) == (400, 240), f"Resolución incorrecta: {name}"
-          assert not Path("romfs/splash.t3x").exists(), "Splash obsoleto"
+          for name in ("diestro_es", "diestro_en", "zurdo_es", "zurdo_en"):
+              for suffix in ("", "_dark"):
+                  resized = Path(f"build/{name}{suffix}.png").read_bytes()
+                  assert resized[:8] == bytes((137, 80, 78, 71, 13, 10, 26, 10))
+                  assert struct.unpack(">II", resized[16:24]) == (400, 240), f"Resolución incorrecta: {name}{suffix}"
+          for old in ("splash", "diagram_es", "diagram_en"):
+              assert not Path(f"romfs/{old}.t3x").exists(), f"Recurso obsoleto: {old}"
           assert Path("romfs/about_audio.pcm").stat().st_size == 130095 * 4, "Audio incompleto"
           for path in fonts + assets:
               payload = path.read_bytes()
@@ -476,7 +496,7 @@ jobs:
           assert entries[b".code"], "Ejecutable ausente"
           romfs = ncch[romfs_start * 512:(romfs_start + romfs_size) * 512]
           resources = sorted(Path("romfs/fonts").glob("*.bcfnt")) + sorted(Path("romfs").glob("*.t3x")) + [Path("romfs/about_audio.pcm")]
-          expected_resources = 26  # 13 fonts + 12 textures + original audio
+          expected_resources = 34  # 13 fonts + 20 textures + original audio
           assert len(resources) == expected_resources, f"Recursos incompletos: se esperaban {expected_resources}, hay {len(resources)}"
           for name in ("bienvenida", "bienvenida_oscura"):
               assert Path(f"romfs/{name}.t3x") in resources, f"Bienvenida ausente: {name}"
@@ -538,8 +558,11 @@ jobs:
           {
             echo ""
             echo "HUELLAS DE LOS DIAGRAMAS DEL MANUAL"
-            sha256sum assets/manual/diagram_es.png assets/manual/diagram_en.png
-            sha256sum romfs/diagram_es.t3x romfs/diagram_en.t3x
+            sha256sum assets/manual/diagrama_es.png assets/manual/diagrama_en.png \
+              assets/manual/diagrama_es_dark.png assets/manual/diagrama_en_dark.png \
+              assets/handedness/*.jpg assets/handedness/*_dark.png
+            sha256sum romfs/diagrama_*.t3x romfs/manual_controls_*.t3x \
+              romfs/diestro_*.t3x romfs/zurdo_*.t3x
             echo "Distribucion: Beta 1 (cerrada / closed)"
           } >> beta-package/LAURA_BUILD_INFO.txt
           (
