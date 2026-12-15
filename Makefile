@@ -161,14 +161,14 @@ endif
 # Objetivos principales
 # --------------------------------------------------
 
-# The full-screen welcome artwork is optional until its source is uploaded.
-WELCOME_ART := $(wildcard assets/bienvenida.png)
-WELCOME_RESOURCE := $(if $(WELCOME_ART),$(ROMFS)/bienvenida.t3x)
+# Both theme variants are required for a complete release.
+WELCOME_IMAGES := bienvenida bienvenida_oscura
+WELCOME_RESOURCES := $(addprefix $(ROMFS)/,$(addsuffix .t3x,$(WELCOME_IMAGES)))
 
-.PHONY: all clean purge-legacy-manual-png purge-unused-welcome
+.PHONY: all clean purge-legacy-manual-png purge-obsolete-splash
 
-all: purge-legacy-manual-png purge-unused-welcome $(BUILD) $(GFXBUILD) $(DEPSDIR) \
-     $(ROMFS)/splash.t3x $(WELCOME_RESOURCE) $(ROMFS)/about_audio.pcm \
+all: purge-legacy-manual-png purge-obsolete-splash $(BUILD) $(GFXBUILD) $(DEPSDIR) \
+     $(WELCOME_RESOURCES) $(ROMFS)/about_audio.pcm \
      $(ROMFS)/diagram_es.t3x \
      $(ROMFS)/diagram_en.t3x \
      $(ROMFS)/manual_controls_es.t3x \
@@ -184,8 +184,8 @@ purge-legacy-manual-png:
 	@rm -f $(ROMFS)/diagram_es_resized.png $(ROMFS)/diagram_en_resized.png \
 	       $(ROMFS)/manual_controls_es_resized.png $(ROMFS)/manual_controls_en_resized.png
 
-purge-unused-welcome:
-	@if [ ! -f assets/bienvenida.png ]; then rm -f $(ROMFS)/bienvenida.t3x; fi
+purge-obsolete-splash:
+	@rm -f $(ROMFS)/splash.t3x
 
 $(BUILD):
 	@mkdir -p $@
@@ -201,28 +201,23 @@ $(DEPSDIR):
 endif
 
 # --------------------------------------------------
-# Conversion del splash original
+# Audio original del banner e imágenes de bienvenida
 # --------------------------------------------------
 
 $(ROMFS)/about_audio.pcm: assets/banner.bin tools/extract_about_audio.py
 	@echo "Extrayendo sonido original del banner..."
 	@python3 tools/extract_about_audio.py $< $@
 
-$(ROMFS)/splash.t3x: assets/splash.png
-	@echo "Convirtiendo splash original a formato T3X..."
-	@mkdir -p $(ROMFS)
-	@tex3ds -o $@ $<
-
 # 800x480 artwork is downsampled to the top screen's 400x240 pixels.
 # Centered crop handles small aspect-ratio differences without stretching.
-$(BUILD)/bienvenida_resized.png: assets/bienvenida.png | $(BUILD)
+$(addprefix $(BUILD)/,$(addsuffix _resized.png,$(WELCOME_IMAGES))): $(BUILD)/%_resized.png: assets/%.png | $(BUILD)
 	@if command -v magick >/dev/null 2>&1; then \
 		magick $< -filter Lanczos -resize '400x240^' -gravity center -extent 400x240 -alpha off -strip $@; \
 	else \
 		convert $< -filter Lanczos -resize '400x240^' -gravity center -extent 400x240 -alpha off -strip $@; \
 	fi
 
-$(ROMFS)/bienvenida.t3x: $(BUILD)/bienvenida_resized.png
+$(WELCOME_RESOURCES): $(ROMFS)/%.t3x: $(BUILD)/%_resized.png
 	@mkdir -p $(ROMFS)
 	@echo "Convirtiendo bienvenida a pantalla completa (400x240)..."
 	@tex3ds -o $@ $<
@@ -312,7 +307,7 @@ clean:
 	@echo "Limpiando compilacion..."
 	@rm -fr $(BUILD) $(TARGET).3dsx \
 	        $(TARGET).smdh $(TARGET).elf \
-	        $(ROMFS)/splash.t3x $(ROMFS)/bienvenida.t3x $(ROMFS)/about_audio.pcm \
+	        $(ROMFS)/splash.t3x $(WELCOME_RESOURCES) $(ROMFS)/about_audio.pcm \
 	        $(ROMFS)/diagram_es.t3x $(ROMFS)/diagram_es_resized.png \
 	        $(ROMFS)/diagram_en.t3x $(ROMFS)/diagram_en_resized.png \
 	        $(ROMFS)/manual_controls_es.t3x $(ROMFS)/manual_controls_en.t3x \

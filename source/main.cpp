@@ -25,7 +25,6 @@ namespace
     C3D_RenderTarget* topScreen = nullptr;
     C3D_RenderTarget* bottomScreen = nullptr;
 
-    C2D_SpriteSheet splashSheet = nullptr;
     C2D_SpriteSheet welcomeSheet = nullptr;
     C2D_TextBuf textBuffer = nullptr;
     constexpr float WELCOME_TITLE_SCALE = 1.02f;
@@ -91,46 +90,6 @@ namespace
         );
     }
 
-    void drawLogo()
-    {
-        if (splashSheet == nullptr || C2D_SpriteSheetCount(splashSheet)==0)
-            return;
-
-        const C2D_Image logo =
-            C2D_SpriteSheetGetImage(splashSheet, 0);
-        if (!logo.subtex)
-            return;
-
-        const float originalWidth =
-            static_cast<float>(logo.subtex->width);
-
-        const float originalHeight =
-            static_cast<float>(logo.subtex->height);
-
-        if (originalWidth <= 0.0f || originalHeight <= 0.0f)
-            return;
-
-        constexpr float MAX_LOGO_WIDTH = 260.0f;
-        constexpr float MAX_LOGO_HEIGHT = 78.0f;
-
-        float scale = MAX_LOGO_WIDTH / originalWidth;
-
-        if (originalHeight * scale > MAX_LOGO_HEIGHT)
-            scale = MAX_LOGO_HEIGHT / originalHeight;
-
-        const float width = originalWidth * scale;
-
-        C2D_DrawImageAt(
-            logo,
-            (TOP_WIDTH - width) / 2.0f,
-            28.0f,
-            0.0f,
-            nullptr,
-            scale,
-            scale
-        );
-    }
-
     bool validWelcomeSheet(C2D_SpriteSheet sheet)
     {
         if (!sheet || C2D_SpriteSheetCount(sheet)==0)
@@ -179,12 +138,12 @@ namespace
         }
         else
         {
-            drawLogo();
+            // Emergency text-only welcome; no dependency on a third texture.
             drawCenteredText(
-                &titleText, TOP_WIDTH, 120.0f, WELCOME_TITLE_SCALE, Editor_ThemeInk()
+                &titleText, TOP_WIDTH, 91.0f, WELCOME_TITLE_SCALE, Editor_ThemeInk()
             );
             drawCenteredText(
-                &subtitleText, TOP_WIDTH, 171.0f, welcomeSubtitleScale, Editor_ThemeInk()
+                &subtitleText, TOP_WIDTH, 141.0f, welcomeSubtitleScale, Editor_ThemeInk()
             );
         }
 
@@ -285,7 +244,7 @@ namespace
         }
     }
 
-    // Startup errors must also be readable when the editor or splash cannot load.
+    // Startup errors must also be readable when the editor cannot initialize.
     // Use the same 276x204 notice proportions without relying on editor resources.
     void drawStartupNoticeFace(float x,float y,float w,float h,float radius,u32 color,float depth)
     {
@@ -385,27 +344,22 @@ int main(int argc, char* argv[])
 
     prepareText(&titleText, "Laura v1.0");
 
-    welcomeSheet = C2D_SpriteSheetLoad("romfs:/bienvenida.t3x");
-    if (!validWelcomeSheet(welcomeSheet))
-    {
-        if (welcomeSheet)
-            C2D_SpriteSheetFree(welcomeSheet);
-        welcomeSheet=nullptr;
-        // Preserve the previous welcome while the new artwork is not supplied.
-        splashSheet=C2D_SpriteSheetLoad("romfs:/splash.t3x");
-    }
-
-    if (!welcomeSheet && !splashSheet)
-    {
-        showError("ERROR: NO SE CARGO SPLASH.T3X");
-    }
-    else if (!Editor_Init(topScreen, bottomScreen))
+    if (!Editor_Init(topScreen, bottomScreen))
     {
         showError("ERROR: EDITOR_INIT FALLO");
     }
     else
     {
-        // Editor_Init already resolves first-install defaults and the persisted language.
+        // Resolve the persisted theme before loading exactly one welcome texture.
+        // Missing or malformed artwork falls back to themed, localized text.
+        welcomeSheet=C2D_SpriteSheetLoad(Editor_IsDarkMode()?
+            "romfs:/bienvenida_oscura.t3x":"romfs:/bienvenida.t3x");
+        if (!validWelcomeSheet(welcomeSheet))
+        {
+            if (welcomeSheet) C2D_SpriteSheetFree(welcomeSheet);
+            welcomeSheet=nullptr;
+        }
+
         const bool english=Editor_IsEnglish();
         prepareText(&subtitleText,english?
             "Word processor for Nintendo 3DS":
@@ -415,14 +369,16 @@ int main(int argc, char* argv[])
         C2D_TextGetDimensions(&subtitleText,welcomeSubtitleScale,welcomeSubtitleScale,&subtitleWidth,nullptr);
         if(subtitleWidth>376.0f) welcomeSubtitleScale*=376.0f/subtitleWidth;
         runWelcome();
+        // The welcome is not revisited during this session. Release its GPU texture.
+        if (welcomeSheet)
+        {
+            C3D_FrameSync();
+            C2D_SpriteSheetFree(welcomeSheet);
+            welcomeSheet=nullptr;
+        }
         Editor_Run();
         Editor_Fini();
     }
-
-    if (splashSheet != nullptr)
-        C2D_SpriteSheetFree(splashSheet);
-    if (welcomeSheet != nullptr)
-        C2D_SpriteSheetFree(welcomeSheet);
 
     C2D_TextBufDelete(textBuffer);
 

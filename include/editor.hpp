@@ -11,6 +11,7 @@ bool Editor_Init(
 );
 
 bool Editor_IsEnglish();
+bool Editor_IsDarkMode();
 u32 Editor_ThemeCanvas();
 u32 Editor_ThemeInk();
 u32 Editor_ThemeHint();

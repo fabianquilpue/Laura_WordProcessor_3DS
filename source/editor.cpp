@@ -8898,6 +8898,7 @@ bool Editor_IsEnglish()
 {
     return mainMenuEnglish;
 }
+bool Editor_IsDarkMode() { return darkMode; }
 u32 Editor_ThemeCanvas() { return theme().canvas; }
 u32 Editor_ThemeInk() { return theme().ink; }
 u32 Editor_ThemeHint() { return theme().hint; }

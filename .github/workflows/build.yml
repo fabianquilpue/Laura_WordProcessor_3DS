@@ -318,7 +318,9 @@ jobs:
           test -f source/editor.cpp
           test -f include/editor.hpp
           test -f assets/icon.png
-          test -f assets/splash.png
+          test -f assets/bienvenida.png
+          test -f assets/bienvenida_oscura.png
+          test ! -e assets/splash.png
           test -f assets/manual/diagram_es.png
           test -f assets/manual/diagram_en.png
           test -f assets/manual/manual_controls_es.png
@@ -328,14 +330,17 @@ jobs:
           python3 - <<'PY'
           import struct
           from pathlib import Path
-          for filename in ("assets/flags/flag_es.png", "assets/flags/flag_en.png"):
+          expected_dimensions = {"assets/icon.png": (48, 48),
+                                 "assets/flags/flag_es.png": (96, 64),
+                                 "assets/flags/flag_en.png": (96, 64)}
+          for filename, expected in expected_dimensions.items():
               data = Path(filename).read_bytes()
               if data[:8] != bytes((137, 80, 78, 71, 13, 10, 26, 10)) or data[12:16] != b"IHDR":
                   raise SystemExit(f"PNG inválido: {filename}")
               width, height = struct.unpack(">II", data[16:24])
               print(f"{filename}: {width} x {height}")
-              if (width, height) != (96, 64):
-                  raise SystemExit(f"Resolución esperada 96x64: {filename}")
+              if (width, height) != expected:
+                  raise SystemExit(f"Resolución esperada {expected}: {filename}")
           PY
           test -d romfs
 
@@ -370,16 +375,13 @@ jobs:
           assets = [Path("romfs") / name for name in (
               "diagram_es.t3x", "diagram_en.t3x",
               "manual_controls_es.t3x", "manual_controls_en.t3x",
-              "splash.t3x", "flag_es.t3x", "flag_en.t3x",
+              "bienvenida.t3x", "bienvenida_oscura.t3x", "flag_es.t3x", "flag_en.t3x",
               "zurdo_es.t3x", "zurdo_en.t3x", "diestro_es.t3x", "diestro_en.t3x", "about_audio.pcm")]
-          if Path("assets/bienvenida.png").is_file():
-              assets.append(Path("romfs/bienvenida.t3x"))
-              resized = Path("build/bienvenida_resized.png").read_bytes()
-              assert resized[:8] == bytes((137, 80, 78, 71, 13, 10, 26, 10)), "Bienvenida PNG invalida"
-              assert struct.unpack(">II", resized[16:24]) == (400, 240), "Bienvenida no ocupa 400x240"
-          else:
-              assert not Path("romfs/bienvenida.t3x").exists(), "Bienvenida obsoleta"
-              print("Sin assets/bienvenida.png: se conserva la bienvenida anterior.")
+          for name in ("bienvenida", "bienvenida_oscura"):
+              resized = Path(f"build/{name}_resized.png").read_bytes()
+              assert resized[:8] == bytes((137, 80, 78, 71, 13, 10, 26, 10)), f"PNG inválido: {name}"
+              assert struct.unpack(">II", resized[16:24]) == (400, 240), f"Resolución incorrecta: {name}"
+          assert not Path("romfs/splash.t3x").exists(), "Splash obsoleto"
           assert Path("romfs/about_audio.pcm").stat().st_size == 130095 * 4, "Audio incompleto"
           for path in fonts + assets:
               payload = path.read_bytes()
@@ -474,10 +476,11 @@ jobs:
           assert entries[b".code"], "Ejecutable ausente"
           romfs = ncch[romfs_start * 512:(romfs_start + romfs_size) * 512]
           resources = sorted(Path("romfs/fonts").glob("*.bcfnt")) + sorted(Path("romfs").glob("*.t3x")) + [Path("romfs/about_audio.pcm")]
-          expected_resources = 25 + int(Path("assets/bienvenida.png").is_file())
+          expected_resources = 26  # 13 fonts + 12 textures + original audio
           assert len(resources) == expected_resources, f"Recursos incompletos: se esperaban {expected_resources}, hay {len(resources)}"
-          if Path("assets/bienvenida.png").is_file():
-              assert Path("romfs/bienvenida.t3x") in resources, "Bienvenida ausente"
+          for name in ("bienvenida", "bienvenida_oscura"):
+              assert Path(f"romfs/{name}.t3x") in resources, f"Bienvenida ausente: {name}"
+          assert Path("romfs/splash.t3x") not in resources, "Splash obsoleto"
           for path in resources:
               data = path.read_bytes()
               assert data and data in romfs, f"Recurso ausente del CIA: {path}"
