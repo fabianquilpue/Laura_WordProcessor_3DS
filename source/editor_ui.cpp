@@ -15,22 +15,28 @@ u32 blendRgb(u32 a,u32 b,float t)
     return C2D_Color32(channel(0),channel(8),channel(16),255);
 }
 
+float menuFocusPulse()
+{
+    return 0.5f+0.5f*std::sin(static_cast<float>(osGetTime()%1200)*6.2831853f/1200.0f);
+}
+
 void drawCloseButton(float x,float y,float depth,float size,bool selected)
 {
     const float center=x+size*0.5f;
-    const float radius=size*0.5f;
-    if(selected)
-    {
-        // Preserve the red cross and make physical focus visible on the green banner.
-        const float pulse=0.5f+0.5f*std::sin(static_cast<float>(osGetTime()%1200)*6.2831853f/1200.0f);
-        const u32 ring=blendRgb(COLOR_BLANCO,C2D_Color32(172,205,127,255),pulse);
-        C2D_DrawCircleSolid(center,y+radius,depth-0.03f,radius+1.6f,ring);
-    }
-    C2D_DrawCircleSolid(center,y+radius,depth-0.02f,radius,C2D_Color32(112,35,35,255));
-    C2D_DrawCircleSolid(center,y+radius,depth-0.01f,radius-1.0f,C2D_Color32(205,76,72,255));
-    C2D_DrawCircleSolid(center,y+radius-0.5f,depth,radius-2.0f,C2D_Color32(225,91,84,255));
+    const float radius=size*0.5f,cy=y+radius;
+    const float pulse=selected?menuFocusPulse():0.0f;
+    const auto color=[&](u32 idle,u32 low,u32 high)
+    { return selected?blendRgb(low,high,pulse):idle; };
+    // All three concentric layers illuminate together, inside the original circle.
+    // Never draw a focus ring outside the button or offset its center.
+    C2D_DrawCircleSolid(center,cy,depth-0.02f,radius,
+        color(C2D_Color32(112,35,35,255),C2D_Color32(140,44,40,255),C2D_Color32(218,86,75,255)));
+    C2D_DrawCircleSolid(center,cy,depth-0.01f,radius-1.0f,
+        color(C2D_Color32(205,76,72,255),C2D_Color32(209,68,64,255),C2D_Color32(250,121,110,255)));
+    C2D_DrawCircleSolid(center,cy,depth,radius-2.0f,
+        color(C2D_Color32(225,91,84,255),C2D_Color32(224,79,73,255),C2D_Color32(255,162,152,255)));
     const float iconDepth=std::min(0.998f,depth+0.01f);
-    const float cy=y+radius-0.5f,d=size*0.19f;
+    const float d=size*0.19f;
     C2D_DrawLine(center-d,cy-d,COLOR_BLANCO,center+d,cy+d,COLOR_BLANCO,size*0.12f,iconDepth);
     C2D_DrawLine(center+d,cy-d,COLOR_BLANCO,center-d,cy+d,COLOR_BLANCO,size*0.12f,iconDepth);
 }

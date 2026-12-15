@@ -2934,11 +2934,20 @@ namespace
         C2D_DrawRectSolid(x+width-2.0f,y+2.0f,depth,1.0f,height-4.0f,lower);
     }
 
-    u32 actionFocusFace()
+    // One 1200 ms brightness cycle across all physically focused menu controls.
+    // Keep a visible accent even at the trough, and increase luminance at the peak.
+    u32 actionFocusFace(bool red=false)
     {
-        const float pulse=0.5f+0.5f*std::sin(static_cast<float>(osGetTime()%1200)*6.2831853f/1200.0f);
-        if(darkVisual()) return blendRgb(C2D_Color32(49,65,32,255),C2D_Color32(73,91,46,255),pulse);
-        return blendRgb(C2D_Color32(182,202,147,255),C2D_Color32(218,231,194,255),pulse);
+        const float pulse=menuFocusPulse();
+        if(red)
+            return darkVisual()?blendRgb(C2D_Color32(83,36,35,255),C2D_Color32(152,76,69,255),pulse):
+                blendRgb(C2D_Color32(222,153,148,255),C2D_Color32(255,228,220,255),pulse);
+        return darkVisual()?blendRgb(C2D_Color32(42,62,28,255),C2D_Color32(87,111,53,255),pulse):
+            blendRgb(C2D_Color32(173,196,132,255),C2D_Color32(239,250,211,255),pulse);
+    }
+    u32 actionFocusShade(u32 face,bool red=false)
+    {
+        return blendRgb(face,red?C2D_Color32(156,56,51,255):COLOR_LAURA,darkVisual()?0.18f:0.30f);
     }
 
     // First-run language button: its flag and label are drawn separately.
@@ -3057,7 +3066,7 @@ namespace
     void drawFocusableTextField(float x,float y,float w,float h,bool focused)
     {
         const u32 edge=focused?theme().focusBorder:theme().infoBorder;
-        const u32 fill=focused?blendRgb(theme().field,actionFocusFace(),0.45f):theme().field;
+        const u32 fill=focused?blendRgb(theme().field,actionFocusFace(),0.76f):theme().field;
         const float inset=focused?2.0f:1.0f;
         drawStartRoundedFace(x,y,w,h,5,edge,edge,0.70f);
         drawStartRoundedFace(x+inset,y+inset,w-2*inset,h-2*inset,5-inset,fill,fill,0.74f);
@@ -3172,11 +3181,16 @@ namespace
     void drawSelectorWindowTile(float x,float y,float w,float h,bool active,bool focused,bool monochrome=false)
     {
         const u32 edge=selectorWindowEdge();
-        const float pulse=0.5f+0.5f*std::sin(static_cast<float>(osGetTime()%1200)*6.2831853f/1200.0f);
-        const u8 gray=static_cast<u8>(185+25*pulse);
-        const u32 face=monochrome?(active?themed(C2D_Color32(110,110,110,255),C2D_Color32(100,100,100,255)):
-            focused?themed(C2D_Color32(gray,gray,gray,255),theme().keyLight):theme().key):
-            active?(focused?blendRgb(COLOR_LAURA,C2D_Color32(119,145,81,255),pulse*0.45f):COLOR_LAURA):focused?actionFocusFace():theme().key;
+        const float pulse=menuFocusPulse();
+        const u32 neutralActive=themed(C2D_Color32(110,110,110,255),C2D_Color32(100,100,100,255));
+        const u32 neutralFocus=darkVisual()?
+            blendRgb(C2D_Color32(63,63,60,255),C2D_Color32(106,106,101,255),pulse):
+            blendRgb(C2D_Color32(165,165,165,255),C2D_Color32(245,245,245,255),pulse);
+        const u32 activeFocus=monochrome?
+            blendRgb(C2D_Color32(65,65,65,255),C2D_Color32(115,115,115,255),pulse):
+            blendRgb(C2D_Color32(48,69,30,255),C2D_Color32(96,123,56,255),pulse);
+        const u32 face=active?(focused?activeFocus:monochrome?neutralActive:COLOR_LAURA):
+            focused?(monochrome?neutralFocus:actionFocusFace()):theme().key;
         drawStartRoundedFace(x,y,w,h,5,focused?theme().focusBorder:edge,edge,0.976f);
         drawStartRoundedFace(x+1,y+1,w-2,h-2,4,face,active?face:blendRgb(face,selectorWindowBottom(),0.25f),0.978f);
     }
@@ -3284,9 +3298,12 @@ namespace
     void moveFormatFocus(u32 direction) { ::moveFormatFocus(formatFocus,plainTextMode,direction); }
     void drawFormatFocus()
     {
-        const float pulse=0.5f+0.5f*std::sin(static_cast<float>(osGetTime()%1200)*6.2831853f/1200.0f);
-        const u8 gray=static_cast<u8>(70+50*pulse);
-        const u32 color=darkVisual()?theme().focusBorder:plainTextMode?C2D_Color32(gray,gray,gray,255):C2D_Color32(35+static_cast<u8>(30*pulse),110+static_cast<u8>(65*pulse),55+static_cast<u8>(25*pulse),255);
+        const float pulse=menuFocusPulse();
+        const u32 color=plainTextMode?
+            (darkVisual()?blendRgb(C2D_Color32(130,130,130,255),COLOR_BLANCO,pulse):
+                blendRgb(C2D_Color32(45,45,45,255),C2D_Color32(135,135,135,255),pulse)):
+            (darkVisual()?blendRgb(C2D_Color32(99,142,61,255),C2D_Color32(216,246,164,255),pulse):
+                blendRgb(C2D_Color32(45,82,24,255),C2D_Color32(121,183,67,255),pulse));
         for(const auto& c:formatControls()) if(c.action==formatFocus && formatActionAvailable(c.action) && c.action>=210 && c.action<242)
         {
             const float x=c.x-1,y=c.y-1,w=c.w+2,h=c.h+2;
@@ -5499,11 +5516,9 @@ namespace
             const float x=BROWSER_ACTION_X+(i%2)*BROWSER_ACTION_STEP_X,y=BROWSER_ACTION_Y+(i/2)*BROWSER_ACTION_STEP_Y;
             const bool enabled=valid && (i==0 || (!protectedFile && (!recoveryFile || i==3)));
             const bool focused=enabled && fileBrowserAction==i;
-            const float pulse=0.5f+0.5f*std::sin(static_cast<float>(osGetTime()%1200)*6.2831853f/1200.0f);
-            const u32 accent=i==3?C2D_Color32(190,82,82,255):COLOR_LAURA;
-            const float amount=focused?0.17f+0.31f*pulse:0.0f;
-            const u32 top=blendRgb(themed(C2D_Color32(245,243,247,255),C2D_Color32(79,79,76,255)),accent,amount);
-            const u32 bottom=blendRgb(themed(C2D_Color32(213,212,219,255),C2D_Color32(54,54,52,255)),accent,amount);
+            const bool red=i==3;
+            const u32 top=focused?actionFocusFace(red):themed(C2D_Color32(245,243,247,255),C2D_Color32(79,79,76,255));
+            const u32 bottom=focused?actionFocusShade(top,red):themed(C2D_Color32(213,212,219,255),C2D_Color32(54,54,52,255));
             const u32 edge=themed(C2D_Color32(150,149,153,255),C2D_Color32(87,88,84,255));
             drawInsetRoundedFace(x,y,BROWSER_ACTION_W,BROWSER_ACTION_H,6,1,edge,edge,top,bottom,0.70f,0.74f);
             drawInterfaceBold(labels[i],x+4,y+1,BROWSER_ACTION_W-8,BROWSER_ACTION_H-2,0.67f,
@@ -6042,7 +6057,6 @@ namespace
                 drawContinueQuestion();
         }
 
-        const float pulse=0.5f+0.5f*std::sin(static_cast<float>(osGetTime()%1200)*6.2831853f/1200.0f);
         const u32 neutralTop=themed(C2D_Color32(245,243,247,255),C2D_Color32(79,79,76,255));
         const u32 neutralBottom=themed(C2D_Color32(213,212,219,255),C2D_Color32(54,54,52,255));
         const bool threeChoices=kind==4 && documentModified;
@@ -6052,10 +6066,9 @@ namespace
         {
             const int choice=threeChoices?2-side:(side==0?1:0);
             const bool focused=selection==choice;
-            const u32 accent=choice==0?COLOR_LAURA:C2D_Color32(190,82,82,255);
-            const float amount=focused?(darkVisual()?0.27f+0.22f*pulse:0.17f+0.31f*pulse):0.0f;
-            const u32 a=blendRgb(neutralTop,accent,amount);
-            const u32 b=blendRgb(neutralBottom,accent,amount);
+            const bool red=choice!=0;
+            const u32 a=focused?actionFocusFace(red):neutralTop;
+            const u32 b=focused?actionFocusShade(a,red):neutralBottom;
             for(int row=0;row<39;++row)
             {
                 const float yy=NEW_NOTICE_BUTTON_Y+1+row;
@@ -6106,7 +6119,7 @@ namespace
     {
         const u32 edge=selected?theme().focusBorder:themed(C2D_Color32(128,127,113,255),C2D_Color32(91,91,83,255));
         const u32 top=selected?actionFocusFace():themed(C2D_Color32(253,252,247,255),C2D_Color32(82,82,76,255));
-        const u32 bottom=selected?blendRgb(top,themed(C2D_Color32(126,151,90,255),COLOR_LAURA),0.25f):
+        const u32 bottom=selected?actionFocusShade(top):
             themed(C2D_Color32(218,216,203,255),C2D_Color32(57,57,52,255));
         drawStartRoundedFace(r.x,r.y,r.width,r.height,6,edge,edge,0.70f);
         drawStartRoundedFace(r.x+1,r.y+1,r.width-2,r.height-2,5,
@@ -6402,11 +6415,11 @@ namespace
         const u32 top=themed(C2D_Color32(245,243,247,255),C2D_Color32(79,79,76,255));
         const u32 bottom=themed(C2D_Color32(213,212,219,255),C2D_Color32(54,54,52,255));
         drawStartRoundedFace(10,y,300,39,9,edge,edge,0.70f);
-        const float pulse=0.5f+0.5f*std::sin(static_cast<float>(osGetTime()%1200)*6.2831853f/1200.0f);
         for(int i=0;i<2;++i)
         {
-            const float amount=i==focus?0.26f+0.28f*pulse:i==selected?0.20f:0.0f;
-            const u32 a=blendRgb(top,COLOR_LAURA,amount),b=blendRgb(bottom,COLOR_LAURA,amount);
+            const float amount=i==selected?0.20f:0.0f;
+            const u32 a=i==focus?actionFocusFace():blendRgb(top,COLOR_LAURA,amount);
+            const u32 b=i==focus?actionFocusShade(a):blendRgb(bottom,COLOR_LAURA,amount);
             for(int row=0;row<37;++row)
             {
                 const float dy=std::max({0.0f,8.0f-row-0.5f,row+0.5f-29.0f});
@@ -6967,10 +6980,10 @@ namespace
     {
         constexpr float w=MANUAL_NAV_W,h=240-MANUAL_NAV_Y,r=27;
         const float x=next?320-w:0,y=MANUAL_NAV_Y;
-        const float pulse=0.5f+0.5f*std::sin(static_cast<float>(osGetTime()%1200)*6.2831853f/1200.0f);
-        const u32 edge=C2D_Color32(104,106,117,255);
-        const u32 top=selected?blendRgb(C2D_Color32(161,164,177,255),COLOR_LAURA,0.35f+0.25f*pulse):C2D_Color32(161,164,177,255);
-        const u32 bottom=selected?blendRgb(C2D_Color32(88,91,103,255),COLOR_LAURA,0.35f+0.25f*pulse):C2D_Color32(88,91,103,255);
+        const float pulse=menuFocusPulse();
+        const u32 edge=selected?C2D_Color32(70,90,45,255):C2D_Color32(104,106,117,255);
+        const u32 top=selected?blendRgb(C2D_Color32(128,149,99,255),C2D_Color32(183,209,140,255),pulse):C2D_Color32(161,164,177,255);
+        const u32 bottom=selected?blendRgb(C2D_Color32(57,75,39,255),C2D_Color32(96,124,58,255),pulse):C2D_Color32(88,91,103,255);
         for(int row=0;row<static_cast<int>(h);++row)
         {
             const float dy=std::max(0.0f,r-row-0.5f);
@@ -6982,12 +6995,22 @@ namespace
                 const float inner=std::max(0.0f,r-1-row+0.5f);
                 const float inset2=std::ceil(r-std::sqrt(std::max(0.0f,(r-1)*(r-1)-inner*inner)));
                 const float shift=std::max(inset+1.0f,inset2);
-                const u32 face=row==1?C2D_Color32(205,207,216,255):blendRgb(top,bottom,row/(h-1));
+                const u32 face=row==1?(selected?blendRgb(C2D_Color32(164,186,131,255),C2D_Color32(238,250,205,255),pulse):C2D_Color32(205,207,216,255)):blendRgb(top,bottom,row/(h-1));
                 C2D_DrawRectSolid(next?x+shift:x,y+row,0.76f,w-shift,1,face);
             }
         }
         const char* label=next?(mainMenuEnglish?"Next":"Siguiente"):(mainMenuEnglish?"Previous":"Anterior");
-        drawInterfaceBold(label,x+(next?12:2),y+2,w-14,h-2,0.65f,COLOR_BLANCO,0.92f,true);
+        // A restrained dark edge keeps the original white lettering legible
+        // even at peak illumination; the tab geometry remains unchanged.
+        const float tx=x+(next?12:2);
+        if(selected)
+        {
+            const u32 shadow=C2D_Color32(42,54,29,255);
+            drawInterfaceBold(label,tx-0.6f,y+2,w-14,h-2,0.65f,shadow,0.91f,true);
+            drawInterfaceBold(label,tx+0.6f,y+2,w-14,h-2,0.65f,shadow,0.91f,true);
+            drawInterfaceBold(label,tx,y+2.7f,w-14,h-2,0.65f,shadow,0.91f,true);
+        }
+        drawInterfaceBold(label,tx,y+2,w-14,h-2,0.65f,COLOR_BLANCO,0.92f,true);
     }
     void drawManualPanel(int section,int page,int focus)
     {
@@ -7359,10 +7382,25 @@ namespace
         { C2D_DrawLine(x+a,y+b,ink,x+c,y+d,ink,w,z); };
         if(index==0)
         {
-            // Quill.
-            line(2,31,27,5); line(4,24,5,13); line(5,13,15,5); line(15,5,30,1);
-            line(30,1,28,16); line(28,16,18,26); line(18,26,5,29);
-            line(10,21,10,13); line(16,15,24,15);
+            // Organic leaf, with cubic curves sampled as short rounded segments.
+            auto curve=[&](float ax,float ay,float bx,float by,float cx,float cy,float dx,float dy,float w)
+            {
+                float px=ax,py=ay;
+                for(int i=1;i<=16;++i)
+                {
+                    const float t=i/16.0f,u=1.0f-t;
+                    const float nx=u*u*u*ax+3*u*u*t*bx+3*u*t*t*cx+t*t*t*dx;
+                    const float ny=u*u*u*ay+3*u*u*t*by+3*u*t*t*cy+t*t*t*dy;
+                    line(px,py,nx,ny,w);
+                    C2D_DrawCircleSolid(x+nx,y+ny,z,w*0.5f,ink);
+                    px=nx; py=ny;
+                }
+            };
+            curve(5,27,-3,13,11,2,30,1,1.8f);
+            curve(30,1,30,18,21,32,5,27,1.8f);
+            curve(2,32,9,22,18,12,24,7,1.8f);
+            curve(11,21,8,18,8,15,10,11,1.4f);
+            curve(17,15,21,16,24,15,26,12,1.4f);
         }
         else if(index==1)
         {
