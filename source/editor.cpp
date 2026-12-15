@@ -170,7 +170,13 @@ namespace
     {
         if(!sheet || C2D_SpriteSheetCount(sheet)<=0) return false;
         image=C2D_SpriteSheetGetImage(sheet,0);
-        return image.subtex && image.subtex->width>0 && image.subtex->height>0;
+        return image.tex && image.subtex && image.subtex->width>0 && image.subtex->height>0;
+    }
+
+    void releaseSpriteSheet(C2D_SpriteSheet& sheet)
+    {
+        if(sheet) C2D_SpriteSheetFree(sheet);
+        sheet=nullptr;
     }
 
     // Keep only the selected theme in linear memory. Theme changes happen
@@ -181,11 +187,7 @@ namespace
             &manualDiagramES,&manualDiagramEN,&manualControlsES,&manualControlsEN,
             &handednessES[0],&handednessES[1],&handednessEN[0],&handednessEN[1]
         };
-        for(auto* sheet:sheets)
-        {
-            if(*sheet) C2D_SpriteSheetFree(*sheet);
-            *sheet=nullptr;
-        }
+        for(auto* sheet:sheets) releaseSpriteSheet(*sheet);
     }
 
     void loadReferenceSheets(bool dark)
@@ -8725,11 +8727,7 @@ namespace
 
         releaseReferenceSheets();
         C2D_SpriteSheet* const sheets[]={&languageFlagES,&languageFlagEN};
-        for(auto* sheet:sheets)
-        {
-            if(*sheet) C2D_SpriteSheetFree(*sheet);
-            *sheet=nullptr;
-        }
+        for(auto* sheet:sheets) releaseSpriteSheet(*sheet);
 
         if(ptmuAvailable)
         {
