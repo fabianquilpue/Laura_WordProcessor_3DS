@@ -16,6 +16,7 @@
 #include "editor_geometry.hpp"
 #include "editor_input.hpp"
 #include "editor_ui.hpp"
+#include "about_copy.hpp"
 #include "capture.hpp"
 
 #include <3ds.h>
@@ -155,7 +156,6 @@ namespace
     C2D_TextBuf textBuffer = nullptr;
     C2D_TextBuf fontMeasureBuffer = nullptr;
     bool ptmuAvailable = false;
-    C2D_SpriteSheet aboutLogoSheet = nullptr;
     C2D_SpriteSheet manualDiagramES = nullptr;
     C2D_SpriteSheet manualDiagramEN = nullptr;
     C2D_SpriteSheet manualControlsES = nullptr;
@@ -323,13 +323,13 @@ namespace
     int manualPage = 0;
     int aboutTotalPages = 1;
     int manualTotalPages = 1;
-    int manualPageActionSelection = 1; // 0: anterior, 1: siguiente
-    int aboutPageActionSelection = 1; // 0: anterior, 1: siguiente
+    int manualPageActionSelection = 1; // 0: anterior, 1: siguiente, 2: cerrar
+    int aboutPageActionSelection = 1; // 0: anterior, 1: siguiente, 2: cerrar
     float manualPanX = 0.0f, manualPanY = 0.0f;
     // Manual index is section -1; page numbers are local to each section.
     int manualSection=-1,manualSectionFocus=0,manualPreviousSection=-1;
     int manualPreviousPage=0,manualPreviousFocus=1;
-    int aboutPreviousPage=0,aboutPreviousFocus=1;
+    int aboutPreviousPage=0,aboutSection=-1,aboutPreviousSection=-1,aboutSectionFocus=0;
     struct PageSlide
     {
         int direction=1;
@@ -344,7 +344,7 @@ namespace
         }
         bool moving(u64 now) const { return active && now-start<duration; }
     };
-    PageSlide manualPageSlide,aboutPageSlide;
+    PageSlide manualPageSlide,aboutPageSlide,aboutSectionSlide;
     constexpr u32 ABOUT_AUDIO_RATE=44100,ABOUT_AUDIO_SAMPLES=130095;
     constexpr u64 ABOUT_VISUAL_DELAY_MS=26,ABOUT_RETURN_MS=2265;
     constexpr u64 ABOUT_REVEAL_MS=400;
@@ -6751,20 +6751,6 @@ namespace
             drawManualToken(piece.text,piece.x,piece.y,layout.scale,piece.style);
     }
 
-    void drawSpecialTextInRect(const char* label,float x,float y,float w,float h,float scale,u32 color,float depth=0.90f)
-    {
-        TextStyle style; style.family=FONT_SPECIAL;
-        C2D_Font font=getDocumentFont(style);
-        C2D_Text text;
-        if(font) C2D_TextFontParse(&text,font,textBuffer,label);
-        else C2D_TextParse(&text,textBuffer,label);
-        C2D_TextOptimize(&text);
-        float tw=0;
-        C2D_TextGetDimensions(&text,scale,scale,&tw,nullptr);
-        const float fit=std::min({1.0f,(w-4.0f)/std::max(1.0f,tw),(h-2.0f)/std::max(1.0f,30.0f*scale)});
-        scale*=fit;
-        C2D_DrawText(&text,C2D_WithColor,x,centeredLabelY(y,h,scale),depth,scale,scale,color);
-    }
     void clearBottomClip();
     void clipBottomRegion(int left,int top,int right,int bottom);
 
@@ -7022,7 +7008,7 @@ namespace
         }
         else
         {
-            drawCloseButton(290,3,0.93f,23);
+            drawCloseButton(290,3,0.93f,23,focus==2);
             const auto& pages=manualContents()[section];
             const int count=static_cast<int>(pages.size());
             drawManualContent(pages[page]);
@@ -7207,165 +7193,254 @@ namespace
         drawAboutText(text,center-aboutTextWidth(text,style,scale)*0.5f,y+metrics.ascent,scale,style);
     }
 
-    void drawAboutFlow(const std::vector<std::vector<ManualRun>>& paragraphs)
+    // Lay out styled text once per language and section, in native top LCD coordinates.
+    constexpr float ABOUT_BODY_SCALE=0.66f;
+    struct AboutFragment { std::string text; bool bold=false,italic=false; float width=0; };
+    struct AboutLine { std::vector<AboutFragment> fragments; float ascent=0,descent=0; bool paragraphStart=false; };
+    struct AboutPlacedLine { AboutLine line; float baseline; };
+    using AboutPages=std::vector<std::vector<AboutPlacedLine>>;
+
+    const AboutPages& aboutPages(int section)
     {
-        constexpr float left=12,right=308,top=35,bottom=204,scale=0.66f;
-        TextStyle style; style.family=FONT_SPECIAL; style.color=theme().ink;
-        struct Line { std::string text; float ascent,descent; bool paragraphStart; };
-        std::vector<Line> lines;
-        for(const auto& paragraph:paragraphs)
+        static AboutPages cache[2][4];
+        auto& pages=cache[mainMenuEnglish?1:0][section];
+        if(!pages.empty()) return pages;
+        constexpr float left=12,right=388,top=9,bottom=231,scale=ABOUT_BODY_SCALE;
+        TextStyle style; style.family=FONT_SPECIAL;
+        const std::string content=about_copy::texts[mainMenuEnglish?1:0][section];
+        const float spaceWidth=aboutTextWidth(" ",style,scale);
+        std::vector<AboutLine> lines;
+        AboutLine line; bool paragraphStart=true,bold=false,italic=false;
+        float lineWidth=0;
+        auto finish=[&]()
         {
-            std::string content;
-            for(const auto& run:paragraph) content+=run.text;
-            std::string line; float width=0; bool first=true;
-            auto finish=[&]()
+            if(line.fragments.empty()) return;
+            line.paragraphStart=paragraphStart;
+            lines.push_back(std::move(line));
+            line=AboutLine{}; lineWidth=0; paragraphStart=false;
+        };
+        for(std::size_t p=0;p<content.size();)
+        {
+            if(content[p]=='\n') { finish(); paragraphStart=true; ++p; continue; }
+            if(content[p]==' ') { ++p; continue; }
+            std::vector<AboutFragment> word;
+            float wordWidth=0;
+            // Markup can span spaces. Keep punctuation and adjacent styled fragments
+            // in the same word, including "Nintendo 3DS".
+            while(p<content.size() && content[p]!=' ' && content[p]!='\n')
             {
-                if(line.empty()) return;
-                GlyphMetrics metrics{0,0};
-                for(std::size_t p=0;p<line.size();p=nextUTF8(line,p))
+                if(content[p]=='*')
                 {
-                    const auto m=documentGlyphMetrics(style,line.substr(p,nextUTF8(line,p)-p),scale);
-                    metrics.ascent=std::max(metrics.ascent,m.ascent);
-                    metrics.descent=std::max(metrics.descent,m.descent);
+                    std::size_t n=0; while(p+n<content.size() && content[p+n]=='*') ++n;
+                    if(n==1 || n==3) italic=!italic;
+                    if(n==2 || n==3) bold=!bold;
+                    p+=n; continue;
                 }
-                lines.push_back({line,metrics.ascent,metrics.descent,first});
-                line.clear(); width=0; first=false;
-            };
-            for(std::size_t p=0;p<content.size();)
-            {
-                if(content[p]==' ') { ++p; continue; }
-                const auto end=content.find(' ',p);
-                const auto stop=end==std::string::npos?content.size():end;
-                const auto word=content.substr(p,stop-p);
-                const float wordWidth=aboutTextWidth(word,style,scale);
-                const float spaceWidth=line.empty()?0:aboutTextWidth(" ",style,scale);
-                if(!line.empty() && width+spaceWidth+wordWidth>right-left) finish();
-                if(!line.empty()) { line+=" "; width+=aboutTextWidth(" ",style,scale); }
-                for(std::size_t q=0;q<word.size();q=nextUTF8(word,q))
-                {
-                    const auto glyph=word.substr(q,nextUTF8(word,q)-q);
-                    const float w=aboutTextWidth(glyph,style,scale);
-                    if(!line.empty() && width+w>right-left) finish();
-                    line+=glyph; width+=w;
-                }
-                p=stop;
+                const std::size_t q=nextUTF8(content,p);
+                const auto glyph=content.substr(p,q-p);
+                const float w=aboutTextWidth(glyph,style,scale);
+                if(word.empty() || word.back().bold!=bold || word.back().italic!=italic)
+                    word.push_back({"",bold,italic,0});
+                word.back().text+=glyph; word.back().width+=w; wordWidth+=w;
+                p=q;
             }
-            finish();
+            if(word.empty()) continue;
+            if(!line.fragments.empty() && lineWidth+spaceWidth+wordWidth>right-left-4) finish();
+            if(!line.fragments.empty())
+            {
+                line.fragments.push_back({" ",false,false,spaceWidth});
+                lineWidth+=spaceWidth;
+            }
+            for(auto& fragment:word)
+            {
+                for(std::size_t q=0;q<fragment.text.size();q=nextUTF8(fragment.text,q))
+                {
+                    const auto m=documentGlyphMetrics(style,fragment.text.substr(q,nextUTF8(fragment.text,q)-q),scale);
+                    line.ascent=std::max(line.ascent,m.ascent);
+                    line.descent=std::max(line.descent,m.descent);
+                }
+                line.fragments.push_back(std::move(fragment));
+            }
+            lineWidth+=wordWidth;
         }
-        struct PlacedLine { std::size_t index; float baseline; };
-        std::vector<std::vector<PlacedLine>> pages(1);
+        finish();
+        pages.emplace_back();
         float y=top;
         for(std::size_t i=0;i<lines.size();++i)
         {
-            const auto& line=lines[i];
-            float gap=(!pages.back().empty() && line.paragraphStart)?7.0f:0.0f;
-            const float height=std::max(25.0f,line.ascent+line.descent+2.0f);
-            if(!pages.back().empty() && y+gap+height>bottom)
+            auto& ln=lines[i];
+            const float h=std::max(25.0f,ln.ascent+ln.descent+2.0f);
+            float gap=(!pages.back().empty() && ln.paragraphStart)?7.0f:0.0f;
+            // Avoid leaving the first line of a paragraph alone at the foot of a page.
+            const float nextHeight=i+1<lines.size() && !lines[i+1].paragraphStart?
+                std::max(25.0f,lines[i+1].ascent+lines[i+1].descent+2.0f):0.0f;
+            if(!pages.back().empty() && (y+gap+h>bottom ||
+                (ln.paragraphStart && y+gap+h+nextHeight>bottom)))
             {
                 pages.emplace_back(); y=top; gap=0;
             }
             y+=gap;
-            pages.back().push_back({i,y+line.ascent});
-            y+=height;
+            const float baseline=y+ln.ascent;
+            pages.back().push_back({std::move(ln),baseline});
+            y+=h;
         }
-        aboutTotalPages=static_cast<int>(pages.size());
-        aboutPage=std::max(0,std::min(aboutPage,aboutTotalPages-1));
-        for(const auto& line:pages[aboutPage])
-            drawAboutText(lines[line.index].text,left,line.baseline,scale,style);
+        return pages;
+    }
+
+    void drawAboutReadingPage(int section,int page)
+    {
+        C2D_DrawRectSolid(0,0,0.10f,400,240,theme().paper);
+        const auto& pages=aboutPages(section);
+        for(const auto& placed:pages[std::clamp(page,0,static_cast<int>(pages.size())-1)])
+        {
+            float x=12;
+            for(const auto& fragment:placed.line.fragments)
+            {
+                if(fragment.text!=" ")
+                {
+                    TextStyle style; style.family=FONT_SPECIAL; style.color=theme().ink; style.bold=fragment.bold;
+                    if(fragment.italic)
+                    {
+                        C3D_Mtx saved; C2D_ViewSave(&saved);
+                        C2D_ViewTranslate(x,placed.baseline);
+                        C2D_ViewShear(-0.22f,0.0f);
+                        C2D_ViewTranslate(-x,-placed.baseline);
+                        drawAboutText(fragment.text,x,placed.baseline,ABOUT_BODY_SCALE,style);
+                        C2D_Flush(); C2D_ViewRestore(&saved);
+                    }
+                    else drawAboutText(fragment.text,x,placed.baseline,ABOUT_BODY_SCALE,style);
+                }
+                x+=fragment.width;
+            }
+        }
     }
 
     void drawAboutTop(u64 now)
     {
         C2D_DrawRectSolid(0,0,0.10f,400,240,theme().canvas);
-        if(aboutLogoSheet)
-        {
-            const C2D_Image logo=C2D_SpriteSheetGetImage(aboutLogoSheet,0);
-            if(logo.subtex && logo.subtex->width>0 && logo.subtex->height>0)
-            {
-                const float originalWidth=static_cast<float>(logo.subtex->width);
-                const float originalHeight=static_cast<float>(logo.subtex->height);
-                constexpr float MAX_LOGO_WIDTH=260.0f,MAX_LOGO_HEIGHT=78.0f;
-                float scale=MAX_LOGO_WIDTH/originalWidth;
-                if(originalHeight*scale>MAX_LOGO_HEIGHT) scale=MAX_LOGO_HEIGHT/originalHeight;
-                const float width=originalWidth*scale;
-                C2D_DrawImageAt(logo,(400.0f-width)/2.0f,28.0f,0.80f,nullptr,scale,scale);
-            }
-        }
         const u64 elapsed=aboutIntroTime(now);
         TextStyle style; style.family=FONT_SPECIAL; style.color=theme().ink;
         constexpr float titleScale=1.02f;
-        const float fullWidth=aboutTextWidth("Laura v1.0",style,titleScale);
-        const float scale=titleScale*std::min(1.0f,376.0f/std::max(1.0f,fullWidth));
-        const float left=200.0f-aboutTextWidth("Laura v1.0",style,scale)*0.5f;
-        const float baseline=118.0f+documentGlyphMetrics(style,"M",scale).ascent;
+        const float scale=titleScale*std::min(1.0f,364.0f/std::max(1.0f,aboutTextWidth("Laura  v1.0",style,titleScale)));
+        const auto metrics=documentGlyphMetrics(style,"M",scale);
+        const float fullWidth=aboutTextWidth("Laura  v1.0",style,scale);
+        const float left=200.0f-fullWidth*0.5f;
+        const float baseline=91.0f+metrics.ascent;
         std::size_t letters=0;
         for(u64 attack:ABOUT_KEY_MS)
             if(elapsed>=attack+ABOUT_VISUAL_DELAY_MS) ++letters;
-        if(letters) drawAboutText(std::string("Laura",letters),left,baseline,scale,style);
+        const std::string typed=std::string("Laura",letters);
+        if(letters) drawAboutText(typed,left,baseline,scale,style);
+        const float cursorX=left+aboutTextWidth(typed,style,scale)+1.0f;
+        C2D_DrawRectSolid(cursorX,baseline-metrics.ascent,0.89f,2.0f,metrics.ascent+metrics.descent,COLOR_LAURA);
         const u64 revealStart=ABOUT_RETURN_MS;
         if(elapsed>=revealStart)
         {
             const float t=std::min(1.0f,static_cast<float>(elapsed-revealStart)/ABOUT_REVEAL_MS);
             const float ease=t*t*(3.0f-2.0f*t);
-            const float versionX=left+aboutTextWidth("Laura ",style,scale);
-            // Version stays fully opaque and slides from beyond the right edge.
+            const float versionX=left+aboutTextWidth("Laura  ",style,scale);
             drawAboutText("v1.0",versionX+(400.0f-versionX)*(1.0f-ease),baseline,scale,style);
             drawAboutCentered(mainMenuEnglish?"Word processor for Nintendo 3DS.":"Procesador de textos para Nintendo 3DS",
-                200.0f,177.0f,0.58f,static_cast<u8>(255.0f*ease));
+                200.0f,141.0f,0.58f,static_cast<u8>(255.0f*ease));
         }
     }
 
-    void drawAboutPanel(int page,int focus)
+    const char* aboutSectionTitle(int section)
     {
-        std::vector<std::vector<ManualRun>> paragraphs;
-        if(!mainMenuEnglish)
+        static const char* es[]={"Filosofía del proyecto","Historia del proyecto","Licencia Laura","Licencias de terceros"};
+        static const char* en[]={"Project Philosophy","Project History","Laura License","Third-Party Licenses"};
+        return section<0?(mainMenuEnglish?"ABOUT LAURA":"ACERCA DE LAURA"):(mainMenuEnglish?en[section]:es[section]);
+    }
+    void drawAboutSectionIcon(int index,float x,float y)
+    {
+        const u32 ink=themed(COLOR_LAURA,theme().hint);
+        constexpr float z=0.92f;
+        auto line=[&](float a,float b,float c,float d,float w=2.0f)
+        { C2D_DrawLine(x+a,y+b,ink,x+c,y+d,ink,w,z); };
+        if(index==0)
         {
-            paragraphs={
-                {{"Laura nace de la fascinación por las máquinas de escribir: instrumentos mecánicos que hicieron de la escritura una experiencia tangible, íntima y llena de carácter.",COLOR_CARBON,false,false,false}},
-                {{"Su nombre también evoca una tradición presente en la historia de estas máquinas: dedicar algunos modelos a hijas y descendientes, llevando sus nombres a objetos destinados a acompañar la escritura.",COLOR_CARBON,false,false,false}},
-                {{"Laura recoge ese gesto como homenaje familiar y lo reinterpreta en una pequeña máquina de escribir digital para Nintendo 3DS.",COLOR_CARBON,false,false,false}},
-                {{"Laura es un proyecto independiente y sin fines de lucro.",COLOR_CARBON,false,false,false}},
-                {{"Creado por Fabián Contreras Abara, artista y docente, Chile.",COLOR_CARBON,false,false,false}},
-                {{"Desarrollado con la ayuda de ChatGPT.",COLOR_CARBON,false,false,false}},
-                {{"Se permite descargar, utilizar y redistribuir copias íntegras de Laura, sin modificaciones y conservando los avisos de autoría y la licencia.",COLOR_CARBON,false,false,false}},
-                {{"El código puede estudiarse y modificarse exclusivamente para uso personal y privado. Las versiones modificadas no pueden compartirse ni distribuirse.",COLOR_CARBON,false,false,false}},
-                {{"Se prohíbe todo uso comercial: vender el programa, cobrar por su acceso o distribución, integrarlo en productos o servicios comerciales o explotarlo con fines de lucro.",COLOR_CARBON,false,false,false}},
-                {{"Los componentes de terceros conservan sus propias licencias. Consulta el archivo LICENSE para conocer las condiciones completas.",COLOR_CARBON,false,false,false}},
-                {{"Tipografías: Liberation Sans y Liberation Mono (Liberation Fonts) y Lora (The Lora Project Authors), bajo SIL Open Font License 1.1. Special Elite (Brian J. Bonislawsky / Astigmatic), bajo Apache 2.0. Las conversiones BCFNT conservan estas licencias, independientes de la licencia de Laura.",COLOR_CARBON,false,false,false}}
-            };
+            // Quill.
+            line(2,31,27,5); line(4,24,5,13); line(5,13,15,5); line(15,5,30,1);
+            line(30,1,28,16); line(28,16,18,26); line(18,26,5,29);
+            line(10,21,10,13); line(16,15,24,15);
+        }
+        else if(index==1)
+        {
+            // Hourglass, not a clock face.
+            line(4,1,30,1,3); line(4,31,30,31,3);
+            line(7,3,10,10); line(10,10,17,16); line(17,16,10,22); line(10,22,7,29);
+            line(27,3,24,10); line(24,10,17,16); line(17,16,24,22); line(24,22,27,29);
+            C2D_DrawTriangle(x+11,y+9,ink,x+23,y+9,ink,x+17,y+14,ink,z);
+            C2D_DrawTriangle(x+10,y+28,ink,x+24,y+28,ink,x+17,y+22,ink,z);
+        }
+        else if(index==2)
+        {
+            line(5,1,21,1); line(21,1,30,10); line(30,10,30,31); line(30,31,5,31); line(5,31,5,1);
+            line(21,1,21,10); line(21,10,30,10);
+            line(10,15,25,15); line(10,21,25,21); line(10,27,20,27);
         }
         else
         {
-            paragraphs={
-                {{"Laura was born from a fascination with typewriters: mechanical instruments that made writing a tangible, intimate experience full of character.",COLOR_CARBON,false,false,false}},
-                {{"Its name also evokes a tradition in typewriter history: dedicating certain models to daughters and descendants, carrying their names into objects made to accompany writing.",COLOR_CARBON,false,false,false}},
-                {{"Laura carries that gesture forward as a family tribute, reimagined as a small digital typewriter for Nintendo 3DS.",COLOR_CARBON,false,false,false}},
-                {{"Laura is an independent, non-profit project.",COLOR_CARBON,false,false,false}},
-                {{"Created by Fabián Contreras Abara, artist and educator, Chile.",COLOR_CARBON,false,false,false}},
-                {{"Developed with the help of ChatGPT.",COLOR_CARBON,false,false,false}},
-                {{"You may download, use and redistribute complete, unmodified copies of Laura, provided that copyright and license notices are preserved.",COLOR_CARBON,false,false,false}},
-                {{"You may study and modify the source code exclusively for your own personal and private use. Modified versions may not be shared or distributed.",COLOR_CARBON,false,false,false}},
-                {{"All commercial use is prohibited: selling the program, charging for access or distribution, including it in commercial products or services, or exploiting it for profit.",COLOR_CARBON,false,false,false}},
-                {{"Third-party components remain subject to their own licenses. See the LICENSE file for the complete terms.",COLOR_CARBON,false,false,false}},
-                {{"Typefaces: Liberation Sans and Liberation Mono (Liberation Fonts) and Lora (The Lora Project Authors), under the SIL Open Font License 1.1. Special Elite (Brian J. Bonislawsky / Astigmatic), under Apache 2.0. BCFNT conversions retain these licenses, independently of Laura's license.",COLOR_CARBON,false,false,false}}
-            };
+            for(int i=0;i<2;++i)
+            {
+                const float a=2+i*10;
+                line(a,3,a+7,3); line(a+7,3,a+7,30); line(a+7,30,a,30); line(a,30,a,3);
+                line(a+1,23,a+6,23,1);
+            }
+            line(23,4,29,2); line(29,2,36,28); line(36,28,30,30); line(30,30,23,4);
         }
-
-        aboutPage=page;
+    }
+    void drawAboutPanel(int section,int page,int focus)
+    {
         C2D_DrawRectSolid(0,0,0.20f,320,240,theme().paper);
         drawStandardBannerFace();
-        drawSpecialTextInRect(mainMenuEnglish?"ABOUT LAURA":"ACERCA DE LAURA",8,0,276,29,0.78f,COLOR_PAPEL,0.92f);
-        drawCloseButton(290,3,0.93f,23);
-        drawAboutFlow(paragraphs);
-        aboutPageActionSelection=normalizePageFocus(aboutPage,aboutTotalPages,focus);
-        if(aboutTotalPages>1)
+        drawInterfaceBold(aboutSectionTitle(section),8,0,section<0?304:276,29,0.82f,COLOR_PAPEL,0.92f,true);
+        if(section<0)
         {
-            if(aboutPage>0) drawManualNavigationTab(false,aboutPageActionSelection==0);
-            if(aboutPage+1<aboutTotalPages) drawManualNavigationTab(true,aboutPageActionSelection==1);
-            char label[32]; std::snprintf(label,sizeof(label),"%d/%d",aboutPage+1,aboutTotalPages);
+            static const char* es1[]={"Filosofía","Historia","Licencia","Licencias"};
+            static const char* es2[]={"del proyecto","del proyecto","Laura","de terceros"};
+            static const char* en1[]={"Project","Project","Laura","Third-Party"};
+            static const char* en2[]={"Philosophy","History","License","Licenses"};
+            for(int i=0;i<4;++i)
+            {
+                const auto r=manualSectionRect(i);
+                drawStartTile(r,i==aboutSectionFocus);
+                drawAboutSectionIcon(i,r.x+9,r.y+(r.height-32.4f)*0.5f);
+                C2D_DrawRectSolid(r.x+49,r.y+14,0.90f,1,r.height-28,theme().infoBorder);
+                drawInterfaceBold(mainMenuEnglish?en1[i]:es1[i],r.x+55,r.y+2,r.width-59,r.height-4,
+                    0.78f,theme().ink,0.92f,true,mainMenuEnglish?en2[i]:es2[i]);
+            }
+            drawStartCloseBar(true);
+            return;
+        }
+        const int count=static_cast<int>(aboutPages(section).size());
+        const int selected=normalizePageFocus(page,count,focus);
+        drawCloseButton(290,3,0.93f,23,selected==2);
+        if(count>1)
+        {
+            if(page>0) drawManualNavigationTab(false,selected==0);
+            if(page+1<count) drawManualNavigationTab(true,selected==1);
+            char label[32]; std::snprintf(label,sizeof(label),"%d/%d",page+1,count);
             drawCenteredTextInRect(label,121,208,78,32,0.48f,
                 themed(C2D_Color32(164,164,160,255),C2D_Color32(139,140,135,255)),0.90f);
         }
+    }
+    void changeAboutSection(int section,u64 now)
+    {
+        aboutPreviousSection=aboutSection;
+        aboutPreviousPage=aboutPage;
+        aboutSection=section;
+        aboutPage=0;
+        aboutTotalPages=section<0?1:static_cast<int>(aboutPages(section).size());
+        aboutPageActionSelection=normalizePageFocus(0,aboutTotalPages,1);
+        aboutSectionSlide.begin(section<0?-1:1,now);
+        aboutPageSlide.active=false;
+        aboutTurnCaptured=false;
+    }
+    void drawAboutSectionTop(int section,int page,u64 now)
+    {
+        if(section<0) drawAboutTop(now);
+        else drawAboutReadingPage(section,page);
     }
 
     bool ensureAboutTurnTexture()
@@ -7378,25 +7453,24 @@ namespace
         if(!aboutTurnTarget) { C3D_TexDelete(&aboutTurnTexture); return false; }
         return true;
     }
-    void captureAboutTurn(int targetPage,int targetFocus)
+    void captureAboutTurn()
     {
         clearBottomClip();
         C2D_TargetClear(aboutTurnTarget,theme().paper);
         C2D_SceneBegin(aboutTurnTarget);
-        drawAboutPanel(aboutPreviousPage,aboutPreviousFocus);
+        drawAboutReadingPage(aboutSection,aboutPreviousPage);
         C2D_Flush();
-        aboutPage=targetPage; aboutPageActionSelection=targetFocus;
         aboutTurnCaptured=true;
     }
     void drawAboutPaperStrip(float sourceLeft,float sourceRight,float destLeft,float destRight,
                              float inset,float shade,bool forward)
     {
-        constexpr float top=35,bottom=204,height=bottom-top;
+        constexpr float top=0,bottom=240,height=bottom-top;
         if(sourceRight<=sourceLeft || destRight<=destLeft) return;
         if(!forward)
         {
-            const float sl=320-sourceRight,sr=320-sourceLeft;
-            const float dl=320-destRight,dr=320-destLeft;
+            const float sl=400-sourceRight,sr=400-sourceLeft;
+            const float dl=400-destRight,dr=400-destLeft;
             sourceLeft=sl; sourceRight=sr; destLeft=dl; destRight=dr;
         }
         Tex3DS_SubTexture region{};
@@ -7412,17 +7486,17 @@ namespace
     }
     void drawAboutTurn(float t,bool forward)
     {
-        constexpr float pi=3.14159265f,top=35,bottom=204;
-        const float fold=320.0f*(1.0f-t);
-        const float band=std::min(320.0f-fold,72.0f*std::sin(pi*t));
+        constexpr float pi=3.14159265f,top=0,bottom=240;
+        const float fold=400.0f*(1.0f-t);
+        const float band=std::min(400.0f-fold,72.0f*std::sin(pi*t));
         const float tip=fold+band*0.60f;
         const float shadow=std::min(28.0f,band*0.50f);
         // Shadow lies on the newly revealed page, not over the outgoing text.
         for(int i=0;i<12;++i)
         {
-            const float a=tip+shadow*i/12.0f,b=std::min(320.0f,tip+shadow*(i+1)/12.0f);
+            const float a=tip+shadow*i/12.0f,b=std::min(400.0f,tip+shadow*(i+1)/12.0f);
             if(b>a)
-                C2D_DrawRectSolid(forward?a:320-b,top,0.91f,b-a,bottom-top,
+                C2D_DrawRectSolid(forward?a:400-b,top,0.91f,b-a,bottom-top,
                     C2D_Color32(0,0,0,static_cast<u8>(90.0f*(1.0f-i/12.0f))));
         }
         drawAboutPaperStrip(0,fold,0,fold,0,0,forward);
@@ -7440,7 +7514,7 @@ namespace
         // A tapered back, shaded with vertex colors, follows the same moving tip.
         if(band>0.5f)
         {
-            const auto xx=[&](float v){return forward?v:320.0f-v;};
+            const auto xx=[&](float v){return forward?v:400.0f-v;};
             const float back=std::max(0.0f,tip-band*0.44f);
             const u32 pale=blendRgb(theme().paper,theme().ink,0.08f);
             const u32 edge=blendRgb(theme().paper,theme().ink,0.32f);
@@ -7451,35 +7525,69 @@ namespace
                 xx(back+band*0.18f),top+inset+band*0.22f,pale,0.955f);
         }
     }
+    template<class Old,class New>
+    void drawAboutTopSlide(const PageSlide& slide,u64 now,Old oldPage,New newPage)
+    {
+        const int distance=static_cast<int>(std::round(400.0f*slide.progress(now)));
+        auto render=[&](int x,int left,int right,auto draw)
+        {
+            if(right<=left) return;
+            C2D_Flush();
+            C3D_SetScissor(GPU_SCISSOR_NORMAL,0,400-right,240,400-left);
+            C3D_Mtx saved; C2D_ViewSave(&saved);
+            C2D_ViewTranslate(static_cast<float>(x),0);
+            draw(); C2D_Flush(); C2D_ViewRestore(&saved);
+        };
+        if(slide.direction>0)
+        {
+            render(-distance,0,400-distance,oldPage);
+            render(400-distance,400-distance,400,newPage);
+        }
+        else
+        {
+            render(distance,distance,400,oldPage);
+            render(distance-400,0,distance,newPage);
+        }
+        clearBottomClip();
+    }
     void drawAboutScreen(u64 now)
     {
+        const bool changing=aboutSectionSlide.moving(now);
+        const bool turning=aboutSection>=0 && aboutPageSlide.moving(now);
+        const bool textured=turning && aboutTurnTarget;
+        if(textured && !aboutTurnCaptured) captureAboutTurn();
         C2D_TargetClear(topScreen,theme().canvas);
         C2D_SceneBegin(topScreen);
-        drawAboutTop(now);
-        drawClipboardFeedback(now);
-        const int targetPage=aboutPage,targetFocus=aboutPageActionSelection;
-        const bool turning=aboutPageSlide.moving(now);
-        const bool textured=turning && aboutTurnTarget;
-        if(textured && !aboutTurnCaptured) captureAboutTurn(targetPage,targetFocus);
-        C2D_TargetClear(bottomScreen,theme().canvas);
-        C2D_SceneBegin(bottomScreen);
-        if(textured)
+        if(changing)
+            drawAboutTopSlide(aboutSectionSlide,now,
+                [&](){drawAboutSectionTop(aboutPreviousSection,aboutPreviousPage,now);},
+                [&](){drawAboutSectionTop(aboutSection,aboutPage,now);});
+        else if(textured)
         {
-            drawAboutPanel(targetPage,targetFocus);
+            drawAboutReadingPage(aboutSection,aboutPage);
             drawAboutTurn(aboutPageSlide.progress(now),aboutPageSlide.direction>0);
         }
         else if(turning)
-            drawPageSlide(aboutPageSlide,now,
-                [](){drawAboutPanel(aboutPreviousPage,aboutPreviousFocus);},
-                [targetPage,targetFocus](){drawAboutPanel(targetPage,targetFocus);});
+            drawAboutTopSlide(aboutPageSlide,now,
+                [&](){drawAboutReadingPage(aboutSection,aboutPreviousPage);},
+                [&](){drawAboutReadingPage(aboutSection,aboutPage);});
         else
         {
-            aboutPageSlide.active=false;
-            aboutTurnCaptured=false;
-            drawAboutPanel(targetPage,targetFocus);
+            aboutPageSlide.active=false; aboutTurnCaptured=false;
+            drawAboutSectionTop(aboutSection,aboutPage,now);
         }
-        aboutPage=std::max(0,std::min(targetPage,aboutTotalPages-1));
-        aboutPageActionSelection=normalizePageFocus(aboutPage,aboutTotalPages,targetFocus);
+        drawClipboardFeedback(now);
+        C2D_TargetClear(bottomScreen,theme().canvas);
+        C2D_SceneBegin(bottomScreen);
+        if(changing)
+            drawPageSlide(aboutSectionSlide,now,
+                [&](){drawAboutPanel(aboutPreviousSection,aboutPreviousPage,1);},
+                [&](){drawAboutPanel(aboutSection,aboutPage,aboutPageActionSelection);});
+        else
+        {
+            aboutSectionSlide.active=false;
+            drawAboutPanel(aboutSection,aboutPage,aboutPageActionSelection);
+        }
     }
 
     void editSearchField(bool searching)
@@ -7977,7 +8085,7 @@ namespace
                 clipBottomRegion(sectionBottomLeft,0,320,240);
                 C3D_Mtx saved; C2D_ViewSave(&saved);
                 C2D_ViewTranslate(static_cast<float>(sectionBottomLeft),0);
-                if(aboutOpen) drawAboutPanel(aboutPage,aboutPageActionSelection);
+                if(aboutOpen) drawAboutPanel(aboutSection,aboutPage,aboutPageActionSelection);
                 else drawManualPanel(manualSection,manualPage,manualPageActionSelection);
                 C2D_Flush(); C2D_ViewRestore(&saved);
             }
@@ -8158,7 +8266,8 @@ namespace
         else if(selected==6)
         {
             aboutOpen=true;
-            aboutPage=0; aboutPageSlide.active=false;
+            aboutPage=0; aboutTotalPages=1; aboutPageSlide.active=false;
+            aboutSection=aboutPreviousSection=-1; aboutSectionFocus=0; aboutSectionSlide.active=false;
             aboutPageActionSelection=1;
             beginAboutIntro();
             aboutEntrySlide.snap(false); aboutEntrySlide.set(true,osGetTime(),240);
@@ -8570,7 +8679,7 @@ namespace
         textBuffer=fontMeasureBuffer=nullptr;
 
         C2D_SpriteSheet* const sheets[]={
-            &aboutLogoSheet,&manualDiagramES,&manualDiagramEN,
+            &manualDiagramES,&manualDiagramEN,
             &manualControlsES,&manualControlsEN,&languageFlagES,&languageFlagEN,
             &handednessES[0],&handednessES[1],&handednessEN[0],&handednessEN[1]
         };
@@ -8600,7 +8709,6 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
     // Mantiene una copia legible de la licencia en la carpeta de documentos.
     // Si ya existe, se conserva para no sobrescribir archivos del usuario.
     ensureLicenseFile();
-    aboutLogoSheet=C2D_SpriteSheetLoad("romfs:/splash.t3x");
     manualDiagramES=C2D_SpriteSheetLoad("romfs:/diagram_es.t3x");
     manualDiagramEN=C2D_SpriteSheetLoad("romfs:/diagram_en.t3x");
     manualControlsES=C2D_SpriteSheetLoad("romfs:/manual_controls_es.t3x");
@@ -8693,7 +8801,7 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
     savePanelOpen=false; saveTextWarning=false; saveStem.clear(); plainTextMode=false; plainViewSize=12.0f; plainViewFamily=FONT_LIBERATION; plainListStyle=0; pendingConfirmationChoice=-2; searchReplaceOpen=searchResultsOpen=false; menuTouchLatch=false;
     formatModalKind=0; formatModalSlide.snap(false);
     aboutOpen=false;
-    aboutPage=0;
+    aboutPage=0; aboutSection=aboutPreviousSection=-1; aboutSectionFocus=0; aboutSectionSlide.active=false;
     mainMenuSelection=0;
     mainMenuEnglish=false;
     leftHanded=false;
@@ -9075,22 +9183,52 @@ void Editor_Run()
 
         if(aboutOpen)
         {
-            if(aboutEntrySlide.to==1.0f && !aboutEntrySlide.moving(now) && !aboutPageSlide.moving(now))
+            if(aboutEntrySlide.to==1.0f && !aboutEntrySlide.moving(now) &&
+               !aboutPageSlide.moving(now) && !aboutSectionSlide.moving(now))
             {
-                touchPosition t{}; if(pressed&KEY_TOUCH) hidTouchRead(&t);
-                if((pressed&KEY_B) || ((pressed&KEY_TOUCH) && t.px>=288 && t.px<315 && t.py<29))
+                const u32 input=pressed & ~static_cast<u32>(KEY_CPAD_UP|KEY_CPAD_DOWN|KEY_CPAD_LEFT|KEY_CPAD_RIGHT|KEY_CSTICK_UP|KEY_CSTICK_DOWN|KEY_CSTICK_LEFT|KEY_CSTICK_RIGHT);
+                touchPosition t{}; if(input&KEY_TOUCH) hidTouchRead(&t);
+                const bool closeTouch=(input&KEY_TOUCH) &&
+                    (aboutSection<0?t.py>=START_CLOSE_Y:(t.px>=288 && t.px<315 && t.py<29));
+                const bool closeKey=aboutSection>=0 && aboutPageActionSelection==2 && (input&KEY_A);
+                if((input&KEY_B) || closeTouch || closeKey)
                 {
-                    releaseAboutAudio();
-                    aboutEntrySlide.set(false,now,240);
-                    suppressBUndoUntilRelease=true;
+                    if(aboutSection>=0) changeAboutSection(-1,now);
+                    else
+                    {
+                        releaseAboutAudio();
+                        aboutEntrySlide.set(false,now,240);
+                        suppressBUndoUntilRelease=true;
+                    }
                     activeTouchKey=-1; navigationKey=0; nextNavigationRepeat=0;
+                }
+                else if(aboutSection<0)
+                {
+                    if((input&KEY_LEFT) && aboutSectionFocus%2) --aboutSectionFocus;
+                    else if((input&KEY_RIGHT) && !(aboutSectionFocus%2)) ++aboutSectionFocus;
+                    else if((input&KEY_UP) && aboutSectionFocus>=2) aboutSectionFocus-=2;
+                    else if((input&KEY_DOWN) && aboutSectionFocus<2) aboutSectionFocus+=2;
+                    else if(input&KEY_A) changeAboutSection(aboutSectionFocus,now);
+                    else if(input&KEY_TOUCH)
+                    {
+                        for(int i=0;i<4;++i)
+                        {
+                            const auto r=manualSectionRect(i);
+                            if(t.px>=r.x && t.px<r.x+r.width && t.py>=r.y && t.py<r.y+r.height)
+                            {
+                                aboutSectionFocus=i;
+                                changeAboutSection(i,now);
+                                break;
+                            }
+                        }
+                    }
                 }
                 else
                 {
-                    const int delta=pageNavigationInput(pressed,aboutPage,aboutTotalPages,aboutPageActionSelection);
+                    const int delta=pageNavigationInput(input,aboutPage,aboutTotalPages,aboutPageActionSelection);
                     if(delta)
                     {
-                        aboutPreviousPage=aboutPage; aboutPreviousFocus=aboutPageActionSelection;
+                        aboutPreviousPage=aboutPage;
                         aboutPage+=delta;
                         aboutPageActionSelection=normalizePageFocus(aboutPage,aboutTotalPages,aboutPageActionSelection);
                         aboutTurnCaptured=false;
@@ -9111,7 +9249,8 @@ void Editor_Run()
                 touchPosition t{}; if(manualPressed&KEY_TOUCH) hidTouchRead(&t);
                 const bool closeTouch=(manualPressed&KEY_TOUCH) &&
                     (manualSection<0?t.py>=START_CLOSE_Y:(t.px>=288 && t.px<315 && t.py<29));
-                const bool back=(manualPressed&KEY_B) || closeTouch;
+                const bool closeKey=manualSection>=0 && manualPageActionSelection==2 && (manualPressed&KEY_A);
+                const bool back=(manualPressed&KEY_B) || closeTouch || closeKey;
                 if(back)
                 {
                     if(manualSection>=0) changeManualPage(-1,0,-1,now);

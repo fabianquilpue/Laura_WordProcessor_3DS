@@ -15,10 +15,17 @@ u32 blendRgb(u32 a,u32 b,float t)
     return C2D_Color32(channel(0),channel(8),channel(16),255);
 }
 
-void drawCloseButton(float x,float y,float depth,float size)
+void drawCloseButton(float x,float y,float depth,float size,bool selected)
 {
     const float center=x+size*0.5f;
     const float radius=size*0.5f;
+    if(selected)
+    {
+        // Preserve the red cross and make physical focus visible on the green banner.
+        const float pulse=0.5f+0.5f*std::sin(static_cast<float>(osGetTime()%1200)*6.2831853f/1200.0f);
+        const u32 ring=blendRgb(COLOR_BLANCO,C2D_Color32(172,205,127,255),pulse);
+        C2D_DrawCircleSolid(center,y+radius,depth-0.03f,radius+1.6f,ring);
+    }
     C2D_DrawCircleSolid(center,y+radius,depth-0.02f,radius,C2D_Color32(112,35,35,255));
     C2D_DrawCircleSolid(center,y+radius,depth-0.01f,radius-1.0f,C2D_Color32(205,76,72,255));
     C2D_DrawCircleSolid(center,y+radius-0.5f,depth,radius-2.0f,C2D_Color32(225,91,84,255));

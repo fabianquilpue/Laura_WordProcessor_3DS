@@ -72,9 +72,10 @@ KeyRect preferencesButtonRect(int index)
 
 int normalizePageFocus(int page,int total,int focus)
 {
+    if(focus==2 || total<=1) return 2;
     if(page==0) return 1;
     if(page+1>=total) return 0;
-    return focus;
+    return focus==0?0:1;
 }
 
 KeyRect manualSectionRect(int index)

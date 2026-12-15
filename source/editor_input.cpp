@@ -75,9 +75,11 @@ void moveFormatFocus(int& formatFocus,bool plainTextMode,u32 direction)
 int pageNavigationInput(u32 pressed,int page,int total,int& focus)
 {
     focus=normalizePageFocus(page,total,focus);
-    if((pressed&(KEY_LEFT|KEY_UP)) && page>0) focus=0;
-    else if((pressed&(KEY_RIGHT|KEY_DOWN)) && page+1<total) focus=1;
-    else if(pressed&KEY_A) return focus==0?(page>0?-1:0):(page+1<total?1:0);
+    if(pressed&KEY_UP) focus=2;
+    else if(pressed&KEY_DOWN) { if(focus==2) focus=normalizePageFocus(page,total,1); }
+    else if((pressed&KEY_LEFT) && page>0 && focus!=2) focus=0;
+    else if((pressed&KEY_RIGHT) && page+1<total && focus!=2) focus=1;
+    else if(pressed&KEY_A) return focus==2?0:(focus==0?(page>0?-1:0):(page+1<total?1:0));
     else if(pressed&KEY_TOUCH)
     {
         touchPosition t; hidTouchRead(&t);

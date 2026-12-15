@@ -19,5 +19,7 @@ int main()
     assert(nativeNoticeTouchChoice(23,190)==1 && nativeNoticeTouchChoice(200,190)==0);
     assert(nativeNoticeTouchChoice(23,190,true)==2 && nativeNoticeTouchChoice(120,190,true)==1);
     assert(normalizePageFocus(0,3,0)==1 && normalizePageFocus(2,3,1)==0);
+    assert(normalizePageFocus(0,3,2)==2 && normalizePageFocus(1,3,2)==2 && normalizePageFocus(2,3,2)==2);
+    assert(normalizePageFocus(0,1,1)==2 && normalizePageFocus(0,1,0)==2);
     const auto save=saveFormatRect(2); assert(save.x==160 && save.y==105);
 }
