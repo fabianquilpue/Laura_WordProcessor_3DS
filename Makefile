@@ -227,8 +227,8 @@ $(WELCOME_RESOURCES): $(ROMFS)/%.t3x: $(BUILD)/%_resized.png
 	@echo "Convirtiendo bienvenida a pantalla completa (400x240)..."
 	@tex3ds -o $@ $<
 
-# Preserve the large manual texture for interactive panning. Dark originals
-# are 800x480 with vertical padding; the renderer accounts for that padding.
+# Preserve the original diagram geometry in both themes for interactive
+# panning and normalized highlight coordinates. Do not pad or crop.
 $(addprefix $(BUILD)/,$(addsuffix _resized.png,$(MANUAL_DIAGRAMS))): $(BUILD)/%_resized.png: assets/manual/%.png | $(BUILD)
 	@if command -v magick >/dev/null 2>&1; then \
 		magick $< -filter Lanczos -resize '768x>' $@; \
@@ -268,7 +268,7 @@ $(ROMFS)/flag_en.t3x: assets/flags/flag_en.png
 
 
 # --------------------------------------------------
-# Gráficas de lateralidad: JPG original 800x480, textura 400x240.
+# Gráficas de lateralidad: originales de proporción 5:3, textura 400x240.
 # El PNG intermedio permanece en build, no aumenta el ROMFS.
 # --------------------------------------------------
 

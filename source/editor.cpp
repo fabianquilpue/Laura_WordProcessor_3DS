@@ -6916,12 +6916,8 @@ namespace
         for(int i=0;i<focus.count;++i)
         {
             const auto& a=focus.rects[i];
-            // Dark 800x480 artwork contains the original 800x436 content,
-            // centered with 22 px of vertical padding on either side.
-            const float contentY=darkVisual()?22.0f/480.0f:0.0f;
-            const float contentH=darkVisual()?436.0f/480.0f:1.0f;
-            const float rx=x+a.x*w,ry=y+(contentY+a.y*contentH)*h,
-                        rw=a.w*w,rh=a.h*contentH*h;
+            // Both themes use the original unpadded diagram geometry.
+            const float rx=x+a.x*w,ry=y+a.y*h,rw=a.w*w,rh=a.h*h;
             const float radius=std::min(7.0f,std::min(rw,rh)*0.5f);
             // Non-overlapping horizontal strips: no alpha accumulation at corners.
             const int rows=std::max(1,static_cast<int>(std::ceil(rh)));

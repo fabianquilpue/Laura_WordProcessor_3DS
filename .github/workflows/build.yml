@@ -339,18 +339,37 @@ jobs:
           expected_dimensions = {"assets/icon.png": (48, 48),
                                  "assets/flags/flag_es.png": (96, 64),
                                  "assets/flags/flag_en.png": (96, 64)}
-          for name in ("diagrama_es", "diagrama_en"):
-              expected_dimensions[f"assets/manual/{name}_dark.png"] = (800, 480)
-          for name in ("diestro_es", "diestro_en", "zurdo_es", "zurdo_en"):
-              expected_dimensions[f"assets/handedness/{name}_dark.png"] = (800, 480)
-          for filename, expected in expected_dimensions.items():
+          def png_dimensions(filename):
               data = Path(filename).read_bytes()
-              if data[:8] != bytes((137, 80, 78, 71, 13, 10, 26, 10)) or data[12:16] != b"IHDR":
+              if len(data) < 24 or data[:8] != bytes((137, 80, 78, 71, 13, 10, 26, 10)) or data[12:16] != b"IHDR":
                   raise SystemExit(f"PNG inválido: {filename}")
               width, height = struct.unpack(">II", data[16:24])
+              if not width or not height:
+                  raise SystemExit(f"Dimensiones inválidas: {filename}")
               print(f"{filename}: {width} x {height}")
-              if (width, height) != expected:
+              return width, height
+
+          for filename, expected in expected_dimensions.items():
+              if png_dimensions(filename) != expected:
                   raise SystemExit(f"Resolución esperada {expected}: {filename}")
+
+          # Manual diagrams are pannable, not fullscreen artwork.
+          # Keep their original aspect ratio across themes.
+          for name in ("diagrama_es", "diagrama_en"):
+              w, h = png_dimensions(f"assets/manual/{name}.png")
+              dw, dh = png_dimensions(f"assets/manual/{name}_dark.png")
+              if abs(dw * h / (dh * w) - 1) > 0.01:
+                  raise SystemExit(f"Proporción incompatible entre temas: {name}")
+
+          # Fullscreen handedness artwork is normalized to 400x240 in Makefile.
+          # Accept higher-resolution originals of the same aspect ratio.
+          for name in ("diestro_es", "diestro_en", "zurdo_es", "zurdo_en"):
+              filename = f"assets/handedness/{name}_dark.png"
+              width, height = png_dimensions(filename)
+              if abs(width * 480 / (height * 800) - 1) > 0.005:
+                  raise SystemExit(f"Proporción de pantalla incorrecta: {filename}")
+              if (width, height) != (800, 480):
+                  print(f"Aviso: {filename} no mide 800x480; se normaliza durante la compilación")
           PY
           test -d romfs
 
