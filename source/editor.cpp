@@ -6509,8 +6509,8 @@ namespace
     {
         C2D_Image image{};
         C2D_SpriteSheet sheet=(mainMenuEnglish?handednessEN:handednessES)[left?1:0];
-        if(getValidFirstSpriteImage(sheet,image))
-            C2D_DrawImageAt(image,x,0,1.0f,nullptr,400.0f/image.subtex->width,240.0f/image.subtex->height);
+        if(getValidFirstSpriteImage(sheet,image) && image.subtex->width==400 && image.subtex->height==240)
+            C2D_DrawImageAt(image,x,0,1.0f);
         else
         {
             C2D_DrawRectSolid(x,0,0.9999f,400,240,themed(COLOR_BLANCO,DARK_REFERENCE_BACKGROUND));
