@@ -3056,9 +3056,6 @@ namespace
     }
 
 
-    // Shared two-layer face. Keep the original geometry and depth of each layer.
-
-
 
     void drawStartTile(const KeyRect& r,bool selected);
     void drawStartCloseBar(bool back=false);
@@ -6767,33 +6764,33 @@ namespace
     void clearBottomClip();
     void clipBottomRegion(int left,int top,int right,int bottom);
 
-    // Shared, clipped, bidirectional page transition for Manual and About.
+    // Shared clipped transition on either LCD, using its native logical width.
     template<class DrawOld,class DrawNew>
-    void drawPageSlide(PageSlide& slide,u64 now,DrawOld oldPage,DrawNew newPage)
+    void drawPageSlide(PageSlide& slide,u64 now,DrawOld oldPage,DrawNew newPage,int width=320)
     {
         if(!slide.moving(now)) { slide.active=false; newPage(); return; }
-        const int distance=static_cast<int>(std::round(320.0f*slide.progress(now)));
+        const int distance=static_cast<int>(std::round(static_cast<float>(width)*slide.progress(now)));
         auto render=[&](int x,int left,int right,auto draw)
         {
             if(right<=left) return;
-            clipBottomRegion(left,0,right,240);
+            C2D_Flush();
+            C3D_SetScissor(GPU_SCISSOR_NORMAL,0,width-right,240,width-left);
             C3D_Mtx saved; C2D_ViewSave(&saved);
             C2D_ViewTranslate(static_cast<float>(x),0);
             draw(); C2D_Flush(); C2D_ViewRestore(&saved);
         };
         if(slide.direction>0)
         {
-            render(-distance,0,320-distance,oldPage);
-            render(320-distance,320-distance,320,newPage);
+            render(-distance,0,width-distance,oldPage);
+            render(width-distance,width-distance,width,newPage);
         }
         else
         {
-            render(distance,distance,320,oldPage);
-            render(distance-320,0,distance,newPage);
+            render(distance,distance,width,oldPage);
+            render(distance-width,0,distance,newPage);
         }
         clearBottomClip();
     }
-
 
     struct DiagramRect { float x,y,w,h; };
     struct DiagramFocus { float panX,panY; int count; DiagramRect rects[2]; };
@@ -7012,6 +7009,17 @@ namespace
         }
         drawInterfaceBold(label,tx,y+2,w-14,h-2,0.65f,COLOR_BLANCO,0.92f,true);
     }
+    // One navigation footer for both readers; single-page sections keep only Close.
+    void drawReaderNavigation(int page,int count,int focus)
+    {
+        if(count<=1) return;
+        const int selected=normalizePageFocus(page,count,focus);
+        if(page>0) drawManualNavigationTab(false,selected==0);
+        if(page+1<count) drawManualNavigationTab(true,selected==1);
+        char label[32]; std::snprintf(label,sizeof(label),"%d/%d",page+1,count);
+        drawCenteredTextInRect(label,121,208,78,32,0.48f,
+            themed(C2D_Color32(164,164,160,255),C2D_Color32(139,140,135,255)),0.90f);
+    }
     void drawManualPanel(int section,int page,int focus)
     {
         C2D_DrawRectSolid(0,0,0.20f,320,240,theme().paper);
@@ -7035,15 +7043,7 @@ namespace
             const auto& pages=manualContents()[section];
             const int count=static_cast<int>(pages.size());
             drawManualContent(pages[page]);
-            if(count>1)
-            {
-                const int selected=normalizePageFocus(page,count,focus);
-                if(page>0) drawManualNavigationTab(false,selected==0);
-                if(page+1<count) drawManualNavigationTab(true,selected==1);
-                char label[32]; std::snprintf(label,sizeof(label),"%d/%d",page+1,count);
-                drawCenteredTextInRect(label,121,208,78,32,0.48f,
-                    themed(C2D_Color32(164,164,160,255),C2D_Color32(139,140,135,255)),0.90f);
-            }
+            drawReaderNavigation(page,count,focus);
         }
     }
     void changeManualPage(int section,int page,int direction,u64 now)
@@ -7454,14 +7454,7 @@ namespace
         const int count=static_cast<int>(aboutPages(section).size());
         const int selected=normalizePageFocus(page,count,focus);
         drawCloseButton(290,3,0.93f,23,selected==2);
-        if(count>1)
-        {
-            if(page>0) drawManualNavigationTab(false,selected==0);
-            if(page+1<count) drawManualNavigationTab(true,selected==1);
-            char label[32]; std::snprintf(label,sizeof(label),"%d/%d",page+1,count);
-            drawCenteredTextInRect(label,121,208,78,32,0.48f,
-                themed(C2D_Color32(164,164,160,255),C2D_Color32(139,140,135,255)),0.90f);
-        }
+        drawReaderNavigation(page,count,selected);
     }
     void changeAboutSection(int section,u64 now)
     {
@@ -7563,31 +7556,6 @@ namespace
                 xx(back+band*0.18f),top+inset+band*0.22f,pale,0.955f);
         }
     }
-    template<class Old,class New>
-    void drawAboutTopSlide(const PageSlide& slide,u64 now,Old oldPage,New newPage)
-    {
-        const int distance=static_cast<int>(std::round(400.0f*slide.progress(now)));
-        auto render=[&](int x,int left,int right,auto draw)
-        {
-            if(right<=left) return;
-            C2D_Flush();
-            C3D_SetScissor(GPU_SCISSOR_NORMAL,0,400-right,240,400-left);
-            C3D_Mtx saved; C2D_ViewSave(&saved);
-            C2D_ViewTranslate(static_cast<float>(x),0);
-            draw(); C2D_Flush(); C2D_ViewRestore(&saved);
-        };
-        if(slide.direction>0)
-        {
-            render(-distance,0,400-distance,oldPage);
-            render(400-distance,400-distance,400,newPage);
-        }
-        else
-        {
-            render(distance,distance,400,oldPage);
-            render(distance-400,0,distance,newPage);
-        }
-        clearBottomClip();
-    }
     void drawAboutScreen(u64 now)
     {
         const bool changing=aboutSectionSlide.moving(now);
@@ -7597,18 +7565,18 @@ namespace
         C2D_TargetClear(topScreen,theme().canvas);
         C2D_SceneBegin(topScreen);
         if(changing)
-            drawAboutTopSlide(aboutSectionSlide,now,
+            drawPageSlide(aboutSectionSlide,now,
                 [&](){drawAboutSectionTop(aboutPreviousSection,aboutPreviousPage,now);},
-                [&](){drawAboutSectionTop(aboutSection,aboutPage,now);});
+                [&](){drawAboutSectionTop(aboutSection,aboutPage,now);},400);
         else if(textured)
         {
             drawAboutReadingPage(aboutSection,aboutPage);
             drawAboutTurn(aboutPageSlide.progress(now),aboutPageSlide.direction>0);
         }
         else if(turning)
-            drawAboutTopSlide(aboutPageSlide,now,
+            drawPageSlide(aboutPageSlide,now,
                 [&](){drawAboutReadingPage(aboutSection,aboutPreviousPage);},
-                [&](){drawAboutReadingPage(aboutSection,aboutPage);});
+                [&](){drawAboutReadingPage(aboutSection,aboutPage);},400);
         else
         {
             aboutPageSlide.active=false; aboutTurnCaptured=false;
