@@ -161,6 +161,9 @@ endif
 # Objetivos principales
 # --------------------------------------------------
 
+# Select the installed ImageMagick frontend once for every conversion.
+IMAGEMAGICK := $(shell if command -v magick >/dev/null 2>&1; then echo magick; else echo convert; fi)
+
 # Both theme variants are required for a complete release.
 WELCOME_IMAGES := bienvenida bienvenida_oscura
 WELCOME_RESOURCES := $(addprefix $(ROMFS)/,$(addsuffix .t3x,$(WELCOME_IMAGES)))
@@ -173,14 +176,15 @@ HANDEDNESS_DARK := $(addsuffix _dark,$(HANDEDNESS_LIGHT))
 HANDEDNESS_IMAGES := $(HANDEDNESS_LIGHT) $(HANDEDNESS_DARK)
 MANUAL_RESOURCES := $(addprefix $(ROMFS)/,$(addsuffix .t3x,$(MANUAL_DIAGRAMS) $(MANUAL_CONTROLS)))
 HANDEDNESS_RESOURCES := $(addprefix $(ROMFS)/,$(addsuffix .t3x,$(HANDEDNESS_IMAGES)))
-export LAURA_VISUAL_RESOURCES := $(addprefix $(CURDIR)/,$(WELCOME_RESOURCES) $(MANUAL_RESOURCES) $(HANDEDNESS_RESOURCES))
+FLAG_RESOURCES := $(ROMFS)/flag_es.t3x $(ROMFS)/flag_en.t3x
+AUDIO_RESOURCE := $(ROMFS)/about_audio.pcm
+LAURA_ROMFS_RESOURCES := $(WELCOME_RESOURCES) $(MANUAL_RESOURCES) $(HANDEDNESS_RESOURCES) $(FLAG_RESOURCES) $(AUDIO_RESOURCE)
+export LAURA_PACKAGED_RESOURCES := $(addprefix $(CURDIR)/,$(LAURA_ROMFS_RESOURCES))
 
 .PHONY: all clean purge-obsolete-resources
 
 all: purge-obsolete-resources $(BUILD) $(GFXBUILD) $(DEPSDIR) \
-     $(WELCOME_RESOURCES) $(ROMFS)/about_audio.pcm \
-     $(MANUAL_RESOURCES) $(HANDEDNESS_RESOURCES) \
-     $(ROMFS)/flag_es.t3x $(ROMFS)/flag_en.t3x \
+     $(LAURA_ROMFS_RESOURCES) \
      $(ROMFS_T3XFILES) $(T3XHFILES)
 	@$(MAKE) --no-print-directory -C $(BUILD) -f $(CURDIR)/Makefile APP_TITLE="$(APP_TITLE)" APP_DESCRIPTION="$(APP_DESCRIPTION)" APP_AUTHOR="$(APP_AUTHOR)"
 
@@ -214,11 +218,7 @@ $(ROMFS)/about_audio.pcm: assets/banner.bin tools/extract_about_audio.py
 # 800x480 artwork is downsampled to the top screen's 400x240 pixels.
 # Centered crop handles small aspect-ratio differences without stretching.
 $(addprefix $(BUILD)/,$(addsuffix _resized.png,$(WELCOME_IMAGES))): $(BUILD)/%_resized.png: assets/%.png Makefile | $(BUILD)
-	@if command -v magick >/dev/null 2>&1; then \
-		magick $< -filter Lanczos -resize '400x240^' -gravity center -extent 400x240 -alpha off -strip $@; \
-	else \
-		convert $< -filter Lanczos -resize '400x240^' -gravity center -extent 400x240 -alpha off -strip $@; \
-	fi
+	@$(IMAGEMAGICK) $< -filter Lanczos -resize '400x240^' -gravity center -extent 400x240 -alpha off -strip $@
 
 $(WELCOME_RESOURCES): $(ROMFS)/%.t3x: $(BUILD)/%_resized.png
 	@mkdir -p $(ROMFS)
@@ -228,27 +228,15 @@ $(WELCOME_RESOURCES): $(ROMFS)/%.t3x: $(BUILD)/%_resized.png
 # Preserve the original diagram geometry in both themes for interactive
 # panning and normalized highlight coordinates. Do not pad or crop.
 $(addprefix $(BUILD)/,$(addsuffix _resized.png,$(MANUAL_DIAGRAMS))): $(BUILD)/%_resized.png: assets/manual/%.png Makefile | $(BUILD)
-	@if command -v magick >/dev/null 2>&1; then \
-		magick $< -filter Lanczos -resize '768x>' $@; \
-	else \
-		convert $< -filter Lanczos -resize '768x>' $@; \
-	fi
+	@$(IMAGEMAGICK) $< -filter Lanczos -resize '768x>' $@
 
 $(addprefix $(BUILD)/,$(addsuffix _resized.png,$(MANUAL_CONTROLS_LIGHT))): $(BUILD)/%_resized.png: assets/manual/%.png Makefile | $(BUILD)
-	@if command -v magick >/dev/null 2>&1; then \
-		magick $< -filter Lanczos -resize '352x>' $@; \
-	else \
-		convert $< -filter Lanczos -resize '352x>' $@; \
-	fi
+	@$(IMAGEMAGICK) $< -filter Lanczos -resize '352x>' $@
 
 # The Circle Pad instruction card is monochrome. Derive the dark variant
 # from its original artwork rather than duplicating the source PNG.
 $(addprefix $(BUILD)/,$(addsuffix _resized.png,$(MANUAL_CONTROLS_DARK))): $(BUILD)/%_dark_resized.png: $(BUILD)/%_resized.png Makefile
-	@if command -v magick >/dev/null 2>&1; then \
-		magick $< -background white -alpha remove -alpha off -colorspace gray -negate +level 7%,96% $@; \
-	else \
-		convert $< -background white -alpha remove -alpha off -colorspace gray -negate +level 7%,96% $@; \
-	fi
+	@$(IMAGEMAGICK) $< -background white -alpha remove -alpha off -colorspace gray -negate +level 7%,96% $@
 
 $(MANUAL_RESOURCES): $(ROMFS)/%.t3x: $(BUILD)/%_resized.png
 	@mkdir -p $(ROMFS)
@@ -271,9 +259,6 @@ $(ROMFS)/flag_en.t3x: assets/flags/flag_en.png
 # --------------------------------------------------
 
 # The eight source images are 800x480. Downsample once to native LCD size.
-# Select ImageMagick once; both source formats share the same conversion.
-IMAGEMAGICK := $(shell if command -v magick >/dev/null 2>&1; then echo magick; else echo convert; fi)
-
 $(addprefix $(BUILD)/,$(addsuffix .png,$(HANDEDNESS_LIGHT))): $(BUILD)/%.png: assets/handedness/%.jpg Makefile | $(BUILD)
 $(addprefix $(BUILD)/,$(addsuffix .png,$(HANDEDNESS_DARK))): $(BUILD)/%.png: assets/handedness/%.png Makefile | $(BUILD)
 $(addprefix $(BUILD)/,$(addsuffix .png,$(HANDEDNESS_IMAGES))):
@@ -291,12 +276,10 @@ clean:
 	@echo "Limpiando compilacion..."
 	@rm -fr $(BUILD) $(TARGET).3dsx \
 	        $(TARGET).smdh $(TARGET).elf \
-	        $(ROMFS)/splash.t3x $(WELCOME_RESOURCES) $(ROMFS)/about_audio.pcm \
+	        $(ROMFS)/splash.t3x $(LAURA_ROMFS_RESOURCES) \
 	        $(ROMFS)/diagram_es.t3x $(ROMFS)/diagram_en.t3x \
 	        $(ROMFS)/diagram_es_resized.png $(ROMFS)/diagram_en_resized.png \
-	        $(ROMFS)/manual_controls_es_resized.png $(ROMFS)/manual_controls_en_resized.png \
-	        $(ROMFS)/flag_es.t3x $(ROMFS)/flag_en.t3x \
-	        $(MANUAL_RESOURCES) $(HANDEDNESS_RESOURCES)
+	        $(ROMFS)/manual_controls_es_resized.png $(ROMFS)/manual_controls_en_resized.png
 
 # --------------------------------------------------
 # Conversion de graficos adicionales
@@ -314,7 +297,7 @@ $(GFXBUILD)/%.t3x $(BUILD)/%.h: %.t3s
 
 else
 
-$(OUTPUT).3dsx: $(OUTPUT).elf $(_3DSXDEPS) $(LAURA_VISUAL_RESOURCES)
+$(OUTPUT).3dsx: $(OUTPUT).elf $(_3DSXDEPS) $(LAURA_PACKAGED_RESOURCES)
 
 $(OFILES_SOURCES): $(HFILES)
 
