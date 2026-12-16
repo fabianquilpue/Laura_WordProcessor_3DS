@@ -93,7 +93,7 @@ float getJustificationExtra(const LayoutSource& source,std::size_t a,std::size_t
     {
         const std::size_t q=nextUTF8(source.document,p);
 
-        if(source.document.substr(p,q-p)==" ")
+        if(q==p+1 && source.document[p]==' ')
             ++spaces;
 
         p=q;
@@ -199,6 +199,24 @@ std::size_t countA4Pages(const PrintLayoutSource& source)
     return pages;
 }
 
+
+std::size_t firstLineForCursor(std::size_t first,std::size_t cursor,float (*height)(std::size_t))
+{
+    // Preserve forward rounding at the bottom edge. Stop at the first overflow
+    // instead of measuring the whole distance to a far-away cursor each time.
+    while(first<cursor)
+    {
+        float y=TEXT_Y;
+        for(auto i=first;i<=cursor;++i)
+        {
+            y+=height(i);
+            if(y>TEXT_BOTTOM) break;
+            if(i==cursor) return first;
+        }
+        ++first;
+    }
+    return cursor;
+}
 
 bool scrollViewportPixels(std::size_t& first,float& offset,std::size_t count,float viewportHeight,
                           float delta,float (*lineHeight)(std::size_t))

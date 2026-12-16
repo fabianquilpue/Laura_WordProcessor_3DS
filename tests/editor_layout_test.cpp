@@ -14,10 +14,28 @@ float spacing(std::size_t) { return 1.0f; }
 TextStyle style(std::size_t) { return {}; }
 PrintGlyphMetrics print(const TextStyle&,const std::string&) { return {10.0f,12.0f}; }
 float lineHeight(std::size_t i) { const float h[]={10,20,30,40}; return h[i]; }
+int measurements=0;
+float uniform(std::size_t) { ++measurements; return 12.5f; }
+float varied(std::size_t i) { return 10.25f+(i%7)*3.1f; }
 float tallLine(std::size_t) { return 100; }
 }
 int main()
 {
+    for(std::size_t first=0;first<35;++first)
+        for(std::size_t cursor=0;cursor<35;++cursor)
+        {
+            auto expected=first<cursor?first:cursor;
+            while(expected<cursor)
+            {
+                float y=TEXT_Y;
+                for(auto i=expected;i<cursor;++i) y+=varied(i);
+                if(y+varied(cursor)<=TEXT_BOTTOM) break;
+                ++expected;
+            }
+            assert(firstLineForCursor(first,cursor,varied)==expected);
+        }
+    assert(firstLineForCursor(0,999,uniform)==986);
+    assert(measurements<=15000);
     std::string text="ab cd";
     laura::CharacterStyles styles;
     const LayoutSource source{text,styles,start,zero,marker,width,range,right};

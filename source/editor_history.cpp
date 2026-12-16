@@ -48,6 +48,35 @@ bool historyTargetValid(const EditorSnapshot& state,std::size_t documentSize)
         state.replaceLength<=documentSize-state.editPosition);
 }
 
+void exchangeHistoryContent(EditorSnapshot& entry,std::string& document,laura::CharacterStyles& styles)
+{
+    const auto begin=entry.differential?entry.editPosition:0;
+    const auto end=entry.differential?begin+entry.replaceLength:document.size();
+    auto inverseStyles=captureHistoryStyles(document,styles,begin,end);
+    if(entry.differential)
+    {
+        auto removed=document.substr(begin,entry.replaceLength);
+        document.replace(begin,entry.replaceLength,entry.document);
+        styles.erase(begin,end);
+        styles.insert(begin,entry.document.size());
+        entry.replaceLength=entry.document.size();
+        entry.document=std::move(removed);
+    }
+    else
+    {
+        // Keep unused editing capacity out of the history budget.
+        if(document.capacity()>document.size())
+        {
+            std::string compact(document);
+            document=std::move(entry.document);
+            entry.document=std::move(compact);
+        }
+        else document.swap(entry.document);
+    }
+    restoreHistoryStyles(document,styles,entry.characterStyles,!entry.differential);
+    entry.characterStyles=std::move(inverseStyles);
+}
+
 std::size_t historySnapshotBytes(const EditorSnapshot& s)
 {
     // Account for allocated contiguous storage and conservatively estimate

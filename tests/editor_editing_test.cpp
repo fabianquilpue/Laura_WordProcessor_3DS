@@ -68,6 +68,32 @@ int main()
     assert(composeDeadKey("´","a")=="á");
     assert(composeDeadKey("¨","U")=="Ü");
     assert(composeDeadKey("´","z")=="´z");
+    // Undo and redo a multibyte insertion with distinct neighboring styles.
+    std::string live=text;
+    laura::CharacterStyles active;
+    active.set(live,0,bold);
+    active.set(live,1,italic);
+    active.set(live,3,bold);
+    EditorSnapshot edit{};
+    edit.differential=true;
+    edit.editPosition=1;
+    edit.replaceLength=2;
+    for(int i=0;i<10;++i) {
+        exchangeHistoryContent(edit,live,active);
+        assert(live=="ao" && edit.document=="ñ" && edit.replaceLength==0);
+        assert(active.find(live,0)->bold && active.find(live,1)->bold);
+        exchangeHistoryContent(edit,live,active);
+        assert(live==text && edit.document.empty() && edit.replaceLength==2);
+        assert(active.find(live,1)->italic && active.find(live,3)->bold);
+    }
+    EditorSnapshot full{};
+    full.document="otro";
+    live.reserve(4096);
+    exchangeHistoryContent(full,live,active);
+    assert(live=="otro" && active.empty() && full.document==text);
+    assert(full.document.capacity()<4096);
+    exchangeHistoryContent(full,live,active);
+    assert(live==text && active.find(live,1)->italic && full.document=="otro");
     EditorSnapshot snap{};
     snap.differential=true; snap.editPosition=2; snap.replaceLength=2;
     assert(historyTargetValid(snap,4) && !historyTargetValid(snap,3));

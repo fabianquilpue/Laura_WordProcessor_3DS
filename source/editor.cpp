@@ -854,16 +854,6 @@ namespace
         documentModified=true;
     }
 
-    std::vector<HistoryStyleRun> captureHistoryStyles(std::size_t begin=0,
-            std::size_t end=std::string::npos)
-    {
-        return ::captureHistoryStyles(document,characterStyles,begin,end);
-    }
-    void restoreHistoryStyles(const std::vector<HistoryStyleRun>& runs,bool clear=true)
-    {
-        ::restoreHistoryStyles(document,characterStyles,runs,clear);
-    }
-
     EditorSnapshot makeHistoryState()
     {
         return {
@@ -879,7 +869,7 @@ namespace
     {
         auto state=makeHistoryState();
         state.document=document;
-        state.characterStyles=captureHistoryStyles();
+        state.characterStyles=captureHistoryStyles(document,characterStyles,0,std::string::npos);
         return state;
     }
 
@@ -893,22 +883,9 @@ namespace
         state.editPosition=position;
         state.replaceLength=successorLength;
         state.document=document.substr(position,length);
-        state.characterStyles=captureHistoryStyles(position,position+length);
+        state.characterStyles=captureHistoryStyles(document,characterStyles,position,position+length);
         return state;
     }
-
-    bool historyTargetValid(const EditorSnapshot& state)
-    {
-        return ::historyTargetValid(state,document.size());
-    }
-
-    EditorSnapshot inverseHistoryState(const EditorSnapshot& target)
-    {
-        return target.differential?
-            makeDifferentialSnapshot(target.editPosition,target.replaceLength,target.document.size()):
-            makeSnapshot();
-    }
-
 
     void pushUndo()
     {
@@ -1024,8 +1001,13 @@ namespace
             line.first=end+(line.first-old.end);
             line.second=end+(line.second-old.end);
         }
-        visualLines.erase(visualLines.begin()+old.first,visualLines.begin()+old.last);
-        visualLines.insert(visualLines.begin()+old.first,replacement.begin(),replacement.end());
+        if(replacement.size()==old.last-old.first)
+            std::copy(replacement.begin(),replacement.end(),visualLines.begin()+old.first);
+        else
+        {
+            visualLines.erase(visualLines.begin()+old.first,visualLines.begin()+old.last);
+            visualLines.insert(visualLines.begin()+old.first,replacement.begin(),replacement.end());
+        }
         builtTypingStyle=layoutTypingStyle();
         layoutUsesTypingStyle=plainTextMode;
         replaceLocalLineGeometry(old.first,old.last,replacement.size());
@@ -1071,8 +1053,13 @@ namespace
             resetLineGeometryCache();
             return;
         }
-        lineGeometry.erase(lineGeometry.begin()+first,lineGeometry.begin()+last);
-        lineGeometry.insert(lineGeometry.begin()+first,count,LineGeometry{});
+        if(count==last-first)
+            std::fill_n(lineGeometry.begin()+first,count,LineGeometry{});
+        else
+        {
+            lineGeometry.erase(lineGeometry.begin()+first,lineGeometry.begin()+last);
+            lineGeometry.insert(lineGeometry.begin()+first,count,LineGeometry{});
+        }
         documentCountsDirty=documentPagesDirty=true;
         pageTypingStart=pageTypingLast=0;
     }
@@ -1191,31 +1178,14 @@ namespace
         return height;
     }
 
-    float getLineY(std::size_t line)
-    {
-        float y=TEXT_Y;
-        for(std::size_t i=firstVisibleLine;i<line && i<visualLines.size();++i)
-            y+=getVisualLineHeight(i);
-        return y;
-    }
-
     void updateScroll()
     {
         viewportDetached=false;
         viewportPixelOffset=0.0f;
         ensureVisualLines();
         if(visualLines.empty()) { firstVisibleLine=0; return; }
-
-        const std::size_t line=findCursorLine();
-        if(line<firstVisibleLine) firstVisibleLine=line;
-        firstVisibleLine=std::min(firstVisibleLine,line);
-
-        while(firstVisibleLine<line &&
-              getLineY(line)+getVisualLineHeight(line)>TEXT_BOTTOM)
-            ++firstVisibleLine;
-
-        if(firstVisibleLine>=visualLines.size())
-            firstVisibleLine=visualLines.size()-1;
+        firstVisibleLine=firstLineForCursor(firstVisibleLine,findCursorLine(),
+            [](std::size_t i){ return getVisualLineHeight(i); });
     }
 
     void clearSelection()
@@ -1302,44 +1272,46 @@ namespace
     void shiftCharacterStylesForInsertion(std::size_t p,std::size_t length);
     void eraseCharacterStyleRange(std::size_t a,std::size_t b);
 
-    void restoreSnapshot(EditorSnapshot&& s)
+    void applyHistory(std::vector<EditorSnapshot>& source,std::vector<EditorSnapshot>& destination)
     {
+        if(source.empty()) return;
+        if(!historyTargetValid(source.back(),document.size()))
+        {
+            source.clear();
+            destination.clear();
+            return;
+        }
+        EditorSnapshot s=std::move(source.back());
+        source.pop_back();
         const auto local=s.differential?
             captureLocalReflow(s.editPosition,s.editPosition+s.replaceLength):LocalReflow{};
         const u64 pageRefresh=s.differential?typingPageRefreshStart():0;
-        if(s.differential)
-        {
-            const auto p=s.editPosition;
-            document.replace(p,s.replaceLength,s.document);
-            eraseCharacterStyleRange(p,p+s.replaceLength);
-            shiftCharacterStylesForInsertion(p,s.document.size());
-        }
-        else document=std::move(s.document);
-        cursorPosition=std::min(s.cursor,document.size());
-        selectionAnchor=std::min(s.anchor,document.size());
 
-        hasSelection=s.selection;
-        selectionMode=s.selectionMode;
-
-        paragraphIndents=std::move(s.paragraphIndents);
-        paragraphAlignments=std::move(s.paragraphAlignments);
-        paragraphLineSpacing=std::move(s.paragraphLineSpacing);
-        paragraphListIds=std::move(s.paragraphListIds);
-        paragraphTextStyles=std::move(s.paragraphTextStyles);
-        restoreHistoryStyles(s.characterStyles,!s.differential);
-
-        boldEnabled=s.bold;
-        italicEnabled=s.italic;
-        underlineEnabled=s.underline;
-        typingFontSize=s.typingSize;
-        typingTextColor=s.typingColor;
-        typingBackgroundColor=s.typingBackground;
-        typingFamily=s.typingFamily;
+        // Turn the consumed entry into the inverse without copying paragraph maps.
+        exchangeHistoryContent(s,document,characterStyles);
+        std::swap(cursorPosition,s.cursor);
+        std::swap(selectionAnchor,s.anchor);
+        cursorPosition=std::min(cursorPosition,document.size());
+        selectionAnchor=std::min(selectionAnchor,document.size());
+        std::swap(hasSelection,s.selection);
+        std::swap(selectionMode,s.selectionMode);
+        paragraphIndents.swap(s.paragraphIndents);
+        paragraphAlignments.swap(s.paragraphAlignments);
+        paragraphLineSpacing.swap(s.paragraphLineSpacing);
+        paragraphListIds.swap(s.paragraphListIds);
+        paragraphTextStyles.swap(s.paragraphTextStyles);
+        std::swap(boldEnabled,s.bold);
+        std::swap(italicEnabled,s.italic);
+        std::swap(underlineEnabled,s.underline);
+        std::swap(typingFontSize,s.typingSize);
+        s.typingColor=std::exchange(typingTextColor,s.typingColor);
+        s.typingBackground=std::exchange(typingBackgroundColor,s.typingBackground);
+        std::swap(typingFamily,s.typingFamily);
+        storeHistorySnapshot(destination,source,std::move(s));
         if(plainTextMode) syncTypingStyleToCursor();
 
         pendingDeadKey.clear();
         preferredVerticalColumn=-1;
-
         rebuildAfterLocalEdit(local);
         updateScroll();
         deferTypingPageRefresh(pageRefresh);
@@ -1348,35 +1320,12 @@ namespace
 
     void undoAction(int amount=1)
     {
-        while(amount-->0 && !undoHistory.empty())
-        {
-            if(!historyTargetValid(undoHistory.back()))
-            {
-                undoHistory.clear(); redoHistory.clear(); return;
-            }
-            EditorSnapshot current=inverseHistoryState(undoHistory.back());
-            EditorSnapshot s=std::move(undoHistory.back());
-            undoHistory.pop_back();
-            storeHistorySnapshot(redoHistory,undoHistory,std::move(current));
-
-            restoreSnapshot(std::move(s));
-        }
+        while(amount-->0 && !undoHistory.empty()) applyHistory(undoHistory,redoHistory);
     }
 
     void redoAction()
     {
-        if(redoHistory.empty()) return;
-
-        if(!historyTargetValid(redoHistory.back()))
-        {
-            undoHistory.clear(); redoHistory.clear(); return;
-        }
-        EditorSnapshot current=inverseHistoryState(redoHistory.back());
-        EditorSnapshot s=std::move(redoHistory.back());
-        redoHistory.pop_back();
-        storeHistorySnapshot(undoHistory,redoHistory,std::move(current));
-
-        restoreSnapshot(std::move(s));
+        applyHistory(redoHistory,undoHistory);
     }
 
     // Move existing map nodes instead of allocating a second per-character tree.

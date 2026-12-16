@@ -38,6 +38,8 @@ std::vector<HistoryStyleRun> captureHistoryStyles(const std::string& document,
 void restoreHistoryStyles(const std::string& document,laura::CharacterStyles& characterStyles,
         const std::vector<HistoryStyleRun>& runs,bool clear);
 bool historyTargetValid(const EditorSnapshot& state,std::size_t documentSize);
+// The caller validates the range first. The entry receives the inverse edit.
+void exchangeHistoryContent(EditorSnapshot& entry,std::string& document,laura::CharacterStyles& styles);
 std::size_t historySnapshotBytes(const EditorSnapshot& s);
 void storeHistorySnapshot(std::vector<EditorSnapshot>& destination,
                           std::vector<EditorSnapshot>& other,EditorSnapshot&& snapshot);
