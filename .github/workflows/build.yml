@@ -6,6 +6,7 @@ on:
     branches:
       - main
       - experimental/format-runs
+      - architecture-refactor
 
 permissions:
   contents: read
