@@ -17,6 +17,7 @@
 #include "editor_input.hpp"
 #include "editor_ui.hpp"
 #include "about_copy.hpp"
+#include "manual_content.hpp"
 #include "capture.hpp"
 
 #include <3ds.h>
@@ -6634,12 +6635,10 @@ namespace
         return false;
     }
 
-    struct ManualRun { const char* text; u32 color; bool bold; bool italic; bool underline; };
-
-    void drawManualToken(const std::string& token,float x,float y,float scale,const ManualRun& run)
+    void drawManualToken(const std::string& token,float x,float y,float scale,const manual::Run& run)
     {
-        const u32 ink=run.color==COLOR_CARBON?theme().ink:run.color==COLOR_LAURA?theme().hint:
-            run.color==COLOR_NARANJA?themed(COLOR_NARANJA,C2D_Color32(239,169,108,255)):run.color;
+        const u32 ink=run.color==manual::Ink::Text?theme().ink:
+            run.color==manual::Ink::Hint?theme().hint:themed(COLOR_NARANJA,C2D_Color32(239,169,108,255));
         if(run.italic) drawItalicText(token.c_str(),x,y,scale,ink,0.88f);
         else drawText(token.c_str(),x,y,scale,ink,0.88f);
         if(run.bold)
@@ -6654,148 +6653,17 @@ namespace
         }
     }
 
-    using ManualParagraph=std::vector<ManualRun>;
-    using ManualPageContent=std::vector<ManualParagraph>;
-    using ManualSectionContent=std::vector<ManualPageContent>;
-    const std::array<ManualSectionContent,4>& manualContents()
+    void drawManualContent(const manual::Page& paragraphs)
     {
-        static const std::array<ManualSectionContent,4> spanish={{
-
-            {
-                {{{"«",COLOR_CARBON,false,false,false},{"Laura",COLOR_LAURA,true,false,false},{"» es un procesador de textos diseñado para Nintendo 3DS. Posee herramientas esenciales para la edición básica de texto:",COLOR_CARBON,false,false,false}},
-                 {{"Formato de texto",COLOR_CARBON,true,false,false},{": ",COLOR_CARBON,false,false,false},{"negrita",COLOR_CARBON,true,false,false},{", ",COLOR_CARBON,false,false,false},{"cursiva",COLOR_CARBON,false,true,false},{", ",COLOR_CARBON,false,false,false},{"subrayado",COLOR_CARBON,false,false,true},{", tamaño de fuente, color y tipo de fuente.",COLOR_CARBON,false,false,false}}},
-                {{{"Disposición de texto",COLOR_CARBON,true,false,false},{": alineación, interlineado, estilos de texto y de lista, marcas de formato (¶).",COLOR_CARBON,false,false,false}},
-                 {{"Navegación avanzada",COLOR_CARBON,true,false,false},{": por carácter, palabra, línea o párrafo; selección de texto, modo zurdo (menú de ajustes), buscar y reemplazar.",COLOR_CARBON,false,false,false}}},
-                {{{"Edición",COLOR_CARBON,true,false,false},{": copiar, cortar, pegar, pegar sin formato, deshacer y rehacer.",COLOR_CARBON,false,false,false}},
-                 {{"Este software ha sido diseñado ergonómicamente en torno a la consola, contando con un teclado táctil de tres capas y funciones de acceso rápido mediante botones físicos.",COLOR_CARBON,false,false,false}}},
-                {{{"Cuenta con un ",COLOR_CARBON,false,false,false},{"modo oscuro",COLOR_CARBON,true,false,false},{" para mejor visualización en entornos de poca luz (menú de ajustes).",COLOR_CARBON,false,false,false}},
-                 {{"Los botones ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" y ",COLOR_CARBON,false,false,false},{"ZL",COLOR_NARANJA,true,false,false},{" sirven como modificadores, tanto para el teclado como para los botones. El diagrama superior muestra las funciones disponibles.",COLOR_CARBON,false,false,false}}}
-            },
-            {
-                {{{"L",COLOR_NARANJA,true,false,false},{" y ",COLOR_CARBON,false,false,false},{"ZL",COLOR_NARANJA,true,false,false},{" actúan como los modificadores SHIFT y ALT GR, dando acceso a todas las capas del teclado, como también a las funciones alternativas de los botones físicos de la consola.",COLOR_CARBON,false,false,false}}},
-                {{{"El ",COLOR_CARBON,false,false,false},{"D-PAD",COLOR_CARBON,true,false,false},{" y el ",COLOR_CARBON,false,false,false},{"CIRCLE PAD",COLOR_CARBON,true,false,false},{" sirven para navegar a lo largo del documento. Puedes navegar por porciones mayores de texto (palabra, línea, párrafo) utilizando los modificadores ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" y ",COLOR_CARBON,false,false,false},{"ZL",COLOR_NARANJA,true,false,false},{" más cualquier dirección.",COLOR_CARBON,false,false,false}}},
-                {{{"Los botones de acciones rápidas contienen funciones básicas de edición (copiar, cortar, pegar, deshacer y rehacer).",COLOR_CARBON,false,false,false}},
-                 {{"El botón ",COLOR_CARBON,false,false,false},{"X",COLOR_CARBON,true,false,false},{" muestra o esconde las barras de información de la pantalla superior. ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" + X",COLOR_CARBON,true,false,false},{" abre Buscar y reemplazar.",COLOR_CARBON,false,false,false}}},
-                {{{"R",COLOR_CARBON,true,false,false},{" y ",COLOR_CARBON,false,false,false},{"ZR",COLOR_CARBON,true,false,false},{" funcionan como Enter y Retroceso, respectivamente. Estos botones amplían su función mediante los modificadores ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" y ",COLOR_CARBON,false,false,false},{"ZL",COLOR_NARANJA,true,false,false},{". De este modo, ",COLOR_CARBON,false,false,false},{"R",COLOR_CARBON,true,false,false},{" permite saltar párrafos y páginas, y ",COLOR_CARBON,false,false,false},{"ZR",COLOR_CARBON,true,false,false},{" permite borrar palabras y líneas de una sola vez.",COLOR_CARBON,false,false,false}}},
-                {{{"El botón ",COLOR_CARBON,false,false,false},{"START",COLOR_CARBON,true,false,false},{" abre el menú de inicio y permite capturar pantalla al utilizarse con el modificador ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{".",COLOR_CARBON,false,false,false}},
-                 {{"Pulsa ",COLOR_CARBON,false,false,false},{"SELECT",COLOR_CARBON,true,false,false},{" para activar o cancelar la selección. Dos pulsaciones seleccionan todo.",COLOR_CARBON,false,false,false}}},
-                {{{"El ",COLOR_CARBON,false,false,false},{"3D Slider",COLOR_CARBON,true,false,false},{" permite cambiar el tamaño de fuente del texto o de una selección.",COLOR_CARBON,false,false,false}},
-                 {{"El ",COLOR_CARBON,false,false,false},{"C STICK",COLOR_CARBON,true,false,false},{" permite desplazarse por el documento sin mover el cursor.",COLOR_CARBON,false,false,false}}}
-            },
-            {
-                {{{"Laura cuenta con las funciones esenciales para la edición de texto en formato plano o enriquecido:",COLOR_CARBON,false,false,false}},
-                 {{"La ",COLOR_CARBON,false,false,false},{"barra de formato",COLOR_CARBON,true,false,false},{" permite aplicar estilos de ",COLOR_CARBON,false,false,false},{"negrita",COLOR_CARBON,true,false,false},{", ",COLOR_CARBON,false,false,false},{"cursiva",COLOR_CARBON,false,true,false},{", ",COLOR_CARBON,false,false,false},{"subrayado",COLOR_CARBON,false,false,true},{", alineación e interlineado.",COLOR_CARBON,false,false,false}}},
-                {{{"El ",COLOR_CARBON,false,false,false},{"menú de formato",COLOR_CARBON,true,false,false},{" te permite cambiar el tamaño de fuente, insertar listas, seleccionar fuente y estilo, como también el color del texto y su fondo.",COLOR_CARBON,false,false,false}},
-                 {{"Puedes aplicar modificaciones de formato sobre el texto seleccionado. Recuerda utilizar saltos de párrafo (",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" + ENTER",COLOR_CARBON,true,false,false},{") para separar el formato entre un párrafo y otro.",COLOR_CARBON,false,false,false}}},
-                {{{"Al trabajar con archivos TXT, el ",COLOR_CARBON,false,false,false},{"menú de formato",COLOR_CARBON,true,false,false},{" se limita a ofrecer opciones de visualización del texto (tamaño y fuente), y a insertar listas en formato de texto plano.",COLOR_CARBON,false,false,false}}}
-            },
-            {
-                {{{"Laura permite guardar documentos en formato RTF y TXT mediante las opciones GUARDAR y GUARDAR COMO en el menú de inicio (",COLOR_CARBON,false,false,false},{"START",COLOR_CARBON,true,false,false},{").",COLOR_CARBON,false,false,false}}},
-                {{{"También puedes realizar capturas de la pantalla superior utilizando ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" + START",COLOR_CARBON,true,false,false},{". La captura será guardada en formato JPG en la carpeta 3ds/Laura/Capturas, como también en el carrete de la cámara de Nintendo 3DS, ¡para que puedas compartir tus creaciones vía StreetPass!",COLOR_CARBON,false,false,false}}},
-                {{{"Abrir documento permite además duplicar, renombrar y eliminar documentos de la carpeta 3ds/Laura.",COLOR_CARBON,false,false,false}},
-                 {{"Laura permite recuperar el contenido de un documento tras un cierre inesperado del programa.",COLOR_CARBON,false,false,false}}}
-            }
-
-        }};
-        static const std::array<ManualSectionContent,4> english={{
-
-            {
-                {{{"«",COLOR_CARBON,false,false,false},{"Laura",COLOR_LAURA,true,false,false},{"» is a word processor designed for Nintendo 3DS. It includes essential tools for basic text editing:",COLOR_CARBON,false,false,false}},
-                 {{"Text formatting",COLOR_CARBON,true,false,false},{": ",COLOR_CARBON,false,false,false},{"bold",COLOR_CARBON,true,false,false},{", ",COLOR_CARBON,false,false,false},{"italic",COLOR_CARBON,false,true,false},{", ",COLOR_CARBON,false,false,false},{"underline",COLOR_CARBON,false,false,true},{", font size, text color and typeface.",COLOR_CARBON,false,false,false}}},
-                {{{"Text layout",COLOR_CARBON,true,false,false},{": alignment, line spacing, text and list styles, formatting marks (¶).",COLOR_CARBON,false,false,false}},
-                 {{"Advanced navigation",COLOR_CARBON,true,false,false},{": by character, word, line or paragraph; text selection, left-handed mode (Settings menu), find and replace.",COLOR_CARBON,false,false,false}}},
-                {{{"Editing",COLOR_CARBON,true,false,false},{": copy, cut, paste, paste without formatting, undo and redo.",COLOR_CARBON,false,false,false}},
-                 {{"This software has been ergonomically designed around the console, featuring a three-layer touch keyboard and quick-access functions through physical buttons.",COLOR_CARBON,false,false,false}}},
-                {{{"It includes a ",COLOR_CARBON,false,false,false},{"dark mode",COLOR_CARBON,true,false,false},{" for better visibility in low-light environments (Settings menu).",COLOR_CARBON,false,false,false}},
-                 {{"The ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" and ",COLOR_CARBON,false,false,false},{"ZL",COLOR_NARANJA,true,false,false},{" buttons act as modifiers for both the keyboard and physical buttons. The upper diagram shows the available functions.",COLOR_CARBON,false,false,false}}}
-            },
-            {
-                {{{"L",COLOR_NARANJA,true,false,false},{" and ",COLOR_CARBON,false,false,false},{"ZL",COLOR_NARANJA,true,false,false},{" act as the SHIFT and ALT GR modifiers, providing access to all keyboard layers as well as the alternative functions of the console's physical buttons.",COLOR_CARBON,false,false,false}}},
-                {{{"The ",COLOR_CARBON,false,false,false},{"D-PAD",COLOR_CARBON,true,false,false},{" and ",COLOR_CARBON,false,false,false},{"CIRCLE PAD",COLOR_CARBON,true,false,false},{" are used to navigate throughout the document. You can navigate larger portions of text (word, line, paragraph) using the ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" and ",COLOR_CARBON,false,false,false},{"ZL",COLOR_NARANJA,true,false,false},{" modifiers together with any direction.",COLOR_CARBON,false,false,false}}},
-                {{{"The quick-action buttons provide basic editing functions (copy, cut, paste, undo and redo).",COLOR_CARBON,false,false,false}},
-                 {{"The ",COLOR_CARBON,false,false,false},{"X",COLOR_CARBON,true,false,false},{" button shows or hides the information bars on the upper screen. ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" + X",COLOR_CARBON,true,false,false},{" opens Find and Replace.",COLOR_CARBON,false,false,false}}},
-                {{{"R",COLOR_CARBON,true,false,false},{" and ",COLOR_CARBON,false,false,false},{"ZR",COLOR_CARBON,true,false,false},{" act as Enter and Backspace, respectively. These buttons extend their functions through the ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" and ",COLOR_CARBON,false,false,false},{"ZL",COLOR_NARANJA,true,false,false},{" modifiers. Thus, ",COLOR_CARBON,false,false,false},{"R",COLOR_CARBON,true,false,false},{" allows paragraph and page breaks, and ",COLOR_CARBON,false,false,false},{"ZR",COLOR_CARBON,true,false,false},{" allows entire words and lines to be deleted at once.",COLOR_CARBON,false,false,false}}},
-                {{{"The ",COLOR_CARBON,false,false,false},{"START",COLOR_CARBON,true,false,false},{" button opens the Start Menu and allows screenshots to be taken when used with the ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" modifier.",COLOR_CARBON,false,false,false}},
-                 {{"Press ",COLOR_CARBON,false,false,false},{"SELECT",COLOR_CARBON,true,false,false},{" to start or cancel selection. Press twice to select all.",COLOR_CARBON,false,false,false}}},
-                {{{"The ",COLOR_CARBON,false,false,false},{"3D Slider",COLOR_CARBON,true,false,false},{" allows you to change the font size of text or a selection.",COLOR_CARBON,false,false,false}},
-                 {{"The ",COLOR_CARBON,false,false,false},{"C STICK",COLOR_CARBON,true,false,false},{" allows you to scroll through the document without moving the cursor.",COLOR_CARBON,false,false,false}}}
-            },
-            {
-                {{{"Laura includes essential tools for editing plain or rich text:",COLOR_CARBON,false,false,false}},
-                 {{"The ",COLOR_CARBON,false,false,false},{"format bar",COLOR_CARBON,true,false,false},{" allows you to apply ",COLOR_CARBON,false,false,false},{"bold",COLOR_CARBON,true,false,false},{", ",COLOR_CARBON,false,false,false},{"italic",COLOR_CARBON,false,true,false},{", ",COLOR_CARBON,false,false,false},{"underline",COLOR_CARBON,false,false,true},{", alignment and line spacing.",COLOR_CARBON,false,false,false}}},
-                {{{"The ",COLOR_CARBON,false,false,false},{"Format menu",COLOR_CARBON,true,false,false},{" allows you to change the font size, insert lists, select a typeface and style, and change the text and background colors.",COLOR_CARBON,false,false,false}},
-                 {{"You can apply formatting changes to selected text. Remember to use paragraph breaks (",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" + ENTER",COLOR_CARBON,true,false,false},{") to separate formatting between paragraphs.",COLOR_CARBON,false,false,false}}},
-                {{{"When working with TXT files, the ",COLOR_CARBON,false,false,false},{"Format menu",COLOR_CARBON,true,false,false},{" is limited to text display options (size and typeface) and inserting plain-text lists.",COLOR_CARBON,false,false,false}}}
-            },
-            {
-                {{{"Laura allows you to save documents in RTF and TXT formats using the SAVE and SAVE AS options in the Start Menu (",COLOR_CARBON,false,false,false},{"START",COLOR_CARBON,true,false,false},{").",COLOR_CARBON,false,false,false}}},
-                {{{"You can also take screenshots of the upper screen using ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" + START",COLOR_CARBON,true,false,false},{". The screenshot is saved as a JPG in the 3ds/Laura/Capturas folder and in the Nintendo 3DS camera album, so you can share your creations via StreetPass!",COLOR_CARBON,false,false,false}}},
-                {{{"Open Document also allows you to duplicate, rename and delete documents in the 3ds/Laura folder.",COLOR_CARBON,false,false,false}},
-                 {{"Laura allows you to recover the contents of a document after an unexpected shutdown of the program.",COLOR_CARBON,false,false,false}}}
-            }
-
-        }};
-        return mainMenuEnglish?english:spanish;
-    }
-
-    // Lay out whole words, even across color/style boundaries, before drawing.
-    // Only a page that would overflow is reduced slightly in size.
-    struct ManualPiece { std::string text; ManualRun style; float x,y; };
-    float layoutManualContent(const ManualPageContent& paragraphs,float scale,std::vector<ManualPiece>& pieces)
-    {
-        pieces.clear();
-        constexpr float left=9,right=311,top=35;
-        const float lineHeight=scale*32.0f;
-        float x=left,y=top;
-        for(std::size_t p=0;p<paragraphs.size();++p)
-        {
-            if(p) { x=left; y+=lineHeight*1.55f; }
-            struct Fragment { std::string text; ManualRun style; };
-            std::vector<Fragment> word;
-            float wordWidth=0;
-            bool pendingSpace=false;
-            auto flushWord=[&]()
-            {
-                if(word.empty()) return;
-                float gap=pendingSpace && x>left?measureTextWidthAtScale(" ",scale):0;
-                if(x>left && x+gap+wordWidth>right) { x=left; y+=lineHeight; gap=0; }
-                x+=gap;
-                for(const auto& f:word)
-                {
-                    pieces.push_back({f.text,f.style,x,y});
-                    x+=measureTextWidthAtScale(f.text,scale);
-                }
-                word.clear(); wordWidth=0; pendingSpace=false;
-            };
-            for(const auto& run:paragraphs[p])
-            {
-                const std::string text=run.text;
-                for(std::size_t pos=0;pos<text.size();)
-                {
-                    if(text[pos]==' ') { flushWord(); pendingSpace=true; ++pos; continue; }
-                    const auto found=text.find(' ',pos);
-                    const std::size_t end=found==std::string::npos?text.size():found;
-                    const std::string fragment=text.substr(pos,end-pos);
-                    wordWidth+=measureTextWidthAtScale(fragment,scale);
-                    word.push_back({fragment,run}); pos=end;
-                }
-            }
-            flushWord();
-        }
-        return y+30.0f*scale;
-    }
-    void drawManualContent(const ManualPageContent& paragraphs)
-    {
-        struct Layout { float scale=0.62f; std::vector<ManualPiece> pieces; };
-        static std::map<const ManualPageContent*,Layout> layouts;
+        struct Layout { float scale=0.62f; std::vector<manual::Piece> pieces; };
+        static std::map<const manual::Page*,Layout> layouts;
         auto entry=layouts.try_emplace(&paragraphs);
         auto& layout=entry.first->second;
         if(entry.second)
         {
             // Fit the original page content in the expanded body; never drop text.
-            while(layoutManualContent(paragraphs,layout.scale,layout.pieces)>204.0f && layout.scale>0.25f)
+            while(manual::layout(paragraphs,layout.scale,layout.pieces,measureTextWidthAtScale)>204.0f && layout.scale>0.25f)
                 layout.scale-=0.01f;
-            layoutManualContent(paragraphs,layout.scale,layout.pieces);
         }
         for(const auto& piece:layout.pieces)
             drawManualToken(piece.text,piece.x,piece.y,layout.scale,piece.style);
@@ -7081,7 +6949,7 @@ namespace
         else
         {
             drawCloseButton(290,3,0.93f,23,focus==2);
-            const auto& pages=manualContents()[section];
+            const auto& pages=manual::contents(mainMenuEnglish)[section];
             const int count=static_cast<int>(pages.size());
             drawManualContent(pages[page]);
             drawReaderNavigation(page,count,focus);
@@ -7093,7 +6961,7 @@ namespace
         manualPreviousFocus=manualPageActionSelection;
         manualSection=section; manualPage=page;
         if(section>0) manualNavigationHintVisible=false;
-        manualTotalPages=section<0?1:static_cast<int>(manualContents()[section].size());
+        manualTotalPages=section<0?1:static_cast<int>(manual::contents(mainMenuEnglish)[section].size());
         manualPageActionSelection=normalizePageFocus(page,manualTotalPages,direction>0?1:0);
         manualPageSlide.begin(direction,now);
         // Overview and the index have no automatic focus: preserve free panning.
