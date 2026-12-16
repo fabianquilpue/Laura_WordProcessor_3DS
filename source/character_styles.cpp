@@ -74,8 +74,7 @@ void CharacterStyles::restoreSpan(const std::string& text,std::size_t first,std:
     if(!legacyMode_ && boundary(text,first) && boundary(text,last)) {
         const auto end=nextUTF8(text,last);
         const auto& spans=runs_.runs();
-        auto it=std::lower_bound(spans.begin(),spans.end(),first,
-            [](const FormatRun& r,std::size_t p){return r.end<=p;});
+        auto it=spans.begin()+runs_.firstAffected(first);
         if(it==spans.end() || it->begin>=end) {
             runs_.assign(first,end,style); return;
         }
@@ -94,8 +93,7 @@ CharacterStyles CharacterStyles::slice(const std::string& text,std::size_t a,std
     if(a>=b || b>text.size()) return result;
     if(!legacyMode_ && boundary(text,a) && (b==text.size() || boundary(text,b))) {
         const auto& spans=runs_.runs();
-        auto it=std::lower_bound(spans.begin(),spans.end(),a,
-            [](const FormatRun& r,std::size_t p){return r.end<=p;});
+        auto it=spans.begin()+runs_.firstAffected(a);
         for(;it!=spans.end() && it->begin<b;++it)
             result.runs_.assign(std::max(a,it->begin)-a,std::min(b,it->end)-a,it->style);
     } else {

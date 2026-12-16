@@ -6,19 +6,16 @@ constexpr std::size_t MAX_HISTORY = 100;
 constexpr std::size_t HISTORY_BUDGET_BYTES=8u*1024u*1024u;
 }
 
-bool sameHistoryStyle(const TextStyle& a,const TextStyle& b)
-{
-    return a.bold==b.bold && a.italic==b.italic && a.underline==b.underline &&
-        a.size==b.size && a.color==b.color && a.background==b.background && a.family==b.family;
-}
-
 std::vector<HistoryStyleRun> captureHistoryStyles(const std::string& document,
         const laura::CharacterStyles& characterStyles,std::size_t begin,std::size_t end)
 {
     std::vector<HistoryStyleRun> runs;
+    if(begin>=end) return runs;
     if(!characterStyles.usesLegacyKeys()) {
-        for(const auto& span:characterStyles.spans().runs()) {
-            if(span.end<=begin) continue;
+        const auto& styles=characterStyles.spans();
+        const auto& spans=styles.runs();
+        for(auto i=styles.firstAffected(begin);i<spans.size();++i) {
+            const auto& span=spans[i];
             if(span.begin>=end) break;
             auto first=std::max(begin,span.begin);
             if(first>span.begin && first<document.size() &&
@@ -30,7 +27,7 @@ std::vector<HistoryStyleRun> captureHistoryStyles(const std::string& document,
     } else {
         characterStyles.forEachKey(document,begin,end,[&](std::size_t p,const TextStyle& st){
             if(!runs.empty() && runs.back().last<document.size() && p<document.size() &&
-                nextUTF8(document,runs.back().last)==p && sameHistoryStyle(runs.back().style,st))
+                nextUTF8(document,runs.back().last)==p && laura::equalStyle(runs.back().style,st))
                 runs.back().last=p;
             else runs.push_back({p,p,st});
         });

@@ -33,7 +33,6 @@ struct EditorSnapshot
     std::size_t editPosition=0,replaceLength=0;
 };
 
-bool sameHistoryStyle(const TextStyle& a,const TextStyle& b);
 std::vector<HistoryStyleRun> captureHistoryStyles(const std::string& document,
         const laura::CharacterStyles& characterStyles,std::size_t begin,std::size_t end);
 void restoreHistoryStyles(const std::string& document,laura::CharacterStyles& characterStyles,

@@ -19,6 +19,15 @@ int main()
     styles.set(text,0,bold); styles.set(text,1,bold); styles.set(text,3,bold);
     const auto runs=captureHistoryStyles(text,styles,0,std::string::npos);
     assert(runs.size()==1 && runs[0].first==0 && runs[0].last==3);
+    assert(captureHistoryStyles(text,styles,1,1).empty());
+    const auto middle=captureHistoryStyles(text,styles,1,3);
+    assert(middle.size()==1 && middle[0].first==1 && middle[0].last==1);
+    laura::CharacterStyles mixed;
+    mixed.set(text,0,bold);
+    mixed.set(text,3,bold);
+    assert(captureHistoryStyles(text,mixed,1,3).empty());
+    const auto tail=captureHistoryStyles(text,mixed,3,4);
+    assert(tail.size()==1 && tail[0].first==3 && tail[0].last==3 && tail[0].style.bold);
     laura::CharacterStyles restored;
     restoreHistoryStyles(text,restored,runs,true);
     assert(restored.spans().runs().size()==1 && restored.find(text,1)->bold);

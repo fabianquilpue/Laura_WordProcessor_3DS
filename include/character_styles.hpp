@@ -81,8 +81,7 @@ public:
             return;
         }
         const auto& spans=runs_.runs();
-        auto it=std::lower_bound(spans.begin(),spans.end(),a,
-            [](const FormatRun& run,std::size_t p){return run.end<=p;});
+        auto it=spans.begin()+runs_.firstAffected(a);
         for(;it!=spans.end() && it->begin<b;++it) {
             auto p=std::max(a,it->begin);
             if(p>it->begin && !boundary(text,p)) p=nextUTF8(text,p);
