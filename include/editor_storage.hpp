@@ -11,3 +11,7 @@ bool isProtectedLicensePath(const std::string& path);
 std::time_t readDocumentTimestamp(const std::string& path);
 void writeDocumentTimestamp(const std::string& path,std::time_t timestamp);
 bool writeAtomicTextFile(const std::string& path,const std::string& value);
+
+bool commitStagedFile(const std::string& path);
+bool restoreInterruptedWrite(const std::string& path);
+bool sessionClosedCleanly(const std::string& path);

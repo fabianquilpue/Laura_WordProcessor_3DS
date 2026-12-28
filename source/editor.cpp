@@ -4250,8 +4250,8 @@ namespace
     enum class NoticeKind { Ordinary, MissingSD, WriteError, Protected, Invalid };
     void showNotice(const char* message,NoticeKind kind=NoticeKind::Ordinary)
     {
-        fileBrowserMessage=message;
         if(automaticSaveInProgress) return;
+        fileBrowserMessage=message;
         noticeMessage=message;
         saveSuccessNotice=false;
         noticeOpen=true;
@@ -4531,27 +4531,12 @@ namespace
             std::fclose(previous);
             if(unchanged) return;
         }
-        const std::string temporary=path+".tmp";
-        FILE* file=std::fopen(temporary.c_str(),"wb");
-        if(!file) return;
-        const bool wrote=std::fprintf(file,"%llu %llu %.2f %d\n",
+        char value[96];
+        const int length=std::snprintf(value,sizeof(value),"%llu %llu %.2f %d\n",
             static_cast<unsigned long long>(cursorPosition),
-            static_cast<unsigned long long>(firstVisibleLine),plainViewSize,plainViewFamily)>0;
-        const bool closed=std::fclose(file)==0;
-        if(wrote && closed)
-        {
-            if(std::rename(temporary.c_str(),path.c_str())!=0)
-            {
-                const std::string backup=path+".bak";
-                std::remove(backup.c_str());
-                if(std::rename(path.c_str(),backup.c_str())==0)
-                {
-                    if(std::rename(temporary.c_str(),path.c_str())==0) std::remove(backup.c_str());
-                    else std::rename(backup.c_str(),path.c_str());
-                }
-            }
-        }
-        std::remove(temporary.c_str());
+            static_cast<unsigned long long>(firstVisibleLine),plainViewSize,plainViewFamily);
+        if(length>0 && static_cast<std::size_t>(length)<sizeof(value))
+            writeAtomicTextFile(path,value);
     }
 
     void restoreDocumentView(const std::string& path)
@@ -4631,7 +4616,8 @@ namespace
         std::size_t mappedCursor=cursorPosition;
         std::string rtf;
         if(toPlain) rtf=plainDocument(mappedCursor);
-        else buildRtfDocument(rtf);
+        else if(!buildRtfDocument(rtf))
+        { reportFileError("No se pudo guardar el documento.",NoticeKind::WriteError); return false; }
         if(rtf.size()>MAX_DOCUMENT_FILE_BYTES || (toPlain && rtf.size()>MAX_DECODED_DOCUMENT_BYTES))
         { showNotice("Archivo demasiado grande"); return false; }
         const std::string temporaryPath=path+".tmp";
@@ -4645,24 +4631,17 @@ namespace
             reportFileError("No se pudo guardar el documento.",NoticeKind::WriteError);
             return false;
         }
-        const std::string backupPath=path+".bak";
-        std::remove(backupPath.c_str());
-        const bool hadPreviousFile=(access(path.c_str(),F_OK)==0);
-        if(hadPreviousFile && std::rename(path.c_str(),backupPath.c_str())!=0)
+        if(!commitStagedFile(path))
         {
-            std::remove(temporaryPath.c_str());
-            reportFileError("No se pudo preparar el reemplazo.",NoticeKind::WriteError);
-            return false;
-        }
-        if(std::rename(temporaryPath.c_str(),path.c_str())!=0)
-        {
-            if(hadPreviousFile) std::rename(backupPath.c_str(),path.c_str());
-            std::remove(temporaryPath.c_str());
             reportFileError("Error al reemplazar el documento.",NoticeKind::WriteError);
             return false;
         }
-        if(hadPreviousFile) std::remove(backupPath.c_str());
-        if(path!=RECOVERY_PATH && toPlain!=plainTextMode)
+        if(path==RECOVERY_PATH)
+        {
+            writeDocumentTimestamp(path,std::time(nullptr));
+            return true;
+        }
+        if(toPlain!=plainTextMode)
         {
             if(toPlain)
             {
@@ -4687,12 +4666,13 @@ namespace
         if(!scopedDocumentPath(path)) { reportFileError("Documento no disponible"); return false; }
         FILE* file=std::fopen(path.c_str(),"rb");
         if(!file) { reportFileError("No se pudo abrir el archivo."); return false; }
-        if(std::fseek(file,0,SEEK_END)!=0) { std::fclose(file); return false; }
-        const long length=std::ftell(file);
-        if(length<0 || static_cast<unsigned long>(length)>MAX_DOCUMENT_FILE_BYTES) { std::fclose(file); reportFileError("Archivo demasiado grande"); return false; }
-        std::rewind(file); std::string data(static_cast<std::size_t>(length),'\0');
-        const std::size_t got=std::fread(&data[0],1,data.size(),file); std::fclose(file);
-        if(got!=data.size()) { reportFileError("No se pudo leer el archivo completo."); return false; }
+        const long length=std::fseek(file,0,SEEK_END)==0?std::ftell(file):-1;
+        if(length<0) { std::fclose(file); reportFileError("No se pudo leer el archivo completo."); return false; }
+        if(static_cast<unsigned long>(length)>MAX_DOCUMENT_FILE_BYTES) { std::fclose(file); reportFileError("Archivo demasiado grande"); return false; }
+        std::string data(static_cast<std::size_t>(length),'\0');
+        const bool complete=std::fseek(file,0,SEEK_SET)==0 &&
+            std::fread(data.data(),1,data.size(),file)==data.size() && !std::ferror(file);
+        if(std::fclose(file)!=0 || !complete) { reportFileError("No se pudo leer el archivo completo."); return false; }
         std::string loaded;
         laura::CharacterStyles styles;
         std::map<std::size_t,int> indents,alignments;
@@ -4772,42 +4752,42 @@ namespace
         std::remove((std::string(RECOVERY_PATH)+".tmp").c_str());
         std::remove((std::string(RECOVERY_PATH)+".bak").c_str());
         std::remove((std::string(RECOVERY_META_PATH)+".tmp").c_str());
+        std::remove((std::string(RECOVERY_META_PATH)+".bak").c_str());
+    }
+
+    std::string recoveryOrigin()
+    {
+        FILE* meta=std::fopen(RECOVERY_META_PATH,"rb");
+        if(!meta) return {};
+        char buffer[512];
+        const auto count=std::fread(buffer,1,sizeof(buffer),meta);
+        const bool complete=count<sizeof(buffer) && !std::ferror(meta);
+        if(std::fclose(meta)!=0 || !complete) return {};
+        const std::string path(buffer,count);
+        if(!scopedDocumentPath(path) || isProtectedLicensePath(path) ||
+           foldBrowserName(path)==foldBrowserName(RECOVERY_PATH)) return {};
+        return path;
     }
 
     bool saveRecoverySnapshot()
     {
         if(!ensureDocumentDirectory()) return false;
-        const std::string originalPath=currentFilePath;
-        const bool originalModified=documentModified;
-        const std::time_t originalModifiedTime=lastModified;
-        const std::string originalMessage=fileBrowserMessage;
-
-        const bool saved=saveDocumentToPath(RECOVERY_PATH);
-        currentFilePath=originalPath;
-        documentModified=originalModified;
-        lastModified=originalModifiedTime;
-        fileBrowserMessage=originalMessage;
-        if(!saved) return false;
-
-        return writeAtomicTextFile(RECOVERY_META_PATH,originalPath);
+        // A snapshot must never inherit the previous document's save target.
+        const bool sameOrigin=!currentFilePath.empty() && recoveryOrigin()==currentFilePath;
+        if(!sameOrigin)
+        {
+            for(const char* suffix:{".bak",""})
+                if(std::remove((std::string(RECOVERY_META_PATH)+suffix).c_str())!=0 && errno!=ENOENT)
+                    return false;
+        }
+        if(!saveDocumentToPath(RECOVERY_PATH)) return false;
+        return sameOrigin || currentFilePath.empty() || writeAtomicTextFile(RECOVERY_META_PATH,currentFilePath);
     }
 
     bool loadRecoverySnapshot()
     {
-        if(access(RECOVERY_PATH,F_OK)!=0) return false;
         if(!loadDocumentFromPath(RECOVERY_PATH)) return false;
-
-        FILE* meta=std::fopen(RECOVERY_META_PATH,"rb");
-        std::string originalPath;
-        if(meta)
-        {
-            char buffer[512]={0};
-            const std::size_t count=std::fread(buffer,1,sizeof(buffer)-1,meta);
-            std::fclose(meta);
-            originalPath.assign(buffer,count);
-        }
-
-        currentFilePath=scopedDocumentPath(originalPath) && originalPath!=RECOVERY_PATH && !isProtectedLicensePath(originalPath)?originalPath:std::string();
+        currentFilePath=recoveryOrigin();
         if(isPlainPath(currentFilePath))
         { setPlainDocumentMode(true); restoreDocumentView(currentFilePath); }
         documentModified=true;
@@ -4818,26 +4798,15 @@ namespace
         return true;
     }
 
-    void writeSessionState(const char* state)
-    {
-        writeAtomicTextFile(SESSION_STATE_PATH,state);
-    }
-
     void initializeRecoverySession()
     {
         ensureDocumentDirectory();
-        bool previousSessionWasOpen=false;
-        FILE* state=std::fopen(SESSION_STATE_PATH,"rb");
-        if(state)
-        {
-            char buffer[16]={0};
-            const std::size_t count=std::fread(buffer,1,sizeof(buffer)-1,state);
-            std::fclose(state);
-            previousSessionWasOpen=(std::string(buffer,count)=="OPEN");
-        }
-
-        const bool hasRecovery=(access(RECOVERY_PATH,F_OK)==0);
-        if(previousSessionWasOpen && hasRecovery)
+        const bool hasRecovery=restoreInterruptedWrite(RECOVERY_PATH);
+        restoreInterruptedWrite(RECOVERY_META_PATH);
+        const bool closed=sessionClosedCleanly(SESSION_STATE_PATH);
+        // A backup marker belongs to the preceding session, never use it to discard a snapshot.
+        std::remove((std::string(SESSION_STATE_PATH)+".bak").c_str());
+        if(hasRecovery && !closed)
         {
             mainMenuOpen=true;
             mainMenuSelection=0;
@@ -4845,12 +4814,13 @@ namespace
             confirmationSelection=1;
 
         }
-        else if(!previousSessionWasOpen)
+        else if(hasRecovery)
         {
             removeRecoveryFiles();
         }
 
-        writeSessionState("OPEN");
+        if(!writeAtomicTextFile(SESSION_STATE_PATH,"OPEN") && closed)
+            std::remove(SESSION_STATE_PATH); // do not leave a stale CLOSED marker
         lastAutoSaveTime=osGetTime();
     }
 
@@ -4867,7 +4837,7 @@ namespace
     {
         persistDocumentView();
         removeRecoveryFiles();
-        writeSessionState("CLOSED");
+        writeAtomicTextFile(SESSION_STATE_PATH,"CLOSED");
         std::remove("sdmc:/3ds/Laura/LICENSE.RTF");
     }
 
@@ -5035,7 +5005,8 @@ namespace
         {
             if(path==RECOVERY_PATH?loadRecoverySnapshot():loadDocumentFromPath(path))
             {
-                removeRecoveryFiles(); browserReturnToEditor=true;
+                if(path!=RECOVERY_PATH) removeRecoveryFiles();
+                browserReturnToEditor=true;
                 closeFileBrowser();
             }
         }

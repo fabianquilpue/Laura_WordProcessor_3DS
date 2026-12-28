@@ -1,5 +1,6 @@
 #include "editor_rtf.hpp"
 #include "editor_storage.hpp"
+#include "editor_text_io.hpp"
 #include "editor_document_config.hpp"
 #include <cassert>
 #include <cstdio>
@@ -46,6 +47,10 @@ int main()
     assert(isProtectedLicensePath("sdmc:/3ds/Laura/LICENSE.RTF"));
     assert(scopedDocumentPath("sdmc:/3ds/Laura/a.rtf"));
     assert(!scopedDocumentPath("sdmc:/3ds/Laura/sub/a.rtf"));
+    std::string plain;
+    assert(parsePlainDocument("\xef\xbb\xbf" "año\r\nfin",plain) && plain=="año\nfin");
+    assert(!parsePlainDocument("\xc3",plain));
+    assert(!parsePlainDocument(std::string("a\0b",3),plain));
     const std::string path="/tmp/laura-storage-host-test.txt";
     assert(writeAtomicTextFile(path,"first"));
     assert(writeAtomicTextFile(path,"second"));
@@ -53,5 +58,25 @@ int main()
     const std::string data((std::istreambuf_iterator<char>(file)),{});
     assert(data=="second");
     file.close();
+    const auto backup=path+".bak",temp=path+".tmp";
+    assert(std::rename(path.c_str(),backup.c_str())==0);
+    std::ofstream(temp)<<"partial";
+    assert(restoreInterruptedWrite(path));
+    const auto read=[&]() {
+        std::ifstream in(path,std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(in),{});
+    };
+    assert(read()=="second");
+    std::ofstream(backup)<<"older";
+    assert(restoreInterruptedWrite(path) && read()=="second");
+    assert(!std::ifstream(backup));
+    std::remove(path.c_str());
+    assert(!restoreInterruptedWrite(path)); // .tmp alone is not committed
+    assert(!sessionClosedCleanly(path));
+    for(const char* state:{"","OPEN","CLOSE","CLOSED!"}) {
+        assert(writeAtomicTextFile(path,state));
+        assert(!sessionClosedCleanly(path));
+    }
+    assert(writeAtomicTextFile(path,"CLOSED") && sessionClosedCleanly(path));
     std::remove(path.c_str());
 }
