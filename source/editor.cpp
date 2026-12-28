@@ -3785,13 +3785,34 @@ namespace
 
     void drawTouchStart(const KeyRect& r)
     {
-        const float x=r.x+r.width*0.5f,y=r.y+r.height*0.5f;
-        constexpr float depth=0.70f,radius=9.5f;
-        const u32 ink=themed(COLOR_LAURA,theme().hint);
-        const float pressOffset=osGetTime()<touchStartLitUntil?2.0f:0.0f;
-        C2D_DrawCircleSolid(x,y,depth,radius+pressOffset,ink);
+        // An odd diameter needs a pixel-centred origin for symmetric edges.
+        const float x=std::floor(r.x+r.width*0.5f),y=std::floor(r.y+r.height*0.5f);
+        const int radius=osGetTime()<touchStartLitUntil?11:9;
+        const u32 ink=themed(C2D_Color32(103,119,91,255),C2D_Color32(142,158,129,255));
+        constexpr float depth=0.70f;
+        // One opaque span per row. Shade only the pixels crossed by the rim.
+        const int outerSquared=(radius+1)*(radius+1);
+        for(int row=-radius;row<=radius;++row)
+        {
+            const int yy=row*row;
+            const int half=static_cast<int>(std::sqrt(static_cast<float>(radius*radius-yy)));
+            C2D_DrawRectSolid(x-half,y+row,depth,2*half+1,1,ink);
+            for(int dx=half+1;dx*dx+yy<outerSquared;++dx)
+            {
+                const float coverage=radius+1-std::sqrt(static_cast<float>(dx*dx+yy));
+                const u32 edge=withAlpha(ink,static_cast<u8>(coverage*255+0.5f));
+                C2D_DrawRectSolid(x-dx,y+row,depth,1,1,edge);
+                C2D_DrawRectSolid(x+dx,y+row,depth,1,1,edge);
+            }
+        }
         for(int i=-1;i<=1;++i)
-            C2D_DrawRectSolid(x-5.0f,y+3*i-1.0f,depth+0.05f,10,2,theme().paper);
+        {
+            const float top=y+i*4;
+            const u32 edge=withAlpha(theme().paper,80);
+            C2D_DrawRectSolid(x-4,top-1,depth+0.05f,9,1,edge);
+            C2D_DrawRectSolid(x-4,top,depth+0.05f,9,1,theme().paper);
+            C2D_DrawRectSolid(x-4,top+1,depth+0.05f,9,1,edge);
+        }
     }
 
     void drawKeyboard(const KeyboardLayout& layout,bool shift,bool alt,int visibleTop,int visibleBottom)
