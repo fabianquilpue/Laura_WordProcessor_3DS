@@ -1478,20 +1478,11 @@ namespace
         pendingDeadKey=a;
     }
 
-    template<class T>
-    void shiftParagraphMapAfterBackspace(std::map<std::size_t,T>& entries,
-                                         std::size_t a,std::size_t b)
+    void shiftParagraphLayoutAfterDeletion(std::size_t a,std::size_t b)
     {
-        if(b<=a) return;
-        auto it=entries.upper_bound(b);
-        entries.erase(entries.upper_bound(a),it);
-        while(it!=entries.end())
-        {
-            auto current=it++;
-            auto node=entries.extract(current);
-            node.key()-=b-a;
-            entries.insert(it,std::move(node));
-        }
+        shiftParagraphMapAfterDeletion(paragraphIndents,a,b);
+        shiftParagraphMapAfterDeletion(paragraphAlignments,a,b);
+        shiftParagraphMapAfterDeletion(paragraphLineSpacing,a,b);
     }
 
     void backspace()
@@ -1542,9 +1533,7 @@ namespace
 
         if(unusualKeys) characterStyles.eraseLegacyBackspace(p,cursorPosition);
         else eraseCharacterStyleRange(p,cursorPosition);
-        shiftParagraphMapAfterBackspace(paragraphIndents,p,cursorPosition);
-        shiftParagraphMapAfterBackspace(paragraphAlignments,p,cursorPosition);
-        shiftParagraphMapAfterBackspace(paragraphLineSpacing,p,cursorPosition);
+        shiftParagraphLayoutAfterDeletion(p,cursorPosition);
 
         cursorPosition=p;
 
@@ -1605,6 +1594,20 @@ namespace
         markModified();
     }
 
+    void eraseBeforeCursor(std::size_t start)
+    {
+        const auto end=cursorPosition;
+        const int listId=getParagraphListId(start);
+        characterStyles.erase(start,end);
+        const int mergedTextStyle=explicitParagraphStyle(start);
+        document.erase(start,end-start);
+        adjustParagraphStyleMetadataAfterDeletion(start,end,mergedTextStyle);
+        adjustListMetadataAfterDeletion(start,end,listId);
+        shiftParagraphLayoutAfterDeletion(start,end);
+        cursorPosition=start;
+        clearSelection();
+    }
+
     void deleteWord()
     {
         if(hasSelection)
@@ -1641,48 +1644,7 @@ namespace
             if(p==cursorPosition) return;
 
             pushUndo();
-
-            const std::size_t len=cursorPosition-p;
-            const int listId=getParagraphListId(p);
-
-            characterStyles.erase(p,cursorPosition);
-
-            std::map<std::size_t,int> indents;
-            std::map<std::size_t,int> alignments;
-            std::map<std::size_t,float> spacings;
-
-            for(const auto&e:paragraphIndents)
-            {
-                if(e.first>p && e.first<=cursorPosition) continue;
-
-                indents[e.first>cursorPosition?e.first-len:e.first]=e.second;
-            }
-
-            for(const auto&e:paragraphAlignments)
-            {
-                if(e.first>p && e.first<=cursorPosition) continue;
-
-                alignments[e.first>cursorPosition?e.first-len:e.first]=e.second;
-            }
-
-            for(const auto&e:paragraphLineSpacing)
-            {
-                if(e.first>p && e.first<=cursorPosition) continue;
-
-                spacings[e.first>cursorPosition?e.first-len:e.first]=e.second;
-            }
-
-            const int mergedTextStyle=explicitParagraphStyle(p);
-            document.erase(p,len);
-            adjustParagraphStyleMetadataAfterDeletion(p,cursorPosition,mergedTextStyle);
-            adjustListMetadataAfterDeletion(p,cursorPosition,listId);
-
-            paragraphIndents.swap(indents);
-            paragraphAlignments.swap(alignments);
-            paragraphLineSpacing.swap(spacings);
-
-            cursorPosition=p;
-            clearSelection();
+            eraseBeforeCursor(p);
         }
 
         preferredVerticalColumn=-1;
@@ -1703,65 +1665,14 @@ namespace
         {
             if(!cursorPosition) return;
 
-            const std::size_t start=getLogicalLineStart(cursorPosition);
-
-            std::size_t a=start,b=cursorPosition;
-
-            if(a==b)
+            auto start=getLogicalLineStart(cursorPosition);
+            if(start==cursorPosition)
             {
-                a=previousUTF8(document,cursorPosition);
-
-                if(!isSeparator(document[a]))
-                    return;
-
-                b=cursorPosition;
+                start=previousUTF8(document,cursorPosition);
+                if(start==cursorPosition || !isSeparator(document[start])) return;
             }
-
-            if(a==b) return;
-
             pushUndo();
-
-            const std::size_t len=b-a;
-            const int listId=getParagraphListId(a);
-
-            characterStyles.erase(a,b);
-
-            std::map<std::size_t,int> indents;
-            std::map<std::size_t,int> alignments;
-            std::map<std::size_t,float> spacings;
-
-            for(const auto&e:paragraphIndents)
-            {
-                if(e.first>a && e.first<=b) continue;
-
-                indents[e.first>b?e.first-len:e.first]=e.second;
-            }
-
-            for(const auto&e:paragraphAlignments)
-            {
-                if(e.first>a && e.first<=b) continue;
-
-                alignments[e.first>b?e.first-len:e.first]=e.second;
-            }
-
-            for(const auto&e:paragraphLineSpacing)
-            {
-                if(e.first>a && e.first<=b) continue;
-
-                spacings[e.first>b?e.first-len:e.first]=e.second;
-            }
-
-            const int mergedTextStyle=explicitParagraphStyle(a);
-            document.erase(a,len);
-            adjustParagraphStyleMetadataAfterDeletion(a,b,mergedTextStyle);
-            adjustListMetadataAfterDeletion(a,b,listId);
-
-            paragraphIndents.swap(indents);
-            paragraphAlignments.swap(alignments);
-            paragraphLineSpacing.swap(spacings);
-
-            cursorPosition=a;
-            clearSelection();
+            eraseBeforeCursor(start);
         }
 
         preferredVerticalColumn=-1;
@@ -3875,11 +3786,12 @@ namespace
     void drawTouchStart(const KeyRect& r)
     {
         const float x=r.x+r.width*0.5f,y=r.y+r.height*0.5f;
-        const u8 alpha=osGetTime()<touchStartLitUntil?255:204;
-        const u32 ink=withAlpha(themed(COLOR_LAURA,theme().hint),alpha);
-        C2D_DrawCircleSolid(x,y,9.5f,0.70f,ink);
+        constexpr float depth=0.70f,radius=9.5f;
+        const u32 ink=themed(COLOR_LAURA,theme().hint);
+        const float pressOffset=osGetTime()<touchStartLitUntil?2.0f:0.0f;
+        C2D_DrawCircleSolid(x,y,depth,radius+pressOffset,ink);
         for(int i=-1;i<=1;++i)
-            C2D_DrawRectSolid(x-5.0f,y+3*i-0.75f,0.75f,10,1.5f,theme().paper);
+            C2D_DrawRectSolid(x-5.0f,y+3*i-1.0f,depth+0.05f,10,2,theme().paper);
     }
 
     void drawKeyboard(const KeyboardLayout& layout,bool shift,bool alt,int visibleTop,int visibleBottom)
@@ -3888,6 +3800,7 @@ namespace
         {
             return r.y-8<visibleBottom && r.y+r.height+8>visibleTop;
         };
+        if(visible(layout.start)) drawTouchStart(layout.start);
         for(int r=0;r<5;++r)
         {
             if(!visible(layout.key(10*r))) continue;
@@ -3907,7 +3820,6 @@ namespace
         if(layout.sideWidth>0 && visible(layout.key(104)))
             drawKeyboardKey(layout.key(104),alt?(mainMenuEnglish?"PG":"PAG"):(shift?"PAR":(mainMenuEnglish?"RET":"ENT")),
                 activeTouchKey==104,0.37f);
-        if(visible(layout.start)) drawTouchStart(layout.start);
         if(!visible(layout.key(101))) return;
         const char* label=(shift&&alt)?"RESET":
                           (alt?(mainMenuEnglish?"INDENT":"SANGRÍA"):
@@ -7764,21 +7676,11 @@ namespace
                     else if(hudVisible) drawInfoBars();
                     hudFadeOut=false;
                 }
-                else if(hudFadeOut)
-                {
-                    // El velo cubre progresivamente las barras; el último
-                    // fotograma no debe dibujarlas antes de ocultarlas.
-                    if(hudVisible) drawInfoBars();
-                    const u8 coverAlpha=static_cast<u8>((infoFadeElapsed*255)/INFO_FADE_DURATION);
-                    const u32 veil=withAlpha(theme().canvas,coverAlpha);
-                    C2D_DrawRectSolid(0,0,1.0f,400,20,veil);
-                    C2D_DrawRectSolid(0,224,1.0f,400,16,veil);
-                }
                 else
                 {
                     if(hudVisible) drawInfoBars();
-                    const u8 coverAlpha=static_cast<u8>(255-(infoFadeElapsed*255)/INFO_FADE_DURATION);
-                    const u32 veil=withAlpha(theme().canvas,coverAlpha);
+                    const u8 progress=static_cast<u8>((infoFadeElapsed*255)/INFO_FADE_DURATION);
+                    const u32 veil=withAlpha(theme().canvas,hudFadeOut?progress:255-progress);
                     C2D_DrawRectSolid(0,0,1.0f,400,20,veil);
                     C2D_DrawRectSolid(0,224,1.0f,400,16,veil);
                 }
@@ -8307,10 +8209,10 @@ namespace
             activeTouchKey=key;
             if(key!=105) lastTouchShiftPress=0;
 
-            if(viewportDetached && !mainMenuOpen && (key<100 || key==101 || key==103 || key==104)) updateScroll();
+            const bool editsText=key<100 || key==101 || key==103 || key==104;
+            if(viewportDetached && !mainMenuOpen && editsText) updateScroll();
             activateKeyboardKey(key,shift,alt);
-            if(key>=0 && key<100) { virtualShift=false; virtualAltGr=false; }
-            else if(key==101 || key==103 || key==104) { virtualShift=false; virtualAltGr=false; }
+            if(editsText) { virtualShift=false; virtualAltGr=false; }
 
             nextRepeatTime=now+KEY_REPEAT_DELAY;
         }

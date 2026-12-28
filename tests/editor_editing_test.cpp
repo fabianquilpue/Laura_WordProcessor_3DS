@@ -13,6 +13,19 @@ float spacing(std::size_t) { return 1.0f; }
 }
 int main()
 {
+    // Compare deletion against the former copy-based paragraph map update.
+    const std::map<std::size_t,int> original{{0,1},{2,2},{5,3},{6,4},{11,5},{19,6}};
+    for(std::size_t a=0;a<=20;++a)
+        for(std::size_t b=a;b<=20;++b)
+        {
+            auto actual=original;
+            std::map<std::size_t,int> expected;
+            for(const auto& entry:original)
+                if(entry.first<=a || entry.first>b)
+                    expected[entry.first>b?entry.first-(b-a):entry.first]=entry.second;
+            shiftParagraphMapAfterDeletion(actual,a,b);
+            assert(actual==expected);
+        }
     const std::string text="año";
     TextStyle bold; bold.bold=true;
     laura::CharacterStyles styles;
