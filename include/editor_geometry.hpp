@@ -33,6 +33,9 @@ KeyRect getKeyRect(int r,int c);
 const char* getKeyLabel(const KeyDefinition&k,bool shift,bool alt,bool caps);
 int sizeSelectorAction(float x,float y);
 KeyRect startMenuButtonRect(int index);
+struct NoticeLayout { float top,step,gap; };
+// headingY is the window origin. footerY is the first row reserved for buttons.
+NoticeLayout noticeLayout(float headingY,float footerY,int lines,int groups,float preferredStep);
 int nativeNoticeTouchChoice(float x,float y,bool threeChoices=false);
 KeyRect settingsButtonRect(int index);
 int hitSettingsButton(float x,float y);

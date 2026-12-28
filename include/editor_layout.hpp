@@ -13,6 +13,9 @@ inline constexpr float INDENT_WIDTH = 12.0f;
 inline constexpr float TEXT_WIDTH = 310.0f;
 inline constexpr float TEXT_BOTTOM = 213.0f;
 
+struct CursorSpan { float top,bottom; };
+CursorSpan visibleCursorSpan(float lineY,float lineAscent,float cursorAscent,float height);
+
 struct LayoutSource
 {
     const std::string& document;

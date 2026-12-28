@@ -125,3 +125,14 @@ int hitKeyboard(float x,float y)
 
     return -1;
 }
+
+NoticeLayout noticeLayout(float headingY,float footerY,int lines,int groups,float preferredStep)
+{
+    const float start=headingY+37.0f; // bottom of the warning triangle
+    const float available=footerY-start;
+    const int gaps=std::max(0,groups-1);
+    const float usable=available-18.0f; // at least 9 pixels at each edge
+    const float step=std::min(preferredStep,(usable-5.0f*gaps)/std::max(1,lines));
+    const float gap=gaps?std::min(16.0f,(usable-step*lines)/gaps):0.0f;
+    return {start+(available-step*lines-gap*gaps)*0.5f,step,gap};
+}

@@ -21,6 +21,20 @@ float tallLine(std::size_t) { return 100; }
 }
 int main()
 {
+    for(int size=8;size<=48;++size)
+    {
+        const float ascent=30.0f*TEXT_SCALE*(size/12.0f)*0.8f;
+        const auto first=visibleCursorSpan(TEXT_Y,ascent,ascent,15);
+        assert(first.top==TEXT_Y && first.bottom==TEXT_Y+15);
+    }
+    const auto partial=visibleCursorSpan(TEXT_Y-4,12,12,15);
+    assert(partial.top==TEXT_Y && partial.bottom==TEXT_Y+11);
+    const auto mixed=visibleCursorSpan(TEXT_Y,18,11,15);
+    assert(mixed.top==TEXT_Y+7);
+    const auto bottom=visibleCursorSpan(TEXT_BOTTOM-3,12,12,15);
+    assert(bottom.bottom-bottom.top==3);
+    const auto hidden=visibleCursorSpan(TEXT_Y-16,12,12,15);
+    assert(hidden.bottom<=hidden.top);
     for(std::size_t first=0;first<35;++first)
         for(std::size_t cursor=0;cursor<35;++cursor)
         {

@@ -3,6 +3,13 @@
 #include "text_utils.hpp"
 #include <algorithm>
 
+CursorSpan visibleCursorSpan(float lineY,float lineAscent,float cursorAscent,float height)
+{
+    // Subtract ascents first so matching metrics leave the first row exactly at TEXT_Y.
+    const float top=lineY+std::max(0.0f,lineAscent-cursorAscent);
+    return {std::max(TEXT_Y,top),std::min(TEXT_BOTTOM,top+height)};
+}
+
 void appendVisualLines(const LayoutSource& source,std::size_t begin,std::size_t end,
                        std::vector<std::pair<std::size_t,std::size_t>>& lines,
                        bool& usesTypingStyle)

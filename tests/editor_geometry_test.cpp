@@ -1,8 +1,20 @@
 #include "editor_geometry.hpp"
 #include <cassert>
+#include <cmath>
 #include <string>
 int main()
 {
+    for(int lines=1;lines<=5;++lines)
+        for(int groups=1;groups<=lines;++groups)
+        {
+            const auto body=noticeLayout(NEW_NOTICE_Y,NEW_NOTICE_BUTTON_Y,lines,groups,23.4f);
+            const float above=body.top-(NEW_NOTICE_Y+37);
+            const float below=NEW_NOTICE_BUTTON_Y-(body.top+lines*body.step+(groups-1)*body.gap);
+            assert(above>=8.99f && std::abs(above-below)<0.001f);
+            assert(body.step>0 && (groups==1 || body.gap>=4.99f));
+        }
+    const auto name=noticeLayout(NEW_NOTICE_Y,NEW_NOTICE_BUTTON_Y,2,2,23.4f);
+    assert(name.top>NEW_NOTICE_Y+65 && name.gap==16);
     const auto key=getKeyRect(0,0);
     assert(key.x==19 && key.y==85 && key.width==25 && key.height==24);
     assert(hitKeyboard(20,86)==0 && hitKeyboard(270,90)==103);

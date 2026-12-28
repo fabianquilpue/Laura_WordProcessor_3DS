@@ -25,6 +25,7 @@
 #include <citro2d.h>
 
 #include <algorithm>
+#include <initializer_list>
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -2707,20 +2708,12 @@ namespace
             const float cursorScale=TEXT_SCALE*(cursorSize/12.0f);
             const auto cursorMetrics=documentGlyphMetrics(cursorStyle,"M",cursorScale);
             const float cursorHeight=std::max(10.0f,cursorMetrics.ascent+cursorMetrics.descent);
-            const float baselineY=cursorLineY+std::max(cursorLineMetrics.ascent,cursorMetrics.ascent);
-            const float cursorY=baselineY-cursorMetrics.ascent;
+            const auto span=visibleCursorSpan(cursorLineY,cursorLineMetrics.ascent,cursorMetrics.ascent,cursorHeight);
             u32 background=cursorPosition<visualLines[line].second
                 ?displayedGlyphBackground(cursorPosition,getCharacterStyleAt(cursorPosition)):theme().paper;
             if(background==COLOR_BLANCO) background=theme().paper;
-            if(smooth)
-            {
-                const float visibleTop=std::max(TEXT_Y,cursorY);
-                const float visibleBottom=std::min(TEXT_BOTTOM,cursorY+cursorHeight);
-                if(visibleBottom>visibleTop)
-                    drawInsertionCursor(x,visibleTop,visibleBottom-visibleTop,background);
-            }
-            else if(cursorY>=TEXT_Y && cursorY<TEXT_BOTTOM)
-                drawInsertionCursor(x,cursorY,std::min(cursorHeight,TEXT_BOTTOM-cursorY),background);
+            if(span.bottom>span.top)
+                drawInsertionCursor(x,span.top,span.bottom-span.top,background);
         }
         if(smooth)
         {
@@ -5889,7 +5882,35 @@ namespace
         drawInterfaceBold(title,titleX+31,y+7,titleWidth+5,36,0.78f,ink,0.985f,true);
     }
     constexpr float NOTICE_BODY_SCALE=0.78f;
-    constexpr float NOTICE_QUESTION_Y=134.0f,NOTICE_QUESTION_H=26.0f;
+    struct NoticeGroup
+    {
+        const char* first; // nullptr reserves one row for the rename arrow
+        const char* second=nullptr;
+    };
+
+    void drawNoticeBody(std::initializer_list<NoticeGroup> groups,u32 ink,bool saved=false)
+    {
+        int lines=0;
+        for(const auto& group:groups) lines+=group.second?2:1;
+        const float scale=saved?0.84f:NOTICE_BODY_SCALE;
+        const float bottom=saved?NEW_NOTICE_Y+NEW_NOTICE_H:NEW_NOTICE_BUTTON_Y;
+        const auto layout=noticeLayout(NEW_NOTICE_Y,bottom,lines,groups.size(),30.0f*scale);
+        float y=layout.top;
+        for(const auto& group:groups)
+        {
+            const float height=layout.step*(group.second?2:1);
+            if(group.first)
+                drawInterfaceBold(group.first,NEW_NOTICE_X+9,y,NEW_NOTICE_W-18,height,scale,ink,0.985f,true,group.second);
+            else
+            {
+                const float arrow=y+(height-16.0f)*0.5f;
+                C2D_DrawRectSolid(158,arrow,0.985f,4,9,COLOR_LAURA);
+                C2D_DrawTriangle(153,arrow+8,COLOR_LAURA,167,arrow+8,COLOR_LAURA,160,arrow+16,COLOR_LAURA,0.985f);
+            }
+            y+=height+layout.gap;
+        }
+    }
+
     void drawNativeNotice(int kind,int selection)
     {
         constexpr float x=NEW_NOTICE_X,y=NEW_NOTICE_Y,w=NEW_NOTICE_W,h=NEW_NOTICE_H,radius=15;
@@ -5902,93 +5923,50 @@ namespace
         drawStartRoundedFace(x+1,y+1,w-2,h-2,radius-1,top,bottom,0.970f);
 
         drawWarningHeading(y,ink);
-        const auto drawContinueQuestion=[&]()
+        const bool en=mainMenuEnglish;
+        const NoticeGroup proceed{uiText("¿Deseas continuar?")};
+        const NoticeGroup correct{uiText("¿Es correcto?")};
+        const NoticeGroup unsaved{en?"Unsaved changes":"Se perderán los",
+                                  en?"will be lost.":"cambios sin guardar."};
+        if(kind==3)
         {
-            drawInterfaceBold(uiText("¿Deseas continuar?"),x+9,y+NOTICE_QUESTION_Y,w-18,NOTICE_QUESTION_H,NOTICE_BODY_SCALE,ink,0.985f,true);
-        };
-
-        if(kind==2 || kind==3)
+            drawNoticeBody({{en?"Document saved.":"Documento guardado."}},ink,true);
+            return;
+        }
+        if(kind==2)
         {
-            if(kind==3)
-            {
-                drawInterfaceBold(mainMenuEnglish?"Document saved.":"Documento guardado.",x+10,y+73,w-20,70,0.84f,ink,0.985f,true);
-                return;
-            }
-            const bool overwriting=!saveTextWarning && saveNameConfirmed && saveNameExists && !saveOverwriteConfirmed;
-            if(!overwriting)
-                drawInterfaceBold(pendingSaveName.c_str(),x+9,y+48,w-18,33,NOTICE_BODY_SCALE,ink,0.985f,true);
             if(saveTextWarning)
-            {
-                drawInterfaceBold(mainMenuEnglish?"All text will lose":"Todo el texto",x+9,y+85,w-18,48,NOTICE_BODY_SCALE,ink,0.985f,true,
-                                  mainMenuEnglish?"its formatting.":"perderá su formato.");
-                drawContinueQuestion();
-            }
-            else if(overwriting)
-            {
-                drawInterfaceBold(mainMenuEnglish?"A file with this name":"Ya existe un archivo",
-                    x+12,y+43,w-24,43,NOTICE_BODY_SCALE,ink,0.985f,true,
-                    mainMenuEnglish?"already exists.":"con ese nombre.");
-                drawInterfaceBold(mainMenuEnglish?"Its previous contents":"Su contenido anterior",
-                    x+12,y+88,w-24,43,NOTICE_BODY_SCALE,ink,0.985f,true,
-                    mainMenuEnglish?"will be replaced.":"será reemplazado.");
-                drawContinueQuestion();
-            }
-            else drawInterfaceBold(uiText("¿Es correcto?"),x+9,y+NOTICE_QUESTION_Y,w-18,NOTICE_QUESTION_H,NOTICE_BODY_SCALE,ink,0.985f,true);
+                drawNoticeBody({{pendingSaveName.c_str()},
+                    {en?"All text will lose":"Todo el texto",en?"its formatting.":"perderá su formato."},proceed},ink);
+            else if(saveNameConfirmed && saveNameExists && !saveOverwriteConfirmed)
+                drawNoticeBody({
+                    {en?"A file with this name":"Ya existe un archivo",en?"already exists.":"con ese nombre."},
+                    {en?"Its previous contents":"Su contenido anterior",en?"will be replaced.":"será reemplazado."},
+                    proceed},ink);
+            else drawNoticeBody({{pendingSaveName.c_str()},correct},ink);
         }
         else if(kind==5)
-        {
-            drawInterfaceBold(captureName.c_str(),x+9,y+48,w-18,33,NOTICE_BODY_SCALE,ink,0.985f,true);
-            drawInterfaceBold(uiText("¿Es correcto?"),x+9,y+NOTICE_QUESTION_Y,w-18,NOTICE_QUESTION_H,NOTICE_BODY_SCALE,ink,0.985f,true);
-        }
+            drawNoticeBody({{captureName.c_str()},correct},ink);
         else if(kind==6)
-        {
-            drawInterfaceBold(mainMenuEnglish?"Unexpected shutdown.":"Cierre inesperado.",x+12,y+48,w-24,40,NOTICE_BODY_SCALE,ink,0.985f,true);
-            drawInterfaceBold(mainMenuEnglish?"Recover the":"¿Recuperar el guardado",x+12,y+108,w-24,52,NOTICE_BODY_SCALE,ink,0.985f,true,
-                              mainMenuEnglish?"autosave?":"automático?");
-        }
+            drawNoticeBody({{en?"Unexpected shutdown.":"Cierre inesperado."},
+                {en?"Recover the":"¿Recuperar el guardado",en?"autosave?":"automático?"}},ink);
         else if(kind==4 && documentModified)
-        {
-            drawInterfaceBold(mainMenuEnglish?"There are unsaved":"Hay cambios",
-                              x+12,y+48,w-24,50,NOTICE_BODY_SCALE,ink,0.985f,true,
-                              mainMenuEnglish?"changes.":"sin guardar.");
-            drawInterfaceBold(mainMenuEnglish?"Save before exiting?":"¿Guardar antes de salir?",
-                              x+12,y+NOTICE_QUESTION_Y,w-24,NOTICE_QUESTION_H,NOTICE_BODY_SCALE,ink,0.985f,true);
-        }
-        else if(kind==0 || kind==4)
-        {
-            drawInterfaceBold(mainMenuEnglish?"Unsaved changes":"Se perderán los",
-                              x+12,y+50,w-24,52,NOTICE_BODY_SCALE,ink,0.985f,true,
-                              mainMenuEnglish?"will be lost.":"cambios sin guardar.");
-            drawContinueQuestion();
-        }
+            drawNoticeBody({{en?"There are unsaved":"Hay cambios",en?"changes.":"sin guardar."},
+                {en?"Save before exiting?":"¿Guardar antes de salir?"}},ink);
+        else if(kind==0 || kind==4 || fileOperation==0)
+            drawNoticeBody({unsaved,proceed},ink);
         else if(fileOperation==4)
-        {
-            drawInterfaceBold(pendingBrowserName.c_str(),x+9,y+47,w-18,28,NOTICE_BODY_SCALE,ink,0.985f,true);
-            C2D_DrawRectSolid(158,y+77,0.985f,4,9,COLOR_LAURA);
-            C2D_DrawTriangle(153,y+85,COLOR_LAURA,167,y+85,COLOR_LAURA,160,y+93,COLOR_LAURA,0.985f);
-            drawInterfaceBold(pendingRenameName.c_str(),x+9,y+94,w-18,28,NOTICE_BODY_SCALE,ink,0.985f,true);
-            drawInterfaceBold(uiText("¿Es correcto?"),x+9,y+NOTICE_QUESTION_Y,w-18,NOTICE_QUESTION_H,NOTICE_BODY_SCALE,ink,0.985f,true);
-        }
-        else if(fileOperation==0 || fileOperation==2)
-        {
-            // Consequence first, then a common final question directly above the buttons.
-            const bool opening=fileOperation==0;
-            drawInterfaceBold(opening?(mainMenuEnglish?"Unsaved changes":"Se perderán los"):
-                                      (mainMenuEnglish?"You will not be able":"No podrás recuperar"),
-                              x+12,y+50,w-24,52,NOTICE_BODY_SCALE,ink,0.985f,true,
-                              opening?(mainMenuEnglish?"will be lost.":"cambios sin guardar."):
-                                      (mainMenuEnglish?"to recover this document.":"este documento."));
-            drawContinueQuestion();
-        }
+            drawNoticeBody({{pendingBrowserName.c_str()},{nullptr},{pendingRenameName.c_str()},correct},ink);
+        else if(fileOperation==2)
+            drawNoticeBody({{en?"You will not be able":"No podrás recuperar",
+                en?"to recover this document.":"este documento."},proceed},ink);
         else if(fileOperation==1)
-        {
-            drawInterfaceBold(mainMenuEnglish?"Duplicate the document?":"¿Duplicar el documento?",x+10,y+100,w-20,34,NOTICE_BODY_SCALE,ink,0.985f,true);
-        }
+            drawNoticeBody({{en?"Duplicate the document?":"¿Duplicar el documento?"}},ink);
         else
         {
-            drawInterfaceBold(mainMenuEnglish?"Cannot be undone.":"No se puede deshacer.",x+10,y+48,w-20,34,NOTICE_BODY_SCALE,ink,0.985f,true);
-            if(fileOperation==3)
-                drawContinueQuestion();
+            const NoticeGroup irreversible{en?"Cannot be undone.":"No se puede deshacer."};
+            if(fileOperation==3) drawNoticeBody({irreversible,proceed},ink);
+            else drawNoticeBody({irreversible},ink);
         }
 
         const u32 neutralTop=themed(C2D_Color32(245,243,247,255),C2D_Color32(79,79,76,255));
@@ -7498,12 +7476,12 @@ namespace
             else word+=ch;
         }
         finishLine();
-        const float count=std::max(1.0f,static_cast<float>(lines.size()));
-        const float step=std::min(28.0f,121.0f/count);
+        const auto layout=noticeLayout(SMALL_SELECTOR.y,SMALL_SELECTOR.footer,lines.size(),1,28.0f);
+        const float step=layout.step;
         float scale=std::min(NOTICE_BODY_SCALE,step/30.0f);
         for(const auto& item:lines)
             scale=std::min(scale,NOTICE_BODY_SCALE*maxWidth/std::max(1.0f,width(item)));
-        const float top=126.0f-step*lines.size()*0.5f;
+        const float top=layout.top;
         for(std::size_t i=0;i<lines.size();++i)
         {
             if(!italicLaura || !italicFont || lines[i].find("Laura")==std::string::npos)
