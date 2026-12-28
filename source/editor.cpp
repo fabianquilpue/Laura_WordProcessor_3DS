@@ -18,6 +18,7 @@
 #include "editor_ui.hpp"
 #include "about_copy.hpp"
 #include "manual_content.hpp"
+#include "editor_resources.hpp"
 #include "capture.hpp"
 
 #include <3ds.h>
@@ -157,58 +158,6 @@ namespace
     C2D_TextBuf textBuffer = nullptr;
     C2D_TextBuf fontMeasureBuffer = nullptr;
     bool ptmuAvailable = false;
-    C2D_SpriteSheet manualDiagramES = nullptr;
-    C2D_SpriteSheet manualDiagramEN = nullptr;
-    C2D_SpriteSheet manualControlsES = nullptr;
-    C2D_SpriteSheet manualControlsEN = nullptr;
-    C2D_SpriteSheet languageFlagES = nullptr;
-    C2D_SpriteSheet languageFlagEN = nullptr;
-    C2D_SpriteSheet handednessES[2]={nullptr,nullptr}, handednessEN[2]={nullptr,nullptr}; // 0 diestro, 1 zurdo
-
-    // Nunca solicitar ni dibujar una imagen si la hoja está vacía o su subtextura
-    // no existe. Los recursos del Manual pueden faltar sin impedir abrirlo.
-    bool getValidFirstSpriteImage(C2D_SpriteSheet sheet, C2D_Image& image)
-    {
-        if(!sheet || C2D_SpriteSheetCount(sheet)<=0) return false;
-        image=C2D_SpriteSheetGetImage(sheet,0);
-        return image.tex && image.subtex && image.subtex->width>0 && image.subtex->height>0;
-    }
-
-    void releaseSpriteSheet(C2D_SpriteSheet& sheet)
-    {
-        if(sheet) C2D_SpriteSheetFree(sheet);
-        sheet=nullptr;
-    }
-
-    // Keep only the selected theme in linear memory. Theme changes happen
-    // between frames; synchronize before releasing textures used by the GPU.
-    void releaseReferenceSheets()
-    {
-        C2D_SpriteSheet* const sheets[]={
-            &manualDiagramES,&manualDiagramEN,&manualControlsES,&manualControlsEN,
-            &handednessES[0],&handednessES[1],&handednessEN[0],&handednessEN[1]
-        };
-        for(auto* sheet:sheets) releaseSpriteSheet(*sheet);
-    }
-
-    void loadReferenceSheets(bool dark)
-    {
-        releaseReferenceSheets();
-        manualDiagramES=C2D_SpriteSheetLoad(dark?"romfs:/diagrama_es_dark.t3x":"romfs:/diagrama_es.t3x");
-        manualDiagramEN=C2D_SpriteSheetLoad(dark?"romfs:/diagrama_en_dark.t3x":"romfs:/diagrama_en.t3x");
-        manualControlsES=C2D_SpriteSheetLoad(dark?"romfs:/manual_controls_es_dark.t3x":"romfs:/manual_controls_es.t3x");
-        manualControlsEN=C2D_SpriteSheetLoad(dark?"romfs:/manual_controls_en_dark.t3x":"romfs:/manual_controls_en.t3x");
-        handednessES[0]=C2D_SpriteSheetLoad(dark?"romfs:/diestro_es_dark.t3x":"romfs:/diestro_es.t3x");
-        handednessES[1]=C2D_SpriteSheetLoad(dark?"romfs:/zurdo_es_dark.t3x":"romfs:/zurdo_es.t3x");
-        handednessEN[0]=C2D_SpriteSheetLoad(dark?"romfs:/diestro_en_dark.t3x":"romfs:/diestro_en.t3x");
-        handednessEN[1]=C2D_SpriteSheetLoad(dark?"romfs:/zurdo_en_dark.t3x":"romfs:/zurdo_en.t3x");
-        for(C2D_SpriteSheet sheet:{manualDiagramES,manualDiagramEN,manualControlsES,manualControlsEN})
-        {
-            C2D_Image image{};
-            if(getValidFirstSpriteImage(sheet,image))
-                C3D_TexSetFilter(image.tex,GPU_LINEAR,GPU_LINEAR);
-        }
-    }
     constexpr u32 DARK_REFERENCE_BACKGROUND=C2D_Color32(18,18,18,255);
 
 
@@ -6188,10 +6137,10 @@ namespace
         return writeAtomicTextFile(LANGUAGE_PATH,english?"EN":"ES");
     }
 
-    void drawFlagLabel(const char* label,C2D_SpriteSheet flagSheet,float y,float h,float scale)
+    void drawFlagLabel(const char* label,bool english,float y,float h,float scale)
     {
         C2D_Image flag{};
-        const bool hasFlag=getValidFirstSpriteImage(flagSheet,flag);
+        const bool hasFlag=editor_resources::flag(english,flag);
         const float flagH=14.0f,flagW=20.0f,gap=7.0f;
         const float labelW=measureTextWidthAtScale(label,scale);
         const float groupX=(320.0f-labelW-(hasFlag?flagW+gap:0.0f))*0.5f;
@@ -6209,7 +6158,7 @@ namespace
         if(index==0)
         {
             C2D_Image flag{};
-            if(getValidFirstSpriteImage(mainMenuEnglish?languageFlagES:languageFlagEN,flag))
+            if(editor_resources::flag(!mainMenuEnglish,flag))
                 C2D_DrawImageAt(flag,x,y+3*scale,z,nullptr,24.0f*scale/flag.subtex->width,18.0f*scale/flag.subtex->height);
         }
         else if(index==1)
@@ -6460,8 +6409,8 @@ namespace
     void drawHandednessImage(bool left,float x)
     {
         C2D_Image image{};
-        C2D_SpriteSheet sheet=(mainMenuEnglish?handednessEN:handednessES)[left?1:0];
-        if(getValidFirstSpriteImage(sheet,image) && image.subtex->width==400 && image.subtex->height==240)
+        if(editor_resources::handedness(mainMenuEnglish,left,image) &&
+           image.subtex->width==400 && image.subtex->height==240)
             C2D_DrawImageAt(image,x,0,1.0f);
         else
         {
@@ -6523,7 +6472,7 @@ namespace
         {
             darkMode=!darkMode;
             C3D_FrameSync();
-            loadReferenceSheets(darkMode);
+            editor_resources::loadTheme(darkMode);
             writeAtomicTextFile(THEME_PATH,darkMode?"DARK":"LIGHT");
 
         }
@@ -6576,7 +6525,7 @@ namespace
             {
                 const float y=87.0f+i*55.0f;
                 drawActionButton(35,y,250,42,i==focus);
-                drawFlagLabel(i==0?"Español":"English",i==0?languageFlagES:languageFlagEN,y,42,0.64f);
+                drawFlagLabel(i==0?"Español":"English",i!=0,y,42,0.64f);
             }
             drawCenteredText("A: seleccionar   /   A: select",160,222,NAVIGATION_HINT_SCALE,COLOR_LAURA);
             C3D_FrameEnd(0);
@@ -6665,11 +6614,6 @@ namespace
         {.87f,1,1,{{.650f,.786f,.055f,.035f},{}}}
     };
     constexpr float MANUAL_DIAGRAM_SCALE=1.0f;
-    bool getManualDiagram(C2D_Image& image)
-    {
-        return getValidFirstSpriteImage(mainMenuEnglish?manualDiagramEN:manualDiagramES,image) ||
-               getValidFirstSpriteImage(mainMenuEnglish?manualDiagramES:manualDiagramEN,image);
-    }
     int manualFocusFor(int section,int page)
     {
         if(section==1) return page;
@@ -6713,7 +6657,7 @@ namespace
         manualPanStartX=manualPanX; manualPanStartY=manualPanY;
         manualPanTargetX=manualPanTargetY=0;
         C2D_Image image{};
-        if(getManualDiagram(image) && target>=0)
+        if(editor_resources::manualDiagram(mainMenuEnglish,image) && target>=0)
         {
             const auto& focus=diagramFocuses[target];
             manualPanTargetX=std::max(0.0f,image.subtex->width*MANUAL_DIAGRAM_SCALE-400.0f)*focus.panX;
@@ -6753,7 +6697,7 @@ namespace
     {
         C2D_DrawRectSolid(0,0,0.10f,400,240,themed(COLOR_CREMA,DARK_REFERENCE_BACKGROUND));
         C2D_Image image{};
-        if(getManualDiagram(image))
+        if(editor_resources::manualDiagram(mainMenuEnglish,image))
         {
             updateManualPan(now);
             const float w=image.subtex->width*MANUAL_DIAGRAM_SCALE,h=image.subtex->height*MANUAL_DIAGRAM_SCALE;
@@ -6777,15 +6721,8 @@ namespace
         {
             // La tarjeta inicial ocupa la pantalla superior: la imagen ya contiene
             // las instrucciones, por lo que no se superpone texto adicional.
-            C2D_SpriteSheet controls=mainMenuEnglish?manualControlsEN:manualControlsES;
             C2D_Image controlsImage{};
-            bool controlsReady=getValidFirstSpriteImage(controls,controlsImage);
-            if(!controlsReady)
-            {
-                controls=mainMenuEnglish?manualControlsES:manualControlsEN;
-                controlsReady=getValidFirstSpriteImage(controls,controlsImage);
-            }
-            if(controlsReady)
+            if(editor_resources::manualControls(mainMenuEnglish,controlsImage))
             {
                 const float phase=static_cast<float>(osGetTime()%1800)*6.2831853f/1800.0f;
                 const u8 edge=static_cast<u8>(65.0f+190.0f*(0.5f+0.5f*std::sin(phase*1.35f)));
@@ -8542,9 +8479,7 @@ namespace
         if(textBuffer) C2D_TextBufDelete(textBuffer);
         textBuffer=fontMeasureBuffer=nullptr;
 
-        releaseReferenceSheets();
-        C2D_SpriteSheet* const sheets[]={&languageFlagES,&languageFlagEN};
-        for(auto* sheet:sheets) releaseSpriteSheet(*sheet);
+        editor_resources::release();
 
         if(ptmuAvailable)
         {
@@ -8566,8 +8501,7 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
     // Mantiene una copia legible de la licencia en la carpeta de documentos.
     // Si ya existe, se conserva para no sobrescribir archivos del usuario.
     ensureLicenseFile();
-    languageFlagES=C2D_SpriteSheetLoad("romfs:/flag_es.t3x");
-    languageFlagEN=C2D_SpriteSheetLoad("romfs:/flag_en.t3x");
+    editor_resources::loadFlags();
 
     textBuffer=C2D_TextBufNew(32768);
     fontMeasureBuffer=C2D_TextBufNew(64);
@@ -8679,7 +8613,7 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
         std::fclose(savedTheme);
         darkMode=std::string(value,n)=="DARK";
     }
-    loadReferenceSheets(darkMode);
+    editor_resources::loadTheme(darkMode);
 
     confirmationAction=0;
     confirmationSelection=1;
@@ -9130,7 +9064,7 @@ void Editor_Run()
                 }
                 // Manual analog panning remains available after automatic motion.
                 C2D_Image image{};
-                if(manualPanProgress(now)>=1.0f && getManualDiagram(image))
+                if(manualPanProgress(now)>=1.0f && editor_resources::manualDiagram(mainMenuEnglish,image))
                 {
                     updateManualPan(now); manualPanDuration=0;
                     circlePosition pad{},stick{}; hidCircleRead(&pad); hidCstickRead(&stick);
