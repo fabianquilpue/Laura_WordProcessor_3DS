@@ -393,6 +393,9 @@ namespace
     bool preferencesSizeVisible=false;
     int preferencesFocus=0,preferencesControlFocus=0,preferencesFontFocus=FONT_LIBERATION;
     bool settingsOpen=false,handednessOpen=false,leftHanded=false,previousHandedness=false;
+    bool thumbMode=false;
+    u64 touchStartLitUntil=0;
+    KeyboardLayout currentKeyboard() { return keyboardLayout(thumbMode,leftHanded); }
     int settingsFocus=0,handednessFocus=1;
     constexpr const char* HANDEDNESS_PATH="sdmc:/3ds/Laura/handedness.cfg";
     constexpr const char* PREFERENCES_PATH="sdmc:/3ds/Laura/editor.cfg";
@@ -3869,75 +3872,54 @@ namespace
         C2D_DrawText(&t,C2D_WithColor,tx,ty,0.80f,scale,scale,active?COLOR_BLANCO:darkVisual()?(modifier?COLOR_BLANCO:labelColor==COLOR_CARBON?theme().ink:theme().secondary):labelColor);
     }
 
-    void drawEnterKey(bool shift,bool alt)
+    void drawTouchStart(const KeyRect& r)
     {
-        const char* label=alt?(mainMenuEnglish?"PG":"PAG"):(shift?"PAR":(mainMenuEnglish?"RET":"ENT"));
-
-        const KeyRect r={
-            KEY_SPECIAL_X,
-            KEY_START_Y+KEY_ROW_STEP,
-            KEY_SPECIAL_WIDTH,
-            KEY_HEIGHT*2.0f
-        };
-
-        drawKeyboardKey(r,label,activeTouchKey==104,0.37f);
+        const float x=r.x+r.width*0.5f,y=r.y+r.height*0.5f;
+        const u8 alpha=osGetTime()<touchStartLitUntil?255:128;
+        const u32 ink=withAlpha(themed(COLOR_LAURA,theme().hint),alpha);
+        C2D_DrawCircleSolid(x,y,9.5f,0.70f,ink);
+        for(int i=-1;i<=1;++i)
+            C2D_DrawRectSolid(x-4.5f,y+3*i-0.6f,0.75f,9,1.2f,withAlpha(theme().paper,alpha));
+        drawCenteredText("START",x,y+11,0.29f,ink,0.80f);
     }
 
-    void drawKeyboard(bool shift,bool alt,int visibleTop,int visibleBottom)
+    void drawKeyboard(const KeyboardLayout& layout,bool shift,bool alt,int visibleTop,int visibleBottom)
     {
-        // The existing scissor clips boundary rows. Avoid submitting fully
-        // covered rows, with a conservative margin for the native font labels.
-        const auto rowVisible=[&](float y,float height)
+        const auto visible=[&](const KeyRect& r)
         {
-            constexpr float margin=8.0f;
-            return y-margin<visibleBottom && y+height+margin>visibleTop;
+            return r.y-8<visibleBottom && r.y+r.height+8>visibleTop;
         };
         for(int r=0;r<5;++r)
         {
-            if(!rowVisible(KEY_START_Y+r*KEY_ROW_STEP,KEY_HEIGHT)) continue;
+            if(!visible(layout.key(10*r))) continue;
             for(int c=0;c<10;++c)
             {
-                const int key=r*10+c;
-
-                const u32 rowLabelColor=(r==0 || r==4 || (r==3 && c>=7))
-                    ? C2D_Color32(112,112,112,255) : COLOR_CARBON;
-                const char* keyLabel=getKeyLabel(keyboard[r][c],shift,alt,capsLock);
-                drawKeyboardKey(
-                    getKeyRect(r,c),keyLabel,
-                    activeTouchKey==key || isDeadKeyActive(key),
-                    0.60f,COLOR_TECLA,rowLabelColor,r==0,c==0
-                );
+                const int id=r*10+c;
+                const u32 color=(r==0 || r==4 || (r==3 && c>=7))?
+                    C2D_Color32(112,112,112,255):COLOR_CARBON;
+                drawKeyboardKey(layout.key(id),getKeyLabel(keyboard[r][c],shift,alt,capsLock),
+                    activeTouchKey==id || isDeadKeyActive(id),thumbMode?0.70f:0.60f,
+                    COLOR_TECLA,color,r==0,c==0);
             }
         }
-
-        const char* deleteLabel=alt?"LINE":(shift?"WORD":"DEL");
-
-        if(rowVisible(KEY_START_Y,KEY_HEIGHT))
-            drawKeyboardKey(
-                {KEY_SPECIAL_X,KEY_START_Y,KEY_SPECIAL_WIDTH,KEY_HEIGHT},
-                deleteLabel,
-                activeTouchKey==103,
-                0.34f,COLOR_TECLA,COLOR_CARBON,true,false
-            );
-
-        if(rowVisible(KEY_START_Y+KEY_ROW_STEP,KEY_HEIGHT*2.0f))
-            drawEnterKey(shift,alt);
-
+        if(visible(layout.key(103)))
+            drawKeyboardKey(layout.key(103),alt?"LINE":(shift?"WORD":"DEL"),
+                activeTouchKey==103,thumbMode?0.39f:0.34f,COLOR_TECLA,COLOR_CARBON,true,false);
+        if(visible(layout.key(104)))
+            drawKeyboardKey(layout.key(104),alt?(mainMenuEnglish?"PG":"PAG"):(shift?"PAR":(mainMenuEnglish?"RET":"ENT")),
+                activeTouchKey==104,thumbMode?0.44f:0.37f);
+        if(visible(layout.start)) drawTouchStart(layout.start);
+        if(!visible(layout.key(101))) return;
         const char* label=(shift&&alt)?"RESET":
                           (alt?(mainMenuEnglish?"INDENT":"SANGRÍA"):
                           (shift?"TAB":(mainMenuEnglish?"SPACE":"ESPACIO")));
-
-        // La fila inferior se divide en tres teclas contiguas: SHIFT, ESPACIO y ALT GR.
-        // Los modificadores ocupan los extremos y ceden el ancho central a la barra.
-        const float modifierHeight=KEY_HEIGHT+3.0f, modifierY=KEY_BOTTOM_Y-1.5f;
-        if(!rowVisible(modifierY,modifierHeight)) return;
-        drawKeyboardKey({KEY_START_X,modifierY,KEY_SHIFT_WIDTH,modifierHeight},"SHIFT",shift||capsLock,0.31f,COLOR_MODIFIER_FACE,COLOR_CARBON,true,true);
-        drawKeyboardKey({KEY_SPACE_X,modifierY,KEY_SPACE_WIDTH,modifierHeight},label,activeTouchKey==101,0.42f,COLOR_TECLA,COLOR_CARBON,true,false);
-        drawKeyboardKey({KEY_ALTGR_X,modifierY,KEY_ALTGR_WIDTH,modifierHeight},"ALT GR",alt,0.33f,COLOR_MODIFIER_FACE,COLOR_CARBON,true,false);
+        drawKeyboardKey(layout.key(105),"SHIFT",shift||capsLock,thumbMode?0.38f:0.31f,COLOR_MODIFIER_FACE,COLOR_CARBON,true,true);
+        drawKeyboardKey(layout.key(101),label,activeTouchKey==101,thumbMode?0.49f:0.42f,COLOR_TECLA,COLOR_CARBON,true,false);
+        drawKeyboardKey(layout.key(106),"ALT GR",alt,thumbMode?0.36f:0.33f,COLOR_MODIFIER_FACE,COLOR_CARBON,true,false);
     }
 
     std::vector<std::pair<float,std::size_t>> previewCursorStops;
-    void drawFormattedPreview(const std::string& word,float centerX,std::size_t wordStart)
+    void drawFormattedPreview(const std::string& word,float centerX,std::size_t wordStart,const KeyRect& box)
     {
         if(word.empty()) return;
         constexpr float PREVIEW_SCALE=0.87f;
@@ -3956,11 +3938,12 @@ namespace
             }
         };
         float width=0; GlyphMetrics metrics{0,0}; dimensions(PREVIEW_SCALE,width,metrics);
-        const float scale=PREVIEW_SCALE*std::min({1.0f,300.0f/std::max(1.0f,width),38.0f/std::max(1.0f,metrics.ascent+metrics.descent)});
+        const float availableWidth=thumbMode && capsLock?238.0f:300.0f;
+        const float scale=PREVIEW_SCALE*std::min({1.0f,availableWidth/std::max(1.0f,width),(box.height-8.0f)/std::max(1.0f,metrics.ascent+metrics.descent)});
         // The first measurement is already final when the preview fits.
         if(scale!=PREVIEW_SCALE) dimensions(scale,width,metrics);
         const float height=metrics.ascent+metrics.descent;
-        const float y=34.0f+(44.0f-height)*0.5f,baseline=y+metrics.ascent;
+        const float y=box.y+(box.height-height)*0.5f,baseline=y+metrics.ascent;
         struct PreviewGlyph { std::size_t p; float left,right,bearing; TextStyle style; u32 background; };
         std::vector<PreviewGlyph> glyphs;
         float x=centerX-width*0.5f;
@@ -4004,35 +3987,21 @@ namespace
             for(const auto& g:glyphs)
                 if(std::round(stop->first)>=std::round(g.left) && std::round(stop->first)<std::round(g.right))
                 { background=g.background; break; }
-            const float top=std::max(35.0f,y-1.0f);
-            drawInsertionCursor(stop->first,top,std::min(77.0f,y+height+1.0f)-top,background);
+            const float top=std::max(box.y+2,y-1.0f);
+            drawInsertionCursor(stop->first,top,std::min(box.y+box.height-2,y+height+1.0f)-top,background);
         }
     }
 
-    void drawWordViewer()
+    void drawWordViewer(const KeyRect& box)
     {
         previewCursorStops.clear();
-        C2D_DrawRectSolid(
-            5,33,0.5f,310,46,themed(C2D_Color32(105,105,105,255),theme().keyEdge)
-        );
-
-        C2D_DrawRectSolid(
-            6,34,0.6f,308,44,theme().paper
-        );
-
+        C2D_DrawRectSolid(box.x,box.y,0.5f,box.width,box.height,themed(C2D_Color32(105,105,105,255),theme().keyEdge));
+        C2D_DrawRectSolid(box.x+1,box.y+1,0.6f,box.width-2,box.height-2,theme().paper);
         std::size_t wordStart=cursorPosition;
         const std::string word=getCurrentWord(wordStart);
-
         if(word.empty())
-        {
-            drawText(
-                mainMenuEnglish?"Current word":"Palabra actual",
-                10,48,0.49f,theme().secondary
-            );
-            return;
-        }
-
-        drawFormattedPreview(word,160.0f,wordStart);
+            drawText(mainMenuEnglish?"Current word":"Palabra actual",10,box.y+box.height*0.5f-8,0.49f,theme().secondary);
+        else drawFormattedPreview(word,160.0f,wordStart,box);
     }
 
     void countDocumentWordsAndCharacters(std::size_t& words,std::size_t& characters)
@@ -4724,20 +4693,22 @@ namespace
     void persistEditorPreferences()
     {
         char value[64];
-        std::snprintf(value,sizeof(value),"%d %.2f %d %d\n",defaultFontFamily,defaultFontSize,
-                      (hudFadeActive?!hudFadeOut:hudVisible)?1:0,showParagraphMarks?1:0);
+        std::snprintf(value,sizeof(value),"%d %.2f %d %d %d\n",defaultFontFamily,defaultFontSize,
+                      (hudFadeActive?!hudFadeOut:hudVisible)?1:0,showParagraphMarks?1:0,thumbMode?1:0);
         writeAtomicTextFile(PREFERENCES_PATH,value);
     }
     void loadEditorPreferences()
     {
         defaultFontFamily=FONT_LIBERATION; defaultFontSize=12.0f;
+        thumbMode=false; // Four-field preferences predate the thumb keyboard.
         if(FILE* file=std::fopen(PREFERENCES_PATH,"rb"))
         {
-            int family=FONT_LIBERATION,hud=1,marks=0; float size=12.0f;
-            const int fields=std::fscanf(file,"%d %f %d %d",&family,&size,&hud,&marks);
+            int family=FONT_LIBERATION,hud=1,marks=0,thumb=0; float size=12.0f;
+            const int fields=std::fscanf(file,"%d %f %d %d %d",&family,&size,&hud,&marks,&thumb);
             std::fclose(file);
-            if(fields==4)
+            if(fields>=4)
             {
+                thumbMode=fields==5 && thumb==1;
                 if(family>=FONT_LIBERATION && family<FONT_COUNT) defaultFontFamily=family;
                 if(std::isfinite(size) && size>=MIN_FONT_SIZE && size<=MAX_FONT_SIZE) defaultFontSize=size;
                 hudVisible=hud!=0; showParagraphMarks=marks!=0;
@@ -6164,6 +6135,49 @@ namespace
             }
         }
     }
+    void drawKeyboardModeSetting()
+    {
+        const auto r=settingsButtonRect(4);
+        drawStartTile(r,settingsFocus==4);
+        const u32 ink=themed(COLOR_LAURA,theme().hint);
+        const float cy=r.y+r.height*0.5f;
+        C2D_DrawRectSolid(47,r.y+8,0.90f,1,r.height-16,theme().infoBorder);
+        const auto stroke=[&](float x,float y,float endX,float endY)
+        {
+            C2D_DrawLine(x,cy+y,ink,endX,cy+endY,ink,2,0.92f);
+        };
+        if(thumbMode)
+        {
+            const float points[][2]={{17,12},{12,1},{14,-2},{17,-2},{20,2},{20,-10},{22,-13},
+                {25,-12},{26,-10},{26,-3},{33,-2},{36,1},{36,6},{33,12},{17,12}};
+            for(std::size_t i=1;i<sizeof(points)/sizeof(points[0]);++i)
+                stroke(points[i-1][0],points[i-1][1],points[i][0],points[i][1]);
+        }
+        else
+        {
+            stroke(14,9,15,4); stroke(15,4,31,-12); stroke(31,-12,35,-8);
+            stroke(35,-8,19,8); stroke(19,8,14,9); stroke(28,-9,32,-5);
+            stroke(11,13,36,13);
+        }
+        // Two opposed arrows indicate that the whole row cycles the active mode.
+        for(int sign:{-1,1})
+        {
+            float x=286,y=-10;
+            for(int i=1;i<=9;++i)
+            {
+                const float a=-1.37f+i*0.26f;
+                const float nx=284+10*std::cos(a),ny=10*std::sin(a);
+                stroke(284+sign*(x-284),sign*y,284+sign*(nx-284),sign*ny);
+                x=nx; y=ny;
+            }
+            C2D_DrawTriangle(284+sign*3,cy+sign*6,ink,284+sign*11,cy+sign*7,ink,
+                             284+sign*4,cy+sign*13,ink,0.92f);
+        }
+        const char* label=thumbMode?(mainMenuEnglish?"Thumb mode":"Modo pulgar"):
+                                    (mainMenuEnglish?"Stylus mode":"Modo stylus");
+        drawInterfaceBold(label,49,r.y,218,r.height,0.73f,theme().ink,0.92f,true);
+    }
+
     void drawSettingsMenu()
     {
         C2D_DrawRectSolid(0,0,0.20f,320,240,theme().paper);
@@ -6180,6 +6194,7 @@ namespace
             C2D_DrawRectSolid(r.x+49,r.y+14,0.90f,1,r.height-28,theme().infoBorder);
             drawInterfaceBold(first[i],r.x+54,r.y+2,r.width-58,r.height-4,0.73f,theme().ink,0.92f,true,second[i]);
         }
+        drawKeyboardModeSetting();
         drawStartCloseBar(true);
     }
     void drawPreferencesMenu()
@@ -6427,6 +6442,12 @@ namespace
         }
         else if(selection==2) setHandednessOpen(true);
         else if(selection==3) setPreferencesOpen(true);
+        else if(selection==4)
+        {
+            thumbMode=!thumbMode;
+            previewCursorStops.clear();
+            persistEditorPreferences();
+        }
     }
 
     // Initial installation: upper LCD stays white; the names are endonyms.
@@ -7599,13 +7620,13 @@ namespace
                     if(mainTop>formatBottom)
                     {
                         clipBottomRegion(confirmRight,formatBottom,searchLeft,mainTop);
-                        // Skip the preview only when the entire band, including
-                        // its text and cursor, is outside the visible editor strip.
-                        if(mainTop>25 && formatBottom<85) drawWordViewer();
+                        const auto layout=currentKeyboard();
+                        const auto& preview=layout.preview;
+                        if(mainTop>preview.y && formatBottom<preview.y+preview.height) drawWordViewer(preview);
                         else previewCursorStops.clear();
-                        drawKeyboard(shift,alt,formatBottom,mainTop);
-                        if(capsLock && mainTop>56 && formatBottom<82)
-                            drawText(uiText("MAY"),283,64,0.30f,theme().hint);
+                        drawKeyboard(layout,shift,alt,formatBottom,mainTop);
+                        if(capsLock && mainTop>preview.y && formatBottom<preview.y+preview.height)
+                            drawText(uiText("MAY"),283,preview.y+preview.height-15,0.30f,theme().hint);
                     }
                 }
             }
@@ -7928,7 +7949,7 @@ namespace
             return getFormatMenuAction(x,y);
         }
 
-        return hitKeyboard(x,y);
+        return currentKeyboard().hit(x,y);
     }
 
     void activateToolbar(int n)
@@ -8098,6 +8119,12 @@ namespace
             return;
         }
 
+        if(key==TOUCH_START)
+        {
+            touchStartLitUntil=osGetTime()+100;
+            setStartMenu(true);
+            return;
+        }
         if(key==103)
         {
             if(alt)
@@ -8248,8 +8275,10 @@ namespace
                 activeTouchKey=-1; nextRepeatTime=0; return;
             }
         }
+        const auto preview=currentKeyboard().preview;
         if(!mainMenuOpen && !searchReplaceOpen && !formatMenuOpen && !formatSlide.moving(osGetTime()) &&
-           (hidKeysDown()&KEY_TOUCH) && t.py>=34 && t.py<78 && t.px>=6 && t.px<314 &&
+           (hidKeysDown()&KEY_TOUCH) && t.py>=preview.y+1 && t.py<preview.y+preview.height-1 &&
+           t.px>=preview.x+1 && t.px<preview.x+preview.width-1 &&
            !previewCursorStops.empty())
         {
             const auto nearest=std::min_element(previewCursorStops.begin(),previewCursorStops.end(),
@@ -8275,7 +8304,7 @@ namespace
         const bool freshTouch=(hidKeysDown()&KEY_TOUCH)!=0;
         if(key!=activeTouchKey || freshTouch)
         {
-            if((key==105 || key==106 || key>=110) && !freshTouch) return;
+            if((key==105 || key==106 || key==TOUCH_START || key>=110) && !freshTouch) return;
             activeTouchKey=key;
             if(key!=105) lastTouchShiftPress=0;
 
@@ -8873,9 +8902,9 @@ void Editor_Run()
                     else if(pressed&(KEY_UP|KEY_DOWN|KEY_LEFT|KEY_RIGHT))
                     {
                         if((pressed&KEY_UP) && settingsFocus>=2) settingsFocus-=2;
-                        else if((pressed&KEY_DOWN) && settingsFocus<2) settingsFocus+=2;
+                        else if((pressed&KEY_DOWN) && settingsFocus<4) settingsFocus=std::min(4,settingsFocus+2);
                         else if((pressed&KEY_LEFT) && settingsFocus%2) --settingsFocus;
-                        else if((pressed&KEY_RIGHT) && !(settingsFocus%2)) ++settingsFocus;
+                        else if((pressed&KEY_RIGHT) && settingsFocus<4 && !(settingsFocus%2)) ++settingsFocus;
 
                     }
                     else if(pressed&KEY_A) activateSettings(settingsFocus);

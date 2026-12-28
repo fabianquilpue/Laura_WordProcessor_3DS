@@ -15,11 +15,33 @@ int main()
         }
     const auto name=noticeLayout(NEW_NOTICE_Y,NEW_NOTICE_BUTTON_Y,2,2,23.4f);
     assert(name.top>NEW_NOTICE_Y+65 && name.gap==16);
-    const auto key=getKeyRect(0,0);
-    assert(key.x==19 && key.y==85 && key.width==25 && key.height==24);
-    assert(hitKeyboard(20,86)==0 && hitKeyboard(270,90)==103);
-    assert(hitKeyboard(20,210)==105 && hitKeyboard(90,210)==101 && hitKeyboard(275,210)==106);
-    assert(hitKeyboard(0,0)==-1);
+    for(bool thumb:{false,true}) for(bool left:{false,true})
+    {
+        const auto layout=keyboardLayout(thumb,left);
+        const auto first=layout.key(0);
+        assert(first.x==(thumb?0:(left?5:39)) && first.y==(thumb?60:94));
+        assert(first.width==(thumb?28:24) && first.height==(thumb?30:22));
+        assert(layout.preview.y+layout.preview.height<=first.y);
+        assert(layout.start.y+15==(thumb?177:179));
+        assert(layout.start.x+15==(thumb?300.0f:(left?300.5f:19.5f)));
+        assert(layout.key(106).x+layout.key(106).width==(thumb?320:(left?281:315)));
+        int expected[240][320]={};
+        for(int id=0;id<=TOUCH_START;++id)
+        {
+            if(id>=50 && id!=101 && id<103) continue;
+            const auto r=layout.key(id);
+            assert(r.width>0 && r.height>0 && r.x>=0 && r.y>=first.y);
+            assert(r.x+r.width<=320 && r.y+r.height<=240);
+            for(int y=static_cast<int>(std::ceil(r.y));y<r.y+r.height;++y)
+                for(int x=static_cast<int>(std::ceil(r.x));x<r.x+r.width;++x)
+                {
+                    assert(expected[y][x]==0);
+                    expected[y][x]=id+1;
+                }
+        }
+        for(int y=0;y<240;++y) for(int x=0;x<320;++x)
+            assert(layout.hit(x,y)==expected[y][x]-1);
+    }
     const KeyDefinition letter{"a","A","@",true};
     assert(std::string(getKeyLabel(letter,false,false,false))=="a");
     assert(std::string(getKeyLabel(letter,true,false,false))=="A");
@@ -27,6 +49,9 @@ int main()
     assert(std::string(getKeyLabel(letter,false,true,true))=="@");
     assert(hitSettingsButton(2,32)==0 && hitSettingsButton(161,32)==1);
     assert(hitSettingsButton(0,0)==-1);
+    assert(hitSettingsButton(2,96)==2 && hitSettingsButton(318,159)==3);
+    assert(hitSettingsButton(1,161)==4 && hitSettingsButton(318,205)==4);
+    assert(hitSettingsButton(160,208)==-1);
     assert(sizeSelectorAction(32,78)==201 && sizeSelectorAction(90,80)==208);
     assert(nativeNoticeTouchChoice(23,190)==1 && nativeNoticeTouchChoice(200,190)==0);
     assert(nativeNoticeTouchChoice(23,190,true)==2 && nativeNoticeTouchChoice(120,190,true)==1);

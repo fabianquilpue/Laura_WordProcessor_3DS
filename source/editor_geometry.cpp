@@ -1,14 +1,41 @@
 #include "editor_geometry.hpp"
 #include <algorithm>
 
-KeyRect getKeyRect(int r,int c)
+KeyboardLayout keyboardLayout(bool thumb,bool leftHanded)
 {
-    return {
-        KEY_START_X+c*KEY_WIDTH,
-        KEY_START_Y+r*KEY_ROW_STEP,
-        KEY_WIDTH,
-        KEY_HEIGHT
-    };
+    if(thumb) return {0,60,28,30,40,48,40,30,{5,30,310,27},{285,162,30,30}};
+    return {leftHanded?5.0f:39.0f,94,24,22,34,38,36,25,{5,33,310,46},
+            {leftHanded?285.5f:4.5f,164,30,30}};
+}
+
+KeyRect KeyboardLayout::key(int id) const
+{
+    if(id>=0 && id<50) return {x+(id%10)*width,y+(id/10)*height,width,height};
+    const float side=x+10*width,bottom=y+5*height;
+    switch(id)
+    {
+        case 101: return {x+shiftWidth,bottom,10*width-shiftWidth,bottomHeight};
+        case 103: return {side,y,sideWidth,height};
+        case 104: return {side,y+height,sideWidth,2*height};
+        case 105: return {x,bottom,shiftWidth,bottomHeight};
+        case 106: return {side,bottom,altWidth,bottomHeight};
+        case TOUCH_START: return start;
+        default: return {};
+    }
+}
+
+int KeyboardLayout::hit(float px,float py) const
+{
+    // Half-open edges give each divider to exactly one key.
+    if(px>=x && px<x+10*width && py>=y && py<y+5*height)
+        return static_cast<int>((py-y)/height)*10+static_cast<int>((px-x)/width);
+    constexpr int special[]={101,103,104,105,106,TOUCH_START};
+    for(int id:special)
+    {
+        const auto r=key(id);
+        if(px>=r.x && px<r.x+r.width && py>=r.y && py<r.y+r.height) return id;
+    }
+    return -1;
 }
 
 const char* getKeyLabel(const KeyDefinition&k,bool shift,bool alt,bool caps)
@@ -52,12 +79,13 @@ int nativeNoticeTouchChoice(float x,float y,bool threeChoices)
 
 KeyRect settingsButtonRect(int index)
 {
-    return {1.0f+(index%2)*160.0f,31.0f+(index/2)*88.0f,158.0f,87.0f};
+    if(index==4) return {1,161,318,45};
+    return {1.0f+(index%2)*160.0f,31.0f+(index/2)*65.0f,158.0f,64.0f};
 }
 
 int hitSettingsButton(float x,float y)
 {
-    for(int i=0;i<4;++i)
+    for(int i=0;i<5;++i)
     {
         const auto r=settingsButtonRect(i);
         if(x>=r.x && x<r.x+r.width && y>=r.y && y<r.y+r.height) return i;
@@ -88,42 +116,6 @@ KeyRect saveFormatRect(int action)
     if(action==1) return {10,SAVE_FORMAT_Y,150,39};
     if(action==2) return {160,SAVE_FORMAT_Y,150,39};
     return {10,157,300,43};
-}
-
-int hitKeyboard(float x,float y)
-{
-    if(y>=KEY_START_Y &&
-       y<=KEY_START_Y+KEY_HEIGHT &&
-       x>=KEY_SPECIAL_X &&
-       x<=KEY_SPECIAL_X+KEY_SPECIAL_WIDTH)
-    {
-        return 103;
-    }
-
-    if(y>=KEY_START_Y+KEY_ROW_STEP && y<=KEY_START_Y+KEY_ROW_STEP+KEY_HEIGHT*2 &&
-       x>=KEY_SPECIAL_X && x<=KEY_SPECIAL_X+KEY_SPECIAL_WIDTH) return 104;
-    if(y>=KEY_BOTTOM_Y-1.5f && y<=KEY_BOTTOM_Y+KEY_HEIGHT+1.5f)
-    {
-        if(x>=KEY_START_X && x<KEY_SPACE_X) return 105;
-        if(x>=KEY_SPACE_X && x<KEY_ALTGR_X) return 101;
-        if(x>=KEY_ALTGR_X && x<=KEY_ALTGR_X+KEY_ALTGR_WIDTH) return 106;
-    }
-
-    for(int r=0;r<5;++r)
-    {
-        for(int c=0;c<10;++c)
-        {
-            const KeyRect q=getKeyRect(r,c);
-
-            if(x>=q.x && x<=q.x+q.width &&
-               y>=q.y && y<=q.y+q.height)
-            {
-                return r*10+c;
-            }
-        }
-    }
-
-    return -1;
 }
 
 NoticeLayout noticeLayout(float headingY,float footerY,int lines,int groups,float preferredStep)
