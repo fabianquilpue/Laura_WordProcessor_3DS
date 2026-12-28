@@ -3,7 +3,7 @@
 
 KeyboardLayout keyboardLayout(bool thumb,bool leftHanded)
 {
-    if(thumb) return {0,60,28,30,40,48,40,30,{5,30,310,27},{285,162,30,30}};
+    if(thumb) return {0,60,32,30,0,48,40,30,{5,30,278,27},{287,29,30,30}};
     return {leftHanded?5.0f:39.0f,94,24,22,34,38,36,25,{5,33,310,46},
             {leftHanded?285.5f:4.5f,164,30,30}};
 }
@@ -12,13 +12,14 @@ KeyRect KeyboardLayout::key(int id) const
 {
     if(id>=0 && id<50) return {x+(id%10)*width,y+(id/10)*height,width,height};
     const float side=x+10*width,bottom=y+5*height;
+    const float altX=sideWidth>0?side:side-altWidth;
     switch(id)
     {
-        case 101: return {x+shiftWidth,bottom,10*width-shiftWidth,bottomHeight};
-        case 103: return {side,y,sideWidth,height};
-        case 104: return {side,y+height,sideWidth,2*height};
+        case 101: return {x+shiftWidth,bottom,altX-x-shiftWidth,bottomHeight};
+        case 103: return sideWidth>0?KeyRect{side,y,sideWidth,height}:KeyRect{};
+        case 104: return sideWidth>0?KeyRect{side,y+height,sideWidth,2*height}:KeyRect{};
         case 105: return {x,bottom,shiftWidth,bottomHeight};
-        case 106: return {side,bottom,altWidth,bottomHeight};
+        case 106: return {altX,bottom,altWidth,bottomHeight};
         case TOUCH_START: return start;
         default: return {};
     }

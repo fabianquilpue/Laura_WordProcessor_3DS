@@ -3875,12 +3875,11 @@ namespace
     void drawTouchStart(const KeyRect& r)
     {
         const float x=r.x+r.width*0.5f,y=r.y+r.height*0.5f;
-        const u8 alpha=osGetTime()<touchStartLitUntil?255:128;
+        const u8 alpha=osGetTime()<touchStartLitUntil?255:204;
         const u32 ink=withAlpha(themed(COLOR_LAURA,theme().hint),alpha);
         C2D_DrawCircleSolid(x,y,9.5f,0.70f,ink);
         for(int i=-1;i<=1;++i)
-            C2D_DrawRectSolid(x-4.5f,y+3*i-0.6f,0.75f,9,1.2f,withAlpha(theme().paper,alpha));
-        drawCenteredText("START",x,y+11,0.29f,ink,0.80f);
+            C2D_DrawRectSolid(x-5.0f,y+3*i-0.75f,0.75f,10,1.5f,theme().paper);
     }
 
     void drawKeyboard(const KeyboardLayout& layout,bool shift,bool alt,int visibleTop,int visibleBottom)
@@ -3902,12 +3901,12 @@ namespace
                     COLOR_TECLA,color,r==0,c==0);
             }
         }
-        if(visible(layout.key(103)))
+        if(layout.sideWidth>0 && visible(layout.key(103)))
             drawKeyboardKey(layout.key(103),alt?"LINE":(shift?"WORD":"DEL"),
-                activeTouchKey==103,thumbMode?0.39f:0.34f,COLOR_TECLA,COLOR_CARBON,true,false);
-        if(visible(layout.key(104)))
+                activeTouchKey==103,0.34f,COLOR_TECLA,COLOR_CARBON,true,false);
+        if(layout.sideWidth>0 && visible(layout.key(104)))
             drawKeyboardKey(layout.key(104),alt?(mainMenuEnglish?"PG":"PAG"):(shift?"PAR":(mainMenuEnglish?"RET":"ENT")),
-                activeTouchKey==104,thumbMode?0.44f:0.37f);
+                activeTouchKey==104,0.37f);
         if(visible(layout.start)) drawTouchStart(layout.start);
         if(!visible(layout.key(101))) return;
         const char* label=(shift&&alt)?"RESET":
@@ -3938,7 +3937,7 @@ namespace
             }
         };
         float width=0; GlyphMetrics metrics{0,0}; dimensions(PREVIEW_SCALE,width,metrics);
-        const float availableWidth=thumbMode && capsLock?238.0f:300.0f;
+        const float availableWidth=box.width-(thumbMode && capsLock?72.0f:10.0f);
         const float scale=PREVIEW_SCALE*std::min({1.0f,availableWidth/std::max(1.0f,width),(box.height-8.0f)/std::max(1.0f,metrics.ascent+metrics.descent)});
         // The first measurement is already final when the preview fits.
         if(scale!=PREVIEW_SCALE) dimensions(scale,width,metrics);
@@ -4001,7 +4000,7 @@ namespace
         const std::string word=getCurrentWord(wordStart);
         if(word.empty())
             drawText(mainMenuEnglish?"Current word":"Palabra actual",10,box.y+box.height*0.5f-8,0.49f,theme().secondary);
-        else drawFormattedPreview(word,160.0f,wordStart,box);
+        else drawFormattedPreview(word,box.x+box.width*0.5f,wordStart,box);
     }
 
     void countDocumentWordsAndCharacters(std::size_t& words,std::size_t& characters)
@@ -6173,7 +6172,7 @@ namespace
             C2D_DrawTriangle(284+sign*3,cy+sign*6,ink,284+sign*11,cy+sign*7,ink,
                              284+sign*4,cy+sign*13,ink,0.92f);
         }
-        const char* label=thumbMode?(mainMenuEnglish?"Thumb mode":"Modo pulgar"):
+        const char* label=thumbMode?(mainMenuEnglish?"Thumb mode":"Modo pulgares"):
                                     (mainMenuEnglish?"Stylus mode":"Modo stylus");
         drawInterfaceBold(label,49,r.y,218,r.height,0.73f,theme().ink,0.92f,true);
     }
@@ -7626,7 +7625,7 @@ namespace
                         else previewCursorStops.clear();
                         drawKeyboard(layout,shift,alt,formatBottom,mainTop);
                         if(capsLock && mainTop>preview.y && formatBottom<preview.y+preview.height)
-                            drawText(uiText("MAY"),283,preview.y+preview.height-15,0.30f,theme().hint);
+                            drawText(uiText("MAY"),preview.x+preview.width-32,preview.y+preview.height-15,0.30f,theme().hint);
                     }
                 }
             }

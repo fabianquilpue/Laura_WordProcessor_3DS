@@ -24,7 +24,10 @@ namespace manual
                 {{{"Edición",Ink::Text,true,false,false},{": copiar, cortar, pegar, pegar sin formato, deshacer y rehacer.",Ink::Text,false,false,false}},
                  {{"Este software ha sido diseñado ergonómicamente en torno a la consola, contando con un teclado táctil de tres capas y funciones de acceso rápido mediante botones físicos.",Ink::Text,false,false,false}}},
                 {{{"Cuenta con un ",Ink::Text,false,false,false},{"modo oscuro",Ink::Text,true,false,false},{" para mejor visualización en entornos de poca luz (menú de ajustes).",Ink::Text,false,false,false}},
-                 {{"Los botones ",Ink::Text,false,false,false},{"L",Ink::Accent,true,false,false},{" y ",Ink::Text,false,false,false},{"ZL",Ink::Accent,true,false,false},{" sirven como modificadores, tanto para el teclado como para los botones. El diagrama superior muestra las funciones disponibles.",Ink::Text,false,false,false}}}
+                 {{"Los botones ",Ink::Text,false,false,false},{"L",Ink::Accent,true,false,false},{" y ",Ink::Text,false,false,false},{"ZL",Ink::Accent,true,false,false},{" sirven como modificadores, tanto para el teclado como para los botones. El diagrama superior muestra las funciones disponibles.",Ink::Text,false,false,false}}},
+                {{{"En Ajustes, elige ",Ink::Text,false,false,false},{"Modo pulgares",Ink::Hint,true,false,false},{" para ampliar las teclas. El teclado oculta DEL y ENT.",Ink::Text,false,false,false}},
+                 {{"Usa ",Ink::Text,false,false,false},{"R",Ink::Hint,true,false,false},{" para cambiar de línea y ",Ink::Text,false,false,false},{"ZR",Ink::Hint,true,false,false},{" para borrar. En modo zurdo usa L y ZL, respectivamente.",Ink::Text,false,false,false}},
+                 {{"Si tu consola no tiene ZR ni ZL, usa el ",Ink::Text,false,false,false},{"Modo stylus",Ink::Hint,true,false,false},{" para conservar DEL y ENT.",Ink::Text,false,false,false}}}
             },
             {
                 {{{"L",Ink::Accent,true,false,false},{" y ",Ink::Text,false,false,false},{"ZL",Ink::Accent,true,false,false},{" actúan como los modificadores SHIFT y ALT GR, dando acceso a todas las capas del teclado, como también a las funciones alternativas de los botones físicos de la consola.",Ink::Text,false,false,false}}},
@@ -62,7 +65,10 @@ namespace manual
                 {{{"Editing",Ink::Text,true,false,false},{": copy, cut, paste, paste without formatting, undo and redo.",Ink::Text,false,false,false}},
                  {{"This software has been ergonomically designed around the console, featuring a three-layer touch keyboard and quick-access functions through physical buttons.",Ink::Text,false,false,false}}},
                 {{{"It includes a ",Ink::Text,false,false,false},{"dark mode",Ink::Text,true,false,false},{" for better visibility in low-light environments (Settings menu).",Ink::Text,false,false,false}},
-                 {{"The ",Ink::Text,false,false,false},{"L",Ink::Accent,true,false,false},{" and ",Ink::Text,false,false,false},{"ZL",Ink::Accent,true,false,false},{" buttons act as modifiers for both the keyboard and physical buttons. The upper diagram shows the available functions.",Ink::Text,false,false,false}}}
+                 {{"The ",Ink::Text,false,false,false},{"L",Ink::Accent,true,false,false},{" and ",Ink::Text,false,false,false},{"ZL",Ink::Accent,true,false,false},{" buttons act as modifiers for both the keyboard and physical buttons. The upper diagram shows the available functions.",Ink::Text,false,false,false}}},
+                {{{"In Settings, select ",Ink::Text,false,false,false},{"Thumb mode",Ink::Hint,true,false,false},{" for larger keys. The keyboard hides DEL and RET.",Ink::Text,false,false,false}},
+                 {{"Press ",Ink::Text,false,false,false},{"R",Ink::Hint,true,false,false},{" for a new line and ",Ink::Text,false,false,false},{"ZR",Ink::Hint,true,false,false},{" to delete. In left-handed mode use L and ZL, respectively.",Ink::Text,false,false,false}},
+                 {{"If your system lacks ZR and ZL, use ",Ink::Text,false,false,false},{"Stylus mode",Ink::Hint,true,false,false},{" to keep DEL and RET.",Ink::Text,false,false,false}}}
             },
             {
                 {{{"L",Ink::Accent,true,false,false},{" and ",Ink::Text,false,false,false},{"ZL",Ink::Accent,true,false,false},{" act as the SHIFT and ALT GR modifiers, providing access to all keyboard layers as well as the alternative functions of the console's physical buttons.",Ink::Text,false,false,false}}},
