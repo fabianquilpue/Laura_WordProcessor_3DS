@@ -1,12 +1,21 @@
 #include "editor_text_io.hpp"
+#include "editor_document_config.hpp"
+#include <algorithm>
 #include <cctype>
 #include <cstdlib>
 
 std::string rtfEscapeText(const std::string& input)
 {
     std::string out;
-    for(std::size_t i=0;i<input.size();)
+    if(!appendRtfText(out,input)) return {};
+    return out;
+}
+
+bool appendRtfText(std::string& out,std::string_view input)
+{
+    for(std::size_t i=0;i<input.size(); )
     {
+        if(out.size()>=MAX_DOCUMENT_FILE_BYTES) return false;
         const unsigned char c=static_cast<unsigned char>(input[i]);
         if(c<0x80)
         {
@@ -33,7 +42,7 @@ std::string rtfEscapeText(const std::string& input)
         }
         i+=n;
     }
-    return out;
+    return out.size()<=MAX_DOCUMENT_FILE_BYTES;
 }
 
 void appendUtf8(std::string& out,std::uint32_t cp)
@@ -131,10 +140,11 @@ std::map<int,int> readRtfListStyles(const std::string& input)
 
 bool parsePlainDocument(const std::string& data,std::string& out)
 {
-    out.clear(); out.reserve(data.size());
+    out.clear(); out.reserve(std::min(data.size(),MAX_DECODED_DOCUMENT_BYTES+1));
     std::size_t i=data.compare(0,3,"\xef\xbb\xbf")==0?3:0;
     while(i<data.size())
     {
+        if(out.size()>MAX_DECODED_DOCUMENT_BYTES) return false;
         const unsigned char c=data[i];
         if(c<128)
         {
@@ -151,5 +161,5 @@ bool parsePlainDocument(const std::string& data,std::string& out)
         if((c==0xe0 && next<0xa0)||(c==0xed && next>=0xa0)||(c==0xf0 && next<0x90)||(c==0xf4 && next>=0x90)) return false;
         out.append(data,i,n); i+=n;
     }
-    return true;
+    return out.size()<=MAX_DECODED_DOCUMENT_BYTES;
 }

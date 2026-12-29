@@ -1,8 +1,10 @@
 #pragma once
 #include <string>
+#include <string_view>
 #include <cstdint>
 #include <map>
 
+bool appendRtfText(std::string& out,std::string_view input);
 std::string rtfEscapeText(const std::string& input);
 void appendUtf8(std::string& out,std::uint32_t cp);
 void appendCp1252(std::string& out,unsigned char value);

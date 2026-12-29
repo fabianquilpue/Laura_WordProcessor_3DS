@@ -51,11 +51,59 @@ int main()
     assert(decoded.size()==100000 && !styles.usesLegacyKeys() && styles.spans().runs().size()==1);
     const std::string rawRtf="{\\rtf1\\ansi ñ}";
     assert(parseRtfDocument(rawRtf,decoded,styles,indents,alignments,spacings,lists,presets));
-    assert(decoded=="ñ" && styles.usesLegacyKeys() && styles.find(decoded,0) && styles.find(decoded,1));
+    // Raw UTF-8 must keep a single style for the whole glyph, as escaped Unicode does.
+    assert(decoded=="ñ" && !styles.usesLegacyKeys() && styles.find(decoded,0));
+    assert(styles.spans().runs().size()==1 && styles.spans().runs().front().end==decoded.size());
     assert(parseRtfDocument("{\\rtf1\\ansi "+std::string(2048,'x')+"}",decoded,styles,indents,alignments,spacings,lists,presets,1024,true));
     assert(decoded.size()==1024 && styles.spans().runs().size()==1);
     assert(!parseRtfDocument("not rtf",decoded,styles,indents,alignments,spacings,lists,presets));
     assert(!parseRtfDocument("{\\rtf1 unfinished",decoded,styles,indents,alignments,spacings,lists,presets));
+    {
+        // A 2 MiB short-paragraph document used to exceed 8 MiB on export.
+        constexpr std::size_t limit=2u*1024*1024;
+        const std::string line="Una línea con acentos y texto breve.\n";
+        std::string originalText;
+        originalText.reserve(limit);
+        while(originalText.size()+line.size()<=limit) originalText+=line;
+        originalText.resize(limit,'x');
+        assert(parsePlainDocument(originalText,decoded) && decoded==originalText);
+        assert(!parsePlainDocument(originalText+"x",decoded));
+        const auto paragraphEnd=[](std::size_t p) {
+            const auto width=std::string_view("Una línea con acentos y texto breve.\n").size();
+            return p+width<=MAX_DECODED_DOCUMENT_BYTES?p+width-1:MAX_DECODED_DOCUMENT_BYTES;
+        };
+        const laura::CharacterStyles empty;
+        for(bool txt:{true,false})
+        {
+            const RtfDocumentView large{originalText,empty,fallback,txt,paragraphEnd,zero,zero,zero,spacing,zero,absent};
+            assert(buildRtfDocument(large,encoded) && encoded.size()<=MAX_DOCUMENT_FILE_BYTES);
+            assert(parseRtfDocument(encoded,decoded,styles,indents,alignments,spacings,lists,presets));
+            assert(decoded==originalText);
+        }
+        assert(!parseRtfDocument("{\\rtf1 "+std::string(limit+1,'x')+"}",decoded,styles,indents,alignments,spacings,lists,presets));
+    }
+    {
+        const std::string paragraphs="A\nB\nC\nD";
+        const auto ends=[](std::size_t p){return p+1;};
+        const auto align=[](std::size_t p){return p<4?2:1;};
+        const auto space=[](std::size_t p){return p<6?1.5f:1.0f;};
+        const laura::CharacterStyles empty;
+        const RtfDocumentView mixed{paragraphs,empty,fallback,false,ends,zero,align,zero,space,zero,absent};
+        assert(buildRtfDocument(mixed,encoded));
+        assert(parseRtfDocument(encoded,decoded,styles,indents,alignments,spacings,lists,presets));
+        assert(decoded==paragraphs);
+        for(std::size_t p=0;p<paragraphs.size();p+=2)
+            assert(alignments.at(p)==align(p) && spacings.at(p)==space(p));
+        bool complex=false;
+        std::string dense="{\\rtf1 ";
+        for(std::size_t i=0;i<=MAX_DOCUMENT_BREAKS;++i) dense+="\\line ";
+        dense+="}";
+        assert(!parseRtfDocument(dense,decoded,styles,indents,alignments,spacings,lists,presets,0,false,&complex) && complex);
+        dense="{\\rtf1 ";
+        for(std::size_t i=0;i<=MAX_DOCUMENT_RUNS;++i) dense+=(i%2?"\\b a":"\\b0 a");
+        dense+="}";
+        assert(!parseRtfDocument(dense,decoded,styles,indents,alignments,spacings,lists,presets,0,false,&complex) && complex);
+    }
     assert(safeBrowserName("Prueba.RTF") && safeBrowserName("a.txt"));
     assert(!safeBrowserName("../a.rtf") && !safeBrowserName("a.exe"));
     assert(isProtectedLicensePath("sdmc:/3ds/Laura/LICENSE.RTF"));

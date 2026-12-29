@@ -27,4 +27,4 @@ bool parseRtfDocument(const std::string& input,std::string& out,
                       std::map<std::size_t,float>& spacings,
                       std::map<std::size_t,int>& listIds,
                       std::map<std::size_t,int>& textStyleIds,
-                      std::size_t previewLimit=0,bool truncatedInput=false);
+                      std::size_t previewLimit=0,bool truncatedInput=false,bool* tooComplex=nullptr);

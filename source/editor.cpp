@@ -530,8 +530,9 @@ namespace
         if(!mainMenuEnglish || spanish==nullptr) return spanish;
         struct Translation { const char* es; const char* en; };
         static const Translation translations[]={
-            {"El texto no puede superar los 512 KiB.","Text cannot exceed 512 KiB."},
+            {"El texto no puede superar los 2 MiB.","Text cannot exceed 2 MiB."},
             {"Falló el autoguardado. Guarda el documento manualmente.","Autosave failed. Save the document manually."},
+            {"Demasiados saltos de línea o cambios de formato.","Too many line breaks or formatting changes."},
             {"FORMATO","FORMAT"},{"Varios","Mixed"},
             {"• Puntos","• Bullets"},{"- Guiones","- Hyphens"},{"Ninguna","None"},
             {"Título","Title"},{"Subtítulo","Subtitle"},{"Encabezado 1","Heading 1"},{"Encabezado 2","Heading 2"},{"Encabezado 3","Heading 3"},{"Cita","Quote"},{"Nota","Note"},
@@ -1388,19 +1389,37 @@ namespace
     bool allowEdit(std::size_t removed,std::size_t added,std::size_t count=1)
     {
         if(editFits(document.size(),removed,added,count)) return true;
-        showNotice("El texto no puede superar los 512 KiB.");
+        showNotice("El texto no puede superar los 2 MiB.");
         menuTouchLatch=true;
         return false;
     }
 
-    bool allowInsertion(std::size_t bytes)
+    std::size_t breakCount(std::string_view text)
     {
-        return allowEdit(hasSelection?selectionEnd()-selectionStart():0,bytes);
+        return std::count_if(text.begin(),text.end(),isSeparator);
+    }
+
+    bool allowBreaks(std::string_view removed,std::string_view added,std::size_t count=1)
+    {
+        // Visual lines include every hard break. Scan the document only near the limit.
+        if(added.find_first_of("\n\v\f")==std::string_view::npos) return true;
+        const auto growth=breakCount(added)*count;
+        if(visualLines.size()+growth<=MAX_DOCUMENT_BREAKS) return true;
+        if(breakCount(document)+growth<=MAX_DOCUMENT_BREAKS+breakCount(removed)*count) return true;
+        showNotice("Demasiados saltos de línea o cambios de formato.");
+        menuTouchLatch=true;
+        return false;
+    }
+
+    bool allowInsertion(std::string_view value)
+    {
+        const auto removed=hasSelection?std::string_view(document).substr(selectionStart(),selectionEnd()-selectionStart()):std::string_view{};
+        return allowEdit(removed.size(),value.size()) && allowBreaks(removed,value);
     }
 
     void insertRaw(const std::string& value)
     {
-        if(value.empty() || !allowInsertion(value.size())) return;
+        if(value.empty() || !allowInsertion(value)) return;
 
         // Complex edits (selection replacement, paragraph/page breaks) use the full layout.
         const bool simple=!hasSelection && value.find_first_of("\n\v\f\r")==std::string::npos &&
@@ -1442,7 +1461,7 @@ namespace
     void pasteClipboard(bool plain)
     {
         plain=plain || plainTextMode;
-        if(clipboard.text.empty() || !allowInsertion(clipboard.text.size())) return;
+        if(clipboard.text.empty() || !allowInsertion(clipboard.text)) return;
 
         pushUndo();
 
@@ -1732,7 +1751,7 @@ namespace
             const bool removeMarker=style && begin==start+markerLength;
             std::string value="\n";
             if(style && !removeMarker) value+=listMarker(style,ordinal+1)+" ";
-            if(!removeMarker && !allowInsertion(value.size())) return;
+            if(!removeMarker && !allowInsertion(value)) return;
             pushUndo();
             if(hasSelection) deleteSelection();
             if(removeMarker)
@@ -1749,7 +1768,7 @@ namespace
         }
         const bool endList=continueList && getParagraphListId(begin)>0 &&
             begin==getParagraphStart(begin) && end==getParagraphEnd(end);
-        if(!endList && !allowInsertion(1)) return;
+        if(!endList && !allowInsertion("\n")) return;
         pushUndo();
         if(hasSelection) deleteSelection();
         const std::size_t start=getParagraphStart(cursorPosition);
@@ -2849,7 +2868,8 @@ namespace
     {
         searchMatches.clear();
         if(searchText.empty()) return;
-        const std::string haystack=searchCaseSensitive?document:foldSearchText(document);
+        const auto folded=searchCaseSensitive?std::string{}:foldSearchText(document);
+        const auto& haystack=searchCaseSensitive?document:folded;
         const std::string needle=searchCaseSensitive?searchText:foldSearchText(searchText);
         for(std::size_t p=0;p<haystack.size();)
         {
@@ -2898,7 +2918,7 @@ namespace
     }
     bool replaceCurrentSearchMatch()
     {
-        if(!searchMatches.empty() && !allowEdit(searchText.size(),replaceText.size())) return false;
+        if(!searchMatches.empty() && (!allowEdit(searchText.size(),replaceText.size()) || !allowBreaks(searchText,replaceText))) return false;
         if(!std::binary_search(searchMatches.begin(),searchMatches.end(),searchMatchStart) && !findNextSearchMatch())
         { searchReplacementCount=0; return false; }
         const auto at=searchMatchStart;
@@ -2912,7 +2932,8 @@ namespace
         const int count=static_cast<int>(searchMatches.size());
         if(count)
         {
-            if(!allowEdit(searchText.size(),replaceText.size(),searchMatches.size())) return 0;
+            if(!allowEdit(searchText.size(),replaceText.size(),searchMatches.size()) ||
+               !allowBreaks(searchText,replaceText,searchMatches.size())) return 0;
             pushUndo();
             // Reverse order preserves original offsets and never searches inserted text.
             for(auto it=searchMatches.rbegin();it!=searchMatches.rend();++it)
@@ -4578,7 +4599,7 @@ namespace
         std::string rtf;
         if(toPlain) rtf=plainDocument(mappedCursor);
         else if(!buildRtfDocument(rtf))
-        { reportFileError("No se pudo guardar el documento.",NoticeKind::WriteError); return false; }
+        { showNotice("Archivo demasiado grande"); return false; }
         if(rtf.size()>MAX_DOCUMENT_FILE_BYTES || (toPlain && rtf.size()>MAX_DECODED_DOCUMENT_BYTES))
         { showNotice("Archivo demasiado grande"); return false; }
         const std::string temporaryPath=path+".tmp";
@@ -4629,7 +4650,10 @@ namespace
         if(!file) { reportFileError("No se pudo abrir el archivo."); return false; }
         const long length=std::fseek(file,0,SEEK_END)==0?std::ftell(file):-1;
         if(length<0) { std::fclose(file); reportFileError("No se pudo leer el archivo completo."); return false; }
-        if(static_cast<unsigned long>(length)>MAX_DOCUMENT_FILE_BYTES) { std::fclose(file); reportFileError("Archivo demasiado grande"); return false; }
+        // Even with a BOM and every CRLF collapsed, a larger TXT cannot fit.
+        if(static_cast<unsigned long>(length)>MAX_DOCUMENT_FILE_BYTES ||
+           (isPlainPath(path) && static_cast<unsigned long>(length)>2*MAX_DECODED_DOCUMENT_BYTES+3))
+        { std::fclose(file); reportFileError("Archivo demasiado grande"); return false; }
         std::string data(static_cast<std::size_t>(length),'\0');
         const bool complete=std::fseek(file,0,SEEK_SET)==0 &&
             std::fread(data.data(),1,data.size(),file)==data.size() && !std::ferror(file);
@@ -4640,18 +4664,26 @@ namespace
         std::map<std::size_t,float> spacings;
         std::map<std::size_t,int> listIds,textStyleIds;
         const bool fromPlain=isPlainPath(path);
-        if(fromPlain?!parsePlainDocument(data,loaded):!parseRtfDocument(data,loaded,styles,indents,alignments,spacings,listIds,textStyleIds))
+        bool tooComplex=false;
+        const bool parsed=fromPlain?parsePlainDocument(data,loaded):
+            parseRtfDocument(data,loaded,styles,indents,alignments,spacings,listIds,textStyleIds,0,false,&tooComplex);
+        std::string().swap(data);
+        if(tooComplex || (parsed && breakCount(loaded)>MAX_DOCUMENT_BREAKS))
+        { showNotice("Demasiados saltos de línea o cambios de formato."); return false; }
+        if(!parsed)
         {
             if(loaded.size()>MAX_DECODED_DOCUMENT_BYTES) showNotice("Archivo demasiado grande");
             else reportFileError(fromPlain?"El archivo TXT no contiene texto UTF-8 válido.":"Archivo RTF no válido.",NoticeKind::Invalid);
             return false;
         }
-        if(loaded.size()>MAX_DECODED_DOCUMENT_BYTES) { showNotice("Archivo demasiado grande"); return false; }
         // File changes reset document state only; the session clipboard survives.
         persistDocumentView();
         plainTextMode=fromPlain; plainViewSize=12.0f; plainViewFamily=FONT_LIBERATION; plainListStyle=0; plainRejectedButton=-1;
-        document.swap(loaded); characterStyles=std::move(styles);
-        paragraphIndents.swap(indents); paragraphAlignments.swap(alignments); paragraphLineSpacing.swap(spacings); paragraphListIds.swap(listIds); paragraphTextStyles.swap(textStyleIds);
+        // Release the old document before allocating the new line geometry.
+        document=std::move(loaded); characterStyles=std::move(styles);
+        paragraphIndents=std::move(indents); paragraphAlignments=std::move(alignments);
+        paragraphLineSpacing=std::move(spacings); paragraphListIds=std::move(listIds);
+        paragraphTextStyles=std::move(textStyleIds);
         if(paragraphIndents.empty()) paragraphIndents[0]=0;
         if(paragraphAlignments.empty()) paragraphAlignments[0]=0;
         if(paragraphLineSpacing.empty()) paragraphLineSpacing[0]=1.0f;

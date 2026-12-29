@@ -109,6 +109,9 @@ std::map<int,int> readRtfFontFamilies(const std::string& input)
 
 bool buildRtfDocument(const RtfDocumentView& view,std::string& out)
 {
+    if(view.document.size()>MAX_DECODED_DOCUMENT_BYTES) return false;
+    // Start at a power of two to keep geometric growth aligned with the 8 MiB limit.
+    if(view.document.size()>=65536) out.reserve(65536);
     std::map<std::size_t,int> rtfParagraphOverrides;
     std::vector<int> rtfListStyles;
     int previousId=0,currentOverride=0;
@@ -177,8 +180,8 @@ bool buildRtfDocument(const RtfDocumentView& view,std::string& out)
         out+="}\n";
     }
     out+="\\pard\\ql\\f0\\fs24 ";
-    std::size_t paragraph=0;
-    int lastAlign=-1,lastIndent=-1,lastListId=-1; float lastSpacing=-1.0f;
+    std::size_t paragraph=0,groups=0;
+    int lastAlign=-1,lastIndent=-1,lastListId=-1,lastStyle=-1; float lastSpacing=-1.0f;
     auto appendParagraphFormat=[&](std::size_t p)
     {
         const int align=view.getParagraphAlignment(p);
@@ -187,19 +190,20 @@ bool buildRtfDocument(const RtfDocumentView& view,std::string& out)
         const int internalListId=view.getParagraphListId(p);
         const auto listOverride=rtfParagraphOverrides.find(p);
         const int styleId=view.getParagraphTextStyle(p);
+        // RTF inherits paragraph properties across \\par. A new \\pard resets them all.
+        if(!internalListId && lastListId==0 && styleId==lastStyle &&
+           align==lastAlign && indent==lastIndent && spacing==lastSpacing) return;
+        lastStyle=styleId;
+        lastAlign=align; lastIndent=indent; lastListId=internalListId; lastSpacing=spacing;
         const auto& preset=paragraphStylePreset(styleId);
         out+="\\pard\\s"+std::to_string(styleId)+"\\f1\\fs"+
              std::to_string(static_cast<int>(preset.size*2.0f))+
              (preset.bold?"\\b":"\\b0")+(preset.italic?"\\i":"\\i0")+"\\ulnone ";
         out+="\\ls"+std::to_string(listOverride==rtfParagraphOverrides.end()?0:listOverride->second)+"\\ilvl0 ";
-        if(align!=lastAlign) { out+=(align==1?"\\qr ":align==2?"\\qc ":align==3?"\\qj ":"\\ql "); lastAlign=align; }
-        if(indent!=lastIndent || internalListId!=lastListId)
-        {
-            out+="\\li"+std::to_string(indent*240+(internalListId>0?360:0))+
-                 "\\fi"+std::to_string(internalListId>0?-360:0)+" ";
-            lastIndent=indent; lastListId=internalListId;
-        }
-        if(std::fabs(spacing-lastSpacing)>0.001f) { out+="\\sl"+std::to_string(static_cast<int>(spacing*240.0f))+"\\slmult1 "; lastSpacing=spacing; }
+        out+=(align==1?"\\qr ":align==2?"\\qc ":align==3?"\\qj ":"\\ql ");
+        out+="\\li"+std::to_string(indent*240+(internalListId>0?360:0))+
+             "\\fi"+std::to_string(internalListId>0?-360:0)+" ";
+        out+="\\sl"+std::to_string(static_cast<int>(spacing*240.0f))+"\\slmult1 ";
     };
     const TextStyle& fallbackStyle=view.fallbackStyle;
     const auto styleAt=[&](std::size_t p)
@@ -215,13 +219,15 @@ bool buildRtfDocument(const RtfDocumentView& view,std::string& out)
     };
     for(std::size_t p=0;p<view.document.size();)
     {
+        if(out.size()>=MAX_DOCUMENT_FILE_BYTES) return false;
         if(p==paragraph) appendParagraphFormat(p);
         if(view.document[p]=='\n')
         {
-            out+="\\par\n"; ++p; paragraph=p; lastAlign=-1; lastIndent=-1; lastListId=-1; lastSpacing=-1.0f; continue;
+            out+="\\par\n"; ++p; paragraph=p; continue;
         }
         if(view.document[p]=='\v') { out+="\\line "; ++p; continue; }
         if(view.document[p]=='\f') { out+="\\page "; ++p; paragraph=p; lastAlign=-1; lastIndent=-1; lastListId=-1; lastSpacing=-1.0f; continue; }
+        if(++groups>MAX_DOCUMENT_RUNS) return false;
         const TextStyle st=styleAt(p);
         std::size_t q=nextUTF8(view.document,p);
         while(q<view.document.size() && !isSeparator(view.document[q]) && sameStyle(st,styleAt(q)))
@@ -234,7 +240,7 @@ bool buildRtfDocument(const RtfDocumentView& view,std::string& out)
             std::min(static_cast<int>(MAX_FONT_SIZE*2.0f),static_cast<int>(st.size*2.0f))));
         out+="\\cf"+std::to_string(rtfColorIndex(colors,st.color));
         out+="\\highlight"+std::to_string(rtfColorIndex(colors,st.background))+" ";
-        out+=rtfEscapeText(view.document.substr(p,q-p));
+        if(!appendRtfText(out,std::string_view(view.document).substr(p,q-p))) return false;
         out+="}";
         p=q;
     }
@@ -250,7 +256,7 @@ bool buildRtfDocument(const RtfDocumentView& view,std::string& out)
         appendParagraphFormat(view.document.size());
     }
     out+="}";
-    return true;
+    return out.size()<=MAX_DOCUMENT_FILE_BYTES;
 }
 
 bool parseRtfDocument(const std::string& input,std::string& out,
@@ -260,8 +266,10 @@ bool parseRtfDocument(const std::string& input,std::string& out,
                       std::map<std::size_t,float>& spacings,
                       std::map<std::size_t,int>& listIds,
                       std::map<std::size_t,int>& textStyleIds,
-                      std::size_t previewLimit,bool truncatedInput)
+                      std::size_t previewLimit,bool truncatedInput,bool* tooComplex)
 {
+    if(tooComplex) *tooComplex=false;
+    std::size_t breaks=0;
     const std::size_t bom=input.compare(0,3,"\xef\xbb\xbf")==0?3:0;
     const auto header=input.find_first_not_of(" \r\n\t",bom);
     if(header==std::string::npos || input.compare(header,5,"{\\rtf")!=0) return false;
@@ -297,6 +305,7 @@ bool parseRtfDocument(const std::string& input,std::string& out,
     struct State { TextStyle style; int align=0; int indent=0; float spacing=1.0f; int listId=0; int paragraphStyle=-1; int uc=1; bool skip=false; };
     int defaultFamily=FONT_LIBERATION;
     State st; std::vector<State> stack; out.clear(); styles.clear(); indents.clear(); alignments.clear(); spacings.clear(); listIds.clear(); textStyleIds.clear();
+    if(!previewLimit && input.size()>=65536) out.reserve(65536);
     indents[0]=0; alignments[0]=0; spacings[0]=1.0f;
     auto recordParagraphFormat=[&]()
     {
@@ -315,6 +324,11 @@ bool parseRtfDocument(const std::string& input,std::string& out,
     {
         if(previewLimit && out.size()>=previewLimit) return true;
         if(out.size()>MAX_DECODED_DOCUMENT_BYTES || stack.size()>256) return false;
+        if(indents.size()>MAX_DOCUMENT_BREAKS+1 || styles.spans().runs().size()>MAX_DOCUMENT_RUNS)
+        {
+            if(tooComplex) *tooComplex=true;
+            return false;
+        }
         char c=input[i++];
         if(c=='{') { stack.push_back(st); continue; }
         if(c=='}') { if(stack.empty()) return false; st=stack.back(); stack.pop_back(); continue; }
@@ -323,7 +337,24 @@ bool parseRtfDocument(const std::string& input,std::string& out,
             if(c=='\\' && i<input.size() && (input[i]=='{' || input[i]=='}' || input[i]=='\\')) ++i;
             continue;
         }
-        if(c!='\\') { if(c=='\r'||c=='\n') continue; const std::size_t pos=out.size(); out.push_back(c); styles.set(out,pos,st.style); continue; }
+        if(c!='\\')
+        {
+            if(c=='\r'||c=='\n') continue;
+            const auto pos=out.size();
+            // Consume a raw UTF-8 sequence as one glyph. Styling each continuation
+            // byte would expand the whole document into a per-byte legacy map.
+            const auto lead=static_cast<unsigned char>(c);
+            if((lead&0xc0)==0x80) return false;
+            out.push_back(c);
+            if(lead>=0xc0)
+            {
+                const unsigned tails=lead<0xe0?1:lead<0xf0?2:3;
+                for(unsigned n=0;n<tails && i<input.size() &&
+                    (static_cast<unsigned char>(input[i])&0xc0)==0x80;++n) out.push_back(input[i++]);
+            }
+            styles.set(out,pos,st.style);
+            continue;
+        }
         if(i>=input.size()) break;
         char sym=input[i++];
         if(sym=='\\'||sym=='{'||sym=='}') { const std::size_t pos=out.size(); out.push_back(sym); styles.set(out,pos,st.style); continue; }
@@ -441,6 +472,11 @@ bool parseRtfDocument(const std::string& input,std::string& out,
         else if(word=="par"||word=="line"||word=="page"||word=="tab")
         {
             const std::size_t pos=out.size();
+            if(word!="tab" && ++breaks>MAX_DOCUMENT_BREAKS)
+            {
+                if(tooComplex) *tooComplex=true;
+                return false;
+            }
             if(word=="par") { out.push_back('\n'); indents[pos+1]=st.indent; alignments[pos+1]=st.align; spacings[pos+1]=st.spacing; if(st.listId>0) listIds[pos+1]=st.listId; else listIds.erase(pos+1); if(st.paragraphStyle>=0) textStyleIds[pos+1]=st.paragraphStyle; else textStyleIds.erase(pos+1); }
             else if(word=="line") out.push_back('\v');
             else if(word=="page") { out.push_back('\f'); indents[pos+1]=st.indent; alignments[pos+1]=st.align; spacings[pos+1]=st.spacing; if(st.listId>0) listIds[pos+1]=st.listId; else listIds.erase(pos+1); if(st.paragraphStyle>=0) textStyleIds[pos+1]=st.paragraphStyle; else textStyleIds.erase(pos+1); }
