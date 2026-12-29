@@ -66,7 +66,9 @@ int main()
         originalText.reserve(limit);
         while(originalText.size()+line.size()<=limit) originalText+=line;
         originalText.resize(limit,'x');
-        assert(parsePlainDocument(originalText,decoded) && decoded==originalText);
+        static int ticks=0;
+        const auto pulse=[](){ ++ticks; };
+        assert(parsePlainDocument(originalText,decoded,pulse) && decoded==originalText && ticks>1);
         assert(!parsePlainDocument(originalText+"x",decoded));
         const auto paragraphEnd=[](std::size_t p) {
             const auto width=std::string_view("Una línea con acentos y texto breve.\n").size();
@@ -77,8 +79,9 @@ int main()
         {
             const RtfDocumentView large{originalText,empty,fallback,txt,paragraphEnd,zero,zero,zero,spacing,zero,absent};
             assert(buildRtfDocument(large,encoded) && encoded.size()<=MAX_DOCUMENT_FILE_BYTES);
-            assert(parseRtfDocument(encoded,decoded,styles,indents,alignments,spacings,lists,presets));
-            assert(decoded==originalText);
+            ticks=0;
+            assert(parseRtfDocument(encoded,decoded,styles,indents,alignments,spacings,lists,presets,0,false,nullptr,pulse));
+            assert(decoded==originalText && ticks>1);
         }
         assert(!parseRtfDocument("{\\rtf1 "+std::string(limit+1,'x')+"}",decoded,styles,indents,alignments,spacings,lists,presets));
     }

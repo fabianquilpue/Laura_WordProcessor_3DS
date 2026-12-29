@@ -67,6 +67,23 @@ int main()
     assert(words==2 && characters==8);
     const PrintLayoutSource printable{text,false,end,spacing,zero,zero,zero,style,print};
     assert(countA4Pages(printable)==1);
+    {
+        static int ticks=0;
+        const auto pulse=[](){ ++ticks; };
+        const std::string large(20000,'a');
+        const LayoutSource screen{large,styles,start,zero,marker,width,range,zero};
+        decltype(lines) expected,actual;
+        bool a=false,b=false;
+        appendVisualLines(screen,0,large.size(),expected,a);
+        appendVisualLines(screen,0,large.size(),actual,b,pulse);
+        assert(ticks>1 && expected==actual && a==b);
+        ticks=0;
+        countDocumentWordsAndCharacters(large,words,characters,pulse);
+        assert(ticks>1 && words==1 && characters==large.size());
+        ticks=0;
+        const PrintLayoutSource paper{large,false,[](std::size_t){return std::size_t{20000};},spacing,zero,zero,zero,style,print};
+        assert(countA4Pages(paper,pulse)==countA4Pages(paper) && ticks>1);
+    }
     std::size_t first=0; float offset=0;
     assert(scrollViewportPixels(first,offset,4,50,4,lineHeight));
     assert(first==0 && offset==4);

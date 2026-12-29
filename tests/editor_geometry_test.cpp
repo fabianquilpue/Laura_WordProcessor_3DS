@@ -1,9 +1,26 @@
 #include "editor_geometry.hpp"
+#include "manual_content.hpp"
 #include <cassert>
 #include <cmath>
 #include <string>
 int main()
 {
+    for(bool english:{false,true})
+    {
+        const int letters=english?7:8;
+        assert(loadingPrefixLength(199,english)==0);
+        for(int i=0;i<letters;++i)
+            assert(loadingPrefixLength(200+115*i,english)==i+1);
+        const int dots=200+115*letters;
+        for(int i=0;i<3;++i) assert(loadingPrefixLength(dots+210*i,english)==letters+i+1);
+        assert(loadingPrefixLength(dots+1049,english)==letters+3);
+        assert(loadingPrefixLength(dots+1050,english)==1);
+        const auto& general=manual::contents(english)[0];
+        std::string page;
+        for(const auto& paragraph:general.back())
+            for(const auto& run:paragraph) page+=run.text;
+        assert(page.find("2 MiB")!=std::string::npos && page.find("8 MiB")!=std::string::npos);
+    }
     constexpr int starts[]={4,48,92,139,183,227,274};
     constexpr int actions[]={110,111,112,113,114,116,115};
     for(int y=0;y<240;++y) for(int x=0;x<320;++x)

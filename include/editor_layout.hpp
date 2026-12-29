@@ -43,11 +43,11 @@ struct PrintLayoutSource
 };
 void appendVisualLines(const LayoutSource& source,std::size_t begin,std::size_t end,
                        std::vector<std::pair<std::size_t,std::size_t>>& lines,
-                       bool& usesTypingStyle);
+                       bool& usesTypingStyle,void (*progress)()=nullptr);
 float getAlignedLineX(const LayoutSource& source,std::size_t a,float lineWidth);
 float getJustificationExtra(const LayoutSource& source,std::size_t a,std::size_t b,float lineWidth);
-void countDocumentWordsAndCharacters(const std::string& document,std::size_t& words,std::size_t& characters);
-std::size_t countA4Pages(const PrintLayoutSource& source);
+void countDocumentWordsAndCharacters(const std::string& document,std::size_t& words,std::size_t& characters,void (*progress)()=nullptr);
+std::size_t countA4Pages(const PrintLayoutSource& source,void (*progress)()=nullptr);
 
 std::size_t firstLineForCursor(std::size_t first,std::size_t cursor,float (*height)(std::size_t));
 

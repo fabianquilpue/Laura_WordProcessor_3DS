@@ -9,4 +9,4 @@ std::string rtfEscapeText(const std::string& input);
 void appendUtf8(std::string& out,std::uint32_t cp);
 void appendCp1252(std::string& out,unsigned char value);
 std::map<int,int> readRtfListStyles(const std::string& input);
-bool parsePlainDocument(const std::string& data,std::string& out);
+bool parsePlainDocument(const std::string& data,std::string& out,void (*progress)()=nullptr);

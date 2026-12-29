@@ -12,15 +12,17 @@ CursorSpan visibleCursorSpan(float lineY,float lineAscent,float cursorAscent,flo
 
 void appendVisualLines(const LayoutSource& source,std::size_t begin,std::size_t end,
                        std::vector<std::pair<std::size_t,std::size_t>>& lines,
-                       bool& usesTypingStyle)
+                       bool& usesTypingStyle,void (*progress)())
 {
     std::size_t start=begin,p=begin,lastBreak=std::string::npos;
     float lineWidth=0.0f;
     float availableWidth=0.0f;
     bool paragraphWidthDirty=true;
 
+    unsigned work=0;
     while(p<end)
     {
+        if(progress && (++work%1024)==0) progress();
         if(isSeparator(source.document[p]))
         {
             lines.push_back({start,p});
@@ -111,12 +113,13 @@ float getJustificationExtra(const LayoutSource& source,std::size_t a,std::size_t
     return (availableWidth-lineWidth)/spaces;
 }
 
-void countDocumentWordsAndCharacters(const std::string& document,std::size_t& words,std::size_t& characters)
+void countDocumentWordsAndCharacters(const std::string& document,std::size_t& words,std::size_t& characters,void (*progress)())
 {
     words=characters=0;
     bool inside=false;
     for(std::size_t p=0;p<document.size();)
     {
+        if(progress && (characters%8192)==0) progress();
         const std::size_t q=nextUTF8(document,p);
         // Preserve the original UTF-8 grouping and whitespace definition.
         const char ch=document[p];
@@ -128,11 +131,12 @@ void countDocumentWordsAndCharacters(const std::string& document,std::size_t& wo
     }
 }
 
-std::size_t countA4Pages(const PrintLayoutSource& source)
+std::size_t countA4Pages(const PrintLayoutSource& source,void (*progress)())
 {
     constexpr float pointsPerMm=72.0f/25.4f;
     constexpr float usableWidth=210.0f*pointsPerMm-144.0f;
     constexpr float usableHeight=297.0f*pointsPerMm-144.0f;
+    unsigned work=0;
     std::size_t pages=1;
     float usedHeight=0.0f;
     auto addLine=[&](float height)
@@ -146,6 +150,7 @@ std::size_t countA4Pages(const PrintLayoutSource& source)
     };
     for(std::size_t paragraph=0;paragraph<=source.document.size();)
     {
+        if(progress && (++work%1024)==0) progress();
         const auto end=source.getParagraphEnd(paragraph);
         const float spacing=source.getParagraphSpacing(paragraph);
         const float width=std::max(40.0f,usableWidth-12.0f*source.getParagraphIndent(paragraph)-
@@ -164,6 +169,7 @@ std::size_t countA4Pages(const PrintLayoutSource& source)
             float lineWidth=0.0f,lineHeight=0.0f,breakHeight=0.0f;
             while(p<end && source.document[p]!='\v')
             {
+                if(progress && (++work%1024)==0) progress();
                 const auto next=nextUTF8(source.document,p);
                 const auto glyph=source.document.substr(p,next-p);
                 const auto metrics=source.printGlyphMetrics(source.plainTextMode?TextStyle{}:source.getCharacterStyleAt(p),glyph);

@@ -890,14 +890,14 @@ namespace
         ::appendVisualLines(layoutSource(),begin,end,lines,usesTypingStyle);
     }
 
-    void buildVisualLines()
+    void buildVisualLines(void (*progress)()=nullptr)
     {
         rebuildNumberedListOrdinalCache();
         builtTypingStyle=layoutTypingStyle();
         // TXT geometry always depends on the reading font and size, not stored styles.
         layoutUsesTypingStyle=plainTextMode;
         visualLines.clear();
-        appendVisualLines(0,document.size(),visualLines,layoutUsesTypingStyle);
+        ::appendVisualLines(layoutSource(),0,document.size(),visualLines,layoutUsesTypingStyle,progress);
         resetLineGeometryCache();
     }
 
@@ -4018,9 +4018,12 @@ namespace
         else drawFormattedPreview(word,box.x+box.width*0.5f,wordStart,box);
     }
 
-    void countDocumentWordsAndCharacters(std::size_t& words,std::size_t& characters)
+    std::size_t cachedWords=0,cachedCharacters=0;
+    void updateDocumentCounts(void (*progress)()=nullptr)
     {
-        ::countDocumentWordsAndCharacters(document,words,characters);
+        if(!documentCountsDirty) return;
+        ::countDocumentWordsAndCharacters(document,cachedWords,cachedCharacters,progress);
+        documentCountsDirty=false;
     }
 
 
@@ -4051,7 +4054,7 @@ namespace
         return {it->second.advance*size,it->second.lineHeight*size};
     }
 
-    std::size_t countA4Pages()
+    std::size_t countA4Pages(void (*progress)()=nullptr)
     {
         static std::size_t pages=1;
         if(!documentPagesDirty) return pages;
@@ -4061,7 +4064,7 @@ namespace
         pageTypingStart=pageTypingLast=0;
         const PrintLayoutSource source{document,plainTextMode,getParagraphEnd,getParagraphSpacing,
             getParagraphIndent,getParagraphListId,getParagraphTextStyle,getCharacterStyleAt,printGlyphMetrics};
-        pages=::countA4Pages(source);
+        pages=::countA4Pages(source,progress);
         documentPagesDirty=false;
         return pages;
     }
@@ -4192,12 +4195,8 @@ namespace
         // Hora de sistema ampliada para mejorar su lectura en la 3DS original.
         drawCenteredTextInRect(clock,351.0f,0.0f,47.0f,20.0f,0.52f,theme().ink,0.98f);
 
-        static std::size_t words=0,characters=0;
-        if(documentCountsDirty)
-        {
-            countDocumentWordsAndCharacters(words,characters);
-            documentCountsDirty=false;
-        }
+        updateDocumentCounts();
+        const auto words=cachedWords,characters=cachedCharacters;
 
         const std::size_t pages=countA4Pages();
 
@@ -4521,6 +4520,10 @@ namespace
             writeAtomicTextFile(path,value);
     }
 
+    u64 loadingStart=0;
+    int loadingPrefix=0;
+    void updateLoadingIndicator();
+
     void restoreDocumentView(const std::string& path)
     {
         if(path==RECOVERY_PATH || isProtectedLicensePath(path)) return;
@@ -4533,7 +4536,11 @@ namespace
         std::fclose(file);
         if(!valid) return;
         if(plainTextMode && fields==4 && std::isfinite(size) && size>=MIN_FONT_SIZE && size<=MAX_FONT_SIZE && family>=FONT_LIBERATION && family<FONT_COUNT)
-        { plainViewSize=size; plainViewFamily=family; syncTypingStyleToCursor(); buildVisualLines(); }
+        {
+            const bool changed=plainViewSize!=size || plainViewFamily!=family;
+            plainViewSize=size; plainViewFamily=family; syncTypingStyleToCursor();
+            if(changed) buildVisualLines(updateLoadingIndicator);
+        }
         cursorPosition=static_cast<std::size_t>(std::min<unsigned long long>(cursor,document.size()));
         while(cursorPosition>0 && cursorPosition<document.size() &&
               (static_cast<unsigned char>(document[cursorPosition])&0xc0)==0x80) --cursorPosition;
@@ -4567,7 +4574,7 @@ namespace
         }
         return out;
     }
-    void setPlainDocumentMode(bool plain)
+    void setPlainDocumentMode(bool plain,void (*progress)()=nullptr)
     {
         plainTextMode=plain; plainListStyle=0; plainRejectedButton=-1;
         characterStyles.clear(); paragraphListIds.clear(); paragraphTextStyles.clear();
@@ -4580,7 +4587,7 @@ namespace
         typingTextColor=COLOR_CARBON; typingBackgroundColor=COLOR_BLANCO;
         undoHistory.clear(); redoHistory.clear(); clearSelection();
         preferredVerticalColumn=-1;
-        buildVisualLines(); updateScroll();
+        buildVisualLines(progress); updateScroll();
     }
 
     bool saveDocumentToPath(const std::string& path)
@@ -4643,8 +4650,21 @@ namespace
         return true;
     }
 
+    void finishLoadingLayout()
+    {
+        updateScroll();
+        // Calculate the HUD before the normal render frame, never from inside a loading frame.
+        if(hudVisible)
+        {
+            updateDocumentCounts(updateLoadingIndicator);
+            countA4Pages(updateLoadingIndicator);
+        }
+    }
+
     bool loadDocumentFromPath(const std::string& path)
     {
+        loadingStart=osGetTime();
+        loadingPrefix=0;
         if(!scopedDocumentPath(path)) { reportFileError("Documento no disponible"); return false; }
         FILE* file=std::fopen(path.c_str(),"rb");
         if(!file) { reportFileError("No se pudo abrir el archivo."); return false; }
@@ -4655,8 +4675,14 @@ namespace
            (isPlainPath(path) && static_cast<unsigned long>(length)>2*MAX_DECODED_DOCUMENT_BYTES+3))
         { std::fclose(file); reportFileError("Archivo demasiado grande"); return false; }
         std::string data(static_cast<std::size_t>(length),'\0');
-        const bool complete=std::fseek(file,0,SEEK_SET)==0 &&
-            std::fread(data.data(),1,data.size(),file)==data.size() && !std::ferror(file);
+        bool complete=std::fseek(file,0,SEEK_SET)==0;
+        for(std::size_t pos=0;complete && pos<data.size();)
+        {
+            const auto bytes=std::min<std::size_t>(65536,data.size()-pos);
+            complete=std::fread(data.data()+pos,1,bytes,file)==bytes && !std::ferror(file);
+            pos+=bytes;
+            if(complete) updateLoadingIndicator();
+        }
         if(std::fclose(file)!=0 || !complete) { reportFileError("No se pudo leer el archivo completo."); return false; }
         std::string loaded;
         laura::CharacterStyles styles;
@@ -4665,8 +4691,8 @@ namespace
         std::map<std::size_t,int> listIds,textStyleIds;
         const bool fromPlain=isPlainPath(path);
         bool tooComplex=false;
-        const bool parsed=fromPlain?parsePlainDocument(data,loaded):
-            parseRtfDocument(data,loaded,styles,indents,alignments,spacings,listIds,textStyleIds,0,false,&tooComplex);
+        const bool parsed=fromPlain?parsePlainDocument(data,loaded,updateLoadingIndicator):
+            parseRtfDocument(data,loaded,styles,indents,alignments,spacings,listIds,textStyleIds,0,false,&tooComplex,updateLoadingIndicator);
         std::string().swap(data);
         if(tooComplex || (parsed && breakCount(loaded)>MAX_DOCUMENT_BREAKS))
         { showNotice("Demasiados saltos de línea o cambios de formato."); return false; }
@@ -4710,7 +4736,10 @@ namespace
         // Si un archivo antiguo todavía expone una fecha del sistema de archivos,
         // conservarla en el metadato de Laura para futuras aperturas.
         if(lastModified>0) writeDocumentTimestamp(path,lastModified);
-        buildVisualLines(); restoreDocumentView(path); updateScroll(); return true;
+        buildVisualLines(updateLoadingIndicator);
+        restoreDocumentView(path);
+        if(path!=RECOVERY_PATH) finishLoadingLayout();
+        return true;
     }
 
 
@@ -4785,12 +4814,11 @@ namespace
         if(!loadDocumentFromPath(RECOVERY_PATH)) return false;
         currentFilePath=recoveryOrigin();
         if(isPlainPath(currentFilePath))
-        { setPlainDocumentMode(true); restoreDocumentView(currentFilePath); }
+        { setPlainDocumentMode(true,updateLoadingIndicator); restoreDocumentView(currentFilePath); }
         documentModified=true;
         lastModified=currentFilePath.empty()?0:readDocumentTimestamp(currentFilePath);
         fileBrowserMessage="Documento recuperado";
-        buildVisualLines();
-        updateScroll();
+        finishLoadingLayout();
         return true;
     }
 
@@ -6913,15 +6941,46 @@ namespace
         return width;
     }
 
-    void drawAboutText(const std::string& text,float x,float baseline,float scale,const TextStyle& style)
+    void drawAboutText(const std::string& text,float x,float baseline,float scale,const TextStyle& style,float depth=0.88f)
     {
         for(std::size_t p=0;p<text.size();p=nextUTF8(text,p))
         {
             const auto glyph=text.substr(p,nextUTF8(text,p)-p);
             float w=0; measureDocumentGlyph(style,glyph,scale,&w,nullptr);
-            drawDocumentGlyph(style,glyph,x,baseline,scale,0.88f);
+            drawDocumentGlyph(style,glyph,x,baseline,scale,depth);
             x+=w;
         }
+    }
+
+    // Only called by synchronous document loading, outside drawEditor().
+    // Keep the upper LCD untouched and never draw a partially loaded document.
+    void updateLoadingIndicator()
+    {
+        const auto now=osGetTime();
+        const int prefix=loadingPrefixLength(now>=loadingStart?now-loadingStart:0,mainMenuEnglish);
+        if(!prefix || prefix==loadingPrefix || aptShouldClose()) return;
+        if(!C3D_FrameBegin(C3D_FRAME_SYNCDRAW)) return;
+        loadingPrefix=prefix;
+        C2D_TextBufClear(textBuffer);
+        C2D_TargetClear(bottomScreen,theme().canvas);
+        C2D_SceneBegin(bottomScreen);
+        clearBottomClip();
+        if(fileBrowserOpen) drawFileBrowser();
+        else drawMainMenu();
+
+        constexpr float x=68,y=96,w=184,h=48;
+        const auto paper=themed(C2D_Color32(221,221,221,255),theme().key);
+        const auto border=themed(COLOR_LAURA,theme().hint);
+        C2D_DrawRectSolid(0,0,0.991f,320,240,C2D_Color32(0,0,0,55));
+        drawStartRoundedFace(x,y,w,h,10,border,border,0.992f);
+        drawStartRoundedFace(x+2,y+2,w-4,h-4,8,paper,paper,0.994f);
+        const std::string label=mainMenuEnglish?"Loading...":"Cargando...";
+        TextStyle type; type.family=FONT_SPECIAL; type.color=theme().ink;
+        const float scale=0.78f*std::min(1.0f,(w-24)/std::max(1.0f,aboutTextWidth(label,type,0.78f)));
+        const float left=160.0f-aboutTextWidth(label,type,scale)*0.5f;
+        const auto metrics=documentGlyphMetrics(type,"Mg",scale);
+        drawAboutText(label.substr(0,prefix),left,120.0f+(metrics.ascent-metrics.descent)*0.5f,scale,type,0.997f);
+        C3D_FrameEnd(0);
     }
 
     void stopAboutAudio()

@@ -266,7 +266,7 @@ bool parseRtfDocument(const std::string& input,std::string& out,
                       std::map<std::size_t,float>& spacings,
                       std::map<std::size_t,int>& listIds,
                       std::map<std::size_t,int>& textStyleIds,
-                      std::size_t previewLimit,bool truncatedInput,bool* tooComplex)
+                      std::size_t previewLimit,bool truncatedInput,bool* tooComplex,void (*progress)())
 {
     if(tooComplex) *tooComplex=false;
     std::size_t breaks=0;
@@ -320,8 +320,10 @@ bool parseRtfDocument(const std::string& input,std::string& out,
         else textStyleIds.erase(start);
     };
     int fallback=0;
+    unsigned work=0;
     for(std::size_t i=header;i<input.size();)
     {
+        if(progress && (++work%4096)==0) progress();
         if(previewLimit && out.size()>=previewLimit) return true;
         if(out.size()>MAX_DECODED_DOCUMENT_BYTES || stack.size()>256) return false;
         if(indents.size()>MAX_DOCUMENT_BREAKS+1 || styles.spans().runs().size()>MAX_DOCUMENT_RUNS)

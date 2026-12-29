@@ -138,12 +138,14 @@ std::map<int,int> readRtfListStyles(const std::string& input)
     return overrides;
 }
 
-bool parsePlainDocument(const std::string& data,std::string& out)
+bool parsePlainDocument(const std::string& data,std::string& out,void (*progress)())
 {
     out.clear(); out.reserve(std::min(data.size(),MAX_DECODED_DOCUMENT_BYTES+1));
     std::size_t i=data.compare(0,3,"\xef\xbb\xbf")==0?3:0;
+    unsigned work=0;
     while(i<data.size())
     {
+        if(progress && (++work%8192)==0) progress();
         if(out.size()>MAX_DECODED_DOCUMENT_BYTES) return false;
         const unsigned char c=data[i];
         if(c<128)
