@@ -15,3 +15,20 @@ bool writeAtomicTextFile(const std::string& path,const std::string& value);
 bool commitStagedFile(const std::string& path);
 bool restoreInterruptedWrite(const std::string& path);
 bool sessionClosedCleanly(const std::string& path);
+
+// Report a continuous failure once, on a frame where a notice can be shown.
+struct AutosaveWarning
+{
+    bool failed=false,reported=false;
+    void record(bool saved)
+    {
+        failed=!saved;
+        if(saved) reported=false;
+    }
+    bool take()
+    {
+        if(!failed || reported) return false;
+        reported=true;
+        return true;
+    }
+};

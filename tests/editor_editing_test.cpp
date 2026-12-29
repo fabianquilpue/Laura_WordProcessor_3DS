@@ -13,6 +13,31 @@ float spacing(std::size_t) { return 1.0f; }
 }
 int main()
 {
+    constexpr auto limit=MAX_DECODED_DOCUMENT_BYTES;
+    assert(editFits(limit-1,0,1));
+    assert(!editFits(limit,0,1));
+    assert(!editFits(limit-1,0,std::string("ñ").size()));
+    assert(editFits(limit,2,std::string("ñ").size()));
+    assert(editFits(limit,10,0));
+    assert(editFits(limit-6,2,4,3));
+    assert(!editFits(limit-5,2,4,3));
+    assert(!editFits(limit,0,static_cast<std::size_t>(-1),2));
+    assert(editFits(limit,2,1,limit/2));
+    assert(!editFits(limit,2,1,limit/2+1));
+
+    EditRepeat key;
+    assert(!key.poll(false,true,1000,350,65)); // held in another screen
+    assert(key.poll(true,true,1100,350,65));
+    assert(!key.poll(false,true,1449,350,65));
+    assert(key.poll(false,true,1450,350,65));
+    assert(!key.poll(false,true,1514,350,65));
+    assert(key.poll(false,true,1515,350,65));
+    assert(!key.poll(false,false,1516,350,65));
+    assert(!key.poll(false,true,2000,350,65));
+    assert(key.poll(true,true,2010,350,65));
+    key={}; // modal frame
+    assert(!key.poll(false,true,2900,350,65));
+
     // Compare deletion against the former copy-based paragraph map update.
     const std::map<std::size_t,int> original{{0,1},{2,2},{5,3},{6,4},{11,5},{19,6}};
     for(std::size_t a=0;a<=20;++a)

@@ -358,6 +358,7 @@ namespace
     constexpr u64 NOTICE_DURATION_MS=3000,NOTICE_SLIDE_IN_MS=240,NOTICE_SLIDE_OUT_MS=200;
     constexpr u64 SD_PROBE_MS=1000,SD_LED_INTERVAL_MS=60000;
     bool sdMissing=false,automaticSaveInProgress=false;
+    AutosaveWarning autosaveWarning;
     u64 lastSdProbe=0,lastSdPulse=0;
     bool saveNameJustOpened = false;
     std::string pendingSaveName;
@@ -529,6 +530,8 @@ namespace
         if(!mainMenuEnglish || spanish==nullptr) return spanish;
         struct Translation { const char* es; const char* en; };
         static const Translation translations[]={
+            {"El texto no puede superar los 512 KiB.","Text cannot exceed 512 KiB."},
+            {"Falló el autoguardado. Guarda el documento manualmente.","Autosave failed. Save the document manually."},
             {"FORMATO","FORMAT"},{"Varios","Mixed"},
             {"• Puntos","• Bullets"},{"- Guiones","- Hyphens"},{"Ninguna","None"},
             {"Título","Title"},{"Subtítulo","Subtitle"},{"Encabezado 1","Heading 1"},{"Encabezado 2","Heading 2"},{"Encabezado 3","Heading 3"},{"Cita","Quote"},{"Nota","Note"},
@@ -583,14 +586,13 @@ namespace
     bool sizeIndicatorVisible = false;
     u64 sizeIndicatorUntil = 0,sizeIndicatorStart=0;
     constexpr u64 SIZE_INDICATOR_SLIDE_MS=180;
-    u64 nextPhysicalRepeat = 0, nextUndoRepeat = 0;
+    u64 nextUndoRepeat = 0;
 
     u64 nextNavigationRepeat = 0;
     u32 navigationKey = 0;
     u64 cursorLastMoved = 0;
     bool cursorVisibleThisFrame=true;
     u64 nextMenuNavigationRepeat = 0;
-    u64 nextEnterRepeat = 0;
 
     int activeTouchKey = -1;
 
@@ -1380,9 +1382,25 @@ namespace
             paragraphLineSpacing[0]=1.0f;
     }
 
+    enum class NoticeKind { Ordinary, MissingSD, WriteError, Protected, Invalid };
+    void showNotice(const char* message,NoticeKind kind=NoticeKind::Ordinary);
+
+    bool allowEdit(std::size_t removed,std::size_t added,std::size_t count=1)
+    {
+        if(editFits(document.size(),removed,added,count)) return true;
+        showNotice("El texto no puede superar los 512 KiB.");
+        menuTouchLatch=true;
+        return false;
+    }
+
+    bool allowInsertion(std::size_t bytes)
+    {
+        return allowEdit(hasSelection?selectionEnd()-selectionStart():0,bytes);
+    }
+
     void insertRaw(const std::string& value)
     {
-        if(value.empty()) return;
+        if(value.empty() || !allowInsertion(value.size())) return;
 
         // Complex edits (selection replacement, paragraph/page breaks) use the full layout.
         const bool simple=!hasSelection && value.find_first_of("\n\v\f\r")==std::string::npos &&
@@ -1424,7 +1442,7 @@ namespace
     void pasteClipboard(bool plain)
     {
         plain=plain || plainTextMode;
-        if(clipboard.text.empty()) return;
+        if(clipboard.text.empty() || !allowInsertion(clipboard.text.size())) return;
 
         pushUndo();
 
@@ -1702,35 +1720,42 @@ namespace
 
     void insertParagraphBreak(bool continueList=true)
     {
+        const auto begin=hasSelection?selectionStart():cursorPosition;
+        const auto end=hasSelection?selectionEnd():cursorPosition;
         if(plainTextMode)
         {
+            // Only a complete prefix before the selection survives at paragraph end.
+            const auto start=getParagraphStart(begin);
+            int ordinal=0; std::size_t markerLength=0;
+            int style=continueList && end==getParagraphEnd(end)?detectPlainMarker(start,ordinal,markerLength):0;
+            if(begin<start+markerLength) style=0;
+            const bool removeMarker=style && begin==start+markerLength;
+            std::string value="\n";
+            if(style && !removeMarker) value+=listMarker(style,ordinal+1)+" ";
+            if(!removeMarker && !allowInsertion(value.size())) return;
             pushUndo();
             if(hasSelection) deleteSelection();
-            const std::size_t start=getParagraphStart(cursorPosition);
-            int ordinal=0; std::size_t markerLength=0;
-            const int style=continueList?detectPlainMarker(start,ordinal,markerLength):0;
-            const bool atEnd=cursorPosition==getParagraphEnd(start);
-            if(style && atEnd && cursorPosition==start+markerLength)
+            if(removeMarker)
             {
                 document.erase(start,markerLength); cursorPosition=start;
                 plainListStyle=0;
             }
             else
             {
-                std::string value="\n";
-                if(style && atEnd) value+=listMarker(style,ordinal+1)+" ";
                 insertDocumentText(cursorPosition,value); cursorPosition+=value.size();
             }
             clearSelection(); preferredVerticalColumn=-1;
             buildVisualLines(); updateScroll(); markModified(); return;
         }
+        const bool endList=continueList && getParagraphListId(begin)>0 &&
+            begin==getParagraphStart(begin) && end==getParagraphEnd(end);
+        if(!endList && !allowInsertion(1)) return;
         pushUndo();
         if(hasSelection) deleteSelection();
         const std::size_t start=getParagraphStart(cursorPosition);
-        const int id=getParagraphListId(start);
         const int textStyle=getParagraphTextStyle(start);
         const bool atEnd=cursorPosition==getParagraphEnd(start);
-        if(continueList && id>0 && getParagraphEnd(start)==start)
+        if(endList)
             paragraphListIds.erase(start);
         else
         {
@@ -2873,6 +2898,7 @@ namespace
     }
     bool replaceCurrentSearchMatch()
     {
+        if(!searchMatches.empty() && !allowEdit(searchText.size(),replaceText.size())) return false;
         if(!std::binary_search(searchMatches.begin(),searchMatches.end(),searchMatchStart) && !findNextSearchMatch())
         { searchReplacementCount=0; return false; }
         const auto at=searchMatchStart;
@@ -2886,6 +2912,7 @@ namespace
         const int count=static_cast<int>(searchMatches.size());
         if(count)
         {
+            if(!allowEdit(searchText.size(),replaceText.size(),searchMatches.size())) return 0;
             pushUndo();
             // Reverse order preserves original offsets and never searches inserted text.
             for(auto it=searchMatches.rbegin();it!=searchMatches.rend();++it)
@@ -3419,6 +3446,18 @@ namespace
                 const std::size_t end=getParagraphEnd(p);
                 if(p>=last || end>=document.size()) break;
                 p=end+1;
+            }
+            if(style)
+            {
+                std::size_t removed=0,added=0;
+                for(std::size_t i=0;i<paragraphs.size();++i)
+                {
+                    int ordinal=0; std::size_t length=0;
+                    detectPlainMarker(paragraphs[i],ordinal,length);
+                    removed+=length;
+                    added+=listMarker(style,static_cast<int>(i+1)).size()+1;
+                }
+                if(!allowEdit(removed,added)) return;
             }
             pushUndo();
             for(std::size_t i=paragraphs.size();i>0;--i)
@@ -4170,8 +4209,7 @@ namespace
 
 
     // One transient notice, shared by the existing left-slide confirmation layer.
-    enum class NoticeKind { Ordinary, MissingSD, WriteError, Protected, Invalid };
-    void showNotice(const char* message,NoticeKind kind=NoticeKind::Ordinary)
+    void showNotice(const char* message,NoticeKind kind)
     {
         if(automaticSaveInProgress) return;
         fileBrowserMessage=message;
@@ -4671,6 +4709,7 @@ namespace
     }
     void removeRecoveryFiles()
     {
+        autosaveWarning={};
         std::remove(RECOVERY_PATH);
         std::remove(RECOVERY_META_PATH);
         std::remove((std::string(RECOVERY_PATH)+".laura-meta").c_str());
@@ -4754,8 +4793,9 @@ namespace
         persistDocumentView();
         if(!documentModified || isProtectedLicensePath(currentFilePath)) return;
         automaticSaveInProgress=true;
-        saveRecoverySnapshot();
+        const bool saved=saveRecoverySnapshot();
         automaticSaveInProgress=false;
+        autosaveWarning.record(saved);
     }
 
     void finishNormalSession()
@@ -6377,7 +6417,6 @@ namespace
         handednessSwitch.snap(false); handednessSwitch.set(true,now,240);
         virtualShift=virtualAltGr=false;
         lastLPress=lastTouchShiftPress=0;
-        nextEnterRepeat=nextPhysicalRepeat=0;
     }
     void activateSettings(int selection)
     {
@@ -8475,8 +8514,7 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
     undoHistory.clear();
     redoHistory.clear();
 
-    lastLPress=lastTouchShiftPress=nextRepeatTime=nextPhysicalRepeat=nextUndoRepeat=0;
-    nextEnterRepeat=0;
+    lastLPress=lastTouchShiftPress=nextRepeatTime=nextUndoRepeat=0;
     nextMenuNavigationRepeat=0;
 
     nextNavigationRepeat=0;
@@ -8550,6 +8588,7 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
     noticeOpen=false; saveSuccessNotice=false; noticeStart=0; noticeMessage.clear();
     saveNameConfirmed=false; saveOverwriteConfirmed=false;
     sdMissing=false; lastSdProbe=lastSdPulse=0; automaticSaveInProgress=false;
+    autosaveWarning={};
     saveNameJustOpened=false;
     pendingSaveName.clear();
     saveNameSelection=1;
@@ -8593,11 +8632,15 @@ void Editor_Run()
     // Evita que mantener B tras cerrar un menú active Deshacer en el editor.
     bool suppressBUndoUntilRelease=false;
     u32 blockedDirections=0;
+    EditRepeat enterRepeat,eraseRepeat;
     u64 lastSelectPress=0;
     while(!editorExitRequested && !aptShouldClose() && aptMainLoop())
     {
         systemCheckpointTaken=false;
         hidScanInput();
+        // Only consecutive frames handled by the editor can repeat a shoulder key.
+        auto enter=enterRepeat,erase=eraseRepeat;
+        enterRepeat=eraseRepeat={};
 
         const u32 pressed=logicalShoulderKeys(hidKeysDown());
         const u32 rawHeld=logicalShoulderKeys(hidKeysHeld());
@@ -8628,6 +8671,13 @@ void Editor_Run()
         if(!selectTapEligible || (lastSelectPress && now-lastSelectPress>SELECT_DOUBLE_PRESS_MS))
             lastSelectPress=0;
         pollSdCard(now);
+        // A suspend callback may have taken the snapshot. Show feedback only in the editor.
+        if(documentModified && !sdMissing && !confirmationVisible() && !formatMenuOpen &&
+           captureAllowed(now) && autosaveWarning.take())
+        {
+            showNotice("Falló el autoguardado. Guarda el documento manualmente.",NoticeKind::WriteError);
+            menuTouchLatch=(held&KEY_TOUCH)!=0;
+        }
 
         if((pressed&KEY_START) && (held&KEY_L) && !noticeOpen)
         {
@@ -8638,7 +8688,7 @@ void Editor_Run()
 
         if(noticeOpen)
         {
-            const u64 elapsed=now-noticeStart;
+            const u64 elapsed=osGetTime()-noticeStart;
             const u64 duration=saveSuccessNotice?SAVE_SUCCESS_DURATION_MS:NOTICE_DURATION_MS;
             bool dismiss=false;
             if(!saveSuccessNotice && !confirmSlide.moving(now))
@@ -9429,53 +9479,30 @@ void Editor_Run()
         if(!(held&KEY_B))
             nextUndoRepeat=0;
 
-        const bool pageCombo=(pressed&KEY_R)&&(held&KEY_ZL);
-
-        if(!mainMenuOpen && (pressed&KEY_R))
+        if(!mainMenuOpen && !noticeOpen)
         {
-            if(viewportDetached) updateScroll();
-            if(pageCombo) insertPageBreak();
-            else if(shift) insertParagraphBreak(false);
-            else insertLineBreak();
-            nextEnterRepeat=now+PHYSICAL_REPEAT_DELAY;
+            if(enter.poll(pressed&KEY_R,held&KEY_R,now,PHYSICAL_REPEAT_DELAY,PHYSICAL_REPEAT_INTERVAL))
+            {
+                if((pressed&KEY_R) && viewportDetached) updateScroll();
+                if(held&KEY_ZL) insertPageBreak();
+                else if(shift) insertParagraphBreak(false);
+                else insertLineBreak();
+            }
+            const bool pageCombo=((pressed|held)&KEY_R) && (held&KEY_ZL);
+            if(!pageCombo && !noticeOpen)
+            {
+                if(erase.poll(pressed&KEY_ZR,held&KEY_ZR,now,PHYSICAL_REPEAT_DELAY,PHYSICAL_REPEAT_INTERVAL))
+                {
+                    if((pressed&KEY_ZR) && viewportDetached) updateScroll();
+                    if(alt) deleteLine();
+                    else if(shift) deleteWord();
+                    else backspace();
+                }
+                eraseRepeat=erase;
+            }
+            enterRepeat=enter;
         }
-        else if(!mainMenuOpen && (held&KEY_R) &&
-                now>=nextEnterRepeat)
-        {
-            if(held&KEY_ZL) insertPageBreak();
-            else if(shift) insertParagraphBreak(false);
-            else insertLineBreak();
-            nextEnterRepeat=now+PHYSICAL_REPEAT_INTERVAL;
-        }
-        if(!(held&KEY_R)) nextEnterRepeat=0;
-
-        const bool erasePressed=(pressed&KEY_ZR)!=0;
-        const bool eraseHeld=(held&KEY_ZR)!=0;
-        const bool pageComboHeld=(held&KEY_R)&&(held&KEY_ZL);
-
-        if(!mainMenuOpen && erasePressed && !pageCombo && !pageComboHeld)
-        {
-            if(viewportDetached) updateScroll();
-            nextPhysicalRepeat=now+PHYSICAL_REPEAT_DELAY;
-
-            if(alt)
-                deleteLine();
-            else if(shift)
-                deleteWord();
-            else
-                backspace();
-        }
-        else if(!mainMenuOpen && eraseHeld && !pageCombo && !pageComboHeld && now>=nextPhysicalRepeat)
-        {
-            if(alt)
-                deleteLine();
-            else if(shift)
-                deleteWord();
-            else
-                backspace();
-
-            nextPhysicalRepeat=now+PHYSICAL_REPEAT_INTERVAL;
-        }
+        if(noticeOpen) { drawEditor(shift,alt); continue; }
 
         if(mainMenuOpen || formatMenuOpen)
         {

@@ -1,5 +1,6 @@
 #pragma once
 #include "text_style.hpp"
+#include "editor_document_config.hpp"
 #include <cstddef>
 #include <cstdint>
 #include <map>
@@ -27,3 +28,24 @@ void shiftParagraphMapAfterDeletion(std::map<std::size_t,T>& entries,
         entries.insert(it,std::move(node));
     }
 }
+
+// All lengths are UTF-8 bytes. Check a batch before changing selection or history.
+inline bool editFits(std::size_t size,std::size_t removed,std::size_t added,std::size_t count=1)
+{
+    if(size>MAX_DECODED_DOCUMENT_BYTES || (removed && count>size/removed)) return false;
+    return added<=removed || count<=(MAX_DECODED_DOCUMENT_BYTES-size)/(added-removed);
+}
+
+// A skipped input frame disarms repetition, even if the key stays down in a menu.
+struct EditRepeat
+{
+    std::uint64_t next=0;
+    bool poll(bool pressed,bool held,std::uint64_t now,std::uint64_t delay,std::uint64_t interval)
+    {
+        if(pressed) { next=now+delay; return true; }
+        if(!held) next=0;
+        if(!next || now<next) return false;
+        next=now+interval;
+        return true;
+    }
+};

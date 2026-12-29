@@ -16,6 +16,20 @@ float spacing(std::size_t) { return 1.0f; }
 }
 int main()
 {
+    AutosaveWarning warning;
+    assert(!warning.take());
+    warning.record(false);
+    assert(warning.take() && !warning.take());
+    warning.record(false);
+    assert(!warning.take());
+    warning.record(true);
+    warning.record(false);
+    assert(warning.take());
+    warning={};
+    warning.record(false);
+    warning.record(true); // recovered before the notice could be displayed
+    assert(!warning.take());
+
     std::string input="Hola ñ!";
     laura::CharacterStyles original;
     TextStyle fallback;
