@@ -19,8 +19,54 @@ float uniform(std::size_t) { ++measurements; return 12.5f; }
 float varied(std::size_t i) { return 10.25f+(i%7)*3.1f; }
 float tallLine(std::size_t) { return 100; }
 }
+static std::string edited;
+static std::size_t paragraphEnd(std::size_t p)
+{
+    return std::min(edited.size(),edited.find_first_of("\n\f",p));
+}
+
+static void testIncrementalLayout()
+{
+    edited=std::string(3000,'a')+"\nuno dos\n"+std::string(3000,'b')+"\n";
+    const PrintLayoutSource paper{edited,false,paragraphEnd,spacing,zero,zero,zero,style,
+        [](const TextStyle& t,const std::string& g){ ++measurements; return print(t,g); }};
+    PrintLayoutCache cache;
+    cache.rebuild(paper);
+    std::size_t words,chars;
+    countDocumentWordsAndCharacters(edited,words,chars);
+    auto edit=[&](std::size_t pos,std::size_t removed,const std::string& added)
+    {
+        const auto first=pos?edited.find_last_of("\n\f",pos-1)+1:0;
+        const auto end=paragraphEnd(pos+removed);
+        std::size_t w,c;
+        countTextRange(edited,first,end,w,c);
+        words-=w; chars-=c;
+        edited.replace(pos,removed,added);
+        const auto last=end-removed+added.size();
+        measurements=0;
+        assert(cache.replace(paper,first,end,last));
+        if(last-first<50) assert(measurements<100);
+        assert(cache.pages()==countA4Pages(paper));
+        countTextRange(edited,first,last,w,c);
+        words+=w; chars+=c;
+        countDocumentWordsAndCharacters(edited,w,c);
+        assert(words==w && chars==c);
+    };
+    edit(3004,1,"á");
+    edit(3004,2,"\f\f\n\v");
+    edit(3004,4," ");
+    edit(edited.size(),0,"fin\n");
+    edit(0,0,"\n");
+    edit(0,1,"");
+    edit(3000,1,"");
+    edit(0,edited.size(),"");
+    edit(0,0,"\f\f");
+    assert(cache.pages()==3);
+}
+
 int main()
 {
+    testIncrementalLayout();
     for(int size=8;size<=48;++size)
     {
         const float ascent=30.0f*TEXT_SCALE*(size/12.0f)*0.8f;

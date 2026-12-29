@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <map>
+#include <iterator>
 #include <string>
 #include <vector>
 #include <utility>
@@ -11,6 +12,22 @@
 void shiftCharacterStylesForInsertion(std::map<std::size_t,TextStyle>& characterStyles,std::size_t p,std::size_t length);
 void eraseCharacterStyleRange(std::map<std::size_t,TextStyle>& characterStyles,std::size_t a,std::size_t b);
 std::string composeDeadKey(const std::string& dead,const std::string& value);
+
+// Move from right to left so an insertion never collides with an old key.
+template<class T>
+void shiftParagraphMapAfterInsertion(std::map<std::size_t,T>& entries,
+                                     std::size_t position,std::size_t length)
+{
+    auto hint=entries.end();
+    while(hint!=entries.begin())
+    {
+        auto current=std::prev(hint);
+        if(current->first<=position) break;
+        auto node=entries.extract(current);
+        node.key()+=length;
+        hint=entries.insert(hint,std::move(node));
+    }
+}
 
 // Keep the paragraph at a, discard starts in (a,b], then shift later nodes in place.
 template<class T>

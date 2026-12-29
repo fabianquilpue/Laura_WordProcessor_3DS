@@ -29,6 +29,16 @@ void FormatRuns::assign(std::size_t begin,std::size_t end,const TextStyle& style
     // Sequential import/typing extends a run without rebuilding the vector.
     if(runs_.empty() || runs_.back().end<=begin) { append(runs_,added); return; }
     const auto first=runs_.begin()+firstAffected(begin);
+    // Filling an insertion gap only touches the two neighbouring runs.
+    if(first!=runs_.end() && first->begin>=end) {
+        const bool joinRight=first->begin==end && equalStyle(first->style,added.style);
+        if(first!=runs_.begin() && (first-1)->end==begin && equalStyle((first-1)->style,added.style)) {
+            (first-1)->end=joinRight?first->end:end;
+            if(joinRight) runs_.erase(first);
+        } else if(joinRight) first->begin=begin;
+        else runs_.insert(first,added);
+        return;
+    }
     if(first!=runs_.end() && first->begin<=begin && first->end>=end &&
         equalStyle(first->style,added.style)) return;
     std::vector<FormatRun> out;

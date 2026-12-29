@@ -814,8 +814,7 @@ namespace
     {
         return {
             {},cursorPosition,selectionAnchor,hasSelection,selectionMode,
-            paragraphIndents,paragraphAlignments,paragraphLineSpacing,
-            paragraphListIds,paragraphTextStyles,{},
+            {},{},{},{},{},{},
             boldEnabled,italicEnabled,underlineEnabled,
             typingFontSize,typingTextColor,typingBackgroundColor,typingFamily
         };
@@ -825,12 +824,17 @@ namespace
     {
         auto state=makeHistoryState();
         state.document=document;
+        state.paragraphIndents=paragraphIndents;
+        state.paragraphAlignments=paragraphAlignments;
+        state.paragraphLineSpacing=paragraphLineSpacing;
+        state.paragraphListIds=paragraphListIds;
+        state.paragraphTextStyles=paragraphTextStyles;
         state.characterStyles=captureHistoryStyles(document,characterStyles,0,std::string::npos);
         return state;
     }
 
     // The saved substring replaces the indicated bytes in the successor state.
-    // Absolute style keys and paragraph metadata reproduce the original state.
+    // Simple edits move paragraph keys reversibly, so only full snapshots store maps.
     EditorSnapshot makeDifferentialSnapshot(std::size_t position,std::size_t length,
                                             std::size_t successorLength)
     {
@@ -901,12 +905,16 @@ namespace
         resetLineGeometryCache();
     }
 
-    // Ordinary edits within a paragraph cannot change the wrapping of other
-    // paragraphs if there are no numbered lists or implicit RTF typing styles.
+    bool documentCountsDirty=true,documentPagesDirty=true;
+    std::size_t cachedWords=0,cachedCharacters=0,cachedPages=1;
+    PrintLayoutCache printLayout;
+    PrintLayoutSource printSource();
+
+    // Include complete paragraphs on both sides of any removed break.
     struct LocalReflow
     {
         bool valid=false;
-        std::size_t start=0,end=0,first=0,last=0,oldSize=0;
+        std::size_t start=0,end=0,first=0,last=0,oldSize=0,words=0,characters=0;
     };
 
     LocalReflow captureLocalReflow(std::size_t a,std::size_t b)
@@ -916,8 +924,8 @@ namespace
            !paragraphListIds.empty() || (!plainTextMode && layoutUsesTypingStyle) ||
            (layoutUsesTypingStyle && !(builtTypingStyle==layoutTypingStyle())))
             return result;
-        const std::size_t start=getParagraphStart(a),end=getParagraphEnd(a);
-        if(b>end || (b<document.size() && (static_cast<unsigned char>(document[b])&0xC0)==0x80))
+        const std::size_t start=getParagraphStart(a),end=getParagraphEnd(b);
+        if(b<document.size() && (static_cast<unsigned char>(document[b])&0xC0)==0x80)
             return result;
         const auto first=std::lower_bound(visualLines.begin(),visualLines.end(),start,
             [](const auto& line,std::size_t pos){return line.first<pos;});
@@ -926,8 +934,10 @@ namespace
                 [](const auto& line,std::size_t pos){return line.first<pos;});
         if(first==visualLines.end() || first==last || first->first!=start ||
            std::prev(last)->second!=end) return result;
+        if(!documentCountsDirty)
+            countTextRange(document,start,end,result.words,result.characters);
         return {true,start,end,static_cast<std::size_t>(first-visualLines.begin()),
-            static_cast<std::size_t>(last-visualLines.begin()),document.size()};
+            static_cast<std::size_t>(last-visualLines.begin()),document.size(),result.words,result.characters};
     }
 
     void rebuildAfterLocalEdit(const LocalReflow& old)
@@ -939,7 +949,7 @@ namespace
             buildVisualLines(); return;
         }
         const std::size_t end=document.size()-(old.oldSize-old.end);
-        if(end<old.start || getParagraphEnd(old.start)!=end)
+        if(end<old.start || getParagraphEnd(end)!=end)
         {
             buildVisualLines(); return;
         }
@@ -967,6 +977,19 @@ namespace
         builtTypingStyle=layoutTypingStyle();
         layoutUsesTypingStyle=plainTextMode;
         replaceLocalLineGeometry(old.first,old.last,replacement.size());
+        if(!documentCountsDirty)
+        {
+            std::size_t words,characters;
+            countTextRange(document,old.start,end,words,characters);
+            cachedWords=cachedWords-old.words+words;
+            cachedCharacters=cachedCharacters-old.characters+characters;
+        }
+        if(!documentPagesDirty)
+        {
+            if(printLayout.replace(printSource(),old.start,old.end,end))
+                cachedPages=printLayout.pages();
+            else documentPagesDirty=true;
+        }
     }
 
     void ensureVisualLines()
@@ -991,14 +1014,11 @@ namespace
         bool measured=false;
     };
     std::vector<LineGeometry> lineGeometry;
-    bool documentCountsDirty=true,documentPagesDirty=true;
-    u64 pageTypingStart=0,pageTypingLast=0;
 
     void resetLineGeometryCache()
     {
         lineGeometry.assign(visualLines.size(),LineGeometry{});
         documentCountsDirty=documentPagesDirty=true;
-        pageTypingStart=pageTypingLast=0;
     }
 
     void replaceLocalLineGeometry(std::size_t first,std::size_t last,std::size_t count)
@@ -1015,24 +1035,6 @@ namespace
         {
             lineGeometry.erase(lineGeometry.begin()+first,lineGeometry.begin()+last);
             lineGeometry.insert(lineGeometry.begin()+first,count,LineGeometry{});
-        }
-        documentCountsDirty=documentPagesDirty=true;
-        pageTypingStart=pageTypingLast=0;
-    }
-
-    // The A4 estimate may lag typing briefly, but never indefinitely. All other
-    // layout changes retain immediate page calculation.
-    u64 typingPageRefreshStart()
-    {
-        if(pageTypingStart) return pageTypingStart;
-        return documentPagesDirty?0:osGetTime();
-    }
-    void deferTypingPageRefresh(u64 start)
-    {
-        if(start)
-        {
-            pageTypingStart=start;
-            pageTypingLast=osGetTime();
         }
     }
 
@@ -1228,6 +1230,20 @@ namespace
     void shiftCharacterStylesForInsertion(std::size_t p,std::size_t length);
     void eraseCharacterStyleRange(std::size_t a,std::size_t b);
 
+    void shiftParagraphKeys(std::size_t position,std::size_t removed,std::size_t added)
+    {
+        auto shift=[&](auto& entries)
+        {
+            if(removed) shiftParagraphMapAfterDeletion(entries,position,position+removed);
+            if(added) shiftParagraphMapAfterInsertion(entries,position,added);
+        };
+        shift(paragraphIndents);
+        shift(paragraphAlignments);
+        shift(paragraphLineSpacing);
+        shift(paragraphListIds);
+        shift(paragraphTextStyles);
+    }
+
     void applyHistory(std::vector<EditorSnapshot>& source,std::vector<EditorSnapshot>& destination)
     {
         if(source.empty()) return;
@@ -1241,9 +1257,10 @@ namespace
         source.pop_back();
         const auto local=s.differential?
             captureLocalReflow(s.editPosition,s.editPosition+s.replaceLength):LocalReflow{};
-        const u64 pageRefresh=s.differential?typingPageRefreshStart():0;
 
         // Turn the consumed entry into the inverse without copying paragraph maps.
+        if(s.differential)
+            shiftParagraphKeys(s.editPosition,s.replaceLength,s.document.size());
         exchangeHistoryContent(s,document,characterStyles);
         std::swap(cursorPosition,s.cursor);
         std::swap(selectionAnchor,s.anchor);
@@ -1251,11 +1268,14 @@ namespace
         selectionAnchor=std::min(selectionAnchor,document.size());
         std::swap(hasSelection,s.selection);
         std::swap(selectionMode,s.selectionMode);
-        paragraphIndents.swap(s.paragraphIndents);
-        paragraphAlignments.swap(s.paragraphAlignments);
-        paragraphLineSpacing.swap(s.paragraphLineSpacing);
-        paragraphListIds.swap(s.paragraphListIds);
-        paragraphTextStyles.swap(s.paragraphTextStyles);
+        if(!s.differential)
+        {
+            paragraphIndents.swap(s.paragraphIndents);
+            paragraphAlignments.swap(s.paragraphAlignments);
+            paragraphLineSpacing.swap(s.paragraphLineSpacing);
+            paragraphListIds.swap(s.paragraphListIds);
+            paragraphTextStyles.swap(s.paragraphTextStyles);
+        }
         std::swap(boldEnabled,s.bold);
         std::swap(italicEnabled,s.italic);
         std::swap(underlineEnabled,s.underline);
@@ -1270,7 +1290,6 @@ namespace
         preferredVerticalColumn=-1;
         rebuildAfterLocalEdit(local);
         updateScroll();
-        deferTypingPageRefresh(pageRefresh);
         markModified();
     }
 
@@ -1305,6 +1324,7 @@ namespace
             std::string text=value;
             for(char& c:text) if(c=='\v' || c=='\f' || c=='\r') c='\n';
             document.insert(p,text);
+            shiftParagraphKeys(p,0,text.size());
             return;
         }
 
@@ -1314,29 +1334,7 @@ namespace
         const int inheritedListId=getParagraphListId(p);
         const int inheritedTextStyle=explicitParagraphStyle(p);
 
-        std::map<std::size_t,int> indents;
-
-        for(const auto& e:paragraphIndents)
-            indents[e.first>p?e.first+value.size():e.first]=e.second;
-
-        std::map<std::size_t,int> alignments;
-
-        for(const auto& e:paragraphAlignments)
-            alignments[e.first>p?e.first+value.size():e.first]=e.second;
-
-        std::map<std::size_t,float> spacings;
-
-        for(const auto& e:paragraphLineSpacing)
-            spacings[e.first>p?e.first+value.size():e.first]=e.second;
-
-        std::map<std::size_t,int> listIds;
-        for(const auto& e:paragraphListIds)
-            listIds[e.first>p?e.first+value.size():e.first]=e.second;
-
-        std::map<std::size_t,int> textStyles;
-        for(const auto& e:paragraphTextStyles)
-            textStyles[e.first>p?e.first+value.size():e.first]=e.second;
-
+        shiftParagraphKeys(p,0,value.size());
         document.insert(p,value);
         shiftCharacterStylesForInsertion(p,value.size());
 
@@ -1344,13 +1342,13 @@ namespace
         {
             if(value[i]=='\n' || value[i]=='\f')
             {
-                indents[p+i+1]=inheritedIndent;
-                alignments[p+i+1]=inheritedAlignment;
-                spacings[p+i+1]=inheritedSpacing;
-                if(inheritedListId>0) listIds[p+i+1]=inheritedListId;
-                else listIds.erase(p+i+1);
-                if(inheritedTextStyle>=0) textStyles[p+i+1]=inheritedTextStyle;
-                else textStyles.erase(p+i+1);
+                paragraphIndents[p+i+1]=inheritedIndent;
+                paragraphAlignments[p+i+1]=inheritedAlignment;
+                paragraphLineSpacing[p+i+1]=inheritedSpacing;
+                if(inheritedListId>0) paragraphListIds[p+i+1]=inheritedListId;
+                else paragraphListIds.erase(p+i+1);
+                if(inheritedTextStyle>=0) paragraphTextStyles[p+i+1]=inheritedTextStyle;
+                else paragraphTextStyles.erase(p+i+1);
             }
 
             if(isSeparator(value[i]))
@@ -1366,12 +1364,6 @@ namespace
 
             i=next;
         }
-
-        paragraphIndents.swap(indents);
-        paragraphAlignments.swap(alignments);
-        paragraphLineSpacing.swap(spacings);
-        paragraphListIds.swap(listIds);
-        paragraphTextStyles.swap(textStyles);
 
         if(paragraphIndents.find(0)==paragraphIndents.end())
             paragraphIndents[0]=0;
@@ -1421,12 +1413,12 @@ namespace
     {
         if(value.empty() || !allowInsertion(value)) return;
 
-        // Complex edits (selection replacement, paragraph/page breaks) use the full layout.
+        // Structural edits keep a full undo snapshot even when layout can stay local.
         const bool simple=!hasSelection && value.find_first_of("\n\v\f\r")==std::string::npos &&
             (static_cast<unsigned char>(value.front())&0xC0)!=0x80;
-        const auto local=simple?captureLocalReflow(cursorPosition,cursorPosition):LocalReflow{};
-        const u64 pageRefresh=simple?typingPageRefreshStart():0;
-        if(local.valid && (!plainTextMode || characterStyles.empty()))
+        const auto local=captureLocalReflow(hasSelection?selectionStart():cursorPosition,
+                                            hasSelection?selectionEnd():cursorPosition);
+        if(simple && local.valid && (!plainTextMode || characterStyles.empty()))
             pushDifferentialUndo(cursorPosition,0,value.size());
         else pushUndo();
 
@@ -1442,7 +1434,6 @@ namespace
 
         rebuildAfterLocalEdit(local);
         updateScroll();
-        deferTypingPageRefresh(pageRefresh);
         markModified();
     }
 
@@ -1532,10 +1523,11 @@ namespace
 
         if(hasSelection)
         {
+            const auto local=captureLocalReflow(selectionStart(),selectionEnd());
             pushUndo();
             deleteSelection();
 
-            buildVisualLines();
+            rebuildAfterLocalEdit(local);
             updateScroll();
             markModified();
 
@@ -1554,23 +1546,33 @@ namespace
         const std::size_t p=previousUTF8(document,cursorPosition);
         const int listId=getParagraphListId(p);
         const bool simple=!isSeparator(document[p]);
-        const auto local=simple?captureLocalReflow(p,cursorPosition):LocalReflow{};
-        const u64 pageRefresh=simple?typingPageRefreshStart():0;
+        const auto local=captureLocalReflow(p,cursorPosition);
         const std::size_t len=cursorPosition-p;
         // Retain the original path for any unexpected interior-byte style keys.
         const bool unusualKeys=characterStyles.hasInteriorKeys(p,cursorPosition);
-        if(local.valid && !unusualKeys && (!plainTextMode || characterStyles.empty()))
+        auto losesKey=[&](const auto& entries)
+        {
+            auto it=entries.upper_bound(p);
+            return it!=entries.end() && it->first<=cursorPosition;
+        };
+        const bool reversible=simple && !losesKey(paragraphIndents) && !losesKey(paragraphAlignments) &&
+            !losesKey(paragraphLineSpacing) && !losesKey(paragraphListIds) && !losesKey(paragraphTextStyles);
+        if(reversible && local.valid && !unusualKeys && (!plainTextMode || characterStyles.empty()))
             pushDifferentialUndo(p,len,0);
         else pushUndo();
 
         const int mergedTextStyle=explicitParagraphStyle(p);
         document.erase(p,len);
-        adjustParagraphStyleMetadataAfterDeletion(p,cursorPosition,mergedTextStyle);
-        adjustListMetadataAfterDeletion(p,cursorPosition,listId);
+        if(reversible) shiftParagraphKeys(p,len,0);
+        else
+        {
+            adjustParagraphStyleMetadataAfterDeletion(p,cursorPosition,mergedTextStyle);
+            adjustListMetadataAfterDeletion(p,cursorPosition,listId);
+            shiftParagraphLayoutAfterDeletion(p,cursorPosition);
+        }
 
         if(unusualKeys) characterStyles.eraseLegacyBackspace(p,cursorPosition);
         else eraseCharacterStyleRange(p,cursorPosition);
-        shiftParagraphLayoutAfterDeletion(p,cursorPosition);
 
         cursorPosition=p;
 
@@ -1579,7 +1581,6 @@ namespace
 
         rebuildAfterLocalEdit(unusualKeys?LocalReflow{}:local);
         updateScroll();
-        deferTypingPageRefresh(pageRefresh);
         markModified();
     }
 
@@ -1741,6 +1742,7 @@ namespace
     {
         const auto begin=hasSelection?selectionStart():cursorPosition;
         const auto end=hasSelection?selectionEnd():cursorPosition;
+        const auto local=captureLocalReflow(begin,end);
         if(plainTextMode)
         {
             // Only a complete prefix before the selection survives at paragraph end.
@@ -1764,7 +1766,7 @@ namespace
                 insertDocumentText(cursorPosition,value); cursorPosition+=value.size();
             }
             clearSelection(); preferredVerticalColumn=-1;
-            buildVisualLines(); updateScroll(); markModified(); return;
+            rebuildAfterLocalEdit(local); updateScroll(); markModified(); return;
         }
         const bool endList=continueList && getParagraphListId(begin)>0 &&
             begin==getParagraphStart(begin) && end==getParagraphEnd(end);
@@ -1790,7 +1792,7 @@ namespace
         }
         clearSelection();
         preferredVerticalColumn=-1;
-        buildVisualLines();
+        rebuildAfterLocalEdit(local);
         updateScroll();
         markModified();
     }
@@ -4018,7 +4020,6 @@ namespace
         else drawFormattedPreview(word,box.x+box.width*0.5f,wordStart,box);
     }
 
-    std::size_t cachedWords=0,cachedCharacters=0;
     void updateDocumentCounts(void (*progress)()=nullptr)
     {
         if(!documentCountsDirty) return;
@@ -4054,19 +4055,21 @@ namespace
         return {it->second.advance*size,it->second.lineHeight*size};
     }
 
+    PrintLayoutSource printSource()
+    {
+        return {document,plainTextMode,getParagraphEnd,getParagraphSpacing,getParagraphIndent,
+                getParagraphListId,getParagraphTextStyle,getCharacterStyleAt,printGlyphMetrics};
+    }
+
     std::size_t countA4Pages(void (*progress)()=nullptr)
     {
-        static std::size_t pages=1;
-        if(!documentPagesDirty) return pages;
-        const u64 now=osGetTime();
-        if(pageTypingStart && now-pageTypingLast<180 && now-pageTypingStart<1000)
-            return pages;
-        pageTypingStart=pageTypingLast=0;
-        const PrintLayoutSource source{document,plainTextMode,getParagraphEnd,getParagraphSpacing,
-            getParagraphIndent,getParagraphListId,getParagraphTextStyle,getCharacterStyleAt,printGlyphMetrics};
-        pages=::countA4Pages(source,progress);
-        documentPagesDirty=false;
-        return pages;
+        if(documentPagesDirty)
+        {
+            printLayout.rebuild(printSource(),progress);
+            cachedPages=printLayout.pages();
+            documentPagesDirty=false;
+        }
+        return cachedPages;
     }
 
     void drawInfoBars()

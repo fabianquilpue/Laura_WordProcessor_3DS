@@ -54,3 +54,19 @@ std::size_t firstLineForCursor(std::size_t first,std::size_t cursor,float (*heig
 // Move a variable-height viewport by a signed pixel distance. Positive is down.
 bool scrollViewportPixels(std::size_t& first,float& offset,std::size_t count,float viewportHeight,
                           float delta,float (*lineHeight)(std::size_t));
+
+// Paragraph starts index a flat sequence of printed line heights.
+class PrintLayoutCache
+{
+    struct Paragraph { std::size_t start,line; };
+    std::vector<Paragraph> paragraphs;
+    std::vector<float> heights;
+    void measure(const PrintLayoutSource&,std::size_t first,std::size_t last,void (*progress)());
+public:
+    void rebuild(const PrintLayoutSource&,void (*progress)()=nullptr);
+    bool replace(const PrintLayoutSource&,std::size_t start,std::size_t oldEnd,std::size_t newEnd);
+    std::size_t pages() const;
+};
+
+void countTextRange(const std::string&,std::size_t first,std::size_t last,
+                    std::size_t& words,std::size_t& characters,void (*progress)()=nullptr);

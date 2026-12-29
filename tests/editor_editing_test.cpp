@@ -50,6 +50,14 @@ int main()
                     expected[entry.first>b?entry.first-(b-a):entry.first]=entry.second;
             shiftParagraphMapAfterDeletion(actual,a,b);
             assert(actual==expected);
+            actual=original;
+            expected.clear();
+            for(const auto& entry:original)
+                expected[entry.first>a?entry.first+b-a:entry.first]=entry.second;
+            shiftParagraphMapAfterInsertion(actual,a,b-a);
+            assert(actual==expected);
+            shiftParagraphMapAfterDeletion(actual,a,b);
+            assert(actual==original);
         }
     const std::string text="año";
     TextStyle bold; bold.bold=true;

@@ -115,9 +115,15 @@ float getJustificationExtra(const LayoutSource& source,std::size_t a,std::size_t
 
 void countDocumentWordsAndCharacters(const std::string& document,std::size_t& words,std::size_t& characters,void (*progress)())
 {
+    countTextRange(document,0,document.size(),words,characters,progress);
+}
+
+void countTextRange(const std::string& document,std::size_t first,std::size_t last,
+                    std::size_t& words,std::size_t& characters,void (*progress)())
+{
     words=characters=0;
     bool inside=false;
-    for(std::size_t p=0;p<document.size();)
+    for(std::size_t p=first;p<last;)
     {
         if(progress && (characters%8192)==0) progress();
         const std::size_t q=nextUTF8(document,p);
@@ -133,23 +139,76 @@ void countDocumentWordsAndCharacters(const std::string& document,std::size_t& wo
 
 std::size_t countA4Pages(const PrintLayoutSource& source,void (*progress)())
 {
-    constexpr float pointsPerMm=72.0f/25.4f;
-    constexpr float usableWidth=210.0f*pointsPerMm-144.0f;
-    constexpr float usableHeight=297.0f*pointsPerMm-144.0f;
-    unsigned work=0;
-    std::size_t pages=1;
-    float usedHeight=0.0f;
-    auto addLine=[&](float height)
+    PrintLayoutCache cache;
+    cache.rebuild(source,progress);
+    return cache.pages();
+}
+
+void PrintLayoutCache::rebuild(const PrintLayoutSource& source,void (*progress)())
+{
+    paragraphs.clear();
+    heights.clear();
+    measure(source,0,source.document.size(),progress);
+}
+
+bool PrintLayoutCache::replace(const PrintLayoutSource& source,std::size_t start,
+                               std::size_t oldEnd,std::size_t newEnd)
+{
+    if(start>oldEnd || start>newEnd || newEnd>source.document.size()) return false;
+    const auto first=std::lower_bound(paragraphs.begin(),paragraphs.end(),start,
+        [](const Paragraph& p,std::size_t pos){ return p.start<pos; });
+    if(first==paragraphs.end() || first->start!=start) return false;
+    auto last=first;
+    while(last!=paragraphs.end() && last->start<=oldEnd) ++last;
+    if(last==paragraphs.end()?newEnd!=source.document.size():last->start!=oldEnd+1) return false;
+
+    PrintLayoutCache part;
+    part.measure(source,start,newEnd,nullptr);
+    const auto begin=first->line, end=last==paragraphs.end()?heights.size():last->line;
+    for(auto& p:part.paragraphs) p.line+=begin;
+    for(auto it=last;it!=paragraphs.end();++it)
     {
-        if(usedHeight>0.0f && usedHeight+height>usableHeight)
+        it->start=it->start-oldEnd+newEnd;
+        it->line=it->line-end+begin+part.heights.size();
+    }
+    auto splice=[](auto& dest,auto a,auto b,const auto& replacement)
+    {
+        if(static_cast<std::size_t>(b-a)==replacement.size())
+            std::copy(replacement.begin(),replacement.end(),a);
+        else
+            dest.insert(dest.erase(a,b),replacement.begin(),replacement.end());
+    };
+    splice(heights,heights.begin()+begin,heights.begin()+end,part.heights);
+    splice(paragraphs,first,last,part.paragraphs);
+    return true;
+}
+
+std::size_t PrintLayoutCache::pages() const
+{
+    constexpr float usableHeight=297.0f*(72.0f/25.4f)-144.0f;
+    std::size_t pages=1;
+    float used=0;
+    for(float height:heights)
+    {
+        // Negative entries represent explicit page breaks, including consecutive ones.
+        if(height<0 || (used>0 && used+height>usableHeight))
         {
             ++pages;
-            usedHeight=0.0f;
+            used=0;
         }
-        usedHeight+=height;
-    };
-    for(std::size_t paragraph=0;paragraph<=source.document.size();)
+        if(height>=0) used+=height;
+    }
+    return pages;
+}
+
+void PrintLayoutCache::measure(const PrintLayoutSource& source,std::size_t first,
+                               std::size_t last,void (*progress)())
+{
+    constexpr float usableWidth=210.0f*(72.0f/25.4f)-144.0f;
+    unsigned work=0;
+    for(std::size_t paragraph=first;paragraph<=last;)
     {
+        paragraphs.push_back({paragraph,heights.size()});
         if(progress && (++work%1024)==0) progress();
         const auto end=source.getParagraphEnd(paragraph);
         const float spacing=source.getParagraphSpacing(paragraph);
@@ -191,7 +250,7 @@ std::size_t countA4Pages(const PrintLayoutSource& source,void (*progress)())
                     breakHeight=lineHeight;
                 }
             }
-            addLine((lineHeight>0.0f?lineHeight:emptyHeight)*spacing);
+            heights.push_back((lineHeight>0.0f?lineHeight:emptyHeight)*spacing);
             needsEmptyLine=false;
             if(p<end && source.document[p]=='\v')
             {
@@ -200,18 +259,12 @@ std::size_t countA4Pages(const PrintLayoutSource& source,void (*progress)())
             }
         }
         if(needsEmptyLine && !(paragraph==end && end<source.document.size() && source.document[end]=='\f'))
-            addLine(emptyHeight*spacing);
+            heights.push_back(emptyHeight*spacing);
         if(end>=source.document.size()) break;
-        if(source.document[end]=='\f')
-        {
-            ++pages;
-            usedHeight=0.0f;
-        }
+        if(source.document[end]=='\f') heights.push_back(-1.0f);
         paragraph=end+1;
     }
-    return pages;
 }
-
 
 std::size_t firstLineForCursor(std::size_t first,std::size_t cursor,float (*height)(std::size_t))
 {
