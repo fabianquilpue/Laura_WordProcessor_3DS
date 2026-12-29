@@ -5970,13 +5970,17 @@ namespace
 
     // All eight pictograms share a 24x24 pixel box; no additional texture assets.
 
+    void drawMenuBanner(const char* title,bool hasClose=false)
+    {
+        drawStandardBannerFace();
+        drawInterfaceBold(title,8,START_BANNER_Y,hasClose?276:304,START_BANNER_H,
+                          0.82f,COLOR_PAPEL,0.92f,true);
+    }
+
     void drawMainMenu()
     {
         C2D_DrawRectSolid(0,0,0.20f,320,240,theme().paper);
-        constexpr float bannerMargin=3.0f;
-        drawLauraBannerFace(bannerMargin,START_BANNER_Y,320-2*bannerMargin,START_BANNER_H,6,1,0.24f,0.26f);
-        drawInterfaceBold(mainMenuEnglish?"Start Menu":"Menú de inicio",8,START_BANNER_Y,304,
-                          START_BANNER_H,0.82f,COLOR_PAPEL,0.92f,true);
+        drawMenuBanner(mainMenuEnglish?"Start Menu":"Menú de inicio");
 
         const char* first[]={
             mainMenuEnglish?"New":"Nuevo",
@@ -6135,8 +6139,7 @@ namespace
     void drawSettingsMenu()
     {
         C2D_DrawRectSolid(0,0,0.20f,320,240,theme().paper);
-        drawStandardBannerFace();
-        drawInterfaceBold(mainMenuEnglish?"Settings":"Ajustes",8,0,304,29,0.82f,COLOR_PAPEL,0.92f,true);
+        drawMenuBanner(mainMenuEnglish?"Settings":"Ajustes");
         const char* first[]={mainMenuEnglish?"Cambiar":"Switch",mainMenuEnglish?(darkMode?"Light":"Dark"):"Modo",mainMenuEnglish?"Left-handed":"Modo",mainMenuEnglish?"Editor":"Preferencias"};
         const char* second[]={mainMenuEnglish?"idioma":"Language",mainMenuEnglish?"mode":(darkMode?"claro":"oscuro"),mainMenuEnglish?"mode":"zurdo",mainMenuEnglish?"preferences":"del editor"};
         for(int i=0;i<4;++i)
@@ -6154,8 +6157,7 @@ namespace
     void drawPreferencesMenu()
     {
         C2D_DrawRectSolid(0,0,0.20f,320,240,theme().paper);
-        drawStandardBannerFace();
-        drawInterfaceBold(mainMenuEnglish?"Editor Preferences":"Preferencias del editor",8,0,304,29,0.82f,COLOR_PAPEL,0.92f,true);
+        drawMenuBanner(mainMenuEnglish?"Editor Preferences":"Preferencias del editor");
         const char* labels[]={mainMenuEnglish?"Default font":"Fuente predeterminada",
                              mainMenuEnglish?"Default font size":"Tamaño de fuente predeterminado"};
         char size[24]; std::snprintf(size,sizeof(size),"%g pt",static_cast<double>(defaultFontSize));
@@ -6285,8 +6287,7 @@ namespace
     void drawHandednessMenu()
     {
         C2D_DrawRectSolid(0,0,0.20f,320,240,theme().paper);
-        drawStandardBannerFace();
-        drawInterfaceBold(mainMenuEnglish?"Left-handed mode":"Modo zurdo",8,0,304,29,0.82f,COLOR_PAPEL,0.92f,true);
+        drawMenuBanner(mainMenuEnglish?"Left-handed mode":"Modo zurdo");
         constexpr float scale=0.60f;
         const u32 orange=themed(C2D_Color32(184,94,47,255),C2D_Color32(239,169,108,255)),ink=theme().ink;
         struct Part { const char* text; u32 color; bool bold; };
@@ -6742,8 +6743,7 @@ namespace
     void drawManualPanel(int section,int page,int focus)
     {
         C2D_DrawRectSolid(0,0,0.20f,320,240,theme().paper);
-        drawStandardBannerFace();
-        drawInterfaceBold(manualSectionTitle(section),8,0,section<0?304:276,29,0.82f,COLOR_PAPEL,0.92f,true);
+        drawMenuBanner(manualSectionTitle(section),section>=0);
         if(section<0)
         {
             for(int i=0;i<4;++i)
@@ -6805,8 +6805,7 @@ namespace
     void drawSavePanel()
     {
         C2D_DrawRectSolid(0,0,0.20f,320,240,theme().paper);
-        drawStandardBannerFace();
-        drawInterfaceBold(saveAsTitle?(mainMenuEnglish?"Save As":"Guardar como"):(mainMenuEnglish?"Save":"Guardar"),8,0,304,29,0.90f,COLOR_PAPEL,0.92f,true);
+        drawMenuBanner(saveAsTitle?(mainMenuEnglish?"Save As":"Guardar como"):(mainMenuEnglish?"Save":"Guardar"));
         drawInterfaceBold(mainMenuEnglish?"File name":"Nombre del archivo",10,34,300,21,0.65f,theme().ink,0.92f,false);
         drawFocusableTextField(SAVE_FIELD_X,SAVE_FIELD_Y,SAVE_FIELD_W,SAVE_FIELD_H,savePanelFocus==0);
         const std::string field=saveStem.empty()?(mainMenuEnglish?"Tap to enter file name":"Toca para escribir el nombre"):saveStem;
@@ -7150,8 +7149,7 @@ namespace
     void drawAboutPanel(int section,int page,int focus)
     {
         C2D_DrawRectSolid(0,0,0.20f,320,240,theme().paper);
-        drawStandardBannerFace();
-        drawInterfaceBold(aboutSectionTitle(section),8,0,section<0?304:276,29,0.82f,COLOR_PAPEL,0.92f,true);
+        drawMenuBanner(aboutSectionTitle(section),section>=0);
         if(section<0)
         {
             static const char* es1[]={"Filosofía","Historia","Licencia","Licencias"};
@@ -8594,6 +8592,7 @@ void Editor_Run()
 {
     // Evita que mantener B tras cerrar un menú active Deshacer en el editor.
     bool suppressBUndoUntilRelease=false;
+    u32 blockedDirections=0;
     u64 lastSelectPress=0;
     while(!editorExitRequested && !aptShouldClose() && aptMainLoop())
     {
@@ -8601,14 +8600,26 @@ void Editor_Run()
         hidScanInput();
 
         const u32 pressed=logicalShoulderKeys(hidKeysDown());
-        const u32 held=logicalShoulderKeys(hidKeysHeld());
+        const u32 rawHeld=logicalShoulderKeys(hidKeysHeld());
+        const u64 now=osGetTime();
+        // Do not carry a D-pad repeat or a held touch across a panel transition.
+        blockedDirections&=rawHeld & ~pressed;
+        if(startSlide.moving(now) || browserSlide.moving(now) || formatSlide.moving(now) ||
+           dropdownSliding(now) || searchSlide.moving(now) || confirmSlide.moving(now) ||
+           savePanelSlide.moving(now) || settingsSlide.moving(now) ||
+           manualEntrySlide.moving(now) || aboutEntrySlide.moving(now))
+        {
+            blockedDirections|=rawHeld & (KEY_DUP|KEY_DDOWN|KEY_DLEFT|KEY_DRIGHT);
+            if(rawHeld&KEY_B) suppressBUndoUntilRelease=true;
+            if(rawHeld&KEY_TOUCH) menuTouchLatch=true;
+        }
+        const u32 held=rawHeld & ~blockedDirections;
 
         if(!(held&KEY_B)) suppressBUndoUntilRelease=false;
 
         const bool shift=(held&KEY_L)!=0 || virtualShift;
         const bool alt=(held&KEY_ZL)!=0 || virtualAltGr;
 
-        const u64 now=osGetTime();
         // Only two isolated SELECT presses qualify. Navigation, modifiers,
         // touch input and modal transitions cancel a pending double press.
         const bool selectTapEligible=!formatMenuOpen && !noticeOpen && captureAllowed(now) &&
@@ -8801,7 +8812,7 @@ void Editor_Run()
                     else if((pressed&KEY_TOUCH) && !menuTouchLatch)
                     {
                         touchPosition t; hidTouchRead(&t);
-                        if(t.py>=208) setPreferencesOpen(false);
+                        if(t.py>=START_CLOSE_Y) setPreferencesOpen(false);
                         else for(int i=0;i<2;++i)
                         {
                             const auto r=preferencesButtonRect(i);
@@ -8825,7 +8836,7 @@ void Editor_Run()
                     else if(pressed&KEY_TOUCH)
                     {
                         touchPosition t; hidTouchRead(&t);
-                        if(t.py>=208) setHandednessOpen(false);
+                        if(t.py>=START_CLOSE_Y) setHandednessOpen(false);
                         else if(t.py>=163 && t.py<202)
                         {
                             if(t.px>=10 && t.px<160) chooseHandedness(true,now);
@@ -8848,7 +8859,7 @@ void Editor_Run()
                     else if(pressed&KEY_TOUCH)
                     {
                         touchPosition t; hidTouchRead(&t);
-                        if(t.py>=208) setSettingsOpen(false);
+                        if(t.py>=START_CLOSE_Y) setSettingsOpen(false);
                         else
                         {
                             const int target=hitSettingsButton(t.px,t.py);
@@ -8997,8 +9008,6 @@ void Editor_Run()
             drawEditor(false,false); continue;
         }
 
-        bool closedMenuWithB=false;
-
         if((held&KEY_L) && (pressed&KEY_X) && !mainMenuOpen && !startSlide.moving(now) && !formatMenuOpen && !manualOpen && !aboutOpen)
         {
             const bool opening=!searchReplaceOpen;
@@ -9107,20 +9116,14 @@ void Editor_Run()
         }
         if((pressed&KEY_B) && mainMenuOpen && confirmationAction==0 && !fileOpenConfirmationOpen)
         {
-            if(fileBrowserOpen)
-            {
-                closeFileBrowser(); // La pantalla muestra «B: volver».
-            }
-            else
-            {
-                setStartMenu(false);
-
-            }
-
-            closedMenuWithB=true;
+            if(fileBrowserOpen) closeFileBrowser();
+            else setStartMenu(false);
             suppressBUndoUntilRelease=true;
             activeTouchKey=-1;
             nextRepeatTime=0;
+            // Inicio can cover an open format selector. Consume B before it reaches that layer.
+            drawEditor(shift,alt);
+            continue;
         }
 
         if((pressed&KEY_X) && !(held&KEY_L) && !searchReplaceOpen)
@@ -9203,7 +9206,6 @@ void Editor_Run()
                         }
                     }
                 }
-                else if((pressed&KEY_B) && !closedMenuWithB) closeFileBrowser();
                 else if(pressed&KEY_A)
                 {
                     if(fileBrowserAction<0) activateFileBrowserRow(fileBrowserSelection);
@@ -9404,7 +9406,7 @@ void Editor_Run()
             pasteClipboard(shift||alt);
         }
 
-        if((pressed&KEY_B) && !closedMenuWithB && !suppressBUndoUntilRelease && !mainMenuOpen &&
+        if((pressed&KEY_B) && !suppressBUndoUntilRelease && !mainMenuOpen &&
            !searchReplaceOpen)
         {
             if(shift || alt)
@@ -9414,7 +9416,7 @@ void Editor_Run()
 
             nextUndoRepeat=now+PHYSICAL_REPEAT_DELAY;
         }
-        else if((held&KEY_B) && !closedMenuWithB && !suppressBUndoUntilRelease && !mainMenuOpen && now>=nextUndoRepeat)
+        else if((held&KEY_B) && !suppressBUndoUntilRelease && !mainMenuOpen && now>=nextUndoRepeat)
         {
             if(shift || alt)
                 redoAction();
