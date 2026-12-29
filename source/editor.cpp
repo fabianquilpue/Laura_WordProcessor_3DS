@@ -587,6 +587,10 @@ namespace
     bool sliderMovementActive = false;
     bool sliderUndoPushed = false;
     u64 sliderLastMovementTime = 0;
+    constexpr std::size_t LARGE_SLIDER_BYTES=64*1024;
+    constexpr u64 SLIDER_SETTLE_MS=160;
+    float sliderPendingSize=0;
+    u64 sliderPendingSince=0;
     bool sizeIndicatorVisible = false;
     u64 sizeIndicatorUntil = 0,sizeIndicatorStart=0;
     constexpr u64 SIZE_INDICATOR_SLIDE_MS=180;
@@ -715,6 +719,7 @@ namespace
     {
         numberedListOrdinalCache.clear();
         listMarkerWidths.clear();
+        if(paragraphListIds.empty()) return;
         int previousListId=0,ordinal=0;
         for(std::size_t paragraph=0;paragraph<=document.size();)
         {
@@ -886,7 +891,7 @@ namespace
     LayoutSource layoutSource()
     {
         return {document,characterStyles,getParagraphStart,getParagraphIndent,getNumberedListMarkerWidth,
-                getCharacterWidthAt,measureStyledRangeWidth,getParagraphAlignment};
+                getCharacterWidthAt,measureStyledRangeWidth,getParagraphAlignment,true};
     }
     void appendVisualLines(std::size_t begin,std::size_t end,
                            std::vector<std::pair<std::size_t,std::size_t>>& lines,
@@ -4050,7 +4055,7 @@ namespace
     PrintLayoutSource printSource()
     {
         return {document,plainTextMode,getParagraphEnd,getParagraphSpacing,getParagraphIndent,
-                getParagraphListId,getParagraphTextStyle,getCharacterStyleAt,printGlyphMetrics};
+                getParagraphListId,getParagraphTextStyle,getCharacterStyleAt,printGlyphMetrics,&characterStyles};
     }
 
     std::size_t countA4Pages(void (*progress)()=nullptr)
@@ -4838,8 +4843,11 @@ namespace
         lastAutoSaveTime=osGetTime();
     }
 
+    void commitSliderSize();
+
     void performAutomaticSave()
     {
+        commitSliderSize();
         persistDocumentView();
         if(!documentModified || isProtectedLicensePath(currentFilePath)) return;
         if(recoveryCurrent && access(RECOVERY_PATH,F_OK)==0) return;
@@ -5445,6 +5453,7 @@ namespace
 
     void reset3DSliderAnchor()
     {
+        commitSliderSize();
         sliderLastPosition=std::max(0.0f,std::min(1.0f,osGet3DSliderState()));
         sliderLastAppliedSize=std::max(MIN_FONT_SIZE,
                                        std::min(MAX_FONT_SIZE,
@@ -5490,6 +5499,8 @@ namespace
             preferredVerticalColumn=-1; rebuildSliderLayout(false); updateScroll(); cursorLastMoved=osGetTime(); return;
         }
 
+        const auto local=hasSelection && selectionEnd()-selectionStart()<LARGE_SLIDER_BYTES?
+            captureLocalReflow(selectionStart(),selectionEnd()):LocalReflow{};
         if(hasSelection && !sliderUndoPushed)
         {
             pushUndo();
@@ -5506,13 +5517,21 @@ namespace
         preferredVerticalColumn=-1;
         // Fully styled RTF characters do not inherit the current typing size.
         // Empty visual lines use live cursor metrics, so updateScroll is still needed.
-        if(hasSelection || layoutUsesTypingStyle || visualLines.empty())
+        if(local.valid)
+            rebuildAfterLocalEdit(local);
+        else if(hasSelection || layoutUsesTypingStyle || visualLines.empty())
             rebuildSliderLayout(true);
         else if(document.find('\v')!=std::string::npos)
             // A leading soft break can use the typing style for its printed height.
             documentPagesDirty=true;
         updateScroll();
         cursorLastMoved=osGetTime();
+    }
+
+    void commitSliderSize()
+    {
+        if(sliderPendingSize>0)
+            applySliderFontSize(std::exchange(sliderPendingSize,0.0f));
     }
 
     void process3DSlider(u64 now)
@@ -5553,7 +5572,21 @@ namespace
             // no depende del tamaño ni de la posición al iniciar el editor.
             const std::size_t count=sizeof(FONT_SIZE_STEPS)/sizeof(FONT_SIZE_STEPS[0]);
             const std::size_t stop=static_cast<std::size_t>(std::floor(position*(count-1)+0.5f));
-            applySliderFontSize(FONT_SIZE_STEPS[std::min(stop,count-1)]);
+            const float size=FONT_SIZE_STEPS[std::min(stop,count-1)];
+            // A stationary physical stop must settle even if the sensor jitters.
+            if(size==sliderLastAppliedSize)
+                sliderPendingSize=0;
+            else if(document.size()<LARGE_SLIDER_BYTES ||
+                    (!plainTextMode && !hasSelection && !layoutUsesTypingStyle &&
+                     document.find('\v')==std::string::npos))
+                applySliderFontSize(size);
+            else if(size!=sliderPendingSize)
+            {
+                sliderPendingSize=size;
+                sliderPendingSince=now;
+            }
+            else if(now-sliderPendingSince>=SLIDER_SETTLE_MS)
+                commitSliderSize();
         }
 
         if(sizeIndicatorVisible && now>=sizeIndicatorUntil+SIZE_INDICATOR_SLIDE_MS)
@@ -5797,7 +5830,7 @@ namespace
         C2D_DrawRectSolid(x,y,0.986f,2.0f,size,COLOR_BLANCO);
         C2D_DrawRectSolid(x+size-2.0f,y,0.986f,2.0f,size,COLOR_BLANCO);
         char label[8];
-        std::snprintf(label,sizeof(label),"%.0f",sliderLastAppliedSize);
+        std::snprintf(label,sizeof(label),"%.0f",sliderPendingSize>0?sliderPendingSize:sliderLastAppliedSize);
         C2D_Text t;
         C2D_TextParse(&t,textBuffer,label);
         C2D_TextOptimize(&t);
@@ -8685,6 +8718,7 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
     typingTextColor=COLOR_CARBON;
     typingBackgroundColor=COLOR_BLANCO;
     sliderCalibrated=false;
+    sliderPendingSize=0;
     sliderMovementActive=false;
     sliderUndoPushed=false;
     sizeIndicatorVisible=false;
@@ -8729,6 +8763,9 @@ void Editor_Run()
 
         const u32 pressed=logicalShoulderKeys(hidKeysDown());
         const u32 rawHeld=logicalShoulderKeys(hidKeysHeld());
+        // Apply to the original selection before a key, touch or menu can change it.
+        if(sliderPendingSize>0 && (pressed || rawHeld || readAnalogDirections()))
+            commitSliderSize();
         const u64 now=osGetTime();
         // Do not carry a D-pad repeat or a held touch across a panel transition.
         blockedDirections&=rawHeld & ~pressed;
@@ -9017,7 +9054,10 @@ void Editor_Run()
         }
 
         if(!manualOpen && !aboutOpen && !mainMenuOpen && confirmationAction==0)
+        {
             process3DSlider(now);
+            if(pressed || held) commitSliderSize();
+        }
         else
             reset3DSliderAnchor();
 

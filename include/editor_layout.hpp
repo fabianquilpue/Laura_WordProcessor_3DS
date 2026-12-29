@@ -26,6 +26,7 @@ struct LayoutSource
     float (*getCharacterWidthAt)(std::size_t);
     float (*measureStyledRangeWidth)(std::size_t,std::size_t);
     int (*getParagraphAlignment)(std::size_t);
+    bool reuseGlyphWidths=false;
 };
 struct GlyphMetrics { float ascent,descent; };
 struct PrintGlyphMetrics { float advance,lineHeight; };
@@ -40,6 +41,7 @@ struct PrintLayoutSource
     int (*getParagraphTextStyle)(std::size_t);
     TextStyle (*getCharacterStyleAt)(std::size_t);
     PrintGlyphMetrics (*printGlyphMetrics)(const TextStyle&,const std::string&);
+    const laura::CharacterStyles* styles=nullptr;
 };
 void appendVisualLines(const LayoutSource& source,std::size_t begin,std::size_t end,
                        std::vector<std::pair<std::size_t,std::size_t>>& lines,

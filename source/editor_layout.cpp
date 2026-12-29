@@ -3,6 +3,54 @@
 #include "text_utils.hpp"
 #include <algorithm>
 
+namespace {
+// A single pass has a constant fallback font. Cache common Latin glyphs by
+// shape and size. Pointers into style runs never outlive this layout pass.
+template<class Metric>
+class PassMetrics
+{
+    struct Entry { const TextStyle* style=nullptr; Metric value{}; bool valid=false; };
+    std::vector<Entry> entries;
+    const laura::FormatRuns* spans=nullptr;
+    std::size_t index=0;
+public:
+    PassMetrics(const laura::CharacterStyles* styles,std::size_t first,std::size_t last)
+    {
+        if(styles && !styles->usesLegacyKeys() && last-first>=1024)
+        {
+            spans=&styles->spans();
+            index=spans->firstAffected(first);
+            entries.resize(256);
+        }
+    }
+    template<class Measure>
+    Metric get(const std::string& text,std::size_t p,std::size_t next,bool& implicit,Measure measure)
+    {
+        const auto& runs=spans->runs();
+        // A4 wrapping can revisit the word following a space.
+        while(index && runs[index-1].end>p) --index;
+        while(index<runs.size() && runs[index].end<=p) ++index;
+        const auto* style=index<runs.size() && runs[index].begin<=p?&runs[index].style:nullptr;
+        if(!style) implicit=true;
+        unsigned key=static_cast<unsigned char>(text[p]);
+        if(next-p==2 && (key==194 || key==195))
+            key=(key-192)*64+(static_cast<unsigned char>(text[p+1])&63);
+        else if(next-p!=1 || key>=128) return measure();
+        auto& entry=entries[key];
+        const auto* old=entry.style;
+        if(!entry.valid || (old!=style && (!style || !old || old->family!=style->family ||
+           old->size!=style->size || old->bold!=style->bold || old->italic!=style->italic)))
+        {
+            entry.value=measure();
+            entry.valid=true;
+        }
+        entry.style=style;
+        return entry.value;
+    }
+    bool active() const { return spans!=nullptr; }
+};
+}
+
 CursorSpan visibleCursorSpan(float lineY,float lineAscent,float cursorAscent,float height)
 {
     // Subtract ascents first so matching metrics leave the first row exactly at TEXT_Y.
@@ -15,7 +63,8 @@ void appendVisualLines(const LayoutSource& source,std::size_t begin,std::size_t 
                        bool& usesTypingStyle,void (*progress)())
 {
     std::size_t start=begin,p=begin,lastBreak=std::string::npos;
-    float lineWidth=0.0f;
+    float lineWidth=0.0f,wordWidth=0.0f;
+    PassMetrics<float> widths(source.reuseGlyphWidths?&source.characterStyles:nullptr,begin,end);
     float availableWidth=0.0f;
     bool paragraphWidthDirty=true;
 
@@ -42,11 +91,13 @@ void appendVisualLines(const LayoutSource& source,std::size_t begin,std::size_t 
                 source.getNumberedListMarkerWidth(paragraphStart));
             paragraphWidthDirty=false;
         }
-        if(!usesTypingStyle)
+        if(!widths.active() && !usesTypingStyle)
         {
             usesTypingStyle=source.characterStyles.find(source.document,p)==nullptr;
         }
-        const float charWidth=source.getCharacterWidthAt(p);
+        const std::size_t next=nextUTF8(source.document,p);
+        const float charWidth=widths.active()?widths.get(source.document,p,next,usesTypingStyle,
+            [&](){ return source.getCharacterWidthAt(p); }):source.getCharacterWidthAt(p);
 
         if(p>start && lineWidth+charWidth>availableWidth)
         {
@@ -54,7 +105,7 @@ void appendVisualLines(const LayoutSource& source,std::size_t begin,std::size_t 
             {
                 lines.push_back({start,lastBreak});
                 start=lastBreak;
-                lineWidth=source.measureStyledRangeWidth(start,p);
+                lineWidth=source.reuseGlyphWidths?wordWidth:source.measureStyledRangeWidth(start,p);
             }
             else
             {
@@ -66,8 +117,12 @@ void appendVisualLines(const LayoutSource& source,std::size_t begin,std::size_t 
         }
 
         lineWidth+=charWidth;
-        const std::size_t next=nextUTF8(source.document,p);
-        if(next-p==1 && (source.document[p]==' ' || source.document[p]=='\t')) lastBreak=next;
+        if(next-p==1 && (source.document[p]==' ' || source.document[p]=='\t'))
+        {
+            lastBreak=next;
+            wordWidth=0.0f;
+        }
+        else if(lastBreak!=std::string::npos) wordWidth+=charWidth;
         p=next;
     }
 
@@ -206,6 +261,8 @@ void PrintLayoutCache::measure(const PrintLayoutSource& source,std::size_t first
 {
     constexpr float usableWidth=210.0f*(72.0f/25.4f)-144.0f;
     unsigned work=0;
+    PassMetrics<PrintGlyphMetrics> cache(source.styles,first,last);
+    bool implicit=false;
     for(std::size_t paragraph=first;paragraph<=last;)
     {
         paragraphs.push_back({paragraph,heights.size()});
@@ -230,8 +287,12 @@ void PrintLayoutCache::measure(const PrintLayoutSource& source,std::size_t first
             {
                 if(progress && (++work%1024)==0) progress();
                 const auto next=nextUTF8(source.document,p);
-                const auto glyph=source.document.substr(p,next-p);
-                const auto metrics=source.printGlyphMetrics(source.plainTextMode?TextStyle{}:source.getCharacterStyleAt(p),glyph);
+                const auto measure=[&](){
+                    return source.printGlyphMetrics(source.plainTextMode?TextStyle{}:source.getCharacterStyleAt(p),
+                        source.document.substr(p,next-p));
+                };
+                const auto metrics=cache.active()?cache.get(source.document,p,next,implicit,measure):measure();
+                const bool space=next-p==1 && (source.document[p]==' ' || source.document[p]=='\t');
                 if(p>start && lineWidth+metrics.advance>width)
                 {
                     if(lastBreak!=std::string::npos)
@@ -244,7 +305,7 @@ void PrintLayoutCache::measure(const PrintLayoutSource& source,std::size_t first
                 lineWidth+=metrics.advance;
                 lineHeight=std::max(lineHeight,metrics.lineHeight);
                 p=next;
-                if(glyph==" " || glyph=="\t")
+                if(space)
                 {
                     lastBreak=p;
                     breakHeight=lineHeight;

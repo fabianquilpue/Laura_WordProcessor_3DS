@@ -1,4 +1,5 @@
 #include "editor_layout.hpp"
+#include "text_utils.hpp"
 #include <cassert>
 #include <cmath>
 namespace {
@@ -152,6 +153,35 @@ int main()
         ticks=0;
         const PrintLayoutSource paper{large,false,[](std::size_t){return std::size_t{20000};},spacing,zero,zero,zero,style,print};
         assert(countA4Pages(paper,pulse)==countA4Pages(paper) && ticks>1);
+    }
+    {
+        static std::string body;
+        for(int i=0;i<300;++i) body+="año azul ééé abc ";
+        static laura::CharacterStyles rich;
+        TextStyle bold; bold.bold=true;
+        rich.transform(body,0,body.size(),TextStyle{},true,[](TextStyle&){});
+        rich.transform(body,body.size()/3,2*body.size()/3,bold,true,[](TextStyle& st){ st.bold=true; });
+        const auto lookup=[](std::size_t p){ return *rich.find(body,p); };
+        const auto advance=[](std::size_t p){ ++measurements; return rich.find(body,p)->bold?13.f:7.f; };
+        const auto rangeWidth=[](std::size_t a,std::size_t b){
+            float total=0;
+            for(;a<b;a=nextUTF8(body,a)) total+=rich.find(body,a)->bold?13.f:7.f;
+            return total;
+        };
+        LayoutSource screen{body,rich,start,zero,marker,advance,rangeWidth,zero};
+        decltype(lines) expected,actual;
+        bool a=false,b=false;
+        appendVisualLines(screen,0,body.size(),expected,a);
+        screen.reuseGlyphWidths=true;
+        measurements=0;
+        appendVisualLines(screen,0,body.size(),actual,b);
+        assert(expected==actual && !a && !b && measurements<80);
+        PrintLayoutSource paper{body,false,[](std::size_t){return body.size();},spacing,zero,zero,zero,lookup,
+            [](const TextStyle& st,const std::string&){ ++measurements; return PrintGlyphMetrics{st.bold?13.f:7.f,20.f}; }};
+        const auto pages=countA4Pages(paper);
+        paper.styles=&rich;
+        measurements=0;
+        assert(countA4Pages(paper)==pages && measurements<80);
     }
     std::size_t first=0; float offset=0;
     assert(scrollViewportPixels(first,offset,4,50,4,lineHeight));
