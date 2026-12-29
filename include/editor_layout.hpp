@@ -13,6 +13,9 @@ inline constexpr float INDENT_WIDTH = 12.0f;
 inline constexpr float TEXT_WIDTH = 310.0f;
 inline constexpr float TEXT_BOTTOM = 213.0f;
 
+// Drawing only. Keep logical advances and hit testing at their original precision.
+float documentGlyphX(const std::string& glyph,float points,float left,float right);
+
 struct CursorSpan { float top,bottom; };
 CursorSpan visibleCursorSpan(float lineY,float lineAscent,float cursorAscent,float height);
 

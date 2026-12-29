@@ -916,6 +916,15 @@ namespace
     PrintLayoutCache printLayout;
     PrintLayoutSource printSource();
 
+    // The size dropdown can remain open across many frames with Select All.
+    struct SelectionSize
+    {
+        std::size_t start=std::string::npos,end=0;
+        float fallback=0,points=0;
+        bool mixed=false;
+    };
+    SelectionSize selectionSize;
+
     // Include complete paragraphs on both sides of any removed break.
     struct LocalReflow
     {
@@ -982,6 +991,7 @@ namespace
         }
         builtTypingStyle=layoutTypingStyle();
         layoutUsesTypingStyle=plainTextMode;
+        selectionSize={};
         laura_render::invalidateLines();
         replaceLocalLineGeometry(old.first,old.last,replacement.size());
         if(!documentCountsDirty)
@@ -1024,6 +1034,7 @@ namespace
 
     void resetLineGeometryCache()
     {
+        selectionSize={};
         laura_render::invalidateLines();
         lineGeometry.assign(visualLines.size(),LineGeometry{});
         documentCountsDirty=documentPagesDirty=true;
@@ -1238,9 +1249,6 @@ namespace
         preferredVerticalColumn=-1;
     }
 
-    void shiftCharacterStylesForInsertion(std::size_t p,std::size_t length);
-    void eraseCharacterStyleRange(std::size_t a,std::size_t b);
-
     void shiftParagraphKeys(std::size_t position,std::size_t removed,std::size_t added)
     {
         auto shift=[&](auto& entries)
@@ -1314,17 +1322,6 @@ namespace
         applyHistory(redoHistory,undoHistory);
     }
 
-    // Move existing map nodes instead of allocating a second per-character tree.
-    void shiftCharacterStylesForInsertion(std::size_t p,std::size_t length)
-    {
-        characterStyles.insert(p,length);
-    }
-
-    void eraseCharacterStyleRange(std::size_t a,std::size_t b)
-    {
-        characterStyles.erase(a,b);
-    }
-
     void insertDocumentText(std::size_t p,const std::string& value)
     {
         if(value.empty()) return;
@@ -1347,7 +1344,7 @@ namespace
 
         shiftParagraphKeys(p,0,value.size());
         document.insert(p,value);
-        shiftCharacterStylesForInsertion(p,value.size());
+        characterStyles.insert(p,value.size());
 
         for(std::size_t i=0;i<value.size();)
         {
@@ -1583,7 +1580,7 @@ namespace
         }
 
         if(unusualKeys) characterStyles.eraseLegacyBackspace(p,cursorPosition);
-        else eraseCharacterStyleRange(p,cursorPosition);
+        else characterStyles.erase(p,cursorPosition);
 
         cursorPosition=p;
 
@@ -2227,32 +2224,36 @@ namespace
 
     bool selectionHasMixedFontSizes(float& commonSize)
     {
-        if(!hasSelection)
-            return false;
-
-        const std::size_t a=selectionStart();
-        const std::size_t b=selectionEnd();
-        bool foundSize=false;
-
-        for(std::size_t p=a;p<b;p=nextUTF8(document,p))
+        if(!hasSelection) return false;
+        const auto a=selectionStart(),b=selectionEnd();
+        if(selectionSize.start!=a || selectionSize.end!=b || selectionSize.fallback!=typingFontSize)
         {
-            if(isSeparator(document[p]))
-                continue;
-
-            const float size=getCharacterStyleAt(p).size;
-            if(!foundSize)
+            selectionSize={a,b,typingFontSize,commonSize,false};
+            bool found=false;
+            for(std::size_t p=a;p<b;)
             {
-                commonSize=size;
-                foundSize=true;
+                if(isSeparator(document[p])) { p=nextUTF8(document,p); continue; }
+                const float size=getCharacterStyleAt(p).size;
+                if(found && std::fabs(size-selectionSize.points)>0.01f)
+                {
+                    selectionSize.mixed=true;
+                    break;
+                }
+                if(!found) selectionSize.points=size;
+                found=true;
+                if(characterStyles.usesLegacyKeys()) p=nextUTF8(document,p);
+                else
+                {
+                    const auto& spans=characterStyles.spans();
+                    const auto i=spans.firstAffected(p);
+                    if(i==spans.runs().size()) break;
+                    const auto& run=spans.runs()[i];
+                    p=p<run.begin?run.begin:run.end;
+                }
             }
-            else if(std::fabs(size-commonSize)>0.01f)
-                return true;
         }
-
-        if(!foundSize)
-            commonSize=getCursorStyle().size;
-
-        return false;
+        commonSize=selectionSize.points;
+        return selectionSize.mixed;
     }
 
     void drawText(const char* s,float x,float y,float scale,u32 color,
@@ -3311,46 +3312,41 @@ namespace
 
     void reset3DSliderAnchor();
 
-    void changeSelectedSize(float delta)
+    // The numeric keyboard sets an absolute size. The +/- buttons retain
+    // relative size differences in a mixed selection.
+    template<class Resize>
+    void changeFontSize(Resize resized)
     {
         if(plainTextMode)
         {
-            plainViewSize=std::max(MIN_FONT_SIZE,std::min(MAX_FONT_SIZE,plainViewSize+delta));
-            syncTypingStyleToCursor(); reset3DSliderAnchor(); preferredVerticalColumn=-1;
-            buildVisualLines(); updateScroll(); cursorLastMoved=osGetTime(); return;
+            plainViewSize=resized(plainViewSize);
+            syncTypingStyleToCursor();
         }
-        const std::size_t a=std::min(cursorPosition,selectionAnchor);
-        const std::size_t b=std::max(cursorPosition,selectionAnchor);
-        if(a>=b)
+        else if(hasSelection)
         {
-            typingFontSize=std::max(MIN_FONT_SIZE,
-                                   std::min(MAX_FONT_SIZE,typingFontSize+delta));
-            reset3DSliderAnchor();
-            preferredVerticalColumn=-1;
-            buildVisualLines();
-            updateScroll();
-            cursorLastMoved=osGetTime();
-            return;
+            const auto a=selectionStart(),b=selectionEnd();
+            const float size=resized(getCursorStyle().size);
+            auto first=a;
+            while(first<b && isSeparator(document[first])) first=nextUTF8(document,first);
+            if(first<b)
+            {
+                pushUndo();
+                transformSelectionStyles(a,b,true,[&](TextStyle& st){ st.size=resized(st.size); });
+                markModified();
+            }
+            typingFontSize=size;
         }
-
-        const float referenceSize=getCursorStyle().size;
-        bool changed=false;
-        for(std::size_t p=a;p<b;p=nextUTF8(document,p))
-            if(!isSeparator(document[p])) { changed=true; break; }
-        if(changed)
-        {
-            pushUndo();
-            transformSelectionStyles(a,b,true,[&](TextStyle& st){
-                st.size=std::max(MIN_FONT_SIZE,std::min(MAX_FONT_SIZE,st.size+delta));
-            });
-            markModified();
-        }
-        typingFontSize=std::max(MIN_FONT_SIZE,std::min(MAX_FONT_SIZE,referenceSize+delta));
+        else typingFontSize=resized(typingFontSize);
         reset3DSliderAnchor();
         preferredVerticalColumn=-1;
         buildVisualLines();
         updateScroll();
         cursorLastMoved=osGetTime();
+    }
+
+    void changeSelectedSize(float delta)
+    {
+        changeFontSize([delta](float size){ return std::clamp(size+delta,MIN_FONT_SIZE,MAX_FONT_SIZE); });
     }
 
     void changeSelectedColor(u32 color,bool background)
@@ -3530,33 +3526,6 @@ namespace
         markModified();
     }
 
-    void applyFontSizeToRange(std::size_t start,std::size_t end,float requestedSize)
-    {
-        const float size=std::max(MIN_FONT_SIZE,std::min(MAX_FONT_SIZE,requestedSize));
-        start=std::min(start,document.size());
-        end=std::min(end,document.size());
-        if(start>end) std::swap(start,end);
-
-        bool changed=false;
-        for(std::size_t p=start;p<end;p=nextUTF8(document,p))
-        {
-            if(!isSeparator(document[p])) { changed=true; break; }
-        }
-        if(changed)
-        {
-            pushUndo();
-            // Modify only size, retaining the other character attributes.
-            transformSelectionStyles(start,end,true,[&](TextStyle& st){st.size=size;});
-            markModified();
-        }
-        typingFontSize=size;
-        reset3DSliderAnchor();
-        preferredVerticalColumn=-1;
-        buildVisualLines();
-        updateScroll();
-        cursorLastMoved=osGetTime();
-    }
-
     void editFontSizeManually(bool editDefault=false)
     {
         // La selección real del editor es la autoridad: no inferirla únicamente
@@ -3597,35 +3566,10 @@ namespace
            value<MIN_FONT_SIZE || value>MAX_FONT_SIZE)
             return;
 
-        if(editDefault) { defaultFontSize=value; return; }
-        if(plainTextMode)
-        {
-            plainViewSize=value; syncTypingStyleToCursor(); reset3DSliderAnchor();
-            preferredVerticalColumn=-1; buildVisualLines(); updateScroll(); cursorLastMoved=osGetTime();
-        }
-        else if(hasSelection)
-        {
-            // Se aplica el mismo tamaño a cada carácter seleccionado, sin
-            // reemplazar sus atributos individuales de negrita, cursiva o color.
-            applyFontSizeToRange(savedStart,savedEnd,value);
-        }
-        else
-        {
-            // Sin selección, solo cambia el formato de escritura futura.
-            typingFontSize=value;
-            reset3DSliderAnchor();
-            preferredVerticalColumn=-1;
-            buildVisualLines();
-            updateScroll();
-            cursorLastMoved=osGetTime();
-        }
-
-        // La operación de formato no debe colapsar ni desplazar la selección.
-        cursorPosition=std::min(savedCursor,document.size());
-        selectionAnchor=std::min(savedAnchor,document.size());
-        hasSelection=savedHasSelection && savedStart<savedEnd;
-        selectionMode=savedSelectionMode;
+        if(editDefault) defaultFontSize=value;
+        else changeFontSize([value](float){ return value; });
     }
+
     void confirmFormatDropdown()
     {
         const int type=formatDropdown;
@@ -5465,19 +5409,6 @@ namespace
         sizeIndicatorUntil=0;
     }
 
-    float snapFontSize(float size)
-    {
-        size=std::max(MIN_FONT_SIZE,std::min(MAX_FONT_SIZE,size));
-        float best=FONT_SIZE_STEPS[0];
-        float distance=std::fabs(size-best);
-        for(std::size_t i=1;i<sizeof(FONT_SIZE_STEPS)/sizeof(FONT_SIZE_STEPS[0]);++i)
-        {
-            const float d=std::fabs(size-FONT_SIZE_STEPS[i]);
-            if(d<distance) { best=FONT_SIZE_STEPS[i]; distance=d; }
-        }
-        return best;
-    }
-
     // Slider edits change formatting or reading size, never document text.
     void rebuildSliderLayout(bool printLayoutChanged)
     {
@@ -5490,7 +5421,6 @@ namespace
 
     void applySliderFontSize(float size)
     {
-        size=snapFontSize(size);
         if(std::fabs(size-sliderLastAppliedSize)<0.01f) return;
         if(plainTextMode)
         {

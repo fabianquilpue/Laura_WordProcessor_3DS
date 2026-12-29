@@ -68,6 +68,21 @@ static void testIncrementalLayout()
 int main()
 {
     testIncrementalLayout();
+    for(int step=0;step<256;++step)
+    {
+        const float left=43.f+step/256.f;
+        for(float size:{8.f,9.f,10.f,11.f,11.5f})
+        {
+            const float right=left+size*0.27f;
+            const float x=documentGlyphX("l",size,left,right);
+            const float center=x+(right-left)*0.5f;
+            assert(std::fabs(center-std::floor(center)-0.5f)<0.00001f);
+            assert(std::fabs(x-left)<=0.50001f);
+            assert(documentGlyphX("I",size,left,right)==left);
+            assert(documentGlyphX("1",size,left,right)==left);
+            assert(documentGlyphX("l",12,left,right)==left);
+        }
+    }
     for(int size=8;size<=48;++size)
     {
         const float ascent=30.0f*TEXT_SCALE*(size/12.0f)*0.8f;

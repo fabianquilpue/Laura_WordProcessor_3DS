@@ -131,7 +131,8 @@ void drawStyledLine(const LineSource& source,std::size_t line,const TextStyle& f
             continue;
         }
         const float scale=TEXT_SCALE*(std::max(MIN_FONT_SIZE,std::min(MAX_FONT_SIZE,g.style.size))/12.0f);
-        source.drawDocumentGlyph(g.style,ch,g.left,baselineY,scale,0.80f);
+        const float drawX=documentGlyphX(ch,g.style.size,g.left,g.right);
+        source.drawDocumentGlyph(g.style,ch,drawX,baselineY,scale,0.80f);
     }
     // Continuous underlines have a single position and thickness per visual line.
     for(std::size_t i=0;i<glyphs.size();)

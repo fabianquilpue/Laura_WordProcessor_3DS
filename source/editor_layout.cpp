@@ -2,6 +2,7 @@
 #include "editor_document_config.hpp"
 #include "text_utils.hpp"
 #include <algorithm>
+#include <cmath>
 
 namespace {
 // A single pass has a constant fallback font. Cache common Latin glyphs by
@@ -49,6 +50,14 @@ public:
     }
     bool active() const { return spans!=nullptr; }
 };
+}
+
+float documentGlyphX(const std::string& glyph,float points,float left,float right)
+{
+    // At small sizes the thin vertical stroke can fall between pixel centres.
+    if(points>=12.0f || glyph!="l" || right<=left) return left;
+    const float halfWidth=(right-left)*0.5f;
+    return std::floor(left+halfWidth)+0.5f-halfWidth;
 }
 
 CursorSpan visibleCursorSpan(float lineY,float lineAscent,float cursorAscent,float height)
