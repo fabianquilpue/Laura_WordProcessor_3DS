@@ -46,6 +46,24 @@ int main()
     assert(styles.find(decoded,0) && styles.find(decoded,0)->bold && styles.find(decoded,0)->color==bold.color);
     assert(styles.find(decoded,1) && !styles.find(decoded,1)->bold);
     assert(!styles.usesLegacyKeys() && styles.spans().runs().size()==2);
+    // One explicit style can span separators. Implicit gaps and UTF-8
+    // boundaries must survive the sequential writer, including legacy keys.
+    {
+        const std::string text="año\nb\vc\fd!";
+        const auto end=[](std::size_t p){ return p<5?std::size_t{4}:p<9?std::size_t{8}:std::size_t{11}; };
+        laura::CharacterStyles mixed;
+        for(auto pos:{1u,3u,4u,5u,6u,7u,8u,9u}) mixed.set(text,pos,bold);
+        const RtfDocumentView source{text,mixed,fallback,false,end,zero,zero,zero,spacing,zero,absent};
+        assert(buildRtfDocument(source,encoded));
+        assert(parseRtfDocument(encoded,decoded,styles,indents,alignments,spacings,lists,presets));
+        assert(decoded==text);
+        for(auto pos:{0u,1u,3u,5u,7u,9u,10u})
+            assert(styles.find(decoded,pos) && styles.find(decoded,pos)->bold==(pos>0 && pos<10));
+        mixed.set(text,2,bold);
+        assert(mixed.usesLegacyKeys());
+        std::string legacy;
+        assert(buildRtfDocument(source,legacy) && legacy==encoded);
+    }
     const std::string longRtf="{\\rtf1\\ansi "+std::string(100000,'a')+"}";
     assert(parseRtfDocument(longRtf,decoded,styles,indents,alignments,spacings,lists,presets));
     assert(decoded.size()==100000 && !styles.usesLegacyKeys() && styles.spans().runs().size()==1);

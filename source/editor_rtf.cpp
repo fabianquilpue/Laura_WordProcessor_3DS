@@ -205,17 +205,20 @@ bool buildRtfDocument(const RtfDocumentView& view,std::string& out)
              "\\fi"+std::to_string(internalListId>0?-360:0)+" ";
         out+="\\sl"+std::to_string(static_cast<int>(spacing*240.0f))+"\\slmult1 ";
     };
-    const TextStyle& fallbackStyle=view.fallbackStyle;
+    // Serialisation visits offsets in order. Advance through explicit styles
+    // once, including implicit gaps, instead of a binary search per glyph.
+    const auto& runs=view.characterStyles.spans().runs();
+    auto run=runs.begin();
     const auto styleAt=[&](std::size_t p)
     {
         if(view.plainTextMode) return TextStyle{};
-        const auto* style=view.characterStyles.find(view.document,p);
-        return style?*style:fallbackStyle;
-    };
-    const auto sameStyle=[](const TextStyle& a,const TextStyle& b)
-    {
-        return a.bold==b.bold && a.italic==b.italic && a.underline==b.underline &&
-               a.size==b.size && a.family==b.family && a.color==b.color && a.background==b.background;
+        if(view.characterStyles.usesLegacyKeys())
+        {
+            const auto* style=view.characterStyles.find(view.document,p);
+            return style?*style:view.fallbackStyle;
+        }
+        while(run!=runs.end() && run->end<=p) ++run;
+        return run!=runs.end() && run->begin<=p?run->style:view.fallbackStyle;
     };
     for(std::size_t p=0;p<view.document.size();)
     {
@@ -229,9 +232,19 @@ bool buildRtfDocument(const RtfDocumentView& view,std::string& out)
         if(view.document[p]=='\f') { out+="\\page "; ++p; paragraph=p; lastAlign=-1; lastIndent=-1; lastListId=-1; lastSpacing=-1.0f; continue; }
         if(++groups>MAX_DOCUMENT_RUNS) return false;
         const TextStyle st=styleAt(p);
-        std::size_t q=nextUTF8(view.document,p);
-        while(q<view.document.size() && !isSeparator(view.document[q]) && sameStyle(st,styleAt(q)))
-            q=nextUTF8(view.document,q);
+        std::size_t q=p;
+        do
+        {
+            if(!view.plainTextMode && view.characterStyles.usesLegacyKeys())
+                q=nextUTF8(view.document,q);
+            else
+            {
+                auto limit=view.document.size();
+                if(!view.plainTextMode && run!=runs.end())
+                    limit=std::min(limit,q<run->begin?run->begin:run->end);
+                while(q<limit && view.document[q]!='\n' && view.document[q]!='\v' && view.document[q]!='\f') ++q;
+            }
+        } while(q<view.document.size() && !isSeparator(view.document[q]) && laura::equalStyle(st,styleAt(q)));
         out+="{\\f"+std::to_string(validFamily(st.family))+" ";
         out+=(st.bold?"\\b ":"\\b0 ");
         out+=(st.italic && st.family!=FONT_SPECIAL?"\\i ":"\\i0 ");

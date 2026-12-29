@@ -359,6 +359,9 @@ namespace
     constexpr u64 SD_PROBE_MS=1000,SD_LED_INTERVAL_MS=60000;
     bool sdMissing=false,automaticSaveInProgress=false;
     AutosaveWarning autosaveWarning;
+    // A successful recovery write does not clear the unsaved-document prompt.
+    bool recoveryCurrent=false;
+    std::time_t savedFileTime=0;
     u64 lastSdProbe=0,lastSdPulse=0;
     bool saveNameJustOpened = false;
     std::string pendingSaveName;
@@ -621,11 +624,8 @@ namespace
     {
         p=std::min(p,document.size());
 
-        if(!p) return 0;
-
-        const std::size_t n=document.find_last_of("\n\f",p-1);
-
-        return n==std::string::npos ? 0 : n+1;
+        while(p && document[p-1]!='\n' && document[p-1]!='\f') --p;
+        return p;
     }
 
     std::size_t getParagraphEnd(std::size_t p)
@@ -808,6 +808,7 @@ namespace
     {
         lastModified=std::time(nullptr);
         documentModified=true;
+        recoveryCurrent=false;
     }
 
     EditorSnapshot makeHistoryState()
@@ -976,6 +977,7 @@ namespace
         }
         builtTypingStyle=layoutTypingStyle();
         layoutUsesTypingStyle=plainTextMode;
+        laura_render::invalidateLines();
         replaceLocalLineGeometry(old.first,old.last,replacement.size());
         if(!documentCountsDirty)
         {
@@ -1017,6 +1019,7 @@ namespace
 
     void resetLineGeometryCache()
     {
+        laura_render::invalidateLines();
         lineGeometry.assign(visualLines.size(),LineGeometry{});
         documentCountsDirty=documentPagesDirty=true;
     }
@@ -2508,12 +2511,12 @@ namespace
             C2D_DrawRectSolid(std::round(x),y,0.97f,1.5f,height,cursorInkForBackground(background));
     }
 
-    void drawStyledLine(std::size_t start,std::size_t end,float x,float y,
+    void drawStyledLine(std::size_t line,std::size_t start,std::size_t end,float x,float y,
                         float extraSpace,float lineHeight,const GlyphMetrics& metrics,bool clean=false)
     {
         const laura_render::LineSource source{document,showParagraphMarks,darkVisual,getCharacterStyleAt,
             cachedGlyphWidth,displayedGlyphBackground,visibleDocumentInk,drawDocumentGlyph,theme().paper,theme().hint};
-        laura_render::drawStyledLine(source,start,end,x,y,extraSpace,lineHeight,metrics,clean);
+        laura_render::drawStyledLine(source,line,formattingFallback(),start,end,x,y,extraSpace,lineHeight,metrics,clean);
     }
 
     void drawParagraphMark(char separator,float x,float y,float lineHeight,float baseline)
@@ -2638,7 +2641,7 @@ namespace
                     markerX+getNumberedListMarkerWidth(a)-6.0f-markerWidth,
                     y+lineMetrics.ascent,0.80f,scale,scale,theme().ink);
             }
-            drawStyledLine(a,b,x,y,extraSpace,lineHeight,lineMetrics,clean);
+            drawStyledLine(li,a,b,x,y,extraSpace,lineHeight,lineMetrics,clean);
 
             if(!clean && showParagraphMarks && b<document.size() &&
                (document[b]=='\n' || document[b]=='\v' || document[b]=='\f'))
@@ -4118,16 +4121,8 @@ namespace
         drawCenteredTextInRect(batteryText,bx+0.5f,by+0.5f,bw-1.0f,bh-1.0f,0.42f,themed(COLOR_BLANCO,theme().canvas),0.98f);
         drawCenteredTextInRect(batteryText,bx+0.8f,by+0.5f,bw-1.0f,bh-1.0f,0.42f,themed(COLOR_BLANCO,theme().canvas),0.981f);
 
-        static std::string timestampPath;
-        static u64 timestampPoll=0;
-        static std::time_t cachedTimestamp=0;
-        if(timestampPath!=currentFilePath || !timestampPoll || nowMs-timestampPoll>=1000)
-        {
-            timestampPath=currentFilePath;
-            cachedTimestamp=currentFilePath.empty()?0:readDocumentTimestamp(currentFilePath);
-            timestampPoll=nowMs;
-        }
-        const std::time_t fileModifiedTime=currentFilePath.empty()?lastModified:cachedTimestamp;
+        // File dates change on open/save. Never poll the SD from a render frame.
+        const std::time_t fileModifiedTime=currentFilePath.empty()?lastModified:savedFileTime;
         std::tm modifiedTime{};
         std::tm* modifiedLocal=std::localtime(&fileModifiedTime);
         if(modifiedLocal) modifiedTime=*modifiedLocal;
@@ -4260,6 +4255,7 @@ namespace
         }
         if(missing && !sdMissing && !noticeOpen && !confirmationAction && !manualOpen && !aboutOpen)
             showNotice("Error: tarjeta SD no disponible",NoticeKind::MissingSD);
+        if(missing) recoveryCurrent=false;
         sdMissing=missing;
     }
     void reportFileError(const char* message,NoticeKind kind=NoticeKind::Ordinary)
@@ -4631,7 +4627,7 @@ namespace
             }
             setPlainDocumentMode(toPlain);
         }
-        currentFilePath=path; documentModified=false; lastModified=std::time(nullptr);
+        currentFilePath=path; documentModified=false; savedFileTime=lastModified=std::time(nullptr);
         persistDocumentView();
         writeDocumentTimestamp(path,lastModified);
         struct utimbuf fileTimes;
@@ -4723,8 +4719,8 @@ namespace
         typingTextColor=initialStyle.color;
         typingBackgroundColor=initialStyle.background;
         undoHistory.clear(); redoHistory.clear(); pendingDeadKey.clear();
-        currentFilePath=path; documentModified=false;
-        lastModified=readDocumentTimestamp(path);
+        currentFilePath=path; documentModified=false; recoveryCurrent=false;
+        savedFileTime=lastModified=readDocumentTimestamp(path);
         // Si un archivo antiguo todavía expone una fecha del sistema de archivos,
         // conservarla en el metadato de Laura para futuras aperturas.
         if(lastModified>0) writeDocumentTimestamp(path,lastModified);
@@ -4763,6 +4759,7 @@ namespace
     void removeRecoveryFiles()
     {
         autosaveWarning={};
+        recoveryCurrent=false;
         std::remove(RECOVERY_PATH);
         std::remove(RECOVERY_META_PATH);
         std::remove((std::string(RECOVERY_PATH)+".laura-meta").c_str());
@@ -4808,7 +4805,8 @@ namespace
         if(isPlainPath(currentFilePath))
         { setPlainDocumentMode(true,updateLoadingIndicator); restoreDocumentView(currentFilePath); }
         documentModified=true;
-        lastModified=currentFilePath.empty()?0:readDocumentTimestamp(currentFilePath);
+        recoveryCurrent=false;
+        savedFileTime=lastModified=currentFilePath.empty()?0:readDocumentTimestamp(currentFilePath);
         fileBrowserMessage="Documento recuperado";
         finishLoadingLayout();
         return true;
@@ -4844,9 +4842,11 @@ namespace
     {
         persistDocumentView();
         if(!documentModified || isProtectedLicensePath(currentFilePath)) return;
+        if(recoveryCurrent && access(RECOVERY_PATH,F_OK)==0) return;
         automaticSaveInProgress=true;
         const bool saved=saveRecoverySnapshot();
         automaticSaveInProgress=false;
+        recoveryCurrent=saved;
         autosaveWarning.record(saved);
     }
 
@@ -4998,6 +4998,7 @@ namespace
         if(current)
         {
             currentFilePath=destination;
+            recoveryCurrent=false;
             if(access(RECOVERY_PATH,F_OK)==0) writeAtomicTextFile(RECOVERY_META_PATH,destination);
         }
         return true;
@@ -8671,6 +8672,7 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
     noticeOpen=false; saveSuccessNotice=false; noticeStart=0; noticeMessage.clear();
     saveNameConfirmed=false; saveOverwriteConfirmed=false;
     sdMissing=false; lastSdProbe=lastSdPulse=0; automaticSaveInProgress=false;
+    recoveryCurrent=false; savedFileTime=0;
     autosaveWarning={};
     saveNameJustOpened=false;
     pendingSaveName.clear();
@@ -9621,6 +9623,7 @@ void Editor_Fini()
     document.clear();
     visualLines.clear();
     lineGeometry.clear();
+    laura_render::invalidateLines();
 
     preferredVerticalColumn=-1;
 

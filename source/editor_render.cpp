@@ -36,27 +36,70 @@ void drawTabMark(float x,float y,float width,u32 hint)
     );
 }
 
-void drawStyledLine(const LineSource& source,std::size_t start,std::size_t end,float x,float y,
+namespace {
+// Index by visual line, keeping only a screenful. No pointers into editor storage.
+struct GlyphRun
+{
+    std::size_t p;
+    float left,right;
+    TextStyle style;
+    std::string glyph;
+    u32 ink,background;
+};
+struct PreparedLine
+{
+    std::size_t start=std::string::npos,end=0;
+    float x=0,extra=0;
+    TextStyle fallback;
+    std::vector<GlyphRun> glyphs;
+};
+constexpr std::size_t slots=32;
+PreparedLine visible[slots];
+}
+
+void invalidateLines()
+{
+    for(auto& line:visible) line.start=std::string::npos;
+}
+
+void drawStyledLine(const LineSource& source,std::size_t line,const TextStyle& fallback,
+                    std::size_t start,std::size_t end,float x,float y,
                     float extraSpace,float lineHeight,const GlyphMetrics& metrics,bool clean)
 {
     const float baselineY=y+metrics.ascent;
     const float underlineY=std::round(baselineY+1.0f);
     const float thickness=std::max(1.0f,std::round(metrics.ascent*0.055f));
-    // Resolve visible colors once per glyph, reusing the contrast result
-    // for adjacent glyphs with the same stored ink and visible background.
-    // Never write these display-only colors back to characterStyles.
-    struct GlyphRun { std::size_t p; float left,right; TextStyle style; u32 background; };
-    std::vector<GlyphRun> glyphs;
+    auto& entry=visible[line%slots];
+    auto& glyphs=entry.glyphs;
+    if(entry.start!=start || entry.end!=end || entry.x!=x || entry.extra!=extraSpace ||
+       !laura::equalStyle(entry.fallback,fallback))
+    {
+        entry.start=start; entry.end=end; entry.x=x; entry.extra=extraSpace; entry.fallback=fallback;
+        glyphs.clear();
+        if(glyphs.capacity()==0) glyphs.reserve(std::min<std::size_t>(end-start,96));
+        float left=x;
+        for(std::size_t p=start;p<end;)
+        {
+            const auto next=nextUTF8(source.document,p);
+            auto ch=source.document.substr(p,next-p);
+            const auto style=source.getCharacterStyleAt(p);
+            const float right=left+source.cachedGlyphWidth(style,ch)+(ch==" "?extraSpace:0.0f);
+            glyphs.push_back({p,left,right,style,std::move(ch),style.color,0});
+            left=right;
+            p=next;
+        }
+    }
+
+    // Selection, theme and clean captures can change without reflow.
     const bool dark=source.darkVisual();
-    float left=x;
     u32 previousInk=0,previousBackground=0,previousVisibleInk=0;
     bool cached=false;
-    for(std::size_t p=start;p<end;p=nextUTF8(source.document,p))
+    for(auto& g:glyphs)
     {
-        const auto ch=source.document.substr(p,nextUTF8(source.document,p)-p);
-        TextStyle visual=source.getCharacterStyleAt(p);
-        const float right=left+source.cachedGlyphWidth(visual,ch)+(ch==" "?extraSpace:0.0f);
-        const u32 background=source.displayedGlyphBackground(p,visual,clean);
+        auto& visual=g.style;
+        visual.color=g.ink;
+        const u32 background=source.displayedGlyphBackground(g.p,visual,clean);
+        g.background=background;
         if(dark)
         {
             if(!cached || previousInk!=visual.color || previousBackground!=background)
@@ -68,8 +111,6 @@ void drawStyledLine(const LineSource& source,std::size_t start,std::size_t end,f
             }
             visual.color=previousVisibleInk;
         }
-        glyphs.push_back({p,left,right,visual,background});
-        left=right;
     }
     // Adjacent equal colors share integer pixel edges, including justified spaces.
     for(std::size_t i=0;i<glyphs.size();)
@@ -83,7 +124,7 @@ void drawStyledLine(const LineSource& source,std::size_t start,std::size_t end,f
     }
     for(const auto& g:glyphs)
     {
-        const auto ch=source.document.substr(g.p,nextUTF8(source.document,g.p)-g.p);
+        const auto& ch=g.glyph;
         if(ch=="\t")
         {
             if(!clean && source.showParagraphMarks) drawTabMark(g.left,y,g.right-g.left,source.hint);
