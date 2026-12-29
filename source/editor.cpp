@@ -3631,28 +3631,30 @@ namespace
 
     void drawToolbar()
     {
-        for(int i=0;i<7;++i)
+        for(const auto& button:TOOLBAR)
         {
-            const float x=4.0f+i*45.0f;
+            const auto& r=button.rect;
+            const auto action=button.action;
+            const float x=r.x;
 
             const bool active=
-                i==0?boldEnabled:
-                i==1?italicEnabled && typingFamily!=FONT_SPECIAL:
-                i==2?underlineEnabled:
-                i==5?formatMenuOpen:
-                i==6?showParagraphMarks:false;
+                action==ToolbarBold?boldEnabled:
+                action==ToolbarItalic?italicEnabled && typingFamily!=FONT_SPECIAL:
+                action==ToolbarUnderline?underlineEnabled:
+                action==ToolbarFormat?formatMenuOpen:
+                action==ToolbarMarks?showParagraphMarks:false;
 
             char spacing[8];
             const char* label="";
 
-            switch(i)
+            switch(action)
             {
-                case 0: label=mainMenuEnglish?"B":"N"; break;
-                case 1: label=mainMenuEnglish?"I":"K"; break;
-                case 2: label=mainMenuEnglish?"U":"S"; break;
-                case 3: label=""; break;
+                case ToolbarBold: label=mainMenuEnglish?"B":"N"; break;
+                case ToolbarItalic: label=mainMenuEnglish?"I":"K"; break;
+                case ToolbarUnderline: label=mainMenuEnglish?"U":"S"; break;
+                case ToolbarAlignment: label=""; break;
 
-                case 4:
+                case ToolbarSpacing:
                     std::snprintf(
                         spacing,sizeof(spacing),"%.1f",
                         getParagraphSpacing(cursorPosition)
@@ -3660,17 +3662,17 @@ namespace
                     label=spacing;
                     break;
 
-                case 5: label="Aa"; break;
-                case 6: label=""; break;
+                case ToolbarFormat: label="Aa"; break;
+                case ToolbarMarks: label=""; break;
             }
 
             drawKey(
-                {x,3,43,23},i<3?"":label,active,
-                i==5?0.46f:0.45f,i==5?COLOR_MODIFIER_FACE:COLOR_TECLA,theme().ink,plainTextMode && i==5 && !formatMenuOpen
+                r,action<=ToolbarUnderline?"":label,active,
+                action==ToolbarFormat?0.46f:0.45f,action==ToolbarFormat?COLOR_MODIFIER_FACE:COLOR_TECLA,theme().ink,plainTextMode && action==ToolbarFormat && !formatMenuOpen
             );
 
             const u32 glyphInk=darkVisual() && active?COLOR_CARBON:theme().ink;
-            if(i<3)
+            if(action<=ToolbarUnderline)
             {
                 constexpr float scale=0.45f;
                 // Center the capital glyph, not the line-feed box or underline.
@@ -3678,17 +3680,17 @@ namespace
                 const auto* info=fontGetGlyphInfo(nullptr);
                 const float factor=30.0f*scale/info->cellHeight;
                 const float ascent=info->baselinePos*factor;
-                const float ty=3.0f+(23.0f-ascent)*0.5f-(i==2?3.0f:2.0f);
+                const float ty=r.y+(r.height-ascent)*0.5f-(action==ToolbarUnderline?3.0f:2.0f);
                 const float baseline=ty+ascent;
                 fontGlyphPos_s glyph{};
                 fontCalcGlyphPos(&glyph,nullptr,
                     fontGlyphIndexFromCodePoint(nullptr,static_cast<unsigned char>(label[0])),
                     0,factor,factor);
-                const float left=x+(43.0f-glyph.width)*0.5f;
+                const float left=x+(r.width-glyph.width)*0.5f;
                 const float tx=left-glyph.xOffset;
-                if(i==0)
+                if(action==ToolbarBold)
                     drawBoldText(label,tx-0.275f,ty,scale,glyphInk,0.80f);
-                else if(i==1)
+                else if(action==ToolbarItalic)
                     // Existing italic renderer shears x by -0.22*y about its origin.
                     drawItalicText(label,tx+0.22f*ascent*0.5f,ty,scale,glyphInk,0.80f);
                 else
@@ -3698,17 +3700,17 @@ namespace
                                       glyph.width,1.0f,glyphInk);
                 }
             }
-            if(i==1 && typingFamily==FONT_SPECIAL && !hasSelection)
-                C2D_DrawRectSolid(x+1,4,0.90f,41,21,themed(C2D_Color32(220,218,208,130),C2D_Color32(32,32,30,130)));
-            if(i==3)
-                drawAlignmentIcon(x+11.0f,9.75f);
-            else if(i==6)
-                drawCenteredTextInRect("¶",x,3.0f,43.0f,23.0f,0.56f,glyphInk,0.90f);
-            if(plainTextMode && i<5)
+            if(action==ToolbarItalic && typingFamily==FONT_SPECIAL && !hasSelection)
+                C2D_DrawRectSolid(x+1,r.y+1,0.90f,r.width-2,r.height-2,themed(C2D_Color32(220,218,208,130),C2D_Color32(32,32,30,130)));
+            if(action==ToolbarAlignment)
+                drawAlignmentIcon(x+(r.width-21)*0.5f,r.y+6.75f);
+            else if(action==ToolbarMarks)
+                drawCenteredTextInRect("¶",x,r.y,r.width,r.height,0.56f,glyphInk,0.90f);
+            if(plainTextMode && action<=ToolbarSpacing)
             {
                 const u64 elapsed=osGetTime()-plainRejectedAt;
-                const bool flash=i==plainRejectedButton && elapsed<320 && (elapsed/80)%2==0;
-                C2D_DrawRectSolid(x+1,4,0.94f,41,21,flash?C2D_Color32(190,82,82,180):themed(C2D_Color32(222,222,222,175),C2D_Color32(32,32,30,175)));
+                const bool flash=action==plainRejectedButton && elapsed<320 && (elapsed/80)%2==0;
+                C2D_DrawRectSolid(x+1,r.y+1,0.94f,r.width-2,r.height-2,flash?C2D_Color32(190,82,82,180):themed(C2D_Color32(222,222,222,175),C2D_Color32(32,32,30,175)));
             }
         }
     }
@@ -3783,24 +3785,44 @@ namespace
         C2D_DrawText(&t,C2D_WithColor,tx,ty,0.80f,scale,scale,active?COLOR_BLANCO:darkVisual()?(modifier?COLOR_BLANCO:labelColor==COLOR_CARBON?theme().ink:theme().secondary):labelColor);
     }
 
+    // Cache one quadrant of each Start mask, shared by both themes.
+    struct StartMask
+    {
+        int radius;
+        struct Row { int half; u8 alpha[12]; } rows[12]{};
+        explicit StartMask(int r):radius(r)
+        {
+            for(int y=0;y<=r;++y)
+            {
+                auto& row=rows[y];
+                row.half=static_cast<int>(std::sqrt(static_cast<float>(r*r-y*y)));
+                for(int x=row.half+1;x<=r && x*x+y*y<(r+1)*(r+1);++x)
+                {
+                    const float coverage=r+1-std::sqrt(static_cast<float>(x*x+y*y));
+                    row.alpha[x]=static_cast<u8>(coverage*255+0.5f);
+                }
+            }
+        }
+    };
+
     void drawTouchStart(const KeyRect& r)
     {
         // An odd diameter needs a pixel-centred origin for symmetric edges.
         const float x=std::floor(r.x+r.width*0.5f),y=std::floor(r.y+r.height*0.5f);
-        const int radius=osGetTime()<touchStartLitUntil?11:9;
+        static const StartMask normal(9),pressed(11);
+        const auto& mask=osGetTime()<touchStartLitUntil?pressed:normal;
+        const int radius=mask.radius;
         const u32 ink=themed(C2D_Color32(103,119,91,255),C2D_Color32(142,158,129,255));
         constexpr float depth=0.70f;
         // One opaque span per row. Shade only the pixels crossed by the rim.
-        const int outerSquared=(radius+1)*(radius+1);
         for(int row=-radius;row<=radius;++row)
         {
-            const int yy=row*row;
-            const int half=static_cast<int>(std::sqrt(static_cast<float>(radius*radius-yy)));
+            const auto& span=mask.rows[std::abs(row)];
+            const int half=span.half;
             C2D_DrawRectSolid(x-half,y+row,depth,2*half+1,1,ink);
-            for(int dx=half+1;dx*dx+yy<outerSquared;++dx)
+            for(int dx=half+1;dx<=radius && span.alpha[dx];++dx)
             {
-                const float coverage=radius+1-std::sqrt(static_cast<float>(dx*dx+yy));
-                const u32 edge=withAlpha(ink,static_cast<u8>(coverage*255+0.5f));
+                const u32 edge=withAlpha(ink,span.alpha[dx]);
                 C2D_DrawRectSolid(x-dx,y+row,depth,1,1,edge);
                 C2D_DrawRectSolid(x+dx,y+row,depth,1,1,edge);
             }
@@ -7852,16 +7874,9 @@ namespace
         // El menú de inicio sí es modal y ya retornó arriba.
         // En Aa, la barra conserva prioridad táctil: sus siete botones
         // siguen activos mientras el panel de formato permanece desplegado.
-        if(y>=3.0f && y<26.0f)
-        {
-            for(int i=0;i<7;++i)
-            {
-                const float left=4.0f+static_cast<float>(i)*45.0f;
-                if(x>=left && x<=left+43.0f)
-                    return 110+i;
-            }
-            return -1;
-        }
+        if(y>=TOOLBAR_Y && y<TOOLBAR_Y+TOOLBAR_HEIGHT)
+            return hitToolbar(x,y);
+
 
         if(formatSlide.moving(now)) return -1;
         if(formatMenuOpen)
@@ -7876,38 +7891,38 @@ namespace
 
     void activateToolbar(int n)
     {
-        if(plainTextMode && n>=110 && n<=114)
+        if(plainTextMode && n>=ToolbarBold && n<=ToolbarSpacing)
         {
-            plainRejectedButton=n-110; plainRejectedAt=osGetTime();
+            plainRejectedButton=n; plainRejectedAt=osGetTime();
             showClipboardFeedback(ClipboardFeedback::PlainText); return;
         }
         switch(n)
         {
-            case 110:
+            case ToolbarBold:
                 toggleStyle(&TextStyle::bold,boldEnabled);
                 break;
 
-            case 111:
+            case ToolbarItalic:
                 toggleStyle(&TextStyle::italic,italicEnabled);
                 break;
 
-            case 112:
+            case ToolbarUnderline:
                 toggleStyle(&TextStyle::underline,underlineEnabled);
                 break;
 
-            case 113:
+            case ToolbarAlignment:
                 changeAlignment();
                 break;
 
-            case 114:
+            case ToolbarSpacing:
                 changeLineSpacing();
                 break;
 
-            case 115:
+            case ToolbarFormat:
                 setFormatMenu(!formatMenuOpen);
                 break;
 
-            case 116:
+            case ToolbarMarks:
                 showParagraphMarks=!showParagraphMarks;
                 persistEditorPreferences();
                 break;
@@ -8035,7 +8050,7 @@ namespace
             return;
         }
 
-        if(key>=110 && key<=116)
+        if(key>=ToolbarBold && key<=ToolbarMarks)
         {
             activateToolbar(key);
             return;
@@ -8226,7 +8241,7 @@ namespace
         const bool freshTouch=(hidKeysDown()&KEY_TOUCH)!=0;
         if(key!=activeTouchKey || freshTouch)
         {
-            if((key==105 || key==106 || key==TOUCH_START || key>=110) && !freshTouch) return;
+            if((key==105 || key==106 || key==TOUCH_START || key>=ToolbarBold) && !freshTouch) return;
             activeTouchKey=key;
             if(key!=105) lastTouchShiftPress=0;
 

@@ -4,6 +4,16 @@
 #include <string>
 int main()
 {
+    constexpr int starts[]={4,48,92,139,183,227,274};
+    constexpr int actions[]={110,111,112,113,114,116,115};
+    for(int y=0;y<240;++y) for(int x=0;x<320;++x)
+    {
+        int expected=-1;
+        if(y>=3 && y<26)
+            for(int i=0;i<7;++i)
+                if(x>=starts[i] && x<starts[i]+42) expected=actions[i];
+        assert(hitToolbar(x,y)==expected);
+    }
     for(int lines=1;lines<=5;++lines)
         for(int groups=1;groups<=lines;++groups)
         {

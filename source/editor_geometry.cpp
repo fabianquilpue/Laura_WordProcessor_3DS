@@ -1,6 +1,16 @@
 #include "editor_geometry.hpp"
 #include <algorithm>
 
+int hitToolbar(float x,float y)
+{
+    for(const auto& button:TOOLBAR)
+    {
+        const auto& r=button.rect;
+        if(x>=r.x && x<r.x+r.width && y>=r.y && y<r.y+r.height) return button.action;
+    }
+    return -1;
+}
+
 KeyboardLayout keyboardLayout(bool thumb,bool leftHanded)
 {
     if(thumb) return {0,60,32,30,0,48,40,30,{5,30,278,27},{287,29,30,30}};

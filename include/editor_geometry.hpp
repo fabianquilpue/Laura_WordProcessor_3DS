@@ -11,6 +11,24 @@ struct KeyRect
 {
     float x,y,width,height;
 };
+enum ToolbarAction
+{
+    ToolbarBold=110, ToolbarItalic, ToolbarUnderline, ToolbarAlignment,
+    ToolbarSpacing, ToolbarFormat, ToolbarMarks
+};
+struct ToolbarButton { ToolbarAction action; KeyRect rect; };
+inline constexpr float TOOLBAR_Y=3, TOOLBAR_HEIGHT=23, TOOLBAR_WIDTH=42;
+constexpr ToolbarButton toolbarButton(ToolbarAction action,float x)
+{
+    return {action,{x,TOOLBAR_Y,TOOLBAR_WIDTH,TOOLBAR_HEIGHT}};
+}
+inline constexpr ToolbarButton TOOLBAR[]={
+    toolbarButton(ToolbarBold,4), toolbarButton(ToolbarItalic,48), toolbarButton(ToolbarUnderline,92),
+    toolbarButton(ToolbarAlignment,139), toolbarButton(ToolbarSpacing,183), toolbarButton(ToolbarMarks,227),
+    toolbarButton(ToolbarFormat,274)
+};
+int hitToolbar(float x,float y);
+
 inline constexpr KeyRect SIZE_BUTTONS[]={{32,78,53,66},{89,78,142,66},{235,78,53,66}};
 inline constexpr float START_BANNER_Y=0.0f,START_BANNER_H=29.0f;
 inline constexpr float START_CLOSE_Y=208.0f,START_CLOSE_H=32.0f;
