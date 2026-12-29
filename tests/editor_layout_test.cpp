@@ -94,8 +94,31 @@ int main()
             }
             assert(firstLineForCursor(first,cursor,varied)==expected);
         }
+    measurements=0;
     assert(firstLineForCursor(0,999,uniform)==986);
-    assert(measurements<=15000);
+    assert(measurements==15);
+    measurements=0;
+    assert(adjacentScreen(0,0,true,uniform)==0);
+    assert(adjacentScreen(0,50000,false,uniform)==0);
+    assert(adjacentScreen(0,50000,true,uniform)==14);
+    assert(adjacentScreen(14,50000,false,uniform)==0);
+    assert(adjacentScreen(49994,50000,true,uniform)==50000);
+    assert(adjacentScreen(40000,50000,true,uniform)==40014);
+    assert(adjacentScreen(40014,50000,false,uniform)==40000);
+    assert(measurements<=66);
+    assert(adjacentScreen(1,3,true,tallLine)==2);
+    assert(adjacentScreen(2,3,false,tallLine)==1);
+    auto oversized=[](std::size_t){ return 200.0f; };
+    assert(adjacentScreen(0,3,true,oversized)==1);
+    assert(adjacentScreen(1,3,false,oversized)==0);
+    for(std::size_t top=0;top<100;++top)
+    {
+        auto next=top;
+        float y=TEXT_Y;
+        while(next<100 && y+varied(next)<=TEXT_BOTTOM) y+=varied(next++);
+        assert(adjacentScreen(top,100,true,varied)==next);
+        if(top) assert(adjacentScreen(top,100,false,varied)<top);
+    }
     std::string text="ab cd";
     laura::CharacterStyles styles;
     const LayoutSource source{text,styles,start,zero,marker,width,range,right};

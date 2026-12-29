@@ -268,20 +268,41 @@ void PrintLayoutCache::measure(const PrintLayoutSource& source,std::size_t first
 
 std::size_t firstLineForCursor(std::size_t first,std::size_t cursor,float (*height)(std::size_t))
 {
-    // Preserve forward rounding at the bottom edge. Stop at the first overflow
-    // instead of measuring the whole distance to a far-away cursor each time.
-    while(first<cursor)
+    if(first>=cursor) return cursor;
+    // Even at the minimum supported spacing (0.5), at most one screen can fit.
+    // Read each height once, adding in drawing order to preserve float rounding.
+    constexpr std::size_t capacity=1+static_cast<std::size_t>((TEXT_BOTTOM-TEXT_Y)/(LINE_HEIGHT*0.5f));
+    float heights[capacity];
+    heights[0]=height(cursor);
+    std::size_t top=cursor;
+    while(top>first && cursor-top+1<capacity)
     {
+        const auto n=cursor-top+1;
+        heights[n]=height(top-1);
         float y=TEXT_Y;
-        for(auto i=first;i<=cursor;++i)
-        {
-            y+=height(i);
-            if(y>TEXT_BOTTOM) break;
-            if(i==cursor) return first;
-        }
-        ++first;
+        for(auto i=n+1;i>0;--i) y+=heights[i-1];
+        if(y>TEXT_BOTTOM) break;
+        --top;
     }
-    return cursor;
+    return top;
+}
+
+std::size_t adjacentScreen(std::size_t first,std::size_t count,bool forward,float (*height)(std::size_t))
+{
+    if(!count) return 0;
+    first=std::min(first,count-1);
+    if(!forward) return first?firstLineForCursor(0,first-1,height):0;
+
+    // The renderer always shows the first line, even when it is oversized.
+    float y=TEXT_Y+height(first);
+    auto next=first+1;
+    while(next<count && y<TEXT_BOTTOM)
+    {
+        y+=height(next);
+        if(y>TEXT_BOTTOM) break;
+        ++next;
+    }
+    return next;
 }
 
 bool scrollViewportPixels(std::size_t& first,float& offset,std::size_t count,float viewportHeight,

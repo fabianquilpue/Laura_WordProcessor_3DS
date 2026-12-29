@@ -49,6 +49,8 @@ float getJustificationExtra(const LayoutSource& source,std::size_t a,std::size_t
 void countDocumentWordsAndCharacters(const std::string& document,std::size_t& words,std::size_t& characters,void (*progress)()=nullptr);
 std::size_t countA4Pages(const PrintLayoutSource& source,void (*progress)()=nullptr);
 
+// Returns count when advancing past the final screen.
+std::size_t adjacentScreen(std::size_t first,std::size_t count,bool forward,float (*height)(std::size_t));
 std::size_t firstLineForCursor(std::size_t first,std::size_t cursor,float (*height)(std::size_t));
 
 // Move a variable-height viewport by a signed pixel distance. Positive is down.

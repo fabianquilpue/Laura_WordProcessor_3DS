@@ -1047,23 +1047,29 @@ namespace
     }
 
     GlyphMetrics documentGlyphMetrics(const TextStyle& style,const std::string& glyph,float scale);
-    GlyphMetrics characterGlyphMetrics(std::size_t position);
-    float documentGlyphHeight(const TextStyle& style,const std::string& glyph,float scale);
+    float cachedGlyphWidth(const TextStyle& st,const std::string& ch);
+    TextStyle getCharacterStyleAt(std::size_t position);
 
     TextStyle getCursorStyle();
     void syncTypingStyleToCursor();
 
-    GlyphMetrics rangeGlyphMetrics(std::size_t start,std::size_t end)
+    void measureLineGeometry(LineGeometry& geometry,std::size_t start,std::size_t end)
     {
-        GlyphMetrics m{0,0};
-        for(std::size_t p=start;p<end;p=nextUTF8(document,p))
+        geometry.width=0.0f;
+        geometry.metrics={0,0};
+        for(std::size_t p=start;p<end;)
         {
-            if(isSeparator(document[p])) continue;
-            const auto g=characterGlyphMetrics(p);
-            m.ascent=std::max(m.ascent,g.ascent);
-            m.descent=std::max(m.descent,g.descent);
+            const auto next=nextUTF8(document,p);
+            const auto glyph=document.substr(p,next-p);
+            const auto style=getCharacterStyleAt(p);
+            const float size=std::max(MIN_FONT_SIZE,std::min(MAX_FONT_SIZE,style.size));
+            const auto g=documentGlyphMetrics(style,glyph,TEXT_SCALE*(size/12.0f));
+            geometry.metrics.ascent=std::max(geometry.metrics.ascent,g.ascent);
+            geometry.metrics.descent=std::max(geometry.metrics.descent,g.descent);
+            geometry.width+=cachedGlyphWidth(style,glyph);
+            p=next;
         }
-        return m;
+        geometry.measured=true;
     }
 
     GlyphMetrics rawVisualLineGlyphMetrics(std::size_t line)
@@ -1083,10 +1089,7 @@ namespace
         }
         auto& geometry=lineGeometry[line];
         if(!geometry.measured)
-        {
-            geometry.metrics=rangeGlyphMetrics(range.first,range.second);
-            geometry.measured=true;
-        }
+            measureLineGeometry(geometry,range.first,range.second);
         return geometry.metrics;
     }
 
@@ -1941,19 +1944,15 @@ namespace
     void moveCursorToPageBoundary(bool forward,bool selecting)
     {
         ensureVisualLines(); if(visualLines.empty()) return;
-        const std::size_t current=findCursorLine();
-        const float pageHeight=std::max(1.0f,TEXT_BOTTOM-TEXT_Y);
-        std::vector<std::size_t> pageStarts(1,0); float accumulated=0.0f;
-        for(std::size_t i=0;i<visualLines.size();++i)
+        const auto target=adjacentScreen(firstVisibleLine,visualLines.size(),forward,
+            [](std::size_t i){ return getVisualLineHeight(i); });
+        prepareCursorMovement(selecting);
+        if(target==visualLines.size()) cursorPosition=document.size();
+        else
         {
-            if(i>0 && accumulated+0.001f>=pageHeight*pageStarts.size()) pageStarts.push_back(i);
-            accumulated+=getVisualLineHeight(i);
+            firstVisibleLine=target;
+            cursorPosition=visualLines[target].first;
         }
-        std::size_t page=0;
-        for(std::size_t i=0;i<pageStarts.size();++i) if(pageStarts[i]<=current) page=i;
-        std::size_t target=forward?std::min(page+1,pageStarts.size()-1):page;
-        if(!forward && current==pageStarts[page] && page>0) --target;
-        prepareCursorMovement(selecting); cursorPosition=visualLines[pageStarts[target]].first;
         preferredVerticalColumn=-1; finishCursorMovement();
     }
 
@@ -2126,7 +2125,6 @@ namespace
         markModified();
     }
 
-    TextStyle getCharacterStyleAt(std::size_t position);
     TextStyle formattingFallback()
     {
         if(plainTextMode) return {false,false,false,plainViewSize,COLOR_CARBON,COLOR_BLANCO,plainViewFamily};
@@ -2372,9 +2370,8 @@ namespace
         if(width && glyph=="\t") *width*=4.0f;
     }
 
-    float documentGlyphHeight(const TextStyle& st,const std::string& glyph,float scale)
+    float documentGlyphHeight(const TextStyle& st,bool custom,float scale)
     {
-        const bool custom=fontForGlyph(st,glyph)!=nullptr;
         const int key=static_cast<int>(std::round(scale*1000.0f))*32+(custom?validFamily(st.family)*4+fontFace(st):0);
         static std::map<int,float> cache;
         const auto it=cache.find(key); if(it!=cache.end()) return it->second;
@@ -2386,8 +2383,8 @@ namespace
 
     GlyphMetrics documentGlyphMetrics(const TextStyle& st,const std::string& glyph,float scale)
     {
-        const float h=documentGlyphHeight(st,glyph,scale);
         C2D_Font font=fontForGlyph(st,glyph);
+        const float h=documentGlyphHeight(st,font!=nullptr,scale);
         const auto* info=C2D_FontGetInfo(font);
         if(info && info->tglp && info->tglp->cellHeight)
         {
@@ -2422,14 +2419,6 @@ namespace
                 else drawText(glyph.c_str(),x+0.45f,y,scale,st.color,depth+0.001f);
             }
         }
-    }
-
-    GlyphMetrics characterGlyphMetrics(std::size_t position)
-    {
-        if(position>=document.size() || isSeparator(document[position])) return {0,0};
-        const TextStyle st=getCharacterStyleAt(position);
-        return documentGlyphMetrics(st,document.substr(position,nextUTF8(document,position)-position),
-                    TEXT_SCALE*(std::max(MIN_FONT_SIZE,std::min(MAX_FONT_SIZE,st.size))/12.0f));
     }
 
     // Share the existing width cache with callers that already resolved a glyph.
