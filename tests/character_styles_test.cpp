@@ -15,6 +15,14 @@ int main() {
     CharacterStyles::LegacyMap odd{{0,a},{1,b},{2,a}};
     store.importLegacy(sample,std::move(odd));
     assert(store.usesLegacyKeys() && store.find(sample,2) && store.hasInteriorKeys(1,3));
+    {
+        const std::string longText(100000,'a');
+        CharacterStyles resized;
+        int changes=0;
+        resized.transform(longText,0,longText.size(),a,true,[&](TextStyle& st){ ++changes; st.size=48; });
+        assert(changes==1 && resized.spans().runs().size()==1);
+        assert(resized.find(longText,99999)->size==48);
+    }
     // Compare bulk transformation with the exact previous per-key path.
     const std::string mixed="año\nÉ\vfin\fñ";
     std::vector<std::size_t> boundaries;

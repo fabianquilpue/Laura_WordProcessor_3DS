@@ -17,12 +17,15 @@
 #include "editor_input.hpp"
 #include "editor_ui.hpp"
 #include "about_copy.hpp"
+#include "manual_content.hpp"
+#include "editor_resources.hpp"
 #include "capture.hpp"
 
 #include <3ds.h>
 #include <citro2d.h>
 
 #include <algorithm>
+#include <initializer_list>
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -156,58 +159,6 @@ namespace
     C2D_TextBuf textBuffer = nullptr;
     C2D_TextBuf fontMeasureBuffer = nullptr;
     bool ptmuAvailable = false;
-    C2D_SpriteSheet manualDiagramES = nullptr;
-    C2D_SpriteSheet manualDiagramEN = nullptr;
-    C2D_SpriteSheet manualControlsES = nullptr;
-    C2D_SpriteSheet manualControlsEN = nullptr;
-    C2D_SpriteSheet languageFlagES = nullptr;
-    C2D_SpriteSheet languageFlagEN = nullptr;
-    C2D_SpriteSheet handednessES[2]={nullptr,nullptr}, handednessEN[2]={nullptr,nullptr}; // 0 diestro, 1 zurdo
-
-    // Nunca solicitar ni dibujar una imagen si la hoja está vacía o su subtextura
-    // no existe. Los recursos del Manual pueden faltar sin impedir abrirlo.
-    bool getValidFirstSpriteImage(C2D_SpriteSheet sheet, C2D_Image& image)
-    {
-        if(!sheet || C2D_SpriteSheetCount(sheet)<=0) return false;
-        image=C2D_SpriteSheetGetImage(sheet,0);
-        return image.tex && image.subtex && image.subtex->width>0 && image.subtex->height>0;
-    }
-
-    void releaseSpriteSheet(C2D_SpriteSheet& sheet)
-    {
-        if(sheet) C2D_SpriteSheetFree(sheet);
-        sheet=nullptr;
-    }
-
-    // Keep only the selected theme in linear memory. Theme changes happen
-    // between frames; synchronize before releasing textures used by the GPU.
-    void releaseReferenceSheets()
-    {
-        C2D_SpriteSheet* const sheets[]={
-            &manualDiagramES,&manualDiagramEN,&manualControlsES,&manualControlsEN,
-            &handednessES[0],&handednessES[1],&handednessEN[0],&handednessEN[1]
-        };
-        for(auto* sheet:sheets) releaseSpriteSheet(*sheet);
-    }
-
-    void loadReferenceSheets(bool dark)
-    {
-        releaseReferenceSheets();
-        manualDiagramES=C2D_SpriteSheetLoad(dark?"romfs:/diagrama_es_dark.t3x":"romfs:/diagrama_es.t3x");
-        manualDiagramEN=C2D_SpriteSheetLoad(dark?"romfs:/diagrama_en_dark.t3x":"romfs:/diagrama_en.t3x");
-        manualControlsES=C2D_SpriteSheetLoad(dark?"romfs:/manual_controls_es_dark.t3x":"romfs:/manual_controls_es.t3x");
-        manualControlsEN=C2D_SpriteSheetLoad(dark?"romfs:/manual_controls_en_dark.t3x":"romfs:/manual_controls_en.t3x");
-        handednessES[0]=C2D_SpriteSheetLoad(dark?"romfs:/diestro_es_dark.t3x":"romfs:/diestro_es.t3x");
-        handednessES[1]=C2D_SpriteSheetLoad(dark?"romfs:/zurdo_es_dark.t3x":"romfs:/zurdo_es.t3x");
-        handednessEN[0]=C2D_SpriteSheetLoad(dark?"romfs:/diestro_en_dark.t3x":"romfs:/diestro_en.t3x");
-        handednessEN[1]=C2D_SpriteSheetLoad(dark?"romfs:/zurdo_en_dark.t3x":"romfs:/zurdo_en.t3x");
-        for(C2D_SpriteSheet sheet:{manualDiagramES,manualDiagramEN,manualControlsES,manualControlsEN})
-        {
-            C2D_Image image{};
-            if(getValidFirstSpriteImage(sheet,image))
-                C3D_TexSetFilter(image.tex,GPU_LINEAR,GPU_LINEAR);
-        }
-    }
     constexpr u32 DARK_REFERENCE_BACKGROUND=C2D_Color32(18,18,18,255);
 
 
@@ -395,7 +346,7 @@ namespace
     C3D_RenderTarget* aboutTurnTarget=nullptr;
     bool aboutTurnCaptured=false;
     bool manualNavigationHintVisible=true;
-    int manualDiagramTarget=-1,manualDiagramPrevious=-1;
+    const manual::DiagramFocus *manualDiagramTarget=nullptr,*manualDiagramPrevious=nullptr;
     float manualPreviousHighlightOpacity=0;
     float manualPanStartX=0,manualPanStartY=0,manualPanTargetX=0,manualPanTargetY=0;
     u64 manualPanStart=0,manualPanDuration=0;
@@ -407,6 +358,10 @@ namespace
     constexpr u64 NOTICE_DURATION_MS=3000,NOTICE_SLIDE_IN_MS=240,NOTICE_SLIDE_OUT_MS=200;
     constexpr u64 SD_PROBE_MS=1000,SD_LED_INTERVAL_MS=60000;
     bool sdMissing=false,automaticSaveInProgress=false;
+    AutosaveWarning autosaveWarning;
+    // A successful recovery write does not clear the unsaved-document prompt.
+    bool recoveryCurrent=false;
+    std::time_t savedFileTime=0;
     u64 lastSdProbe=0,lastSdPulse=0;
     bool saveNameJustOpened = false;
     std::string pendingSaveName;
@@ -442,6 +397,9 @@ namespace
     bool preferencesSizeVisible=false;
     int preferencesFocus=0,preferencesControlFocus=0,preferencesFontFocus=FONT_LIBERATION;
     bool settingsOpen=false,handednessOpen=false,leftHanded=false,previousHandedness=false;
+    bool thumbMode=false;
+    u64 touchStartLitUntil=0;
+    KeyboardLayout currentKeyboard() { return keyboardLayout(thumbMode,leftHanded); }
     int settingsFocus=0,handednessFocus=1;
     constexpr const char* HANDEDNESS_PATH="sdmc:/3ds/Laura/handedness.cfg";
     constexpr const char* PREFERENCES_PATH="sdmc:/3ds/Laura/editor.cfg";
@@ -507,7 +465,6 @@ namespace
     bool searchCaseSensitive=false,searchWholeWord=false;
     int searchReplacementCount=-1;
     std::vector<std::size_t> searchMatches;
-    void refreshSearchMatches();
     int searchActionForFocus()
     {
         constexpr int actions[]={320,321,322,323,324,326,327,328,329};
@@ -524,7 +481,7 @@ namespace
     void setSearchMenu(bool open)
     {
         searchReplaceOpen=open;
-        if(open) { searchResultsOpen=false; searchResultSlide.snap(false); searchFocus=0; searchReplacementCount=-1; refreshSearchMatches(); }
+        if(open) { searchResultsOpen=false; searchResultSlide.snap(false); searchFocus=0; searchReplacementCount=-1; searchMatches.clear(); }
         searchSlide.set(open,osGetTime(),open?240:200);
         menuTouchLatch=(hidKeysHeld()&KEY_TOUCH)!=0;
     }
@@ -575,6 +532,9 @@ namespace
         if(!mainMenuEnglish || spanish==nullptr) return spanish;
         struct Translation { const char* es; const char* en; };
         static const Translation translations[]={
+            {"El texto no puede superar los 2 MiB.","Text cannot exceed 2 MiB."},
+            {"Falló el autoguardado. Guarda el documento manualmente.","Autosave failed. Save the document manually."},
+            {"Demasiados saltos de línea o cambios de formato.","Too many line breaks or formatting changes."},
             {"FORMATO","FORMAT"},{"Varios","Mixed"},
             {"• Puntos","• Bullets"},{"- Guiones","- Hyphens"},{"Ninguna","None"},
             {"Título","Title"},{"Subtítulo","Subtitle"},{"Encabezado 1","Heading 1"},{"Encabezado 2","Heading 2"},{"Encabezado 3","Heading 3"},{"Cita","Quote"},{"Nota","Note"},
@@ -626,17 +586,20 @@ namespace
     bool sliderMovementActive = false;
     bool sliderUndoPushed = false;
     u64 sliderLastMovementTime = 0;
+    constexpr std::size_t LARGE_SLIDER_BYTES=64*1024;
+    constexpr u64 SLIDER_SETTLE_MS=160;
+    float sliderPendingSize=0;
+    u64 sliderPendingSince=0;
     bool sizeIndicatorVisible = false;
     u64 sizeIndicatorUntil = 0,sizeIndicatorStart=0;
     constexpr u64 SIZE_INDICATOR_SLIDE_MS=180;
-    u64 nextPhysicalRepeat = 0, nextUndoRepeat = 0;
+    u64 nextUndoRepeat = 0;
 
     u64 nextNavigationRepeat = 0;
     u32 navigationKey = 0;
     u64 cursorLastMoved = 0;
     bool cursorVisibleThisFrame=true;
     u64 nextMenuNavigationRepeat = 0;
-    u64 nextEnterRepeat = 0;
 
     int activeTouchKey = -1;
 
@@ -664,11 +627,8 @@ namespace
     {
         p=std::min(p,document.size());
 
-        if(!p) return 0;
-
-        const std::size_t n=document.find_last_of("\n\f",p-1);
-
-        return n==std::string::npos ? 0 : n+1;
+        while(p && document[p-1]!='\n' && document[p-1]!='\f') --p;
+        return p;
     }
 
     std::size_t getParagraphEnd(std::size_t p)
@@ -758,6 +718,7 @@ namespace
     {
         numberedListOrdinalCache.clear();
         listMarkerWidths.clear();
+        if(paragraphListIds.empty()) return;
         int previousListId=0,ordinal=0;
         for(std::size_t paragraph=0;paragraph<=document.size();)
         {
@@ -796,79 +757,24 @@ namespace
         return it==listMarkerWidths.end()?0.0f:it->second;
     }
 
-    void adjustParagraphStyleMetadataAfterDeletion(std::size_t a,std::size_t b,int mergedStyle)
-    {
-        if(b<=a) return;
-        const std::size_t removed=b-a;
-        std::map<std::size_t,int> adjusted;
-        for(const auto& e:paragraphTextStyles)
-        {
-            if(e.first<a) adjusted[e.first]=e.second;
-            else if(e.first>=b) adjusted[e.first-removed]=e.second;
-        }
-        paragraphTextStyles.swap(adjusted);
-        for(auto it=paragraphTextStyles.begin();it!=paragraphTextStyles.end();)
-        {
-            if(it->first>document.size() || getParagraphStart(it->first)!=it->first)
-                it=paragraphTextStyles.erase(it);
-            else ++it;
-        }
-        const std::size_t paragraph=getParagraphStart(a);
-        if(mergedStyle>=0) paragraphTextStyles[paragraph]=mergedStyle;
-        else paragraphTextStyles.erase(paragraph);
-    }
-
     int explicitParagraphStyle(std::size_t p)
     {
         const auto it=paragraphTextStyles.find(getParagraphStart(p));
         return it==paragraphTextStyles.end()?-1:it->second;
     }
 
-    void adjustListMetadataAfterDeletion(std::size_t a,std::size_t b,int mergedListId)
-    {
-        if(b<=a) return;
-        const std::size_t removed=b-a;
-        std::map<std::size_t,int> adjusted;
-        for(const auto& e:paragraphListIds)
-        {
-            if(e.first<a) adjusted[e.first]=e.second;
-            else if(e.first>=b) adjusted[e.first-removed]=e.second;
-        }
-        paragraphListIds.swap(adjusted);
-        // Una unión de párrafos puede desplazar un marcador al interior del texto.
-        for(auto it=paragraphListIds.begin();it!=paragraphListIds.end();)
-        {
-            if(it->first>document.size() || getParagraphStart(it->first)!=it->first)
-                it=paragraphListIds.erase(it);
-            else ++it;
-        }
-        const std::size_t paragraph=getParagraphStart(a);
-        if(mergedListId>0) paragraphListIds[paragraph]=mergedListId;
-        else paragraphListIds.erase(paragraph);
-    }
-
     void markModified()
     {
         lastModified=std::time(nullptr);
         documentModified=true;
-    }
-
-    std::vector<HistoryStyleRun> captureHistoryStyles(std::size_t begin=0,
-            std::size_t end=std::string::npos)
-    {
-        return ::captureHistoryStyles(document,characterStyles,begin,end);
-    }
-    void restoreHistoryStyles(const std::vector<HistoryStyleRun>& runs,bool clear=true)
-    {
-        ::restoreHistoryStyles(document,characterStyles,runs,clear);
+        recoveryCurrent=false;
     }
 
     EditorSnapshot makeHistoryState()
     {
         return {
             {},cursorPosition,selectionAnchor,hasSelection,selectionMode,
-            paragraphIndents,paragraphAlignments,paragraphLineSpacing,
-            paragraphListIds,paragraphTextStyles,{},
+            {},{},{},{},{},{},
             boldEnabled,italicEnabled,underlineEnabled,
             typingFontSize,typingTextColor,typingBackgroundColor,typingFamily
         };
@@ -878,12 +784,17 @@ namespace
     {
         auto state=makeHistoryState();
         state.document=document;
-        state.characterStyles=captureHistoryStyles();
+        state.paragraphIndents=paragraphIndents;
+        state.paragraphAlignments=paragraphAlignments;
+        state.paragraphLineSpacing=paragraphLineSpacing;
+        state.paragraphListIds=paragraphListIds;
+        state.paragraphTextStyles=paragraphTextStyles;
+        state.characterStyles=captureHistoryStyles(document,characterStyles,0,std::string::npos);
         return state;
     }
 
     // The saved substring replaces the indicated bytes in the successor state.
-    // Absolute style keys and paragraph metadata reproduce the original state.
+    // Simple edits move paragraph keys reversibly, so only full snapshots store maps.
     EditorSnapshot makeDifferentialSnapshot(std::size_t position,std::size_t length,
                                             std::size_t successorLength)
     {
@@ -892,22 +803,9 @@ namespace
         state.editPosition=position;
         state.replaceLength=successorLength;
         state.document=document.substr(position,length);
-        state.characterStyles=captureHistoryStyles(position,position+length);
+        state.characterStyles=captureHistoryStyles(document,characterStyles,position,position+length);
         return state;
     }
-
-    bool historyTargetValid(const EditorSnapshot& state)
-    {
-        return ::historyTargetValid(state,document.size());
-    }
-
-    EditorSnapshot inverseHistoryState(const EditorSnapshot& target)
-    {
-        return target.differential?
-            makeDifferentialSnapshot(target.editPosition,target.replaceLength,target.document.size()):
-            makeSnapshot();
-    }
-
 
     void pushUndo()
     {
@@ -947,7 +845,7 @@ namespace
     LayoutSource layoutSource()
     {
         return {document,characterStyles,getParagraphStart,getParagraphIndent,getNumberedListMarkerWidth,
-                getCharacterWidthAt,measureStyledRangeWidth,getParagraphAlignment};
+                getCharacterWidthAt,measureStyledRangeWidth,getParagraphAlignment,true};
     }
     void appendVisualLines(std::size_t begin,std::size_t end,
                            std::vector<std::pair<std::size_t,std::size_t>>& lines,
@@ -956,23 +854,36 @@ namespace
         ::appendVisualLines(layoutSource(),begin,end,lines,usesTypingStyle);
     }
 
-    void buildVisualLines()
+    void buildVisualLines(void (*progress)()=nullptr)
     {
         rebuildNumberedListOrdinalCache();
         builtTypingStyle=layoutTypingStyle();
         // TXT geometry always depends on the reading font and size, not stored styles.
         layoutUsesTypingStyle=plainTextMode;
         visualLines.clear();
-        appendVisualLines(0,document.size(),visualLines,layoutUsesTypingStyle);
+        ::appendVisualLines(layoutSource(),0,document.size(),visualLines,layoutUsesTypingStyle,progress);
         resetLineGeometryCache();
     }
 
-    // Ordinary edits within a paragraph cannot change the wrapping of other
-    // paragraphs if there are no numbered lists or implicit RTF typing styles.
+    bool documentCountsDirty=true,documentPagesDirty=true;
+    std::size_t cachedWords=0,cachedCharacters=0,cachedPages=1;
+    PrintLayoutCache printLayout;
+    PrintLayoutSource printSource();
+
+    // The size dropdown can remain open across many frames with Select All.
+    struct SelectionSize
+    {
+        std::size_t start=std::string::npos,end=0;
+        float fallback=0,points=0;
+        bool mixed=false;
+    };
+    SelectionSize selectionSize;
+
+    // Include complete paragraphs on both sides of any removed break.
     struct LocalReflow
     {
         bool valid=false;
-        std::size_t start=0,end=0,first=0,last=0,oldSize=0;
+        std::size_t start=0,end=0,first=0,last=0,oldSize=0,words=0,characters=0;
     };
 
     LocalReflow captureLocalReflow(std::size_t a,std::size_t b)
@@ -982,8 +893,8 @@ namespace
            !paragraphListIds.empty() || (!plainTextMode && layoutUsesTypingStyle) ||
            (layoutUsesTypingStyle && !(builtTypingStyle==layoutTypingStyle())))
             return result;
-        const std::size_t start=getParagraphStart(a),end=getParagraphEnd(a);
-        if(b>end || (b<document.size() && (static_cast<unsigned char>(document[b])&0xC0)==0x80))
+        const std::size_t start=getParagraphStart(a),end=getParagraphEnd(b);
+        if(b<document.size() && (static_cast<unsigned char>(document[b])&0xC0)==0x80)
             return result;
         const auto first=std::lower_bound(visualLines.begin(),visualLines.end(),start,
             [](const auto& line,std::size_t pos){return line.first<pos;});
@@ -992,8 +903,10 @@ namespace
                 [](const auto& line,std::size_t pos){return line.first<pos;});
         if(first==visualLines.end() || first==last || first->first!=start ||
            std::prev(last)->second!=end) return result;
+        if(!documentCountsDirty)
+            countTextRange(document,start,end,result.words,result.characters);
         return {true,start,end,static_cast<std::size_t>(first-visualLines.begin()),
-            static_cast<std::size_t>(last-visualLines.begin()),document.size()};
+            static_cast<std::size_t>(last-visualLines.begin()),document.size(),result.words,result.characters};
     }
 
     void rebuildAfterLocalEdit(const LocalReflow& old)
@@ -1005,7 +918,7 @@ namespace
             buildVisualLines(); return;
         }
         const std::size_t end=document.size()-(old.oldSize-old.end);
-        if(end<old.start || getParagraphEnd(old.start)!=end)
+        if(end<old.start || getParagraphEnd(end)!=end)
         {
             buildVisualLines(); return;
         }
@@ -1023,11 +936,31 @@ namespace
             line.first=end+(line.first-old.end);
             line.second=end+(line.second-old.end);
         }
-        visualLines.erase(visualLines.begin()+old.first,visualLines.begin()+old.last);
-        visualLines.insert(visualLines.begin()+old.first,replacement.begin(),replacement.end());
+        if(replacement.size()==old.last-old.first)
+            std::copy(replacement.begin(),replacement.end(),visualLines.begin()+old.first);
+        else
+        {
+            visualLines.erase(visualLines.begin()+old.first,visualLines.begin()+old.last);
+            visualLines.insert(visualLines.begin()+old.first,replacement.begin(),replacement.end());
+        }
         builtTypingStyle=layoutTypingStyle();
         layoutUsesTypingStyle=plainTextMode;
+        selectionSize={};
+        laura_render::invalidateLines();
         replaceLocalLineGeometry(old.first,old.last,replacement.size());
+        if(!documentCountsDirty)
+        {
+            std::size_t words,characters;
+            countTextRange(document,old.start,end,words,characters);
+            cachedWords=cachedWords-old.words+words;
+            cachedCharacters=cachedCharacters-old.characters+characters;
+        }
+        if(!documentPagesDirty)
+        {
+            if(printLayout.replace(printSource(),old.start,old.end,end))
+                cachedPages=printLayout.pages();
+            else documentPagesDirty=true;
+        }
     }
 
     void ensureVisualLines()
@@ -1052,14 +985,13 @@ namespace
         bool measured=false;
     };
     std::vector<LineGeometry> lineGeometry;
-    bool documentCountsDirty=true,documentPagesDirty=true;
-    u64 pageTypingStart=0,pageTypingLast=0;
 
     void resetLineGeometryCache()
     {
+        selectionSize={};
+        laura_render::invalidateLines();
         lineGeometry.assign(visualLines.size(),LineGeometry{});
         documentCountsDirty=documentPagesDirty=true;
-        pageTypingStart=pageTypingLast=0;
     }
 
     void replaceLocalLineGeometry(std::size_t first,std::size_t last,std::size_t count)
@@ -1070,25 +1002,12 @@ namespace
             resetLineGeometryCache();
             return;
         }
-        lineGeometry.erase(lineGeometry.begin()+first,lineGeometry.begin()+last);
-        lineGeometry.insert(lineGeometry.begin()+first,count,LineGeometry{});
-        documentCountsDirty=documentPagesDirty=true;
-        pageTypingStart=pageTypingLast=0;
-    }
-
-    // The A4 estimate may lag typing briefly, but never indefinitely. All other
-    // layout changes retain immediate page calculation.
-    u64 typingPageRefreshStart()
-    {
-        if(pageTypingStart) return pageTypingStart;
-        return documentPagesDirty?0:osGetTime();
-    }
-    void deferTypingPageRefresh(u64 start)
-    {
-        if(start)
+        if(count==last-first)
+            std::fill_n(lineGeometry.begin()+first,count,LineGeometry{});
+        else
         {
-            pageTypingStart=start;
-            pageTypingLast=osGetTime();
+            lineGeometry.erase(lineGeometry.begin()+first,lineGeometry.begin()+last);
+            lineGeometry.insert(lineGeometry.begin()+first,count,LineGeometry{});
         }
     }
 
@@ -1101,23 +1020,29 @@ namespace
     }
 
     GlyphMetrics documentGlyphMetrics(const TextStyle& style,const std::string& glyph,float scale);
-    GlyphMetrics characterGlyphMetrics(std::size_t position);
-    float documentGlyphHeight(const TextStyle& style,const std::string& glyph,float scale);
+    float cachedGlyphWidth(const TextStyle& st,const std::string& ch);
+    TextStyle getCharacterStyleAt(std::size_t position);
 
     TextStyle getCursorStyle();
     void syncTypingStyleToCursor();
 
-    GlyphMetrics rangeGlyphMetrics(std::size_t start,std::size_t end)
+    void measureLineGeometry(LineGeometry& geometry,std::size_t start,std::size_t end)
     {
-        GlyphMetrics m{0,0};
-        for(std::size_t p=start;p<end;p=nextUTF8(document,p))
+        geometry.width=0.0f;
+        geometry.metrics={0,0};
+        for(std::size_t p=start;p<end;)
         {
-            if(isSeparator(document[p])) continue;
-            const auto g=characterGlyphMetrics(p);
-            m.ascent=std::max(m.ascent,g.ascent);
-            m.descent=std::max(m.descent,g.descent);
+            const auto next=nextUTF8(document,p);
+            const auto glyph=document.substr(p,next-p);
+            const auto style=getCharacterStyleAt(p);
+            const float size=std::max(MIN_FONT_SIZE,std::min(MAX_FONT_SIZE,style.size));
+            const auto g=documentGlyphMetrics(style,glyph,TEXT_SCALE*(size/12.0f));
+            geometry.metrics.ascent=std::max(geometry.metrics.ascent,g.ascent);
+            geometry.metrics.descent=std::max(geometry.metrics.descent,g.descent);
+            geometry.width+=cachedGlyphWidth(style,glyph);
+            p=next;
         }
-        return m;
+        geometry.measured=true;
     }
 
     GlyphMetrics rawVisualLineGlyphMetrics(std::size_t line)
@@ -1137,10 +1062,7 @@ namespace
         }
         auto& geometry=lineGeometry[line];
         if(!geometry.measured)
-        {
-            geometry.metrics=rangeGlyphMetrics(range.first,range.second);
-            geometry.measured=true;
-        }
+            measureLineGeometry(geometry,range.first,range.second);
         return geometry.metrics;
     }
 
@@ -1190,31 +1112,14 @@ namespace
         return height;
     }
 
-    float getLineY(std::size_t line)
-    {
-        float y=TEXT_Y;
-        for(std::size_t i=firstVisibleLine;i<line && i<visualLines.size();++i)
-            y+=getVisualLineHeight(i);
-        return y;
-    }
-
     void updateScroll()
     {
         viewportDetached=false;
         viewportPixelOffset=0.0f;
         ensureVisualLines();
         if(visualLines.empty()) { firstVisibleLine=0; return; }
-
-        const std::size_t line=findCursorLine();
-        if(line<firstVisibleLine) firstVisibleLine=line;
-        firstVisibleLine=std::min(firstVisibleLine,line);
-
-        while(firstVisibleLine<line &&
-              getLineY(line)+getVisualLineHeight(line)>TEXT_BOTTOM)
-            ++firstVisibleLine;
-
-        if(firstVisibleLine>=visualLines.size())
-            firstVisibleLine=visualLines.size()-1;
+        firstVisibleLine=firstLineForCursor(firstVisibleLine,findCursorLine(),
+            [](std::size_t i){ return getVisualLineHeight(i); });
     }
 
     void clearSelection()
@@ -1234,159 +1139,96 @@ namespace
         return std::max(cursorPosition,selectionAnchor);
     }
 
-    void deleteSelection()
+    void shiftParagraphKeys(std::size_t position,std::size_t removed,std::size_t added)
     {
-        if(!hasSelection) return;
-
-        const auto a=selectionStart(),b=selectionEnd();
-        const std::size_t removed=b-a;
-
-        const int indent=getParagraphIndent(a);
-        const int alignment=getParagraphAlignment(a);
-        const float spacing=getParagraphSpacing(a);
-        const int listId=getParagraphListId(a);
-
-
-        std::map<std::size_t,int> indents;
-
-        for(const auto& e:paragraphIndents)
+        auto shift=[&](auto& entries)
         {
-            if(e.first<a)
-                indents[e.first]=e.second;
-            else if(e.first>=b)
-                indents[e.first-removed]=e.second;
-        }
+            if(removed) shiftParagraphMapAfterDeletion(entries,position,position+removed);
+            if(added) shiftParagraphMapAfterInsertion(entries,position,added);
+        };
+        shift(paragraphIndents);
+        shift(paragraphAlignments);
+        shift(paragraphLineSpacing);
+        shift(paragraphListIds);
+        shift(paragraphTextStyles);
+    }
 
-        std::map<std::size_t,int> alignments;
-
-        for(const auto& e:paragraphAlignments)
-        {
-            if(e.first<a)
-                alignments[e.first]=e.second;
-            else if(e.first>=b)
-                alignments[e.first-removed]=e.second;
-        }
-
-        std::map<std::size_t,float> spacings;
-
-        for(const auto& e:paragraphLineSpacing)
-        {
-            if(e.first<a)
-                spacings[e.first]=e.second;
-            else if(e.first>=b)
-                spacings[e.first-removed]=e.second;
-        }
-
-        const int mergedTextStyle=explicitParagraphStyle(a);
-        document.erase(a,removed);
-        adjustParagraphStyleMetadataAfterDeletion(a,b,mergedTextStyle);
-        adjustListMetadataAfterDeletion(a,b,listId);
-
-        characterStyles.erase(a,b);
-        paragraphIndents.swap(indents);
-        paragraphAlignments.swap(alignments);
-        paragraphLineSpacing.swap(spacings);
-
-        const std::size_t paragraph=getParagraphStart(a);
-
-        paragraphIndents[paragraph]=indent;
-        paragraphAlignments[paragraph]=alignment;
-        paragraphLineSpacing[paragraph]=spacing;
-
-        cursorPosition=a;
+    // Removing a paragraph break keeps the paragraph on the left. The same
+    // key shift is used for selection, word, line and single-character edits.
+    void eraseDocumentRange(std::size_t begin,std::size_t end,bool legacyBackspace=false)
+    {
+        if(begin>=end) return;
+        document.erase(begin,end-begin);
+        shiftParagraphKeys(begin,end-begin,0);
+        if(legacyBackspace) characterStyles.eraseLegacyBackspace(begin,end);
+        else characterStyles.erase(begin,end);
+        cursorPosition=begin;
         clearSelection();
         preferredVerticalColumn=-1;
     }
 
-    void shiftCharacterStylesForInsertion(std::size_t p,std::size_t length);
-    void eraseCharacterStyleRange(std::size_t a,std::size_t b);
-
-    void restoreSnapshot(EditorSnapshot&& s)
+    void deleteSelection()
     {
+        if(hasSelection) eraseDocumentRange(selectionStart(),selectionEnd());
+    }
+
+    void applyHistory(std::vector<EditorSnapshot>& source,std::vector<EditorSnapshot>& destination)
+    {
+        if(source.empty()) return;
+        if(!historyTargetValid(source.back(),document.size()))
+        {
+            source.clear();
+            destination.clear();
+            return;
+        }
+        EditorSnapshot s=std::move(source.back());
+        source.pop_back();
         const auto local=s.differential?
             captureLocalReflow(s.editPosition,s.editPosition+s.replaceLength):LocalReflow{};
-        const u64 pageRefresh=s.differential?typingPageRefreshStart():0;
+
+        // Turn the consumed entry into the inverse without copying paragraph maps.
         if(s.differential)
+            shiftParagraphKeys(s.editPosition,s.replaceLength,s.document.size());
+        exchangeHistoryContent(s,document,characterStyles);
+        std::swap(cursorPosition,s.cursor);
+        std::swap(selectionAnchor,s.anchor);
+        cursorPosition=std::min(cursorPosition,document.size());
+        selectionAnchor=std::min(selectionAnchor,document.size());
+        std::swap(hasSelection,s.selection);
+        std::swap(selectionMode,s.selectionMode);
+        if(!s.differential)
         {
-            const auto p=s.editPosition;
-            document.replace(p,s.replaceLength,s.document);
-            eraseCharacterStyleRange(p,p+s.replaceLength);
-            shiftCharacterStylesForInsertion(p,s.document.size());
+            paragraphIndents.swap(s.paragraphIndents);
+            paragraphAlignments.swap(s.paragraphAlignments);
+            paragraphLineSpacing.swap(s.paragraphLineSpacing);
+            paragraphListIds.swap(s.paragraphListIds);
+            paragraphTextStyles.swap(s.paragraphTextStyles);
         }
-        else document=std::move(s.document);
-        cursorPosition=std::min(s.cursor,document.size());
-        selectionAnchor=std::min(s.anchor,document.size());
-
-        hasSelection=s.selection;
-        selectionMode=s.selectionMode;
-
-        paragraphIndents=std::move(s.paragraphIndents);
-        paragraphAlignments=std::move(s.paragraphAlignments);
-        paragraphLineSpacing=std::move(s.paragraphLineSpacing);
-        paragraphListIds=std::move(s.paragraphListIds);
-        paragraphTextStyles=std::move(s.paragraphTextStyles);
-        restoreHistoryStyles(s.characterStyles,!s.differential);
-
-        boldEnabled=s.bold;
-        italicEnabled=s.italic;
-        underlineEnabled=s.underline;
-        typingFontSize=s.typingSize;
-        typingTextColor=s.typingColor;
-        typingBackgroundColor=s.typingBackground;
-        typingFamily=s.typingFamily;
+        std::swap(boldEnabled,s.bold);
+        std::swap(italicEnabled,s.italic);
+        std::swap(underlineEnabled,s.underline);
+        std::swap(typingFontSize,s.typingSize);
+        s.typingColor=std::exchange(typingTextColor,s.typingColor);
+        s.typingBackground=std::exchange(typingBackgroundColor,s.typingBackground);
+        std::swap(typingFamily,s.typingFamily);
+        storeHistorySnapshot(destination,source,std::move(s));
         if(plainTextMode) syncTypingStyleToCursor();
 
         pendingDeadKey.clear();
         preferredVerticalColumn=-1;
-
         rebuildAfterLocalEdit(local);
         updateScroll();
-        deferTypingPageRefresh(pageRefresh);
         markModified();
     }
 
     void undoAction(int amount=1)
     {
-        while(amount-->0 && !undoHistory.empty())
-        {
-            if(!historyTargetValid(undoHistory.back()))
-            {
-                undoHistory.clear(); redoHistory.clear(); return;
-            }
-            EditorSnapshot current=inverseHistoryState(undoHistory.back());
-            EditorSnapshot s=std::move(undoHistory.back());
-            undoHistory.pop_back();
-            storeHistorySnapshot(redoHistory,undoHistory,std::move(current));
-
-            restoreSnapshot(std::move(s));
-        }
+        while(amount-->0 && !undoHistory.empty()) applyHistory(undoHistory,redoHistory);
     }
 
     void redoAction()
     {
-        if(redoHistory.empty()) return;
-
-        if(!historyTargetValid(redoHistory.back()))
-        {
-            undoHistory.clear(); redoHistory.clear(); return;
-        }
-        EditorSnapshot current=inverseHistoryState(redoHistory.back());
-        EditorSnapshot s=std::move(redoHistory.back());
-        redoHistory.pop_back();
-        storeHistorySnapshot(undoHistory,redoHistory,std::move(current));
-
-        restoreSnapshot(std::move(s));
-    }
-
-    // Move existing map nodes instead of allocating a second per-character tree.
-    void shiftCharacterStylesForInsertion(std::size_t p,std::size_t length)
-    {
-        characterStyles.insert(p,length);
-    }
-
-    void eraseCharacterStyleRange(std::size_t a,std::size_t b)
-    {
-        characterStyles.erase(a,b);
+        applyHistory(redoHistory,undoHistory);
     }
 
     void insertDocumentText(std::size_t p,const std::string& value)
@@ -1399,6 +1241,7 @@ namespace
             std::string text=value;
             for(char& c:text) if(c=='\v' || c=='\f' || c=='\r') c='\n';
             document.insert(p,text);
+            shiftParagraphKeys(p,0,text.size());
             return;
         }
 
@@ -1408,43 +1251,21 @@ namespace
         const int inheritedListId=getParagraphListId(p);
         const int inheritedTextStyle=explicitParagraphStyle(p);
 
-        std::map<std::size_t,int> indents;
-
-        for(const auto& e:paragraphIndents)
-            indents[e.first>p?e.first+value.size():e.first]=e.second;
-
-        std::map<std::size_t,int> alignments;
-
-        for(const auto& e:paragraphAlignments)
-            alignments[e.first>p?e.first+value.size():e.first]=e.second;
-
-        std::map<std::size_t,float> spacings;
-
-        for(const auto& e:paragraphLineSpacing)
-            spacings[e.first>p?e.first+value.size():e.first]=e.second;
-
-        std::map<std::size_t,int> listIds;
-        for(const auto& e:paragraphListIds)
-            listIds[e.first>p?e.first+value.size():e.first]=e.second;
-
-        std::map<std::size_t,int> textStyles;
-        for(const auto& e:paragraphTextStyles)
-            textStyles[e.first>p?e.first+value.size():e.first]=e.second;
-
+        shiftParagraphKeys(p,0,value.size());
         document.insert(p,value);
-        shiftCharacterStylesForInsertion(p,value.size());
+        characterStyles.insert(p,value.size());
 
         for(std::size_t i=0;i<value.size();)
         {
             if(value[i]=='\n' || value[i]=='\f')
             {
-                indents[p+i+1]=inheritedIndent;
-                alignments[p+i+1]=inheritedAlignment;
-                spacings[p+i+1]=inheritedSpacing;
-                if(inheritedListId>0) listIds[p+i+1]=inheritedListId;
-                else listIds.erase(p+i+1);
-                if(inheritedTextStyle>=0) textStyles[p+i+1]=inheritedTextStyle;
-                else textStyles.erase(p+i+1);
+                paragraphIndents[p+i+1]=inheritedIndent;
+                paragraphAlignments[p+i+1]=inheritedAlignment;
+                paragraphLineSpacing[p+i+1]=inheritedSpacing;
+                if(inheritedListId>0) paragraphListIds[p+i+1]=inheritedListId;
+                else paragraphListIds.erase(p+i+1);
+                if(inheritedTextStyle>=0) paragraphTextStyles[p+i+1]=inheritedTextStyle;
+                else paragraphTextStyles.erase(p+i+1);
             }
 
             if(isSeparator(value[i]))
@@ -1461,12 +1282,6 @@ namespace
             i=next;
         }
 
-        paragraphIndents.swap(indents);
-        paragraphAlignments.swap(alignments);
-        paragraphLineSpacing.swap(spacings);
-        paragraphListIds.swap(listIds);
-        paragraphTextStyles.swap(textStyles);
-
         if(paragraphIndents.find(0)==paragraphIndents.end())
             paragraphIndents[0]=0;
 
@@ -1477,16 +1292,50 @@ namespace
             paragraphLineSpacing[0]=1.0f;
     }
 
+    enum class NoticeKind { Ordinary, MissingSD, WriteError, Protected, Invalid };
+    void showNotice(const char* message,NoticeKind kind=NoticeKind::Ordinary);
+
+    bool allowEdit(std::size_t removed,std::size_t added,std::size_t count=1)
+    {
+        if(editFits(document.size(),removed,added,count)) return true;
+        showNotice("El texto no puede superar los 2 MiB.");
+        menuTouchLatch=true;
+        return false;
+    }
+
+    std::size_t breakCount(std::string_view text)
+    {
+        return std::count_if(text.begin(),text.end(),isSeparator);
+    }
+
+    bool allowBreaks(std::string_view removed,std::string_view added,std::size_t count=1)
+    {
+        // Visual lines include every hard break. Scan the document only near the limit.
+        if(added.find_first_of("\n\v\f")==std::string_view::npos) return true;
+        const auto growth=breakCount(added)*count;
+        if(visualLines.size()+growth<=MAX_DOCUMENT_BREAKS) return true;
+        if(breakCount(document)+growth<=MAX_DOCUMENT_BREAKS+breakCount(removed)*count) return true;
+        showNotice("Demasiados saltos de línea o cambios de formato.");
+        menuTouchLatch=true;
+        return false;
+    }
+
+    bool allowInsertion(std::string_view value)
+    {
+        const auto removed=hasSelection?std::string_view(document).substr(selectionStart(),selectionEnd()-selectionStart()):std::string_view{};
+        return allowEdit(removed.size(),value.size()) && allowBreaks(removed,value);
+    }
+
     void insertRaw(const std::string& value)
     {
-        if(value.empty()) return;
+        if(value.empty() || !allowInsertion(value)) return;
 
-        // Complex edits (selection replacement, paragraph/page breaks) use the full layout.
+        // Structural edits keep a full undo snapshot even when layout can stay local.
         const bool simple=!hasSelection && value.find_first_of("\n\v\f\r")==std::string::npos &&
             (static_cast<unsigned char>(value.front())&0xC0)!=0x80;
-        const auto local=simple?captureLocalReflow(cursorPosition,cursorPosition):LocalReflow{};
-        const u64 pageRefresh=simple?typingPageRefreshStart():0;
-        if(local.valid && (!plainTextMode || characterStyles.empty()))
+        const auto local=captureLocalReflow(hasSelection?selectionStart():cursorPosition,
+                                            hasSelection?selectionEnd():cursorPosition);
+        if(simple && local.valid && (!plainTextMode || characterStyles.empty()))
             pushDifferentialUndo(cursorPosition,0,value.size());
         else pushUndo();
 
@@ -1502,7 +1351,6 @@ namespace
 
         rebuildAfterLocalEdit(local);
         updateScroll();
-        deferTypingPageRefresh(pageRefresh);
         markModified();
     }
 
@@ -1521,7 +1369,7 @@ namespace
     void pasteClipboard(bool plain)
     {
         plain=plain || plainTextMode;
-        if(clipboard.text.empty()) return;
+        if(clipboard.text.empty() || !allowInsertion(clipboard.text)) return;
 
         pushUndo();
 
@@ -1575,22 +1423,6 @@ namespace
         pendingDeadKey=a;
     }
 
-    template<class T>
-    void shiftParagraphMapAfterBackspace(std::map<std::size_t,T>& entries,
-                                         std::size_t a,std::size_t b)
-    {
-        if(b<=a) return;
-        auto it=entries.upper_bound(b);
-        entries.erase(entries.upper_bound(a),it);
-        while(it!=entries.end())
-        {
-            auto current=it++;
-            auto node=entries.extract(current);
-            node.key()-=b-a;
-            entries.insert(it,std::move(node));
-        }
-    }
-
     void backspace()
     {
         if(!pendingDeadKey.empty())
@@ -1601,10 +1433,11 @@ namespace
 
         if(hasSelection)
         {
+            const auto local=captureLocalReflow(selectionStart(),selectionEnd());
             pushUndo();
             deleteSelection();
 
-            buildVisualLines();
+            rebuildAfterLocalEdit(local);
             updateScroll();
             markModified();
 
@@ -1621,36 +1454,25 @@ namespace
         if(!cursorPosition) return;
 
         const std::size_t p=previousUTF8(document,cursorPosition);
-        const int listId=getParagraphListId(p);
         const bool simple=!isSeparator(document[p]);
-        const auto local=simple?captureLocalReflow(p,cursorPosition):LocalReflow{};
-        const u64 pageRefresh=simple?typingPageRefreshStart():0;
+        const auto local=captureLocalReflow(p,cursorPosition);
         const std::size_t len=cursorPosition-p;
         // Retain the original path for any unexpected interior-byte style keys.
         const bool unusualKeys=characterStyles.hasInteriorKeys(p,cursorPosition);
-        if(local.valid && !unusualKeys && (!plainTextMode || characterStyles.empty()))
+        auto losesKey=[&](const auto& entries)
+        {
+            auto it=entries.upper_bound(p);
+            return it!=entries.end() && it->first<=cursorPosition;
+        };
+        const bool reversible=simple && !losesKey(paragraphIndents) && !losesKey(paragraphAlignments) &&
+            !losesKey(paragraphLineSpacing) && !losesKey(paragraphListIds) && !losesKey(paragraphTextStyles);
+        if(reversible && local.valid && !unusualKeys && (!plainTextMode || characterStyles.empty()))
             pushDifferentialUndo(p,len,0);
         else pushUndo();
 
-        const int mergedTextStyle=explicitParagraphStyle(p);
-        document.erase(p,len);
-        adjustParagraphStyleMetadataAfterDeletion(p,cursorPosition,mergedTextStyle);
-        adjustListMetadataAfterDeletion(p,cursorPosition,listId);
-
-        if(unusualKeys) characterStyles.eraseLegacyBackspace(p,cursorPosition);
-        else eraseCharacterStyleRange(p,cursorPosition);
-        shiftParagraphMapAfterBackspace(paragraphIndents,p,cursorPosition);
-        shiftParagraphMapAfterBackspace(paragraphAlignments,p,cursorPosition);
-        shiftParagraphMapAfterBackspace(paragraphLineSpacing,p,cursorPosition);
-
-        cursorPosition=p;
-
-        clearSelection();
-        preferredVerticalColumn=-1;
-
+        eraseDocumentRange(p,cursorPosition,unusualKeys);
         rebuildAfterLocalEdit(unusualKeys?LocalReflow{}:local);
         updateScroll();
-        deferTypingPageRefresh(pageRefresh);
         markModified();
     }
 
@@ -1738,51 +1560,8 @@ namespace
             if(p==cursorPosition) return;
 
             pushUndo();
-
-            const std::size_t len=cursorPosition-p;
-            const int listId=getParagraphListId(p);
-
-            characterStyles.erase(p,cursorPosition);
-
-            std::map<std::size_t,int> indents;
-            std::map<std::size_t,int> alignments;
-            std::map<std::size_t,float> spacings;
-
-            for(const auto&e:paragraphIndents)
-            {
-                if(e.first>p && e.first<=cursorPosition) continue;
-
-                indents[e.first>cursorPosition?e.first-len:e.first]=e.second;
-            }
-
-            for(const auto&e:paragraphAlignments)
-            {
-                if(e.first>p && e.first<=cursorPosition) continue;
-
-                alignments[e.first>cursorPosition?e.first-len:e.first]=e.second;
-            }
-
-            for(const auto&e:paragraphLineSpacing)
-            {
-                if(e.first>p && e.first<=cursorPosition) continue;
-
-                spacings[e.first>cursorPosition?e.first-len:e.first]=e.second;
-            }
-
-            const int mergedTextStyle=explicitParagraphStyle(p);
-            document.erase(p,len);
-            adjustParagraphStyleMetadataAfterDeletion(p,cursorPosition,mergedTextStyle);
-            adjustListMetadataAfterDeletion(p,cursorPosition,listId);
-
-            paragraphIndents.swap(indents);
-            paragraphAlignments.swap(alignments);
-            paragraphLineSpacing.swap(spacings);
-
-            cursorPosition=p;
-            clearSelection();
+            eraseDocumentRange(p,cursorPosition);
         }
-
-        preferredVerticalColumn=-1;
 
         buildVisualLines();
         updateScroll();
@@ -1800,68 +1579,15 @@ namespace
         {
             if(!cursorPosition) return;
 
-            const std::size_t start=getLogicalLineStart(cursorPosition);
-
-            std::size_t a=start,b=cursorPosition;
-
-            if(a==b)
+            auto start=getLogicalLineStart(cursorPosition);
+            if(start==cursorPosition)
             {
-                a=previousUTF8(document,cursorPosition);
-
-                if(!isSeparator(document[a]))
-                    return;
-
-                b=cursorPosition;
+                start=previousUTF8(document,cursorPosition);
+                if(start==cursorPosition || !isSeparator(document[start])) return;
             }
-
-            if(a==b) return;
-
             pushUndo();
-
-            const std::size_t len=b-a;
-            const int listId=getParagraphListId(a);
-
-            characterStyles.erase(a,b);
-
-            std::map<std::size_t,int> indents;
-            std::map<std::size_t,int> alignments;
-            std::map<std::size_t,float> spacings;
-
-            for(const auto&e:paragraphIndents)
-            {
-                if(e.first>a && e.first<=b) continue;
-
-                indents[e.first>b?e.first-len:e.first]=e.second;
-            }
-
-            for(const auto&e:paragraphAlignments)
-            {
-                if(e.first>a && e.first<=b) continue;
-
-                alignments[e.first>b?e.first-len:e.first]=e.second;
-            }
-
-            for(const auto&e:paragraphLineSpacing)
-            {
-                if(e.first>a && e.first<=b) continue;
-
-                spacings[e.first>b?e.first-len:e.first]=e.second;
-            }
-
-            const int mergedTextStyle=explicitParagraphStyle(a);
-            document.erase(a,len);
-            adjustParagraphStyleMetadataAfterDeletion(a,b,mergedTextStyle);
-            adjustListMetadataAfterDeletion(a,b,listId);
-
-            paragraphIndents.swap(indents);
-            paragraphAlignments.swap(alignments);
-            paragraphLineSpacing.swap(spacings);
-
-            cursorPosition=a;
-            clearSelection();
+            eraseDocumentRange(start,cursorPosition);
         }
-
-        preferredVerticalColumn=-1;
 
         buildVisualLines();
         updateScroll();
@@ -1888,35 +1614,43 @@ namespace
 
     void insertParagraphBreak(bool continueList=true)
     {
+        const auto begin=hasSelection?selectionStart():cursorPosition;
+        const auto end=hasSelection?selectionEnd():cursorPosition;
+        const auto local=captureLocalReflow(begin,end);
         if(plainTextMode)
         {
+            // Only a complete prefix before the selection survives at paragraph end.
+            const auto start=getParagraphStart(begin);
+            int ordinal=0; std::size_t markerLength=0;
+            int style=continueList && end==getParagraphEnd(end)?detectPlainMarker(start,ordinal,markerLength):0;
+            if(begin<start+markerLength) style=0;
+            const bool removeMarker=style && begin==start+markerLength;
+            std::string value="\n";
+            if(style && !removeMarker) value+=listMarker(style,ordinal+1)+" ";
+            if(!removeMarker && !allowInsertion(value)) return;
             pushUndo();
             if(hasSelection) deleteSelection();
-            const std::size_t start=getParagraphStart(cursorPosition);
-            int ordinal=0; std::size_t markerLength=0;
-            const int style=continueList?detectPlainMarker(start,ordinal,markerLength):0;
-            const bool atEnd=cursorPosition==getParagraphEnd(start);
-            if(style && atEnd && cursorPosition==start+markerLength)
+            if(removeMarker)
             {
                 document.erase(start,markerLength); cursorPosition=start;
                 plainListStyle=0;
             }
             else
             {
-                std::string value="\n";
-                if(style && atEnd) value+=listMarker(style,ordinal+1)+" ";
                 insertDocumentText(cursorPosition,value); cursorPosition+=value.size();
             }
             clearSelection(); preferredVerticalColumn=-1;
-            buildVisualLines(); updateScroll(); markModified(); return;
+            rebuildAfterLocalEdit(local); updateScroll(); markModified(); return;
         }
+        const bool endList=continueList && getParagraphListId(begin)>0 &&
+            begin==getParagraphStart(begin) && end==getParagraphEnd(end);
+        if(!endList && !allowInsertion("\n")) return;
         pushUndo();
         if(hasSelection) deleteSelection();
         const std::size_t start=getParagraphStart(cursorPosition);
-        const int id=getParagraphListId(start);
         const int textStyle=getParagraphTextStyle(start);
         const bool atEnd=cursorPosition==getParagraphEnd(start);
-        if(continueList && id>0 && getParagraphEnd(start)==start)
+        if(endList)
             paragraphListIds.erase(start);
         else
         {
@@ -1932,7 +1666,7 @@ namespace
         }
         clearSelection();
         preferredVerticalColumn=-1;
-        buildVisualLines();
+        rebuildAfterLocalEdit(local);
         updateScroll();
         markModified();
     }
@@ -2081,19 +1815,15 @@ namespace
     void moveCursorToPageBoundary(bool forward,bool selecting)
     {
         ensureVisualLines(); if(visualLines.empty()) return;
-        const std::size_t current=findCursorLine();
-        const float pageHeight=std::max(1.0f,TEXT_BOTTOM-TEXT_Y);
-        std::vector<std::size_t> pageStarts(1,0); float accumulated=0.0f;
-        for(std::size_t i=0;i<visualLines.size();++i)
+        const auto target=adjacentScreen(firstVisibleLine,visualLines.size(),forward,
+            [](std::size_t i){ return getVisualLineHeight(i); });
+        prepareCursorMovement(selecting);
+        if(target==visualLines.size()) cursorPosition=document.size();
+        else
         {
-            if(i>0 && accumulated+0.001f>=pageHeight*pageStarts.size()) pageStarts.push_back(i);
-            accumulated+=getVisualLineHeight(i);
+            firstVisibleLine=target;
+            cursorPosition=visualLines[target].first;
         }
-        std::size_t page=0;
-        for(std::size_t i=0;i<pageStarts.size();++i) if(pageStarts[i]<=current) page=i;
-        std::size_t target=forward?std::min(page+1,pageStarts.size()-1):page;
-        if(!forward && current==pageStarts[page] && page>0) --target;
-        prepareCursorMovement(selecting); cursorPosition=visualLines[pageStarts[target]].first;
         preferredVerticalColumn=-1; finishCursorMovement();
     }
 
@@ -2266,7 +1996,6 @@ namespace
         markModified();
     }
 
-    TextStyle getCharacterStyleAt(std::size_t position);
     TextStyle formattingFallback()
     {
         if(plainTextMode) return {false,false,false,plainViewSize,COLOR_CARBON,COLOR_BLANCO,plainViewFamily};
@@ -2361,32 +2090,36 @@ namespace
 
     bool selectionHasMixedFontSizes(float& commonSize)
     {
-        if(!hasSelection)
-            return false;
-
-        const std::size_t a=selectionStart();
-        const std::size_t b=selectionEnd();
-        bool foundSize=false;
-
-        for(std::size_t p=a;p<b;p=nextUTF8(document,p))
+        if(!hasSelection) return false;
+        const auto a=selectionStart(),b=selectionEnd();
+        if(selectionSize.start!=a || selectionSize.end!=b || selectionSize.fallback!=typingFontSize)
         {
-            if(isSeparator(document[p]))
-                continue;
-
-            const float size=getCharacterStyleAt(p).size;
-            if(!foundSize)
+            selectionSize={a,b,typingFontSize,commonSize,false};
+            bool found=false;
+            for(std::size_t p=a;p<b;)
             {
-                commonSize=size;
-                foundSize=true;
+                if(isSeparator(document[p])) { p=nextUTF8(document,p); continue; }
+                const float size=getCharacterStyleAt(p).size;
+                if(found && std::fabs(size-selectionSize.points)>0.01f)
+                {
+                    selectionSize.mixed=true;
+                    break;
+                }
+                if(!found) selectionSize.points=size;
+                found=true;
+                if(characterStyles.usesLegacyKeys()) p=nextUTF8(document,p);
+                else
+                {
+                    const auto& spans=characterStyles.spans();
+                    const auto i=spans.firstAffected(p);
+                    if(i==spans.runs().size()) break;
+                    const auto& run=spans.runs()[i];
+                    p=p<run.begin?run.begin:run.end;
+                }
             }
-            else if(std::fabs(size-commonSize)>0.01f)
-                return true;
         }
-
-        if(!foundSize)
-            commonSize=getCursorStyle().size;
-
-        return false;
+        commonSize=selectionSize.points;
+        return selectionSize.mixed;
     }
 
     void drawText(const char* s,float x,float y,float scale,u32 color,
@@ -2512,9 +2245,8 @@ namespace
         if(width && glyph=="\t") *width*=4.0f;
     }
 
-    float documentGlyphHeight(const TextStyle& st,const std::string& glyph,float scale)
+    float documentGlyphHeight(const TextStyle& st,bool custom,float scale)
     {
-        const bool custom=fontForGlyph(st,glyph)!=nullptr;
         const int key=static_cast<int>(std::round(scale*1000.0f))*32+(custom?validFamily(st.family)*4+fontFace(st):0);
         static std::map<int,float> cache;
         const auto it=cache.find(key); if(it!=cache.end()) return it->second;
@@ -2526,8 +2258,8 @@ namespace
 
     GlyphMetrics documentGlyphMetrics(const TextStyle& st,const std::string& glyph,float scale)
     {
-        const float h=documentGlyphHeight(st,glyph,scale);
         C2D_Font font=fontForGlyph(st,glyph);
+        const float h=documentGlyphHeight(st,font!=nullptr,scale);
         const auto* info=C2D_FontGetInfo(font);
         if(info && info->tglp && info->tglp->cellHeight)
         {
@@ -2562,14 +2294,6 @@ namespace
                 else drawText(glyph.c_str(),x+0.45f,y,scale,st.color,depth+0.001f);
             }
         }
-    }
-
-    GlyphMetrics characterGlyphMetrics(std::size_t position)
-    {
-        if(position>=document.size() || isSeparator(document[position])) return {0,0};
-        const TextStyle st=getCharacterStyleAt(position);
-        return documentGlyphMetrics(st,document.substr(position,nextUTF8(document,position)-position),
-                    TEXT_SCALE*(std::max(MIN_FONT_SIZE,std::min(MAX_FONT_SIZE,st.size))/12.0f));
     }
 
     // Share the existing width cache with callers that already resolved a glyph.
@@ -2659,12 +2383,12 @@ namespace
             C2D_DrawRectSolid(std::round(x),y,0.97f,1.5f,height,cursorInkForBackground(background));
     }
 
-    void drawStyledLine(std::size_t start,std::size_t end,float x,float y,
+    void drawStyledLine(std::size_t line,std::size_t start,std::size_t end,float x,float y,
                         float extraSpace,float lineHeight,const GlyphMetrics& metrics,bool clean=false)
     {
         const laura_render::LineSource source{document,showParagraphMarks,darkVisual,getCharacterStyleAt,
             cachedGlyphWidth,displayedGlyphBackground,visibleDocumentInk,drawDocumentGlyph,theme().paper,theme().hint};
-        laura_render::drawStyledLine(source,start,end,x,y,extraSpace,lineHeight,metrics,clean);
+        laura_render::drawStyledLine(source,line,formattingFallback(),start,end,x,y,extraSpace,lineHeight,metrics,clean);
     }
 
     void drawParagraphMark(char separator,float x,float y,float lineHeight,float baseline)
@@ -2789,7 +2513,7 @@ namespace
                     markerX+getNumberedListMarkerWidth(a)-6.0f-markerWidth,
                     y+lineMetrics.ascent,0.80f,scale,scale,theme().ink);
             }
-            drawStyledLine(a,b,x,y,extraSpace,lineHeight,lineMetrics,clean);
+            drawStyledLine(li,a,b,x,y,extraSpace,lineHeight,lineMetrics,clean);
 
             if(!clean && showParagraphMarks && b<document.size() &&
                (document[b]=='\n' || document[b]=='\v' || document[b]=='\f'))
@@ -2808,20 +2532,12 @@ namespace
             const float cursorScale=TEXT_SCALE*(cursorSize/12.0f);
             const auto cursorMetrics=documentGlyphMetrics(cursorStyle,"M",cursorScale);
             const float cursorHeight=std::max(10.0f,cursorMetrics.ascent+cursorMetrics.descent);
-            const float baselineY=cursorLineY+std::max(cursorLineMetrics.ascent,cursorMetrics.ascent);
-            const float cursorY=baselineY-cursorMetrics.ascent;
+            const auto span=visibleCursorSpan(cursorLineY,cursorLineMetrics.ascent,cursorMetrics.ascent,cursorHeight);
             u32 background=cursorPosition<visualLines[line].second
                 ?displayedGlyphBackground(cursorPosition,getCharacterStyleAt(cursorPosition)):theme().paper;
             if(background==COLOR_BLANCO) background=theme().paper;
-            if(smooth)
-            {
-                const float visibleTop=std::max(TEXT_Y,cursorY);
-                const float visibleBottom=std::min(TEXT_BOTTOM,cursorY+cursorHeight);
-                if(visibleBottom>visibleTop)
-                    drawInsertionCursor(x,visibleTop,visibleBottom-visibleTop,background);
-            }
-            else if(cursorY>=TEXT_Y && cursorY<TEXT_BOTTOM)
-                drawInsertionCursor(x,cursorY,std::min(cursorHeight,TEXT_BOTTOM-cursorY),background);
+            if(span.bottom>span.top)
+                drawInsertionCursor(x,span.top,span.bottom-span.top,background);
         }
         if(smooth)
         {
@@ -3018,7 +2734,8 @@ namespace
     {
         searchMatches.clear();
         if(searchText.empty()) return;
-        const std::string haystack=searchCaseSensitive?document:foldSearchText(document);
+        const auto folded=searchCaseSensitive?std::string{}:foldSearchText(document);
+        const auto& haystack=searchCaseSensitive?document:folded;
         const std::string needle=searchCaseSensitive?searchText:foldSearchText(searchText);
         for(std::size_t p=0;p<haystack.size();)
         {
@@ -3054,19 +2771,24 @@ namespace
     void resetSearchResults()
     {
         clearSelection(); searchCursor=cursorPosition; searchMatchStart=std::string::npos;
-        searchReplacementCount=-1; refreshSearchMatches();
+        searchReplacementCount=-1; searchMatches.clear();
+    }
+    void setReplacementStyle(const TextStyle& style)
+    {
+        boldEnabled=style.bold; italicEnabled=style.italic; underlineEnabled=style.underline;
+        typingFontSize=style.size; typingFamily=style.family; typingTextColor=style.color; typingBackgroundColor=style.background;
     }
     void applySearchReplacement(std::size_t at)
     {
         const auto style=getCharacterStyleAt(at);
         cursorPosition=at+searchText.size(); selectionAnchor=at; hasSelection=true; selectionMode=false;
         deleteSelection();
-        boldEnabled=style.bold; italicEnabled=style.italic; underlineEnabled=style.underline;
-        typingFontSize=style.size; typingFamily=style.family; typingTextColor=style.color; typingBackgroundColor=style.background;
+        setReplacementStyle(style);
         insertDocumentText(at,replaceText);
     }
     bool replaceCurrentSearchMatch()
     {
+        if(!searchMatches.empty() && (!allowEdit(searchText.size(),replaceText.size()) || !allowBreaks(searchText,replaceText))) return false;
         if(!std::binary_search(searchMatches.begin(),searchMatches.end(),searchMatchStart) && !findNextSearchMatch())
         { searchReplacementCount=0; return false; }
         const auto at=searchMatchStart;
@@ -3080,11 +2802,33 @@ namespace
         const int count=static_cast<int>(searchMatches.size());
         if(count)
         {
+            if(!allowEdit(searchText.size(),replaceText.size(),searchMatches.size()) ||
+               !allowBreaks(searchText,replaceText,searchMatches.size())) return 0;
             pushUndo();
-            // Reverse order preserves original offsets and never searches inserted text.
-            for(auto it=searchMatches.rbegin();it!=searchMatches.rend();++it)
+            if(count>1 && !characterStyles.usesLegacyKeys() &&
+               searchText.find_first_of("\r\n\v\f")==std::string::npos &&
+               replaceText.find_first_of("\r\n\v\f")==std::string::npos)
             {
-                applySearchReplacement(*it);
+                const auto firstStyle=getCharacterStyleAt(searchMatches.front());
+                const auto fallback=formattingFallback();
+                replaceInlineMatches(document,plainTextMode?nullptr:&characterStyles,searchMatches,
+                                     searchText.size(),replaceText,fallback);
+                const auto rebase=[&](auto& entries){
+                    rebaseParagraphs(entries,searchMatches,searchText.size(),replaceText.size());
+                };
+                rebase(paragraphIndents);
+                rebase(paragraphAlignments);
+                rebase(paragraphLineSpacing);
+                rebase(paragraphListIds);
+                rebase(paragraphTextStyles);
+                setReplacementStyle(firstStyle);
+                preferredVerticalColumn=-1;
+            }
+            else
+            {
+                // Structural edits retain the paragraph merging rules of a single replacement.
+                for(auto it=searchMatches.rbegin();it!=searchMatches.rend();++it)
+                    applySearchReplacement(*it);
             }
             cursorPosition=searchMatches.front()+replaceText.size();
             clearSelection(); buildVisualLines(); updateScroll(); markModified();
@@ -3458,46 +3202,41 @@ namespace
 
     void reset3DSliderAnchor();
 
-    void changeSelectedSize(float delta)
+    // The numeric keyboard sets an absolute size. The +/- buttons retain
+    // relative size differences in a mixed selection.
+    template<class Resize>
+    void changeFontSize(Resize resized)
     {
         if(plainTextMode)
         {
-            plainViewSize=std::max(MIN_FONT_SIZE,std::min(MAX_FONT_SIZE,plainViewSize+delta));
-            syncTypingStyleToCursor(); reset3DSliderAnchor(); preferredVerticalColumn=-1;
-            buildVisualLines(); updateScroll(); cursorLastMoved=osGetTime(); return;
+            plainViewSize=resized(plainViewSize);
+            syncTypingStyleToCursor();
         }
-        const std::size_t a=std::min(cursorPosition,selectionAnchor);
-        const std::size_t b=std::max(cursorPosition,selectionAnchor);
-        if(a>=b)
+        else if(hasSelection)
         {
-            typingFontSize=std::max(MIN_FONT_SIZE,
-                                   std::min(MAX_FONT_SIZE,typingFontSize+delta));
-            reset3DSliderAnchor();
-            preferredVerticalColumn=-1;
-            buildVisualLines();
-            updateScroll();
-            cursorLastMoved=osGetTime();
-            return;
+            const auto a=selectionStart(),b=selectionEnd();
+            const float size=resized(getCursorStyle().size);
+            auto first=a;
+            while(first<b && isSeparator(document[first])) first=nextUTF8(document,first);
+            if(first<b)
+            {
+                pushUndo();
+                transformSelectionStyles(a,b,true,[&](TextStyle& st){ st.size=resized(st.size); });
+                markModified();
+            }
+            typingFontSize=size;
         }
-
-        const float referenceSize=getCursorStyle().size;
-        bool changed=false;
-        for(std::size_t p=a;p<b;p=nextUTF8(document,p))
-            if(!isSeparator(document[p])) { changed=true; break; }
-        if(changed)
-        {
-            pushUndo();
-            transformSelectionStyles(a,b,true,[&](TextStyle& st){
-                st.size=std::max(MIN_FONT_SIZE,std::min(MAX_FONT_SIZE,st.size+delta));
-            });
-            markModified();
-        }
-        typingFontSize=std::max(MIN_FONT_SIZE,std::min(MAX_FONT_SIZE,referenceSize+delta));
+        else typingFontSize=resized(typingFontSize);
         reset3DSliderAnchor();
         preferredVerticalColumn=-1;
         buildVisualLines();
         updateScroll();
         cursorLastMoved=osGetTime();
+    }
+
+    void changeSelectedSize(float delta)
+    {
+        changeFontSize([delta](float size){ return std::clamp(size+delta,MIN_FONT_SIZE,MAX_FONT_SIZE); });
     }
 
     void changeSelectedColor(u32 color,bool background)
@@ -3614,6 +3353,18 @@ namespace
                 if(p>=last || end>=document.size()) break;
                 p=end+1;
             }
+            if(style)
+            {
+                std::size_t removed=0,added=0;
+                for(std::size_t i=0;i<paragraphs.size();++i)
+                {
+                    int ordinal=0; std::size_t length=0;
+                    detectPlainMarker(paragraphs[i],ordinal,length);
+                    removed+=length;
+                    added+=listMarker(style,static_cast<int>(i+1)).size()+1;
+                }
+                if(!allowEdit(removed,added)) return;
+            }
             pushUndo();
             for(std::size_t i=paragraphs.size();i>0;--i)
             {
@@ -3665,33 +3416,6 @@ namespace
         markModified();
     }
 
-    void applyFontSizeToRange(std::size_t start,std::size_t end,float requestedSize)
-    {
-        const float size=std::max(MIN_FONT_SIZE,std::min(MAX_FONT_SIZE,requestedSize));
-        start=std::min(start,document.size());
-        end=std::min(end,document.size());
-        if(start>end) std::swap(start,end);
-
-        bool changed=false;
-        for(std::size_t p=start;p<end;p=nextUTF8(document,p))
-        {
-            if(!isSeparator(document[p])) { changed=true; break; }
-        }
-        if(changed)
-        {
-            pushUndo();
-            // Modify only size, retaining the other character attributes.
-            transformSelectionStyles(start,end,true,[&](TextStyle& st){st.size=size;});
-            markModified();
-        }
-        typingFontSize=size;
-        reset3DSliderAnchor();
-        preferredVerticalColumn=-1;
-        buildVisualLines();
-        updateScroll();
-        cursorLastMoved=osGetTime();
-    }
-
     void editFontSizeManually(bool editDefault=false)
     {
         // La selección real del editor es la autoridad: no inferirla únicamente
@@ -3732,35 +3456,10 @@ namespace
            value<MIN_FONT_SIZE || value>MAX_FONT_SIZE)
             return;
 
-        if(editDefault) { defaultFontSize=value; return; }
-        if(plainTextMode)
-        {
-            plainViewSize=value; syncTypingStyleToCursor(); reset3DSliderAnchor();
-            preferredVerticalColumn=-1; buildVisualLines(); updateScroll(); cursorLastMoved=osGetTime();
-        }
-        else if(hasSelection)
-        {
-            // Se aplica el mismo tamaño a cada carácter seleccionado, sin
-            // reemplazar sus atributos individuales de negrita, cursiva o color.
-            applyFontSizeToRange(savedStart,savedEnd,value);
-        }
-        else
-        {
-            // Sin selección, solo cambia el formato de escritura futura.
-            typingFontSize=value;
-            reset3DSliderAnchor();
-            preferredVerticalColumn=-1;
-            buildVisualLines();
-            updateScroll();
-            cursorLastMoved=osGetTime();
-        }
-
-        // La operación de formato no debe colapsar ni desplazar la selección.
-        cursorPosition=std::min(savedCursor,document.size());
-        selectionAnchor=std::min(savedAnchor,document.size());
-        hasSelection=savedHasSelection && savedStart<savedEnd;
-        selectionMode=savedSelectionMode;
+        if(editDefault) defaultFontSize=value;
+        else changeFontSize([value](float){ return value; });
     }
+
     void confirmFormatDropdown()
     {
         const int type=formatDropdown;
@@ -3825,28 +3524,30 @@ namespace
 
     void drawToolbar()
     {
-        for(int i=0;i<7;++i)
+        for(const auto& button:TOOLBAR)
         {
-            const float x=4.0f+i*45.0f;
+            const auto& r=button.rect;
+            const auto action=button.action;
+            const float x=r.x;
 
             const bool active=
-                i==0?boldEnabled:
-                i==1?italicEnabled && typingFamily!=FONT_SPECIAL:
-                i==2?underlineEnabled:
-                i==5?formatMenuOpen:
-                i==6?showParagraphMarks:false;
+                action==ToolbarBold?boldEnabled:
+                action==ToolbarItalic?italicEnabled && typingFamily!=FONT_SPECIAL:
+                action==ToolbarUnderline?underlineEnabled:
+                action==ToolbarFormat?formatMenuOpen:
+                action==ToolbarMarks?showParagraphMarks:false;
 
             char spacing[8];
             const char* label="";
 
-            switch(i)
+            switch(action)
             {
-                case 0: label=mainMenuEnglish?"B":"N"; break;
-                case 1: label=mainMenuEnglish?"I":"K"; break;
-                case 2: label=mainMenuEnglish?"U":"S"; break;
-                case 3: label=""; break;
+                case ToolbarBold: label=mainMenuEnglish?"B":"N"; break;
+                case ToolbarItalic: label=mainMenuEnglish?"I":"K"; break;
+                case ToolbarUnderline: label=mainMenuEnglish?"U":"S"; break;
+                case ToolbarAlignment: label=""; break;
 
-                case 4:
+                case ToolbarSpacing:
                     std::snprintf(
                         spacing,sizeof(spacing),"%.1f",
                         getParagraphSpacing(cursorPosition)
@@ -3854,17 +3555,17 @@ namespace
                     label=spacing;
                     break;
 
-                case 5: label="Aa"; break;
-                case 6: label=""; break;
+                case ToolbarFormat: label="Aa"; break;
+                case ToolbarMarks: label=""; break;
             }
 
             drawKey(
-                {x,3,43,23},i<3?"":label,active,
-                i==5?0.46f:0.45f,i==5?COLOR_MODIFIER_FACE:COLOR_TECLA,theme().ink,plainTextMode && i==5 && !formatMenuOpen
+                r,action<=ToolbarUnderline?"":label,active,
+                action==ToolbarFormat?0.46f:0.45f,action==ToolbarFormat?COLOR_MODIFIER_FACE:COLOR_TECLA,theme().ink,plainTextMode && action==ToolbarFormat && !formatMenuOpen
             );
 
             const u32 glyphInk=darkVisual() && active?COLOR_CARBON:theme().ink;
-            if(i<3)
+            if(action<=ToolbarUnderline)
             {
                 constexpr float scale=0.45f;
                 // Center the capital glyph, not the line-feed box or underline.
@@ -3872,17 +3573,17 @@ namespace
                 const auto* info=fontGetGlyphInfo(nullptr);
                 const float factor=30.0f*scale/info->cellHeight;
                 const float ascent=info->baselinePos*factor;
-                const float ty=3.0f+(23.0f-ascent)*0.5f-(i==2?3.0f:2.0f);
+                const float ty=r.y+(r.height-ascent)*0.5f-(action==ToolbarUnderline?3.0f:2.0f);
                 const float baseline=ty+ascent;
                 fontGlyphPos_s glyph{};
                 fontCalcGlyphPos(&glyph,nullptr,
                     fontGlyphIndexFromCodePoint(nullptr,static_cast<unsigned char>(label[0])),
                     0,factor,factor);
-                const float left=x+(43.0f-glyph.width)*0.5f;
+                const float left=x+(r.width-glyph.width)*0.5f;
                 const float tx=left-glyph.xOffset;
-                if(i==0)
+                if(action==ToolbarBold)
                     drawBoldText(label,tx-0.275f,ty,scale,glyphInk,0.80f);
-                else if(i==1)
+                else if(action==ToolbarItalic)
                     // Existing italic renderer shears x by -0.22*y about its origin.
                     drawItalicText(label,tx+0.22f*ascent*0.5f,ty,scale,glyphInk,0.80f);
                 else
@@ -3892,17 +3593,17 @@ namespace
                                       glyph.width,1.0f,glyphInk);
                 }
             }
-            if(i==1 && typingFamily==FONT_SPECIAL && !hasSelection)
-                C2D_DrawRectSolid(x+1,4,0.90f,41,21,themed(C2D_Color32(220,218,208,130),C2D_Color32(32,32,30,130)));
-            if(i==3)
-                drawAlignmentIcon(x+11.0f,9.75f);
-            else if(i==6)
-                drawCenteredTextInRect("¶",x,3.0f,43.0f,23.0f,0.56f,glyphInk,0.90f);
-            if(plainTextMode && i<5)
+            if(action==ToolbarItalic && typingFamily==FONT_SPECIAL && !hasSelection)
+                C2D_DrawRectSolid(x+1,r.y+1,0.90f,r.width-2,r.height-2,themed(C2D_Color32(220,218,208,130),C2D_Color32(32,32,30,130)));
+            if(action==ToolbarAlignment)
+                drawAlignmentIcon(x+(r.width-21)*0.5f,r.y+6.75f);
+            else if(action==ToolbarMarks)
+                drawCenteredTextInRect("¶",x,r.y,r.width,r.height,0.56f,glyphInk,0.90f);
+            if(plainTextMode && action<=ToolbarSpacing)
             {
                 const u64 elapsed=osGetTime()-plainRejectedAt;
-                const bool flash=i==plainRejectedButton && elapsed<320 && (elapsed/80)%2==0;
-                C2D_DrawRectSolid(x+1,4,0.94f,41,21,flash?C2D_Color32(190,82,82,180):themed(C2D_Color32(222,222,222,175),C2D_Color32(32,32,30,175)));
+                const bool flash=action==plainRejectedButton && elapsed<320 && (elapsed/80)%2==0;
+                C2D_DrawRectSolid(x+1,r.y+1,0.94f,r.width-2,r.height-2,flash?C2D_Color32(190,82,82,180):themed(C2D_Color32(222,222,222,175),C2D_Color32(32,32,30,175)));
             }
         }
     }
@@ -3977,75 +3678,95 @@ namespace
         C2D_DrawText(&t,C2D_WithColor,tx,ty,0.80f,scale,scale,active?COLOR_BLANCO:darkVisual()?(modifier?COLOR_BLANCO:labelColor==COLOR_CARBON?theme().ink:theme().secondary):labelColor);
     }
 
-    void drawEnterKey(bool shift,bool alt)
+    // Cache one quadrant of each Start mask, shared by both themes.
+    struct StartMask
     {
-        const char* label=alt?(mainMenuEnglish?"PG":"PAG"):(shift?"PAR":(mainMenuEnglish?"RET":"ENT"));
-
-        const KeyRect r={
-            KEY_SPECIAL_X,
-            KEY_START_Y+KEY_ROW_STEP,
-            KEY_SPECIAL_WIDTH,
-            KEY_HEIGHT*2.0f
-        };
-
-        drawKeyboardKey(r,label,activeTouchKey==104,0.37f);
-    }
-
-    void drawKeyboard(bool shift,bool alt,int visibleTop,int visibleBottom)
-    {
-        // The existing scissor clips boundary rows. Avoid submitting fully
-        // covered rows, with a conservative margin for the native font labels.
-        const auto rowVisible=[&](float y,float height)
+        int radius;
+        struct Row { int half; u8 alpha[12]; } rows[12]{};
+        explicit StartMask(int r):radius(r)
         {
-            constexpr float margin=8.0f;
-            return y-margin<visibleBottom && y+height+margin>visibleTop;
-        };
-        for(int r=0;r<5;++r)
-        {
-            if(!rowVisible(KEY_START_Y+r*KEY_ROW_STEP,KEY_HEIGHT)) continue;
-            for(int c=0;c<10;++c)
+            for(int y=0;y<=r;++y)
             {
-                const int key=r*10+c;
-
-                const u32 rowLabelColor=(r==0 || r==4 || (r==3 && c>=7))
-                    ? C2D_Color32(112,112,112,255) : COLOR_CARBON;
-                const char* keyLabel=getKeyLabel(keyboard[r][c],shift,alt,capsLock);
-                drawKeyboardKey(
-                    getKeyRect(r,c),keyLabel,
-                    activeTouchKey==key || isDeadKeyActive(key),
-                    0.60f,COLOR_TECLA,rowLabelColor,r==0,c==0
-                );
+                auto& row=rows[y];
+                row.half=static_cast<int>(std::sqrt(static_cast<float>(r*r-y*y)));
+                for(int x=row.half+1;x<=r && x*x+y*y<(r+1)*(r+1);++x)
+                {
+                    const float coverage=r+1-std::sqrt(static_cast<float>(x*x+y*y));
+                    row.alpha[x]=static_cast<u8>(coverage*255+0.5f);
+                }
             }
         }
+    };
 
-        const char* deleteLabel=alt?"LINE":(shift?"WORD":"DEL");
+    void drawTouchStart(const KeyRect& r)
+    {
+        // An odd diameter needs a pixel-centred origin for symmetric edges.
+        const float x=std::floor(r.x+r.width*0.5f),y=std::floor(r.y+r.height*0.5f);
+        static const StartMask normal(9),pressed(11);
+        const auto& mask=osGetTime()<touchStartLitUntil?pressed:normal;
+        const int radius=mask.radius;
+        const u32 ink=themed(C2D_Color32(103,119,91,255),C2D_Color32(142,158,129,255));
+        constexpr float depth=0.70f;
+        // One opaque span per row. Shade only the pixels crossed by the rim.
+        for(int row=-radius;row<=radius;++row)
+        {
+            const auto& span=mask.rows[std::abs(row)];
+            const int half=span.half;
+            C2D_DrawRectSolid(x-half,y+row,depth,2*half+1,1,ink);
+            for(int dx=half+1;dx<=radius && span.alpha[dx];++dx)
+            {
+                const u32 edge=withAlpha(ink,span.alpha[dx]);
+                C2D_DrawRectSolid(x-dx,y+row,depth,1,1,edge);
+                C2D_DrawRectSolid(x+dx,y+row,depth,1,1,edge);
+            }
+        }
+        for(int i=-1;i<=1;++i)
+        {
+            const float top=y+i*4;
+            const u32 edge=withAlpha(theme().paper,80);
+            C2D_DrawRectSolid(x-4,top-1,depth+0.05f,9,1,edge);
+            C2D_DrawRectSolid(x-4,top,depth+0.05f,9,1,theme().paper);
+            C2D_DrawRectSolid(x-4,top+1,depth+0.05f,9,1,edge);
+        }
+    }
 
-        if(rowVisible(KEY_START_Y,KEY_HEIGHT))
-            drawKeyboardKey(
-                {KEY_SPECIAL_X,KEY_START_Y,KEY_SPECIAL_WIDTH,KEY_HEIGHT},
-                deleteLabel,
-                activeTouchKey==103,
-                0.34f,COLOR_TECLA,COLOR_CARBON,true,false
-            );
-
-        if(rowVisible(KEY_START_Y+KEY_ROW_STEP,KEY_HEIGHT*2.0f))
-            drawEnterKey(shift,alt);
-
+    void drawKeyboard(const KeyboardLayout& layout,bool shift,bool alt,int visibleTop,int visibleBottom)
+    {
+        const auto visible=[&](const KeyRect& r)
+        {
+            return r.y-8<visibleBottom && r.y+r.height+8>visibleTop;
+        };
+        if(visible(layout.start)) drawTouchStart(layout.start);
+        for(int r=0;r<5;++r)
+        {
+            if(!visible(layout.key(10*r))) continue;
+            for(int c=0;c<10;++c)
+            {
+                const int id=r*10+c;
+                const u32 color=(r==0 || r==4 || (r==3 && c>=7))?
+                    C2D_Color32(112,112,112,255):COLOR_CARBON;
+                drawKeyboardKey(layout.key(id),getKeyLabel(keyboard[r][c],shift,alt,capsLock),
+                    activeTouchKey==id || isDeadKeyActive(id),thumbMode?0.70f:0.60f,
+                    COLOR_TECLA,color,r==0,c==0);
+            }
+        }
+        if(layout.sideWidth>0 && visible(layout.key(103)))
+            drawKeyboardKey(layout.key(103),alt?"LINE":(shift?"WORD":"DEL"),
+                activeTouchKey==103,0.34f,COLOR_TECLA,COLOR_CARBON,true,false);
+        if(layout.sideWidth>0 && visible(layout.key(104)))
+            drawKeyboardKey(layout.key(104),alt?(mainMenuEnglish?"PG":"PAG"):(shift?"PAR":(mainMenuEnglish?"RET":"ENT")),
+                activeTouchKey==104,0.37f);
+        if(!visible(layout.key(101))) return;
         const char* label=(shift&&alt)?"RESET":
                           (alt?(mainMenuEnglish?"INDENT":"SANGRÍA"):
                           (shift?"TAB":(mainMenuEnglish?"SPACE":"ESPACIO")));
-
-        // La fila inferior se divide en tres teclas contiguas: SHIFT, ESPACIO y ALT GR.
-        // Los modificadores ocupan los extremos y ceden el ancho central a la barra.
-        const float modifierHeight=KEY_HEIGHT+3.0f, modifierY=KEY_BOTTOM_Y-1.5f;
-        if(!rowVisible(modifierY,modifierHeight)) return;
-        drawKeyboardKey({KEY_START_X,modifierY,KEY_SHIFT_WIDTH,modifierHeight},"SHIFT",shift||capsLock,0.31f,COLOR_MODIFIER_FACE,COLOR_CARBON,true,true);
-        drawKeyboardKey({KEY_SPACE_X,modifierY,KEY_SPACE_WIDTH,modifierHeight},label,activeTouchKey==101,0.42f,COLOR_TECLA,COLOR_CARBON,true,false);
-        drawKeyboardKey({KEY_ALTGR_X,modifierY,KEY_ALTGR_WIDTH,modifierHeight},"ALT GR",alt,0.33f,COLOR_MODIFIER_FACE,COLOR_CARBON,true,false);
+        drawKeyboardKey(layout.key(105),"SHIFT",shift||capsLock,thumbMode?0.38f:0.31f,COLOR_MODIFIER_FACE,COLOR_CARBON,true,true);
+        drawKeyboardKey(layout.key(101),label,activeTouchKey==101,thumbMode?0.49f:0.42f,COLOR_TECLA,COLOR_CARBON,true,false);
+        drawKeyboardKey(layout.key(106),"ALT GR",alt,thumbMode?0.36f:0.33f,COLOR_MODIFIER_FACE,COLOR_CARBON,true,false);
     }
 
     std::vector<std::pair<float,std::size_t>> previewCursorStops;
-    void drawFormattedPreview(const std::string& word,float centerX,std::size_t wordStart)
+    void drawFormattedPreview(const std::string& word,float centerX,std::size_t wordStart,const KeyRect& box)
     {
         if(word.empty()) return;
         constexpr float PREVIEW_SCALE=0.87f;
@@ -4064,11 +3785,12 @@ namespace
             }
         };
         float width=0; GlyphMetrics metrics{0,0}; dimensions(PREVIEW_SCALE,width,metrics);
-        const float scale=PREVIEW_SCALE*std::min({1.0f,300.0f/std::max(1.0f,width),38.0f/std::max(1.0f,metrics.ascent+metrics.descent)});
+        const float availableWidth=box.width-(thumbMode && capsLock?72.0f:10.0f);
+        const float scale=PREVIEW_SCALE*std::min({1.0f,availableWidth/std::max(1.0f,width),(box.height-8.0f)/std::max(1.0f,metrics.ascent+metrics.descent)});
         // The first measurement is already final when the preview fits.
         if(scale!=PREVIEW_SCALE) dimensions(scale,width,metrics);
         const float height=metrics.ascent+metrics.descent;
-        const float y=34.0f+(44.0f-height)*0.5f,baseline=y+metrics.ascent;
+        const float y=box.y+(box.height-height)*0.5f,baseline=y+metrics.ascent;
         struct PreviewGlyph { std::size_t p; float left,right,bearing; TextStyle style; u32 background; };
         std::vector<PreviewGlyph> glyphs;
         float x=centerX-width*0.5f;
@@ -4112,40 +3834,28 @@ namespace
             for(const auto& g:glyphs)
                 if(std::round(stop->first)>=std::round(g.left) && std::round(stop->first)<std::round(g.right))
                 { background=g.background; break; }
-            const float top=std::max(35.0f,y-1.0f);
-            drawInsertionCursor(stop->first,top,std::min(77.0f,y+height+1.0f)-top,background);
+            const float top=std::max(box.y+2,y-1.0f);
+            drawInsertionCursor(stop->first,top,std::min(box.y+box.height-2,y+height+1.0f)-top,background);
         }
     }
 
-    void drawWordViewer()
+    void drawWordViewer(const KeyRect& box)
     {
         previewCursorStops.clear();
-        C2D_DrawRectSolid(
-            5,33,0.5f,310,46,themed(C2D_Color32(105,105,105,255),theme().keyEdge)
-        );
-
-        C2D_DrawRectSolid(
-            6,34,0.6f,308,44,theme().paper
-        );
-
+        C2D_DrawRectSolid(box.x,box.y,0.5f,box.width,box.height,themed(C2D_Color32(105,105,105,255),theme().keyEdge));
+        C2D_DrawRectSolid(box.x+1,box.y+1,0.6f,box.width-2,box.height-2,theme().paper);
         std::size_t wordStart=cursorPosition;
         const std::string word=getCurrentWord(wordStart);
-
         if(word.empty())
-        {
-            drawText(
-                mainMenuEnglish?"Current word":"Palabra actual",
-                10,48,0.49f,theme().secondary
-            );
-            return;
-        }
-
-        drawFormattedPreview(word,160.0f,wordStart);
+            drawText(mainMenuEnglish?"Current word":"Palabra actual",10,box.y+box.height*0.5f-8,0.49f,theme().secondary);
+        else drawFormattedPreview(word,box.x+box.width*0.5f,wordStart,box);
     }
 
-    void countDocumentWordsAndCharacters(std::size_t& words,std::size_t& characters)
+    void updateDocumentCounts(void (*progress)()=nullptr)
     {
-        ::countDocumentWordsAndCharacters(document,words,characters);
+        if(!documentCountsDirty) return;
+        ::countDocumentWordsAndCharacters(document,cachedWords,cachedCharacters,progress);
+        documentCountsDirty=false;
     }
 
 
@@ -4176,19 +3886,21 @@ namespace
         return {it->second.advance*size,it->second.lineHeight*size};
     }
 
-    std::size_t countA4Pages()
+    PrintLayoutSource printSource()
     {
-        static std::size_t pages=1;
-        if(!documentPagesDirty) return pages;
-        const u64 now=osGetTime();
-        if(pageTypingStart && now-pageTypingLast<180 && now-pageTypingStart<1000)
-            return pages;
-        pageTypingStart=pageTypingLast=0;
-        const PrintLayoutSource source{document,plainTextMode,getParagraphEnd,getParagraphSpacing,
-            getParagraphIndent,getParagraphListId,getParagraphTextStyle,getCharacterStyleAt,printGlyphMetrics};
-        pages=::countA4Pages(source);
-        documentPagesDirty=false;
-        return pages;
+        return {document,plainTextMode,getParagraphEnd,getParagraphSpacing,getParagraphIndent,
+                getParagraphListId,getParagraphTextStyle,getCharacterStyleAt,printGlyphMetrics,&characterStyles};
+    }
+
+    std::size_t countA4Pages(void (*progress)()=nullptr)
+    {
+        if(documentPagesDirty)
+        {
+            printLayout.rebuild(printSource(),progress);
+            cachedPages=printLayout.pages();
+            documentPagesDirty=false;
+        }
+        return cachedPages;
     }
 
     void drawInfoBars()
@@ -4248,16 +3960,8 @@ namespace
         drawCenteredTextInRect(batteryText,bx+0.5f,by+0.5f,bw-1.0f,bh-1.0f,0.42f,themed(COLOR_BLANCO,theme().canvas),0.98f);
         drawCenteredTextInRect(batteryText,bx+0.8f,by+0.5f,bw-1.0f,bh-1.0f,0.42f,themed(COLOR_BLANCO,theme().canvas),0.981f);
 
-        static std::string timestampPath;
-        static u64 timestampPoll=0;
-        static std::time_t cachedTimestamp=0;
-        if(timestampPath!=currentFilePath || !timestampPoll || nowMs-timestampPoll>=1000)
-        {
-            timestampPath=currentFilePath;
-            cachedTimestamp=currentFilePath.empty()?0:readDocumentTimestamp(currentFilePath);
-            timestampPoll=nowMs;
-        }
-        const std::time_t fileModifiedTime=currentFilePath.empty()?lastModified:cachedTimestamp;
+        // File dates change on open/save. Never poll the SD from a render frame.
+        const std::time_t fileModifiedTime=currentFilePath.empty()?lastModified:savedFileTime;
         std::tm modifiedTime{};
         std::tm* modifiedLocal=std::localtime(&fileModifiedTime);
         if(modifiedLocal) modifiedTime=*modifiedLocal;
@@ -4317,12 +4021,8 @@ namespace
         // Hora de sistema ampliada para mejorar su lectura en la 3DS original.
         drawCenteredTextInRect(clock,351.0f,0.0f,47.0f,20.0f,0.52f,theme().ink,0.98f);
 
-        static std::size_t words=0,characters=0;
-        if(documentCountsDirty)
-        {
-            countDocumentWordsAndCharacters(words,characters);
-            documentCountsDirty=false;
-        }
+        updateDocumentCounts();
+        const auto words=cachedWords,characters=cachedCharacters;
 
         const std::size_t pages=countA4Pages();
 
@@ -4355,11 +4055,10 @@ namespace
 
 
     // One transient notice, shared by the existing left-slide confirmation layer.
-    enum class NoticeKind { Ordinary, MissingSD, WriteError, Protected, Invalid };
-    void showNotice(const char* message,NoticeKind kind=NoticeKind::Ordinary)
+    void showNotice(const char* message,NoticeKind kind)
     {
-        fileBrowserMessage=message;
         if(automaticSaveInProgress) return;
+        fileBrowserMessage=message;
         noticeMessage=message;
         saveSuccessNotice=false;
         noticeOpen=true;
@@ -4395,6 +4094,7 @@ namespace
         }
         if(missing && !sdMissing && !noticeOpen && !confirmationAction && !manualOpen && !aboutOpen)
             showNotice("Error: tarjeta SD no disponible",NoticeKind::MissingSD);
+        if(missing) recoveryCurrent=false;
         sdMissing=missing;
     }
     void reportFileError(const char* message,NoticeKind kind=NoticeKind::Ordinary)
@@ -4425,11 +4125,14 @@ namespace
     }
 
 
-    bool ensureLicenseFile()
+    constexpr const char* LICENSE_PATH="sdmc:/3ds/Laura/LICENSE.RTF";
+    bool createdSessionLicense=false;
+
+    bool createSessionLicense()
     {
         if(!ensureDocumentDirectory()) return false;
 
-        const char* licensePath="sdmc:/3ds/Laura/LICENSE.RTF";
+        if(access(LICENSE_PATH,F_OK)==0) return false;
 
         static const char licenseRtf[]=R"LAURARTF({\rtf1\ansi\ansicpg1252\deff0\uc1{\fonttbl{\f0\fswiss Arial;}}\viewkind4\pard\f0\fs22
 \pard\sa120\b LICENCIA LAURA\b0\par
@@ -4554,9 +4257,6 @@ namespace
 \pard\sa100 This is a custom source-available license. It is not an open-source license approved by the Open Source Initiative.\par
 }
 })LAURARTF";
-        FILE* file=std::fopen(licensePath,"wb");
-        if(!file) return false;
-
         std::string license(licenseRtf);
         license.pop_back();
         struct FontLicense { const char* title; const char* filename; };
@@ -4585,18 +4285,9 @@ namespace
             license+="\\pard\\sa120\\par\n";
         }
         license+="}";
-        const std::size_t size=license.size();
-        const std::size_t written=std::fwrite(license.data(),1,size,file);
-        const int closeResult=std::fclose(file);
-        if(written!=size || closeResult!=0)
-        {
-            std::remove(licensePath);
-            return false;
-        }
-        return true;
+        return createExclusiveTextFile(LICENSE_PATH,license);
     }
 
-    // Only regular RTF files directly inside Laura are eligible. FAT has no symlinks.
     void refreshFileBrowser()
     {
         fileBrowserEntries.clear(); fileBrowserSelection=0; fileBrowserFirstVisible=0;
@@ -4639,28 +4330,17 @@ namespace
             std::fclose(previous);
             if(unchanged) return;
         }
-        const std::string temporary=path+".tmp";
-        FILE* file=std::fopen(temporary.c_str(),"wb");
-        if(!file) return;
-        const bool wrote=std::fprintf(file,"%llu %llu %.2f %d\n",
+        char value[96];
+        const int length=std::snprintf(value,sizeof(value),"%llu %llu %.2f %d\n",
             static_cast<unsigned long long>(cursorPosition),
-            static_cast<unsigned long long>(firstVisibleLine),plainViewSize,plainViewFamily)>0;
-        const bool closed=std::fclose(file)==0;
-        if(wrote && closed)
-        {
-            if(std::rename(temporary.c_str(),path.c_str())!=0)
-            {
-                const std::string backup=path+".bak";
-                std::remove(backup.c_str());
-                if(std::rename(path.c_str(),backup.c_str())==0)
-                {
-                    if(std::rename(temporary.c_str(),path.c_str())==0) std::remove(backup.c_str());
-                    else std::rename(backup.c_str(),path.c_str());
-                }
-            }
-        }
-        std::remove(temporary.c_str());
+            static_cast<unsigned long long>(firstVisibleLine),plainViewSize,plainViewFamily);
+        if(length>0 && static_cast<std::size_t>(length)<sizeof(value))
+            writeAtomicTextFile(path,value);
     }
+
+    u64 loadingStart=0;
+    int loadingPrefix=0;
+    void updateLoadingIndicator();
 
     void restoreDocumentView(const std::string& path)
     {
@@ -4674,7 +4354,11 @@ namespace
         std::fclose(file);
         if(!valid) return;
         if(plainTextMode && fields==4 && std::isfinite(size) && size>=MIN_FONT_SIZE && size<=MAX_FONT_SIZE && family>=FONT_LIBERATION && family<FONT_COUNT)
-        { plainViewSize=size; plainViewFamily=family; syncTypingStyleToCursor(); buildVisualLines(); }
+        {
+            const bool changed=plainViewSize!=size || plainViewFamily!=family;
+            plainViewSize=size; plainViewFamily=family; syncTypingStyleToCursor();
+            if(changed) buildVisualLines(updateLoadingIndicator);
+        }
         cursorPosition=static_cast<std::size_t>(std::min<unsigned long long>(cursor,document.size()));
         while(cursorPosition>0 && cursorPosition<document.size() &&
               (static_cast<unsigned char>(document[cursorPosition])&0xc0)==0x80) --cursorPosition;
@@ -4708,7 +4392,7 @@ namespace
         }
         return out;
     }
-    void setPlainDocumentMode(bool plain)
+    void setPlainDocumentMode(bool plain,void (*progress)()=nullptr)
     {
         plainTextMode=plain; plainListStyle=0; plainRejectedButton=-1;
         characterStyles.clear(); paragraphListIds.clear(); paragraphTextStyles.clear();
@@ -4721,7 +4405,7 @@ namespace
         typingTextColor=COLOR_CARBON; typingBackgroundColor=COLOR_BLANCO;
         undoHistory.clear(); redoHistory.clear(); clearSelection();
         preferredVerticalColumn=-1;
-        buildVisualLines(); updateScroll();
+        buildVisualLines(progress); updateScroll();
     }
 
     bool saveDocumentToPath(const std::string& path)
@@ -4739,38 +4423,29 @@ namespace
         std::size_t mappedCursor=cursorPosition;
         std::string rtf;
         if(toPlain) rtf=plainDocument(mappedCursor);
-        else buildRtfDocument(rtf);
+        else
+        {
+            const bool compact=path==RECOVERY_PATH && plainTextMode;
+            const bool built=compact?buildPlainRecovery(document,rtf):buildRtfDocument(rtf);
+            if(!built) { showNotice("Archivo demasiado grande"); return false; }
+        }
         if(rtf.size()>MAX_DOCUMENT_FILE_BYTES || (toPlain && rtf.size()>MAX_DECODED_DOCUMENT_BYTES))
         { showNotice("Archivo demasiado grande"); return false; }
-        const std::string temporaryPath=path+".tmp";
-        FILE* file=std::fopen(temporaryPath.c_str(),"wb");
-        if(!file) { reportFileError("No se pudo crear el archivo.",NoticeKind::WriteError); return false; }
-        const std::size_t written=std::fwrite(rtf.data(),1,rtf.size(),file);
-        const int closeResult=std::fclose(file);
-        if(written!=rtf.size() || closeResult!=0)
+        const auto result=saveAtomicTextFile(path,rtf);
+        if(result!=AtomicWriteResult::Saved)
         {
-            std::remove(temporaryPath.c_str());
-            reportFileError("No se pudo guardar el documento.",NoticeKind::WriteError);
+            const char* message=result==AtomicWriteResult::CreateFailed?"No se pudo crear el archivo.":
+                result==AtomicWriteResult::WriteFailed?"No se pudo guardar el documento.":
+                "Error al reemplazar el documento.";
+            reportFileError(message,NoticeKind::WriteError);
             return false;
         }
-        const std::string backupPath=path+".bak";
-        std::remove(backupPath.c_str());
-        const bool hadPreviousFile=(access(path.c_str(),F_OK)==0);
-        if(hadPreviousFile && std::rename(path.c_str(),backupPath.c_str())!=0)
+        if(path==RECOVERY_PATH)
         {
-            std::remove(temporaryPath.c_str());
-            reportFileError("No se pudo preparar el reemplazo.",NoticeKind::WriteError);
-            return false;
+            writeDocumentTimestamp(path,std::time(nullptr));
+            return true;
         }
-        if(std::rename(temporaryPath.c_str(),path.c_str())!=0)
-        {
-            if(hadPreviousFile) std::rename(backupPath.c_str(),path.c_str());
-            std::remove(temporaryPath.c_str());
-            reportFileError("Error al reemplazar el documento.",NoticeKind::WriteError);
-            return false;
-        }
-        if(hadPreviousFile) std::remove(backupPath.c_str());
-        if(path!=RECOVERY_PATH && toPlain!=plainTextMode)
+        if(toPlain!=plainTextMode)
         {
             if(toPlain)
             {
@@ -4779,7 +4454,7 @@ namespace
             }
             setPlainDocumentMode(toPlain);
         }
-        currentFilePath=path; documentModified=false; lastModified=std::time(nullptr);
+        currentFilePath=path; documentModified=false; savedFileTime=lastModified=std::time(nullptr);
         persistDocumentView();
         writeDocumentTimestamp(path,lastModified);
         struct utimbuf fileTimes;
@@ -4790,35 +4465,66 @@ namespace
         return true;
     }
 
+    void finishLoadingLayout()
+    {
+        updateScroll();
+        // Calculate the HUD before the normal render frame, never from inside a loading frame.
+        if(hudVisible)
+        {
+            updateDocumentCounts(updateLoadingIndicator);
+            countA4Pages(updateLoadingIndicator);
+        }
+    }
+
     bool loadDocumentFromPath(const std::string& path)
     {
+        loadingStart=osGetTime();
+        loadingPrefix=0;
         if(!scopedDocumentPath(path)) { reportFileError("Documento no disponible"); return false; }
         FILE* file=std::fopen(path.c_str(),"rb");
         if(!file) { reportFileError("No se pudo abrir el archivo."); return false; }
-        if(std::fseek(file,0,SEEK_END)!=0) { std::fclose(file); return false; }
-        const long length=std::ftell(file);
-        if(length<0 || static_cast<unsigned long>(length)>MAX_DOCUMENT_FILE_BYTES) { std::fclose(file); reportFileError("Archivo demasiado grande"); return false; }
-        std::rewind(file); std::string data(static_cast<std::size_t>(length),'\0');
-        const std::size_t got=std::fread(&data[0],1,data.size(),file); std::fclose(file);
-        if(got!=data.size()) { reportFileError("No se pudo leer el archivo completo."); return false; }
+        const long length=std::fseek(file,0,SEEK_END)==0?std::ftell(file):-1;
+        if(length<0) { std::fclose(file); reportFileError("No se pudo leer el archivo completo."); return false; }
+        // Even with a BOM and every CRLF collapsed, a larger TXT cannot fit.
+        if(static_cast<unsigned long>(length)>MAX_DOCUMENT_FILE_BYTES ||
+           (isPlainPath(path) && static_cast<unsigned long>(length)>2*MAX_DECODED_DOCUMENT_BYTES+3))
+        { std::fclose(file); reportFileError("Archivo demasiado grande"); return false; }
+        std::string data(static_cast<std::size_t>(length),'\0');
+        bool complete=std::fseek(file,0,SEEK_SET)==0;
+        for(std::size_t pos=0;complete && pos<data.size();)
+        {
+            const auto bytes=std::min<std::size_t>(65536,data.size()-pos);
+            complete=std::fread(data.data()+pos,1,bytes,file)==bytes && !std::ferror(file);
+            pos+=bytes;
+            if(complete) updateLoadingIndicator();
+        }
+        if(std::fclose(file)!=0 || !complete) { reportFileError("No se pudo leer el archivo completo."); return false; }
         std::string loaded;
         laura::CharacterStyles styles;
         std::map<std::size_t,int> indents,alignments;
         std::map<std::size_t,float> spacings;
         std::map<std::size_t,int> listIds,textStyleIds;
         const bool fromPlain=isPlainPath(path);
-        if(fromPlain?!parsePlainDocument(data,loaded):!parseRtfDocument(data,loaded,styles,indents,alignments,spacings,listIds,textStyleIds))
+        bool tooComplex=false;
+        const bool parsed=fromPlain?parsePlainDocument(data,loaded,updateLoadingIndicator):
+            parseRtfDocument(data,loaded,styles,indents,alignments,spacings,listIds,textStyleIds,0,false,&tooComplex,updateLoadingIndicator);
+        std::string().swap(data);
+        if(tooComplex || (parsed && breakCount(loaded)>MAX_DOCUMENT_BREAKS))
+        { showNotice("Demasiados saltos de línea o cambios de formato."); return false; }
+        if(!parsed)
         {
             if(loaded.size()>MAX_DECODED_DOCUMENT_BYTES) showNotice("Archivo demasiado grande");
             else reportFileError(fromPlain?"El archivo TXT no contiene texto UTF-8 válido.":"Archivo RTF no válido.",NoticeKind::Invalid);
             return false;
         }
-        if(loaded.size()>MAX_DECODED_DOCUMENT_BYTES) { showNotice("Archivo demasiado grande"); return false; }
         // File changes reset document state only; the session clipboard survives.
         persistDocumentView();
         plainTextMode=fromPlain; plainViewSize=12.0f; plainViewFamily=FONT_LIBERATION; plainListStyle=0; plainRejectedButton=-1;
-        document.swap(loaded); characterStyles=std::move(styles);
-        paragraphIndents.swap(indents); paragraphAlignments.swap(alignments); paragraphLineSpacing.swap(spacings); paragraphListIds.swap(listIds); paragraphTextStyles.swap(textStyleIds);
+        // Release the old document before allocating the new line geometry.
+        document=std::move(loaded); characterStyles=std::move(styles);
+        paragraphIndents=std::move(indents); paragraphAlignments=std::move(alignments);
+        paragraphLineSpacing=std::move(spacings); paragraphListIds=std::move(listIds);
+        paragraphTextStyles=std::move(textStyleIds);
         if(paragraphIndents.empty()) paragraphIndents[0]=0;
         if(paragraphAlignments.empty()) paragraphAlignments[0]=0;
         if(paragraphLineSpacing.empty()) paragraphLineSpacing[0]=1.0f;
@@ -4840,32 +4546,37 @@ namespace
         typingTextColor=initialStyle.color;
         typingBackgroundColor=initialStyle.background;
         undoHistory.clear(); redoHistory.clear(); pendingDeadKey.clear();
-        currentFilePath=path; documentModified=false;
-        lastModified=readDocumentTimestamp(path);
+        currentFilePath=path; documentModified=false; recoveryCurrent=false;
+        savedFileTime=lastModified=readDocumentTimestamp(path);
         // Si un archivo antiguo todavía expone una fecha del sistema de archivos,
         // conservarla en el metadato de Laura para futuras aperturas.
         if(lastModified>0) writeDocumentTimestamp(path,lastModified);
-        buildVisualLines(); restoreDocumentView(path); updateScroll(); return true;
+        buildVisualLines(updateLoadingIndicator);
+        restoreDocumentView(path);
+        if(path!=RECOVERY_PATH) finishLoadingLayout();
+        return true;
     }
 
 
     void persistEditorPreferences()
     {
         char value[64];
-        std::snprintf(value,sizeof(value),"%d %.2f %d %d\n",defaultFontFamily,defaultFontSize,
-                      (hudFadeActive?!hudFadeOut:hudVisible)?1:0,showParagraphMarks?1:0);
+        std::snprintf(value,sizeof(value),"%d %.2f %d %d %d\n",defaultFontFamily,defaultFontSize,
+                      (hudFadeActive?!hudFadeOut:hudVisible)?1:0,showParagraphMarks?1:0,thumbMode?1:0);
         writeAtomicTextFile(PREFERENCES_PATH,value);
     }
     void loadEditorPreferences()
     {
         defaultFontFamily=FONT_LIBERATION; defaultFontSize=12.0f;
+        thumbMode=false; // Four-field preferences predate the thumb keyboard.
         if(FILE* file=std::fopen(PREFERENCES_PATH,"rb"))
         {
-            int family=FONT_LIBERATION,hud=1,marks=0; float size=12.0f;
-            const int fields=std::fscanf(file,"%d %f %d %d",&family,&size,&hud,&marks);
+            int family=FONT_LIBERATION,hud=1,marks=0,thumb=0; float size=12.0f;
+            const int fields=std::fscanf(file,"%d %f %d %d %d",&family,&size,&hud,&marks,&thumb);
             std::fclose(file);
-            if(fields==4)
+            if(fields>=4)
             {
+                thumbMode=fields==5 && thumb==1;
                 if(family>=FONT_LIBERATION && family<FONT_COUNT) defaultFontFamily=family;
                 if(std::isfinite(size) && size>=MIN_FONT_SIZE && size<=MAX_FONT_SIZE) defaultFontSize=size;
                 hudVisible=hud!=0; showParagraphMarks=marks!=0;
@@ -4874,78 +4585,69 @@ namespace
     }
     void removeRecoveryFiles()
     {
+        autosaveWarning={};
+        recoveryCurrent=false;
         std::remove(RECOVERY_PATH);
         std::remove(RECOVERY_META_PATH);
         std::remove((std::string(RECOVERY_PATH)+".laura-meta").c_str());
         std::remove((std::string(RECOVERY_PATH)+".tmp").c_str());
         std::remove((std::string(RECOVERY_PATH)+".bak").c_str());
         std::remove((std::string(RECOVERY_META_PATH)+".tmp").c_str());
+        std::remove((std::string(RECOVERY_META_PATH)+".bak").c_str());
+    }
+
+    std::string recoveryOrigin()
+    {
+        FILE* meta=std::fopen(RECOVERY_META_PATH,"rb");
+        if(!meta) return {};
+        char buffer[512];
+        const auto count=std::fread(buffer,1,sizeof(buffer),meta);
+        const bool complete=count<sizeof(buffer) && !std::ferror(meta);
+        if(std::fclose(meta)!=0 || !complete) return {};
+        const std::string path(buffer,count);
+        if(!scopedDocumentPath(path) || isProtectedLicensePath(path) ||
+           foldBrowserName(path)==foldBrowserName(RECOVERY_PATH)) return {};
+        return path;
     }
 
     bool saveRecoverySnapshot()
     {
         if(!ensureDocumentDirectory()) return false;
-        const std::string originalPath=currentFilePath;
-        const bool originalModified=documentModified;
-        const std::time_t originalModifiedTime=lastModified;
-        const std::string originalMessage=fileBrowserMessage;
-
-        const bool saved=saveDocumentToPath(RECOVERY_PATH);
-        currentFilePath=originalPath;
-        documentModified=originalModified;
-        lastModified=originalModifiedTime;
-        fileBrowserMessage=originalMessage;
-        if(!saved) return false;
-
-        return writeAtomicTextFile(RECOVERY_META_PATH,originalPath);
+        // A snapshot must never inherit the previous document's save target.
+        const bool sameOrigin=!currentFilePath.empty() && recoveryOrigin()==currentFilePath;
+        if(!sameOrigin)
+        {
+            for(const char* suffix:{".bak",""})
+                if(std::remove((std::string(RECOVERY_META_PATH)+suffix).c_str())!=0 && errno!=ENOENT)
+                    return false;
+        }
+        if(!saveDocumentToPath(RECOVERY_PATH)) return false;
+        return sameOrigin || currentFilePath.empty() || writeAtomicTextFile(RECOVERY_META_PATH,currentFilePath);
     }
 
     bool loadRecoverySnapshot()
     {
-        if(access(RECOVERY_PATH,F_OK)!=0) return false;
         if(!loadDocumentFromPath(RECOVERY_PATH)) return false;
-
-        FILE* meta=std::fopen(RECOVERY_META_PATH,"rb");
-        std::string originalPath;
-        if(meta)
-        {
-            char buffer[512]={0};
-            const std::size_t count=std::fread(buffer,1,sizeof(buffer)-1,meta);
-            std::fclose(meta);
-            originalPath.assign(buffer,count);
-        }
-
-        currentFilePath=scopedDocumentPath(originalPath) && originalPath!=RECOVERY_PATH && !isProtectedLicensePath(originalPath)?originalPath:std::string();
+        currentFilePath=recoveryOrigin();
         if(isPlainPath(currentFilePath))
-        { setPlainDocumentMode(true); restoreDocumentView(currentFilePath); }
+        { setPlainDocumentMode(true,updateLoadingIndicator); restoreDocumentView(currentFilePath); }
         documentModified=true;
-        lastModified=currentFilePath.empty()?0:readDocumentTimestamp(currentFilePath);
+        recoveryCurrent=false;
+        savedFileTime=lastModified=currentFilePath.empty()?0:readDocumentTimestamp(currentFilePath);
         fileBrowserMessage="Documento recuperado";
-        buildVisualLines();
-        updateScroll();
+        finishLoadingLayout();
         return true;
-    }
-
-    void writeSessionState(const char* state)
-    {
-        writeAtomicTextFile(SESSION_STATE_PATH,state);
     }
 
     void initializeRecoverySession()
     {
         ensureDocumentDirectory();
-        bool previousSessionWasOpen=false;
-        FILE* state=std::fopen(SESSION_STATE_PATH,"rb");
-        if(state)
-        {
-            char buffer[16]={0};
-            const std::size_t count=std::fread(buffer,1,sizeof(buffer)-1,state);
-            std::fclose(state);
-            previousSessionWasOpen=(std::string(buffer,count)=="OPEN");
-        }
-
-        const bool hasRecovery=(access(RECOVERY_PATH,F_OK)==0);
-        if(previousSessionWasOpen && hasRecovery)
+        const bool hasRecovery=restoreInterruptedWrite(RECOVERY_PATH);
+        restoreInterruptedWrite(RECOVERY_META_PATH);
+        const bool closed=sessionClosedCleanly(SESSION_STATE_PATH);
+        // A backup marker belongs to the preceding session, never use it to discard a snapshot.
+        std::remove((std::string(SESSION_STATE_PATH)+".bak").c_str());
+        if(hasRecovery && !closed)
         {
             mainMenuOpen=true;
             mainMenuSelection=0;
@@ -4953,30 +4655,36 @@ namespace
             confirmationSelection=1;
 
         }
-        else if(!previousSessionWasOpen)
+        else if(hasRecovery)
         {
             removeRecoveryFiles();
         }
 
-        writeSessionState("OPEN");
+        if(!writeAtomicTextFile(SESSION_STATE_PATH,"OPEN") && closed)
+            std::remove(SESSION_STATE_PATH); // do not leave a stale CLOSED marker
         lastAutoSaveTime=osGetTime();
     }
 
+    void commitSliderSize();
+
     void performAutomaticSave()
     {
+        commitSliderSize();
         persistDocumentView();
         if(!documentModified || isProtectedLicensePath(currentFilePath)) return;
+        if(recoveryCurrent && access(RECOVERY_PATH,F_OK)==0) return;
         automaticSaveInProgress=true;
-        saveRecoverySnapshot();
+        const bool saved=saveRecoverySnapshot();
         automaticSaveInProgress=false;
+        recoveryCurrent=saved;
+        autosaveWarning.record(saved);
     }
 
     void finishNormalSession()
     {
         persistDocumentView();
         removeRecoveryFiles();
-        writeSessionState("CLOSED");
-        std::remove("sdmc:/3ds/Laura/LICENSE.RTF");
+        writeAtomicTextFile(SESSION_STATE_PATH,"CLOSED");
     }
 
     void openFileBrowser()
@@ -5119,6 +4827,7 @@ namespace
         if(current)
         {
             currentFilePath=destination;
+            recoveryCurrent=false;
             if(access(RECOVERY_PATH,F_OK)==0) writeAtomicTextFile(RECOVERY_META_PATH,destination);
         }
         return true;
@@ -5143,7 +4852,8 @@ namespace
         {
             if(path==RECOVERY_PATH?loadRecoverySnapshot():loadDocumentFromPath(path))
             {
-                removeRecoveryFiles(); browserReturnToEditor=true;
+                if(path!=RECOVERY_PATH) removeRecoveryFiles();
+                browserReturnToEditor=true;
                 closeFileBrowser();
             }
         }
@@ -5564,6 +5274,7 @@ namespace
 
     void reset3DSliderAnchor()
     {
+        commitSliderSize();
         sliderLastPosition=std::max(0.0f,std::min(1.0f,osGet3DSliderState()));
         sliderLastAppliedSize=std::max(MIN_FONT_SIZE,
                                        std::min(MAX_FONT_SIZE,
@@ -5573,19 +5284,6 @@ namespace
         sliderUndoPushed=false;
         sizeIndicatorVisible=false;
         sizeIndicatorUntil=0;
-    }
-
-    float snapFontSize(float size)
-    {
-        size=std::max(MIN_FONT_SIZE,std::min(MAX_FONT_SIZE,size));
-        float best=FONT_SIZE_STEPS[0];
-        float distance=std::fabs(size-best);
-        for(std::size_t i=1;i<sizeof(FONT_SIZE_STEPS)/sizeof(FONT_SIZE_STEPS[0]);++i)
-        {
-            const float d=std::fabs(size-FONT_SIZE_STEPS[i]);
-            if(d<distance) { best=FONT_SIZE_STEPS[i]; distance=d; }
-        }
-        return best;
     }
 
     // Slider edits change formatting or reading size, never document text.
@@ -5600,7 +5298,6 @@ namespace
 
     void applySliderFontSize(float size)
     {
-        size=snapFontSize(size);
         if(std::fabs(size-sliderLastAppliedSize)<0.01f) return;
         if(plainTextMode)
         {
@@ -5609,6 +5306,8 @@ namespace
             preferredVerticalColumn=-1; rebuildSliderLayout(false); updateScroll(); cursorLastMoved=osGetTime(); return;
         }
 
+        const auto local=hasSelection && selectionEnd()-selectionStart()<LARGE_SLIDER_BYTES?
+            captureLocalReflow(selectionStart(),selectionEnd()):LocalReflow{};
         if(hasSelection && !sliderUndoPushed)
         {
             pushUndo();
@@ -5625,13 +5324,21 @@ namespace
         preferredVerticalColumn=-1;
         // Fully styled RTF characters do not inherit the current typing size.
         // Empty visual lines use live cursor metrics, so updateScroll is still needed.
-        if(hasSelection || layoutUsesTypingStyle || visualLines.empty())
+        if(local.valid)
+            rebuildAfterLocalEdit(local);
+        else if(hasSelection || layoutUsesTypingStyle || visualLines.empty())
             rebuildSliderLayout(true);
         else if(document.find('\v')!=std::string::npos)
             // A leading soft break can use the typing style for its printed height.
             documentPagesDirty=true;
         updateScroll();
         cursorLastMoved=osGetTime();
+    }
+
+    void commitSliderSize()
+    {
+        if(sliderPendingSize>0)
+            applySliderFontSize(std::exchange(sliderPendingSize,0.0f));
     }
 
     void process3DSlider(u64 now)
@@ -5672,7 +5379,21 @@ namespace
             // no depende del tamaño ni de la posición al iniciar el editor.
             const std::size_t count=sizeof(FONT_SIZE_STEPS)/sizeof(FONT_SIZE_STEPS[0]);
             const std::size_t stop=static_cast<std::size_t>(std::floor(position*(count-1)+0.5f));
-            applySliderFontSize(FONT_SIZE_STEPS[std::min(stop,count-1)]);
+            const float size=FONT_SIZE_STEPS[std::min(stop,count-1)];
+            // A stationary physical stop must settle even if the sensor jitters.
+            if(size==sliderLastAppliedSize)
+                sliderPendingSize=0;
+            else if(document.size()<LARGE_SLIDER_BYTES ||
+                    (!plainTextMode && !hasSelection && !layoutUsesTypingStyle &&
+                     document.find('\v')==std::string::npos))
+                applySliderFontSize(size);
+            else if(size!=sliderPendingSize)
+            {
+                sliderPendingSize=size;
+                sliderPendingSince=now;
+            }
+            else if(now-sliderPendingSince>=SLIDER_SETTLE_MS)
+                commitSliderSize();
         }
 
         if(sizeIndicatorVisible && now>=sizeIndicatorUntil+SIZE_INDICATOR_SLIDE_MS)
@@ -5916,7 +5637,7 @@ namespace
         C2D_DrawRectSolid(x,y,0.986f,2.0f,size,COLOR_BLANCO);
         C2D_DrawRectSolid(x+size-2.0f,y,0.986f,2.0f,size,COLOR_BLANCO);
         char label[8];
-        std::snprintf(label,sizeof(label),"%.0f",sliderLastAppliedSize);
+        std::snprintf(label,sizeof(label),"%.0f",sliderPendingSize>0?sliderPendingSize:sliderLastAppliedSize);
         C2D_Text t;
         C2D_TextParse(&t,textBuffer,label);
         C2D_TextOptimize(&t);
@@ -5990,7 +5711,35 @@ namespace
         drawInterfaceBold(title,titleX+31,y+7,titleWidth+5,36,0.78f,ink,0.985f,true);
     }
     constexpr float NOTICE_BODY_SCALE=0.78f;
-    constexpr float NOTICE_QUESTION_Y=134.0f,NOTICE_QUESTION_H=26.0f;
+    struct NoticeGroup
+    {
+        const char* first; // nullptr reserves one row for the rename arrow
+        const char* second=nullptr;
+    };
+
+    void drawNoticeBody(std::initializer_list<NoticeGroup> groups,u32 ink,bool saved=false)
+    {
+        int lines=0;
+        for(const auto& group:groups) lines+=group.second?2:1;
+        const float scale=saved?0.84f:NOTICE_BODY_SCALE;
+        const float bottom=saved?NEW_NOTICE_Y+NEW_NOTICE_H:NEW_NOTICE_BUTTON_Y;
+        const auto layout=noticeLayout(NEW_NOTICE_Y,bottom,lines,groups.size(),30.0f*scale);
+        float y=layout.top;
+        for(const auto& group:groups)
+        {
+            const float height=layout.step*(group.second?2:1);
+            if(group.first)
+                drawInterfaceBold(group.first,NEW_NOTICE_X+9,y,NEW_NOTICE_W-18,height,scale,ink,0.985f,true,group.second);
+            else
+            {
+                const float arrow=y+(height-16.0f)*0.5f;
+                C2D_DrawRectSolid(158,arrow,0.985f,4,9,COLOR_LAURA);
+                C2D_DrawTriangle(153,arrow+8,COLOR_LAURA,167,arrow+8,COLOR_LAURA,160,arrow+16,COLOR_LAURA,0.985f);
+            }
+            y+=height+layout.gap;
+        }
+    }
+
     void drawNativeNotice(int kind,int selection)
     {
         constexpr float x=NEW_NOTICE_X,y=NEW_NOTICE_Y,w=NEW_NOTICE_W,h=NEW_NOTICE_H,radius=15;
@@ -6003,93 +5752,50 @@ namespace
         drawStartRoundedFace(x+1,y+1,w-2,h-2,radius-1,top,bottom,0.970f);
 
         drawWarningHeading(y,ink);
-        const auto drawContinueQuestion=[&]()
+        const bool en=mainMenuEnglish;
+        const NoticeGroup proceed{uiText("¿Deseas continuar?")};
+        const NoticeGroup correct{uiText("¿Es correcto?")};
+        const NoticeGroup unsaved{en?"Unsaved changes":"Se perderán los",
+                                  en?"will be lost.":"cambios sin guardar."};
+        if(kind==3)
         {
-            drawInterfaceBold(uiText("¿Deseas continuar?"),x+9,y+NOTICE_QUESTION_Y,w-18,NOTICE_QUESTION_H,NOTICE_BODY_SCALE,ink,0.985f,true);
-        };
-
-        if(kind==2 || kind==3)
+            drawNoticeBody({{en?"Document saved.":"Documento guardado."}},ink,true);
+            return;
+        }
+        if(kind==2)
         {
-            if(kind==3)
-            {
-                drawInterfaceBold(mainMenuEnglish?"Document saved.":"Documento guardado.",x+10,y+73,w-20,70,0.84f,ink,0.985f,true);
-                return;
-            }
-            const bool overwriting=!saveTextWarning && saveNameConfirmed && saveNameExists && !saveOverwriteConfirmed;
-            if(!overwriting)
-                drawInterfaceBold(pendingSaveName.c_str(),x+9,y+48,w-18,33,NOTICE_BODY_SCALE,ink,0.985f,true);
             if(saveTextWarning)
-            {
-                drawInterfaceBold(mainMenuEnglish?"All text will lose":"Todo el texto",x+9,y+85,w-18,48,NOTICE_BODY_SCALE,ink,0.985f,true,
-                                  mainMenuEnglish?"its formatting.":"perderá su formato.");
-                drawContinueQuestion();
-            }
-            else if(overwriting)
-            {
-                drawInterfaceBold(mainMenuEnglish?"A file with this name":"Ya existe un archivo",
-                    x+12,y+43,w-24,43,NOTICE_BODY_SCALE,ink,0.985f,true,
-                    mainMenuEnglish?"already exists.":"con ese nombre.");
-                drawInterfaceBold(mainMenuEnglish?"Its previous contents":"Su contenido anterior",
-                    x+12,y+88,w-24,43,NOTICE_BODY_SCALE,ink,0.985f,true,
-                    mainMenuEnglish?"will be replaced.":"será reemplazado.");
-                drawContinueQuestion();
-            }
-            else drawInterfaceBold(uiText("¿Es correcto?"),x+9,y+NOTICE_QUESTION_Y,w-18,NOTICE_QUESTION_H,NOTICE_BODY_SCALE,ink,0.985f,true);
+                drawNoticeBody({{pendingSaveName.c_str()},
+                    {en?"All text will lose":"Todo el texto",en?"its formatting.":"perderá su formato."},proceed},ink);
+            else if(saveNameConfirmed && saveNameExists && !saveOverwriteConfirmed)
+                drawNoticeBody({
+                    {en?"A file with this name":"Ya existe un archivo",en?"already exists.":"con ese nombre."},
+                    {en?"Its previous contents":"Su contenido anterior",en?"will be replaced.":"será reemplazado."},
+                    proceed},ink);
+            else drawNoticeBody({{pendingSaveName.c_str()},correct},ink);
         }
         else if(kind==5)
-        {
-            drawInterfaceBold(captureName.c_str(),x+9,y+48,w-18,33,NOTICE_BODY_SCALE,ink,0.985f,true);
-            drawInterfaceBold(uiText("¿Es correcto?"),x+9,y+NOTICE_QUESTION_Y,w-18,NOTICE_QUESTION_H,NOTICE_BODY_SCALE,ink,0.985f,true);
-        }
+            drawNoticeBody({{captureName.c_str()},correct},ink);
         else if(kind==6)
-        {
-            drawInterfaceBold(mainMenuEnglish?"Unexpected shutdown.":"Cierre inesperado.",x+12,y+48,w-24,40,NOTICE_BODY_SCALE,ink,0.985f,true);
-            drawInterfaceBold(mainMenuEnglish?"Recover the":"¿Recuperar el guardado",x+12,y+108,w-24,52,NOTICE_BODY_SCALE,ink,0.985f,true,
-                              mainMenuEnglish?"autosave?":"automático?");
-        }
+            drawNoticeBody({{en?"Unexpected shutdown.":"Cierre inesperado."},
+                {en?"Recover the":"¿Recuperar el guardado",en?"autosave?":"automático?"}},ink);
         else if(kind==4 && documentModified)
-        {
-            drawInterfaceBold(mainMenuEnglish?"There are unsaved":"Hay cambios",
-                              x+12,y+48,w-24,50,NOTICE_BODY_SCALE,ink,0.985f,true,
-                              mainMenuEnglish?"changes.":"sin guardar.");
-            drawInterfaceBold(mainMenuEnglish?"Save before exiting?":"¿Guardar antes de salir?",
-                              x+12,y+NOTICE_QUESTION_Y,w-24,NOTICE_QUESTION_H,NOTICE_BODY_SCALE,ink,0.985f,true);
-        }
-        else if(kind==0 || kind==4)
-        {
-            drawInterfaceBold(mainMenuEnglish?"Unsaved changes":"Se perderán los",
-                              x+12,y+50,w-24,52,NOTICE_BODY_SCALE,ink,0.985f,true,
-                              mainMenuEnglish?"will be lost.":"cambios sin guardar.");
-            drawContinueQuestion();
-        }
+            drawNoticeBody({{en?"There are unsaved":"Hay cambios",en?"changes.":"sin guardar."},
+                {en?"Save before exiting?":"¿Guardar antes de salir?"}},ink);
+        else if(kind==0 || kind==4 || fileOperation==0)
+            drawNoticeBody({unsaved,proceed},ink);
         else if(fileOperation==4)
-        {
-            drawInterfaceBold(pendingBrowserName.c_str(),x+9,y+47,w-18,28,NOTICE_BODY_SCALE,ink,0.985f,true);
-            C2D_DrawRectSolid(158,y+77,0.985f,4,9,COLOR_LAURA);
-            C2D_DrawTriangle(153,y+85,COLOR_LAURA,167,y+85,COLOR_LAURA,160,y+93,COLOR_LAURA,0.985f);
-            drawInterfaceBold(pendingRenameName.c_str(),x+9,y+94,w-18,28,NOTICE_BODY_SCALE,ink,0.985f,true);
-            drawInterfaceBold(uiText("¿Es correcto?"),x+9,y+NOTICE_QUESTION_Y,w-18,NOTICE_QUESTION_H,NOTICE_BODY_SCALE,ink,0.985f,true);
-        }
-        else if(fileOperation==0 || fileOperation==2)
-        {
-            // Consequence first, then a common final question directly above the buttons.
-            const bool opening=fileOperation==0;
-            drawInterfaceBold(opening?(mainMenuEnglish?"Unsaved changes":"Se perderán los"):
-                                      (mainMenuEnglish?"You will not be able":"No podrás recuperar"),
-                              x+12,y+50,w-24,52,NOTICE_BODY_SCALE,ink,0.985f,true,
-                              opening?(mainMenuEnglish?"will be lost.":"cambios sin guardar."):
-                                      (mainMenuEnglish?"to recover this document.":"este documento."));
-            drawContinueQuestion();
-        }
+            drawNoticeBody({{pendingBrowserName.c_str()},{nullptr},{pendingRenameName.c_str()},correct},ink);
+        else if(fileOperation==2)
+            drawNoticeBody({{en?"You will not be able":"No podrás recuperar",
+                en?"to recover this document.":"este documento."},proceed},ink);
         else if(fileOperation==1)
-        {
-            drawInterfaceBold(mainMenuEnglish?"Duplicate the document?":"¿Duplicar el documento?",x+10,y+100,w-20,34,NOTICE_BODY_SCALE,ink,0.985f,true);
-        }
+            drawNoticeBody({{en?"Duplicate the document?":"¿Duplicar el documento?"}},ink);
         else
         {
-            drawInterfaceBold(mainMenuEnglish?"Cannot be undone.":"No se puede deshacer.",x+10,y+48,w-20,34,NOTICE_BODY_SCALE,ink,0.985f,true);
-            if(fileOperation==3)
-                drawContinueQuestion();
+            const NoticeGroup irreversible{en?"Cannot be undone.":"No se puede deshacer."};
+            if(fileOperation==3) drawNoticeBody({irreversible,proceed},ink);
+            else drawNoticeBody({irreversible},ink);
         }
 
         const u32 neutralTop=themed(C2D_Color32(245,243,247,255),C2D_Color32(79,79,76,255));
@@ -6197,13 +5903,17 @@ namespace
 
     // All eight pictograms share a 24x24 pixel box; no additional texture assets.
 
+    void drawMenuBanner(const char* title,bool hasClose=false)
+    {
+        drawStandardBannerFace();
+        drawInterfaceBold(title,8,START_BANNER_Y,hasClose?276:304,START_BANNER_H,
+                          0.82f,COLOR_PAPEL,0.92f,true);
+    }
+
     void drawMainMenu()
     {
         C2D_DrawRectSolid(0,0,0.20f,320,240,theme().paper);
-        constexpr float bannerMargin=3.0f;
-        drawLauraBannerFace(bannerMargin,START_BANNER_Y,320-2*bannerMargin,START_BANNER_H,6,1,0.24f,0.26f);
-        drawInterfaceBold(mainMenuEnglish?"Start Menu":"Menú de inicio",8,START_BANNER_Y,304,
-                          START_BANNER_H,0.82f,COLOR_PAPEL,0.92f,true);
+        drawMenuBanner(mainMenuEnglish?"Start Menu":"Menú de inicio");
 
         const char* first[]={
             mainMenuEnglish?"New":"Nuevo",
@@ -6238,10 +5948,10 @@ namespace
         return writeAtomicTextFile(LANGUAGE_PATH,english?"EN":"ES");
     }
 
-    void drawFlagLabel(const char* label,C2D_SpriteSheet flagSheet,float y,float h,float scale)
+    void drawFlagLabel(const char* label,bool english,float y,float h,float scale)
     {
         C2D_Image flag{};
-        const bool hasFlag=getValidFirstSpriteImage(flagSheet,flag);
+        const bool hasFlag=editor_resources::flag(english,flag);
         const float flagH=14.0f,flagW=20.0f,gap=7.0f;
         const float labelW=measureTextWidthAtScale(label,scale);
         const float groupX=(320.0f-labelW-(hasFlag?flagW+gap:0.0f))*0.5f;
@@ -6259,7 +5969,7 @@ namespace
         if(index==0)
         {
             C2D_Image flag{};
-            if(getValidFirstSpriteImage(mainMenuEnglish?languageFlagES:languageFlagEN,flag))
+            if(editor_resources::flag(!mainMenuEnglish,flag))
                 C2D_DrawImageAt(flag,x,y+3*scale,z,nullptr,24.0f*scale/flag.subtex->width,18.0f*scale/flag.subtex->height);
         }
         else if(index==1)
@@ -6316,11 +6026,53 @@ namespace
             }
         }
     }
+    void drawKeyboardModeSetting()
+    {
+        const auto r=settingsButtonRect(4);
+        drawStartTile(r,settingsFocus==4);
+        const u32 ink=themed(COLOR_LAURA,theme().hint);
+        const float cy=r.y+r.height*0.5f;
+        C2D_DrawRectSolid(47,r.y+8,0.90f,1,r.height-16,theme().infoBorder);
+        const auto stroke=[&](float x,float y,float endX,float endY)
+        {
+            C2D_DrawLine(x,cy+y,ink,endX,cy+endY,ink,2,0.92f);
+        };
+        if(thumbMode)
+        {
+            const float points[][2]={{17,12},{12,1},{14,-2},{17,-2},{20,2},{20,-10},{22,-13},
+                {25,-12},{26,-10},{26,-3},{33,-2},{36,1},{36,6},{33,12},{17,12}};
+            for(std::size_t i=1;i<sizeof(points)/sizeof(points[0]);++i)
+                stroke(points[i-1][0],points[i-1][1],points[i][0],points[i][1]);
+        }
+        else
+        {
+            stroke(14,9,15,4); stroke(15,4,31,-12); stroke(31,-12,35,-8);
+            stroke(35,-8,19,8); stroke(19,8,14,9); stroke(28,-9,32,-5);
+            stroke(11,13,36,13);
+        }
+        // Two opposed arrows indicate that the whole row cycles the active mode.
+        for(int sign:{-1,1})
+        {
+            float x=286,y=-10;
+            for(int i=1;i<=9;++i)
+            {
+                const float a=-1.37f+i*0.26f;
+                const float nx=284+10*std::cos(a),ny=10*std::sin(a);
+                stroke(284+sign*(x-284),sign*y,284+sign*(nx-284),sign*ny);
+                x=nx; y=ny;
+            }
+            C2D_DrawTriangle(284+sign*3,cy+sign*6,ink,284+sign*11,cy+sign*7,ink,
+                             284+sign*4,cy+sign*13,ink,0.92f);
+        }
+        const char* label=thumbMode?(mainMenuEnglish?"Thumb mode":"Modo pulgares"):
+                                    (mainMenuEnglish?"Stylus mode":"Modo stylus");
+        drawInterfaceBold(label,49,r.y,218,r.height,0.73f,theme().ink,0.92f,true);
+    }
+
     void drawSettingsMenu()
     {
         C2D_DrawRectSolid(0,0,0.20f,320,240,theme().paper);
-        drawStandardBannerFace();
-        drawInterfaceBold(mainMenuEnglish?"Settings":"Ajustes",8,0,304,29,0.82f,COLOR_PAPEL,0.92f,true);
+        drawMenuBanner(mainMenuEnglish?"Settings":"Ajustes");
         const char* first[]={mainMenuEnglish?"Cambiar":"Switch",mainMenuEnglish?(darkMode?"Light":"Dark"):"Modo",mainMenuEnglish?"Left-handed":"Modo",mainMenuEnglish?"Editor":"Preferencias"};
         const char* second[]={mainMenuEnglish?"idioma":"Language",mainMenuEnglish?"mode":(darkMode?"claro":"oscuro"),mainMenuEnglish?"mode":"zurdo",mainMenuEnglish?"preferences":"del editor"};
         for(int i=0;i<4;++i)
@@ -6332,13 +6084,13 @@ namespace
             C2D_DrawRectSolid(r.x+49,r.y+14,0.90f,1,r.height-28,theme().infoBorder);
             drawInterfaceBold(first[i],r.x+54,r.y+2,r.width-58,r.height-4,0.73f,theme().ink,0.92f,true,second[i]);
         }
+        drawKeyboardModeSetting();
         drawStartCloseBar(true);
     }
     void drawPreferencesMenu()
     {
         C2D_DrawRectSolid(0,0,0.20f,320,240,theme().paper);
-        drawStandardBannerFace();
-        drawInterfaceBold(mainMenuEnglish?"Editor Preferences":"Preferencias del editor",8,0,304,29,0.82f,COLOR_PAPEL,0.92f,true);
+        drawMenuBanner(mainMenuEnglish?"Editor Preferences":"Preferencias del editor");
         const char* labels[]={mainMenuEnglish?"Default font":"Fuente predeterminada",
                              mainMenuEnglish?"Default font size":"Tamaño de fuente predeterminado"};
         char size[24]; std::snprintf(size,sizeof(size),"%g pt",static_cast<double>(defaultFontSize));
@@ -6468,8 +6220,7 @@ namespace
     void drawHandednessMenu()
     {
         C2D_DrawRectSolid(0,0,0.20f,320,240,theme().paper);
-        drawStandardBannerFace();
-        drawInterfaceBold(mainMenuEnglish?"Left-handed mode":"Modo zurdo",8,0,304,29,0.82f,COLOR_PAPEL,0.92f,true);
+        drawMenuBanner(mainMenuEnglish?"Left-handed mode":"Modo zurdo");
         constexpr float scale=0.60f;
         const u32 orange=themed(C2D_Color32(184,94,47,255),C2D_Color32(239,169,108,255)),ink=theme().ink;
         struct Part { const char* text; u32 color; bool bold; };
@@ -6510,8 +6261,8 @@ namespace
     void drawHandednessImage(bool left,float x)
     {
         C2D_Image image{};
-        C2D_SpriteSheet sheet=(mainMenuEnglish?handednessEN:handednessES)[left?1:0];
-        if(getValidFirstSpriteImage(sheet,image) && image.subtex->width==400 && image.subtex->height==240)
+        if(editor_resources::handedness(mainMenuEnglish,left,image) &&
+           image.subtex->width==400 && image.subtex->height==240)
             C2D_DrawImageAt(image,x,0,1.0f);
         else
         {
@@ -6559,7 +6310,6 @@ namespace
         handednessSwitch.snap(false); handednessSwitch.set(true,now,240);
         virtualShift=virtualAltGr=false;
         lastLPress=lastTouchShiftPress=0;
-        nextEnterRepeat=nextPhysicalRepeat=0;
     }
     void activateSettings(int selection)
     {
@@ -6573,12 +6323,18 @@ namespace
         {
             darkMode=!darkMode;
             C3D_FrameSync();
-            loadReferenceSheets(darkMode);
+            editor_resources::loadTheme(darkMode);
             writeAtomicTextFile(THEME_PATH,darkMode?"DARK":"LIGHT");
 
         }
         else if(selection==2) setHandednessOpen(true);
         else if(selection==3) setPreferencesOpen(true);
+        else if(selection==4)
+        {
+            thumbMode=!thumbMode;
+            previewCursorStops.clear();
+            persistEditorPreferences();
+        }
     }
 
     // Initial installation: upper LCD stays white; the names are endonyms.
@@ -6626,7 +6382,7 @@ namespace
             {
                 const float y=87.0f+i*55.0f;
                 drawActionButton(35,y,250,42,i==focus);
-                drawFlagLabel(i==0?"Español":"English",i==0?languageFlagES:languageFlagEN,y,42,0.64f);
+                drawFlagLabel(i==0?"Español":"English",i!=0,y,42,0.64f);
             }
             drawCenteredText("A: seleccionar   /   A: select",160,222,NAVIGATION_HINT_SCALE,COLOR_LAURA);
             C3D_FrameEnd(0);
@@ -6634,12 +6390,10 @@ namespace
         return false;
     }
 
-    struct ManualRun { const char* text; u32 color; bool bold; bool italic; bool underline; };
-
-    void drawManualToken(const std::string& token,float x,float y,float scale,const ManualRun& run)
+    void drawManualToken(const std::string& token,float x,float y,float scale,const manual::Run& run)
     {
-        const u32 ink=run.color==COLOR_CARBON?theme().ink:run.color==COLOR_LAURA?theme().hint:
-            run.color==COLOR_NARANJA?themed(COLOR_NARANJA,C2D_Color32(239,169,108,255)):run.color;
+        const u32 ink=run.color==manual::Ink::Text?theme().ink:
+            run.color==manual::Ink::Hint?theme().hint:themed(COLOR_NARANJA,C2D_Color32(239,169,108,255));
         if(run.italic) drawItalicText(token.c_str(),x,y,scale,ink,0.88f);
         else drawText(token.c_str(),x,y,scale,ink,0.88f);
         if(run.bold)
@@ -6654,148 +6408,17 @@ namespace
         }
     }
 
-    using ManualParagraph=std::vector<ManualRun>;
-    using ManualPageContent=std::vector<ManualParagraph>;
-    using ManualSectionContent=std::vector<ManualPageContent>;
-    const std::array<ManualSectionContent,4>& manualContents()
+    void drawManualContent(const manual::Page& paragraphs)
     {
-        static const std::array<ManualSectionContent,4> spanish={{
-
-            {
-                {{{"«",COLOR_CARBON,false,false,false},{"Laura",COLOR_LAURA,true,false,false},{"» es un procesador de textos diseñado para Nintendo 3DS. Posee herramientas esenciales para la edición básica de texto:",COLOR_CARBON,false,false,false}},
-                 {{"Formato de texto",COLOR_CARBON,true,false,false},{": ",COLOR_CARBON,false,false,false},{"negrita",COLOR_CARBON,true,false,false},{", ",COLOR_CARBON,false,false,false},{"cursiva",COLOR_CARBON,false,true,false},{", ",COLOR_CARBON,false,false,false},{"subrayado",COLOR_CARBON,false,false,true},{", tamaño de fuente, color y tipo de fuente.",COLOR_CARBON,false,false,false}}},
-                {{{"Disposición de texto",COLOR_CARBON,true,false,false},{": alineación, interlineado, estilos de texto y de lista, marcas de formato (¶).",COLOR_CARBON,false,false,false}},
-                 {{"Navegación avanzada",COLOR_CARBON,true,false,false},{": por carácter, palabra, línea o párrafo; selección de texto, modo zurdo (menú de ajustes), buscar y reemplazar.",COLOR_CARBON,false,false,false}}},
-                {{{"Edición",COLOR_CARBON,true,false,false},{": copiar, cortar, pegar, pegar sin formato, deshacer y rehacer.",COLOR_CARBON,false,false,false}},
-                 {{"Este software ha sido diseñado ergonómicamente en torno a la consola, contando con un teclado táctil de tres capas y funciones de acceso rápido mediante botones físicos.",COLOR_CARBON,false,false,false}}},
-                {{{"Cuenta con un ",COLOR_CARBON,false,false,false},{"modo oscuro",COLOR_CARBON,true,false,false},{" para mejor visualización en entornos de poca luz (menú de ajustes).",COLOR_CARBON,false,false,false}},
-                 {{"Los botones ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" y ",COLOR_CARBON,false,false,false},{"ZL",COLOR_NARANJA,true,false,false},{" sirven como modificadores, tanto para el teclado como para los botones. El diagrama superior muestra las funciones disponibles.",COLOR_CARBON,false,false,false}}}
-            },
-            {
-                {{{"L",COLOR_NARANJA,true,false,false},{" y ",COLOR_CARBON,false,false,false},{"ZL",COLOR_NARANJA,true,false,false},{" actúan como los modificadores SHIFT y ALT GR, dando acceso a todas las capas del teclado, como también a las funciones alternativas de los botones físicos de la consola.",COLOR_CARBON,false,false,false}}},
-                {{{"El ",COLOR_CARBON,false,false,false},{"D-PAD",COLOR_CARBON,true,false,false},{" y el ",COLOR_CARBON,false,false,false},{"CIRCLE PAD",COLOR_CARBON,true,false,false},{" sirven para navegar a lo largo del documento. Puedes navegar por porciones mayores de texto (palabra, línea, párrafo) utilizando los modificadores ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" y ",COLOR_CARBON,false,false,false},{"ZL",COLOR_NARANJA,true,false,false},{" más cualquier dirección.",COLOR_CARBON,false,false,false}}},
-                {{{"Los botones de acciones rápidas contienen funciones básicas de edición (copiar, cortar, pegar, deshacer y rehacer).",COLOR_CARBON,false,false,false}},
-                 {{"El botón ",COLOR_CARBON,false,false,false},{"X",COLOR_CARBON,true,false,false},{" muestra o esconde las barras de información de la pantalla superior. ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" + X",COLOR_CARBON,true,false,false},{" abre Buscar y reemplazar.",COLOR_CARBON,false,false,false}}},
-                {{{"R",COLOR_CARBON,true,false,false},{" y ",COLOR_CARBON,false,false,false},{"ZR",COLOR_CARBON,true,false,false},{" funcionan como Enter y Retroceso, respectivamente. Estos botones amplían su función mediante los modificadores ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" y ",COLOR_CARBON,false,false,false},{"ZL",COLOR_NARANJA,true,false,false},{". De este modo, ",COLOR_CARBON,false,false,false},{"R",COLOR_CARBON,true,false,false},{" permite saltar párrafos y páginas, y ",COLOR_CARBON,false,false,false},{"ZR",COLOR_CARBON,true,false,false},{" permite borrar palabras y líneas de una sola vez.",COLOR_CARBON,false,false,false}}},
-                {{{"El botón ",COLOR_CARBON,false,false,false},{"START",COLOR_CARBON,true,false,false},{" abre el menú de inicio y permite capturar pantalla al utilizarse con el modificador ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{".",COLOR_CARBON,false,false,false}},
-                 {{"Pulsa ",COLOR_CARBON,false,false,false},{"SELECT",COLOR_CARBON,true,false,false},{" para activar o cancelar la selección. Dos pulsaciones seleccionan todo.",COLOR_CARBON,false,false,false}}},
-                {{{"El ",COLOR_CARBON,false,false,false},{"3D Slider",COLOR_CARBON,true,false,false},{" permite cambiar el tamaño de fuente del texto o de una selección.",COLOR_CARBON,false,false,false}},
-                 {{"El ",COLOR_CARBON,false,false,false},{"C STICK",COLOR_CARBON,true,false,false},{" permite desplazarse por el documento sin mover el cursor.",COLOR_CARBON,false,false,false}}}
-            },
-            {
-                {{{"Laura cuenta con las funciones esenciales para la edición de texto en formato plano o enriquecido:",COLOR_CARBON,false,false,false}},
-                 {{"La ",COLOR_CARBON,false,false,false},{"barra de formato",COLOR_CARBON,true,false,false},{" permite aplicar estilos de ",COLOR_CARBON,false,false,false},{"negrita",COLOR_CARBON,true,false,false},{", ",COLOR_CARBON,false,false,false},{"cursiva",COLOR_CARBON,false,true,false},{", ",COLOR_CARBON,false,false,false},{"subrayado",COLOR_CARBON,false,false,true},{", alineación e interlineado.",COLOR_CARBON,false,false,false}}},
-                {{{"El ",COLOR_CARBON,false,false,false},{"menú de formato",COLOR_CARBON,true,false,false},{" te permite cambiar el tamaño de fuente, insertar listas, seleccionar fuente y estilo, como también el color del texto y su fondo.",COLOR_CARBON,false,false,false}},
-                 {{"Puedes aplicar modificaciones de formato sobre el texto seleccionado. Recuerda utilizar saltos de párrafo (",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" + ENTER",COLOR_CARBON,true,false,false},{") para separar el formato entre un párrafo y otro.",COLOR_CARBON,false,false,false}}},
-                {{{"Al trabajar con archivos TXT, el ",COLOR_CARBON,false,false,false},{"menú de formato",COLOR_CARBON,true,false,false},{" se limita a ofrecer opciones de visualización del texto (tamaño y fuente), y a insertar listas en formato de texto plano.",COLOR_CARBON,false,false,false}}}
-            },
-            {
-                {{{"Laura permite guardar documentos en formato RTF y TXT mediante las opciones GUARDAR y GUARDAR COMO en el menú de inicio (",COLOR_CARBON,false,false,false},{"START",COLOR_CARBON,true,false,false},{").",COLOR_CARBON,false,false,false}}},
-                {{{"También puedes realizar capturas de la pantalla superior utilizando ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" + START",COLOR_CARBON,true,false,false},{". La captura será guardada en formato JPG en la carpeta 3ds/Laura/Capturas, como también en el carrete de la cámara de Nintendo 3DS, ¡para que puedas compartir tus creaciones vía StreetPass!",COLOR_CARBON,false,false,false}}},
-                {{{"Abrir documento permite además duplicar, renombrar y eliminar documentos de la carpeta 3ds/Laura.",COLOR_CARBON,false,false,false}},
-                 {{"Laura permite recuperar el contenido de un documento tras un cierre inesperado del programa.",COLOR_CARBON,false,false,false}}}
-            }
-
-        }};
-        static const std::array<ManualSectionContent,4> english={{
-
-            {
-                {{{"«",COLOR_CARBON,false,false,false},{"Laura",COLOR_LAURA,true,false,false},{"» is a word processor designed for Nintendo 3DS. It includes essential tools for basic text editing:",COLOR_CARBON,false,false,false}},
-                 {{"Text formatting",COLOR_CARBON,true,false,false},{": ",COLOR_CARBON,false,false,false},{"bold",COLOR_CARBON,true,false,false},{", ",COLOR_CARBON,false,false,false},{"italic",COLOR_CARBON,false,true,false},{", ",COLOR_CARBON,false,false,false},{"underline",COLOR_CARBON,false,false,true},{", font size, text color and typeface.",COLOR_CARBON,false,false,false}}},
-                {{{"Text layout",COLOR_CARBON,true,false,false},{": alignment, line spacing, text and list styles, formatting marks (¶).",COLOR_CARBON,false,false,false}},
-                 {{"Advanced navigation",COLOR_CARBON,true,false,false},{": by character, word, line or paragraph; text selection, left-handed mode (Settings menu), find and replace.",COLOR_CARBON,false,false,false}}},
-                {{{"Editing",COLOR_CARBON,true,false,false},{": copy, cut, paste, paste without formatting, undo and redo.",COLOR_CARBON,false,false,false}},
-                 {{"This software has been ergonomically designed around the console, featuring a three-layer touch keyboard and quick-access functions through physical buttons.",COLOR_CARBON,false,false,false}}},
-                {{{"It includes a ",COLOR_CARBON,false,false,false},{"dark mode",COLOR_CARBON,true,false,false},{" for better visibility in low-light environments (Settings menu).",COLOR_CARBON,false,false,false}},
-                 {{"The ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" and ",COLOR_CARBON,false,false,false},{"ZL",COLOR_NARANJA,true,false,false},{" buttons act as modifiers for both the keyboard and physical buttons. The upper diagram shows the available functions.",COLOR_CARBON,false,false,false}}}
-            },
-            {
-                {{{"L",COLOR_NARANJA,true,false,false},{" and ",COLOR_CARBON,false,false,false},{"ZL",COLOR_NARANJA,true,false,false},{" act as the SHIFT and ALT GR modifiers, providing access to all keyboard layers as well as the alternative functions of the console's physical buttons.",COLOR_CARBON,false,false,false}}},
-                {{{"The ",COLOR_CARBON,false,false,false},{"D-PAD",COLOR_CARBON,true,false,false},{" and ",COLOR_CARBON,false,false,false},{"CIRCLE PAD",COLOR_CARBON,true,false,false},{" are used to navigate throughout the document. You can navigate larger portions of text (word, line, paragraph) using the ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" and ",COLOR_CARBON,false,false,false},{"ZL",COLOR_NARANJA,true,false,false},{" modifiers together with any direction.",COLOR_CARBON,false,false,false}}},
-                {{{"The quick-action buttons provide basic editing functions (copy, cut, paste, undo and redo).",COLOR_CARBON,false,false,false}},
-                 {{"The ",COLOR_CARBON,false,false,false},{"X",COLOR_CARBON,true,false,false},{" button shows or hides the information bars on the upper screen. ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" + X",COLOR_CARBON,true,false,false},{" opens Find and Replace.",COLOR_CARBON,false,false,false}}},
-                {{{"R",COLOR_CARBON,true,false,false},{" and ",COLOR_CARBON,false,false,false},{"ZR",COLOR_CARBON,true,false,false},{" act as Enter and Backspace, respectively. These buttons extend their functions through the ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" and ",COLOR_CARBON,false,false,false},{"ZL",COLOR_NARANJA,true,false,false},{" modifiers. Thus, ",COLOR_CARBON,false,false,false},{"R",COLOR_CARBON,true,false,false},{" allows paragraph and page breaks, and ",COLOR_CARBON,false,false,false},{"ZR",COLOR_CARBON,true,false,false},{" allows entire words and lines to be deleted at once.",COLOR_CARBON,false,false,false}}},
-                {{{"The ",COLOR_CARBON,false,false,false},{"START",COLOR_CARBON,true,false,false},{" button opens the Start Menu and allows screenshots to be taken when used with the ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" modifier.",COLOR_CARBON,false,false,false}},
-                 {{"Press ",COLOR_CARBON,false,false,false},{"SELECT",COLOR_CARBON,true,false,false},{" to start or cancel selection. Press twice to select all.",COLOR_CARBON,false,false,false}}},
-                {{{"The ",COLOR_CARBON,false,false,false},{"3D Slider",COLOR_CARBON,true,false,false},{" allows you to change the font size of text or a selection.",COLOR_CARBON,false,false,false}},
-                 {{"The ",COLOR_CARBON,false,false,false},{"C STICK",COLOR_CARBON,true,false,false},{" allows you to scroll through the document without moving the cursor.",COLOR_CARBON,false,false,false}}}
-            },
-            {
-                {{{"Laura includes essential tools for editing plain or rich text:",COLOR_CARBON,false,false,false}},
-                 {{"The ",COLOR_CARBON,false,false,false},{"format bar",COLOR_CARBON,true,false,false},{" allows you to apply ",COLOR_CARBON,false,false,false},{"bold",COLOR_CARBON,true,false,false},{", ",COLOR_CARBON,false,false,false},{"italic",COLOR_CARBON,false,true,false},{", ",COLOR_CARBON,false,false,false},{"underline",COLOR_CARBON,false,false,true},{", alignment and line spacing.",COLOR_CARBON,false,false,false}}},
-                {{{"The ",COLOR_CARBON,false,false,false},{"Format menu",COLOR_CARBON,true,false,false},{" allows you to change the font size, insert lists, select a typeface and style, and change the text and background colors.",COLOR_CARBON,false,false,false}},
-                 {{"You can apply formatting changes to selected text. Remember to use paragraph breaks (",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" + ENTER",COLOR_CARBON,true,false,false},{") to separate formatting between paragraphs.",COLOR_CARBON,false,false,false}}},
-                {{{"When working with TXT files, the ",COLOR_CARBON,false,false,false},{"Format menu",COLOR_CARBON,true,false,false},{" is limited to text display options (size and typeface) and inserting plain-text lists.",COLOR_CARBON,false,false,false}}}
-            },
-            {
-                {{{"Laura allows you to save documents in RTF and TXT formats using the SAVE and SAVE AS options in the Start Menu (",COLOR_CARBON,false,false,false},{"START",COLOR_CARBON,true,false,false},{").",COLOR_CARBON,false,false,false}}},
-                {{{"You can also take screenshots of the upper screen using ",COLOR_CARBON,false,false,false},{"L",COLOR_NARANJA,true,false,false},{" + START",COLOR_CARBON,true,false,false},{". The screenshot is saved as a JPG in the 3ds/Laura/Capturas folder and in the Nintendo 3DS camera album, so you can share your creations via StreetPass!",COLOR_CARBON,false,false,false}}},
-                {{{"Open Document also allows you to duplicate, rename and delete documents in the 3ds/Laura folder.",COLOR_CARBON,false,false,false}},
-                 {{"Laura allows you to recover the contents of a document after an unexpected shutdown of the program.",COLOR_CARBON,false,false,false}}}
-            }
-
-        }};
-        return mainMenuEnglish?english:spanish;
-    }
-
-    // Lay out whole words, even across color/style boundaries, before drawing.
-    // Only a page that would overflow is reduced slightly in size.
-    struct ManualPiece { std::string text; ManualRun style; float x,y; };
-    float layoutManualContent(const ManualPageContent& paragraphs,float scale,std::vector<ManualPiece>& pieces)
-    {
-        pieces.clear();
-        constexpr float left=9,right=311,top=35;
-        const float lineHeight=scale*32.0f;
-        float x=left,y=top;
-        for(std::size_t p=0;p<paragraphs.size();++p)
-        {
-            if(p) { x=left; y+=lineHeight*1.55f; }
-            struct Fragment { std::string text; ManualRun style; };
-            std::vector<Fragment> word;
-            float wordWidth=0;
-            bool pendingSpace=false;
-            auto flushWord=[&]()
-            {
-                if(word.empty()) return;
-                float gap=pendingSpace && x>left?measureTextWidthAtScale(" ",scale):0;
-                if(x>left && x+gap+wordWidth>right) { x=left; y+=lineHeight; gap=0; }
-                x+=gap;
-                for(const auto& f:word)
-                {
-                    pieces.push_back({f.text,f.style,x,y});
-                    x+=measureTextWidthAtScale(f.text,scale);
-                }
-                word.clear(); wordWidth=0; pendingSpace=false;
-            };
-            for(const auto& run:paragraphs[p])
-            {
-                const std::string text=run.text;
-                for(std::size_t pos=0;pos<text.size();)
-                {
-                    if(text[pos]==' ') { flushWord(); pendingSpace=true; ++pos; continue; }
-                    const auto found=text.find(' ',pos);
-                    const std::size_t end=found==std::string::npos?text.size():found;
-                    const std::string fragment=text.substr(pos,end-pos);
-                    wordWidth+=measureTextWidthAtScale(fragment,scale);
-                    word.push_back({fragment,run}); pos=end;
-                }
-            }
-            flushWord();
-        }
-        return y+30.0f*scale;
-    }
-    void drawManualContent(const ManualPageContent& paragraphs)
-    {
-        struct Layout { float scale=0.62f; std::vector<ManualPiece> pieces; };
-        static std::map<const ManualPageContent*,Layout> layouts;
+        struct Layout { float scale=0.62f; std::vector<manual::Piece> pieces; };
+        static std::map<const manual::Page*,Layout> layouts;
         auto entry=layouts.try_emplace(&paragraphs);
         auto& layout=entry.first->second;
         if(entry.second)
         {
             // Fit the original page content in the expanded body; never drop text.
-            while(layoutManualContent(paragraphs,layout.scale,layout.pieces)>204.0f && layout.scale>0.25f)
+            while(manual::layout(paragraphs,layout.scale,layout.pieces,measureTextWidthAtScale)>204.0f && layout.scale>0.25f)
                 layout.scale-=0.01f;
-            layoutManualContent(paragraphs,layout.scale,layout.pieces);
         }
         for(const auto& piece:layout.pieces)
             drawManualToken(piece.text,piece.x,piece.y,layout.scale,piece.style);
@@ -6832,34 +6455,7 @@ namespace
         clearBottomClip();
     }
 
-    struct DiagramRect { float x,y,w,h; };
-    struct DiagramFocus { float panX,panY; int count; DiagramRect rects[2]; };
-    // Coordinates normalized to the original 2762x1504 diagrams, not the
-    // screen. Both localized diagrams share the same hardware geometry.
-    constexpr DiagramFocus diagramFocuses[]={
-        {0,0,1,{{.245f,.043f,.132f,.086f},{}}},
-        {0,1,1,{{.274f,.554f,.074f,.250f},{}}},
-        {1,1,1,{{.641f,.586f,.090f,.166f},{}}},
-        {1,0,1,{{.620f,.043f,.132f,.078f},{}}},
-        {.87f,1,1,{{.650f,.781f,.069f,.096f},{}}},
-        {.68f,.62f,2,{{.719f,.314f,.023f,.102f},{.647f,.550f,.026f,.047f}}},
-        {.50f,.73f,1,{{.352f,.544f,.291f,.090f},{}}},
-        {.50f,.73f,1,{{.550f,.567f,.037f,.043f},{}}},
-        {.87f,1,1,{{.650f,.786f,.055f,.035f},{}}}
-    };
     constexpr float MANUAL_DIAGRAM_SCALE=1.0f;
-    bool getManualDiagram(C2D_Image& image)
-    {
-        return getValidFirstSpriteImage(mainMenuEnglish?manualDiagramEN:manualDiagramES,image) ||
-               getValidFirstSpriteImage(mainMenuEnglish?manualDiagramES:manualDiagramEN,image);
-    }
-    int manualFocusFor(int section,int page)
-    {
-        if(section==1) return page;
-        if(section==2) return page==0?6:7;
-        if(section==3) return 8;
-        return -1;
-    }
     float manualPanProgress(u64 now)
     {
         return manualPanDuration?std::min(1.0f,static_cast<float>(now-manualPanStart)/manualPanDuration):1.0f;
@@ -6871,7 +6467,7 @@ namespace
         manualPanX=manualPanStartX+(manualPanTargetX-manualPanStartX)*eased;
         manualPanY=manualPanStartY+(manualPanTargetY-manualPanStartY)*eased;
     }
-    void aimManualDiagram(int target,u64 now)
+    void aimManualDiagram(const manual::DiagramFocus* target,u64 now)
     {
         updateManualPan(now);
         const float progress=manualPanProgress(now);
@@ -6879,7 +6475,7 @@ namespace
         {
             // If the user changes pages during a pan, preserve only the
             // currently visible highlight and its actual opacity.
-            if(progress<0.4f && manualDiagramPrevious>=0)
+            if(progress<0.4f && manualDiagramPrevious)
                 manualPreviousHighlightOpacity*=1.0f-progress/0.4f;
             else
             {
@@ -6896,9 +6492,9 @@ namespace
         manualPanStartX=manualPanX; manualPanStartY=manualPanY;
         manualPanTargetX=manualPanTargetY=0;
         C2D_Image image{};
-        if(getManualDiagram(image) && target>=0)
+        if(editor_resources::manualDiagram(mainMenuEnglish,image) && target)
         {
-            const auto& focus=diagramFocuses[target];
+            const auto& focus=*target;
             manualPanTargetX=std::max(0.0f,image.subtex->width*MANUAL_DIAGRAM_SCALE-400.0f)*focus.panX;
             manualPanTargetY=std::max(0.0f,image.subtex->height*MANUAL_DIAGRAM_SCALE-240.0f)*focus.panY;
         }
@@ -6908,10 +6504,10 @@ namespace
         manualPanDuration=distance<0.5f && manualDiagramPrevious==manualDiagramTarget?0:
             static_cast<u64>(std::max(400.0f,std::min(850.0f,400.0f+distance*1.15f)));
     }
-    void drawManualHighlight(int index,float x,float y,float w,float h,float opacity)
+    void drawManualHighlight(const manual::DiagramFocus* target,float x,float y,float w,float h,float opacity)
     {
-        if(index<0 || opacity<=0) return;
-        const auto& focus=diagramFocuses[index];
+        if(!target || !target->count || opacity<=0) return;
+        const auto& focus=*target;
         const float phase=static_cast<float>(osGetTime()%1200)*6.2831853f/1200.0f;
         const float breath=0.35f+0.20f*std::sin(phase);
         const u32 red=C2D_Color32(190,82,82,static_cast<u8>(std::round(255.0f*breath*opacity)));
@@ -6936,7 +6532,7 @@ namespace
     {
         C2D_DrawRectSolid(0,0,0.10f,400,240,themed(COLOR_CREMA,DARK_REFERENCE_BACKGROUND));
         C2D_Image image{};
-        if(getManualDiagram(image))
+        if(editor_resources::manualDiagram(mainMenuEnglish,image))
         {
             updateManualPan(now);
             const float w=image.subtex->width*MANUAL_DIAGRAM_SCALE,h=image.subtex->height*MANUAL_DIAGRAM_SCALE;
@@ -6960,15 +6556,8 @@ namespace
         {
             // La tarjeta inicial ocupa la pantalla superior: la imagen ya contiene
             // las instrucciones, por lo que no se superpone texto adicional.
-            C2D_SpriteSheet controls=mainMenuEnglish?manualControlsEN:manualControlsES;
             C2D_Image controlsImage{};
-            bool controlsReady=getValidFirstSpriteImage(controls,controlsImage);
-            if(!controlsReady)
-            {
-                controls=mainMenuEnglish?manualControlsES:manualControlsEN;
-                controlsReady=getValidFirstSpriteImage(controls,controlsImage);
-            }
-            if(controlsReady)
+            if(editor_resources::manualControls(mainMenuEnglish,controlsImage))
             {
                 const float phase=static_cast<float>(osGetTime()%1800)*6.2831853f/1800.0f;
                 const u8 edge=static_cast<u8>(65.0f+190.0f*(0.5f+0.5f*std::sin(phase*1.35f)));
@@ -7064,8 +6653,7 @@ namespace
     void drawManualPanel(int section,int page,int focus)
     {
         C2D_DrawRectSolid(0,0,0.20f,320,240,theme().paper);
-        drawStandardBannerFace();
-        drawInterfaceBold(manualSectionTitle(section),8,0,section<0?304:276,29,0.82f,COLOR_PAPEL,0.92f,true);
+        drawMenuBanner(manualSectionTitle(section),section>=0);
         if(section<0)
         {
             for(int i=0;i<4;++i)
@@ -7081,9 +6669,9 @@ namespace
         else
         {
             drawCloseButton(290,3,0.93f,23,focus==2);
-            const auto& pages=manualContents()[section];
+            const auto& pages=manual::contents(mainMenuEnglish)[section];
             const int count=static_cast<int>(pages.size());
-            drawManualContent(pages[page]);
+            drawManualContent(pages[page].text);
             drawReaderNavigation(page,count,focus);
         }
     }
@@ -7092,13 +6680,12 @@ namespace
         manualPreviousSection=manualSection; manualPreviousPage=manualPage;
         manualPreviousFocus=manualPageActionSelection;
         manualSection=section; manualPage=page;
-        if(section>0) manualNavigationHintVisible=false;
-        manualTotalPages=section<0?1:static_cast<int>(manualContents()[section].size());
+        if(section>0 || page>0) manualNavigationHintVisible=false;
+        manualTotalPages=section<0?1:static_cast<int>(manual::contents(mainMenuEnglish)[section].size());
         manualPageActionSelection=normalizePageFocus(page,manualTotalPages,direction>0?1:0);
         manualPageSlide.begin(direction,now);
-        // Overview and the index have no automatic focus: preserve free panning.
-        const int target=manualFocusFor(section,page);
-        if(target>=0 || manualDiagramTarget>=0) aimManualDiagram(target,now);
+        const auto* target=section<0?nullptr:manual::contents(mainMenuEnglish)[section][page].focus;
+        if(target || manualDiagramTarget) aimManualDiagram(target,now);
     }
     void resetManualNavigation()
     {
@@ -7106,7 +6693,7 @@ namespace
         manualPage=manualPreviousPage=0; manualTotalPages=1;
         manualPageActionSelection=manualPreviousFocus=1;
         manualPageSlide.active=false; manualPanDuration=0;
-        manualPanX=manualPanY=0; manualDiagramPrevious=manualDiagramTarget=-1;
+        manualPanX=manualPanY=0; manualDiagramPrevious=manualDiagramTarget=nullptr;
         manualPreviousHighlightOpacity=0;
         manualNavigationHintVisible=true;
         manualEntrySlide.snap(false);
@@ -7127,8 +6714,7 @@ namespace
     void drawSavePanel()
     {
         C2D_DrawRectSolid(0,0,0.20f,320,240,theme().paper);
-        drawStandardBannerFace();
-        drawInterfaceBold(saveAsTitle?(mainMenuEnglish?"Save As":"Guardar como"):(mainMenuEnglish?"Save":"Guardar"),8,0,304,29,0.90f,COLOR_PAPEL,0.92f,true);
+        drawMenuBanner(saveAsTitle?(mainMenuEnglish?"Save As":"Guardar como"):(mainMenuEnglish?"Save":"Guardar"));
         drawInterfaceBold(mainMenuEnglish?"File name":"Nombre del archivo",10,34,300,21,0.65f,theme().ink,0.92f,false);
         drawFocusableTextField(SAVE_FIELD_X,SAVE_FIELD_Y,SAVE_FIELD_W,SAVE_FIELD_H,savePanelFocus==0);
         const std::string field=saveStem.empty()?(mainMenuEnglish?"Tap to enter file name":"Toca para escribir el nombre"):saveStem;
@@ -7165,15 +6751,46 @@ namespace
         return width;
     }
 
-    void drawAboutText(const std::string& text,float x,float baseline,float scale,const TextStyle& style)
+    void drawAboutText(const std::string& text,float x,float baseline,float scale,const TextStyle& style,float depth=0.88f)
     {
         for(std::size_t p=0;p<text.size();p=nextUTF8(text,p))
         {
             const auto glyph=text.substr(p,nextUTF8(text,p)-p);
             float w=0; measureDocumentGlyph(style,glyph,scale,&w,nullptr);
-            drawDocumentGlyph(style,glyph,x,baseline,scale,0.88f);
+            drawDocumentGlyph(style,glyph,x,baseline,scale,depth);
             x+=w;
         }
+    }
+
+    // Only called by synchronous document loading, outside drawEditor().
+    // Keep the upper LCD untouched and never draw a partially loaded document.
+    void updateLoadingIndicator()
+    {
+        const auto now=osGetTime();
+        const int prefix=loadingPrefixLength(now>=loadingStart?now-loadingStart:0,mainMenuEnglish);
+        if(!prefix || prefix==loadingPrefix || aptShouldClose()) return;
+        if(!C3D_FrameBegin(C3D_FRAME_SYNCDRAW)) return;
+        loadingPrefix=prefix;
+        C2D_TextBufClear(textBuffer);
+        C2D_TargetClear(bottomScreen,theme().canvas);
+        C2D_SceneBegin(bottomScreen);
+        clearBottomClip();
+        if(fileBrowserOpen) drawFileBrowser();
+        else drawMainMenu();
+
+        constexpr float x=68,y=96,w=184,h=48;
+        const auto paper=themed(C2D_Color32(221,221,221,255),theme().key);
+        const auto border=themed(COLOR_LAURA,theme().hint);
+        C2D_DrawRectSolid(0,0,0.991f,320,240,C2D_Color32(0,0,0,55));
+        drawStartRoundedFace(x,y,w,h,10,border,border,0.992f);
+        drawStartRoundedFace(x+2,y+2,w-4,h-4,8,paper,paper,0.994f);
+        const std::string label=mainMenuEnglish?"Loading...":"Cargando...";
+        TextStyle type; type.family=FONT_SPECIAL; type.color=theme().ink;
+        const float scale=0.78f*std::min(1.0f,(w-24)/std::max(1.0f,aboutTextWidth(label,type,0.78f)));
+        const float left=160.0f-aboutTextWidth(label,type,scale)*0.5f;
+        const auto metrics=documentGlyphMetrics(type,"Mg",scale);
+        drawAboutText(label.substr(0,prefix),left,120.0f+(metrics.ascent-metrics.descent)*0.5f,scale,type,0.997f);
+        C3D_FrameEnd(0);
     }
 
     void stopAboutAudio()
@@ -7472,8 +7089,7 @@ namespace
     void drawAboutPanel(int section,int page,int focus)
     {
         C2D_DrawRectSolid(0,0,0.20f,320,240,theme().paper);
-        drawStandardBannerFace();
-        drawInterfaceBold(aboutSectionTitle(section),8,0,section<0?304:276,29,0.82f,COLOR_PAPEL,0.92f,true);
+        drawMenuBanner(aboutSectionTitle(section),section>=0);
         if(section<0)
         {
             static const char* es1[]={"Filosofía","Historia","Licencia","Licencias"};
@@ -7744,12 +7360,12 @@ namespace
             else word+=ch;
         }
         finishLine();
-        const float count=std::max(1.0f,static_cast<float>(lines.size()));
-        const float step=std::min(28.0f,121.0f/count);
+        const auto layout=noticeLayout(SMALL_SELECTOR.y,SMALL_SELECTOR.footer,lines.size(),1,28.0f);
+        const float step=layout.step;
         float scale=std::min(NOTICE_BODY_SCALE,step/30.0f);
         for(const auto& item:lines)
             scale=std::min(scale,NOTICE_BODY_SCALE*maxWidth/std::max(1.0f,width(item)));
-        const float top=126.0f-step*lines.size()*0.5f;
+        const float top=layout.top;
         for(std::size_t i=0;i<lines.size();++i)
         {
             if(!italicLaura || !italicFont || lines[i].find("Laura")==std::string::npos)
@@ -7896,13 +7512,13 @@ namespace
                     if(mainTop>formatBottom)
                     {
                         clipBottomRegion(confirmRight,formatBottom,searchLeft,mainTop);
-                        // Skip the preview only when the entire band, including
-                        // its text and cursor, is outside the visible editor strip.
-                        if(mainTop>25 && formatBottom<85) drawWordViewer();
+                        const auto layout=currentKeyboard();
+                        const auto& preview=layout.preview;
+                        if(mainTop>preview.y && formatBottom<preview.y+preview.height) drawWordViewer(preview);
                         else previewCursorStops.clear();
-                        drawKeyboard(shift,alt,formatBottom,mainTop);
-                        if(capsLock && mainTop>56 && formatBottom<82)
-                            drawText(uiText("MAY"),283,64,0.30f,theme().hint);
+                        drawKeyboard(layout,shift,alt,formatBottom,mainTop);
+                        if(capsLock && mainTop>preview.y && formatBottom<preview.y+preview.height)
+                            drawText(uiText("MAY"),preview.x+preview.width-32,preview.y+preview.height-15,0.30f,theme().hint);
                     }
                 }
             }
@@ -8041,21 +7657,11 @@ namespace
                     else if(hudVisible) drawInfoBars();
                     hudFadeOut=false;
                 }
-                else if(hudFadeOut)
-                {
-                    // El velo cubre progresivamente las barras; el último
-                    // fotograma no debe dibujarlas antes de ocultarlas.
-                    if(hudVisible) drawInfoBars();
-                    const u8 coverAlpha=static_cast<u8>((infoFadeElapsed*255)/INFO_FADE_DURATION);
-                    const u32 veil=withAlpha(theme().canvas,coverAlpha);
-                    C2D_DrawRectSolid(0,0,1.0f,400,20,veil);
-                    C2D_DrawRectSolid(0,224,1.0f,400,16,veil);
-                }
                 else
                 {
                     if(hudVisible) drawInfoBars();
-                    const u8 coverAlpha=static_cast<u8>(255-(infoFadeElapsed*255)/INFO_FADE_DURATION);
-                    const u32 veil=withAlpha(theme().canvas,coverAlpha);
+                    const u8 progress=static_cast<u8>((infoFadeElapsed*255)/INFO_FADE_DURATION);
+                    const u32 veil=withAlpha(theme().canvas,hudFadeOut?progress:255-progress);
                     C2D_DrawRectSolid(0,0,1.0f,400,20,veil);
                     C2D_DrawRectSolid(0,224,1.0f,400,16,veil);
                 }
@@ -8206,16 +7812,9 @@ namespace
         // El menú de inicio sí es modal y ya retornó arriba.
         // En Aa, la barra conserva prioridad táctil: sus siete botones
         // siguen activos mientras el panel de formato permanece desplegado.
-        if(y>=3.0f && y<26.0f)
-        {
-            for(int i=0;i<7;++i)
-            {
-                const float left=4.0f+static_cast<float>(i)*45.0f;
-                if(x>=left && x<=left+43.0f)
-                    return 110+i;
-            }
-            return -1;
-        }
+        if(y>=TOOLBAR_Y && y<TOOLBAR_Y+TOOLBAR_HEIGHT)
+            return hitToolbar(x,y);
+
 
         if(formatSlide.moving(now)) return -1;
         if(formatMenuOpen)
@@ -8225,43 +7824,43 @@ namespace
             return getFormatMenuAction(x,y);
         }
 
-        return hitKeyboard(x,y);
+        return currentKeyboard().hit(x,y);
     }
 
     void activateToolbar(int n)
     {
-        if(plainTextMode && n>=110 && n<=114)
+        if(plainTextMode && n>=ToolbarBold && n<=ToolbarSpacing)
         {
-            plainRejectedButton=n-110; plainRejectedAt=osGetTime();
+            plainRejectedButton=n; plainRejectedAt=osGetTime();
             showClipboardFeedback(ClipboardFeedback::PlainText); return;
         }
         switch(n)
         {
-            case 110:
+            case ToolbarBold:
                 toggleStyle(&TextStyle::bold,boldEnabled);
                 break;
 
-            case 111:
+            case ToolbarItalic:
                 toggleStyle(&TextStyle::italic,italicEnabled);
                 break;
 
-            case 112:
+            case ToolbarUnderline:
                 toggleStyle(&TextStyle::underline,underlineEnabled);
                 break;
 
-            case 113:
+            case ToolbarAlignment:
                 changeAlignment();
                 break;
 
-            case 114:
+            case ToolbarSpacing:
                 changeLineSpacing();
                 break;
 
-            case 115:
+            case ToolbarFormat:
                 setFormatMenu(!formatMenuOpen);
                 break;
 
-            case 116:
+            case ToolbarMarks:
                 showParagraphMarks=!showParagraphMarks;
                 persistEditorPreferences();
                 break;
@@ -8370,6 +7969,7 @@ namespace
             {
                 if(searchText.empty()) { editSearchField(true); if(searchText.empty()) return; }
                 resetSearchResults();
+                refreshSearchMatches();
                 findNextSearchMatch();
                 setSearchResults(true);
             }
@@ -8389,12 +7989,18 @@ namespace
             return;
         }
 
-        if(key>=110 && key<=116)
+        if(key>=ToolbarBold && key<=ToolbarMarks)
         {
             activateToolbar(key);
             return;
         }
 
+        if(key==TOUCH_START)
+        {
+            touchStartLitUntil=osGetTime()+100;
+            setStartMenu(true);
+            return;
+        }
         if(key==103)
         {
             if(alt)
@@ -8545,8 +8151,10 @@ namespace
                 activeTouchKey=-1; nextRepeatTime=0; return;
             }
         }
+        const auto preview=currentKeyboard().preview;
         if(!mainMenuOpen && !searchReplaceOpen && !formatMenuOpen && !formatSlide.moving(osGetTime()) &&
-           (hidKeysDown()&KEY_TOUCH) && t.py>=34 && t.py<78 && t.px>=6 && t.px<314 &&
+           (hidKeysDown()&KEY_TOUCH) && t.py>=preview.y+1 && t.py<preview.y+preview.height-1 &&
+           t.px>=preview.x+1 && t.px<preview.x+preview.width-1 &&
            !previewCursorStops.empty())
         {
             const auto nearest=std::min_element(previewCursorStops.begin(),previewCursorStops.end(),
@@ -8572,14 +8180,14 @@ namespace
         const bool freshTouch=(hidKeysDown()&KEY_TOUCH)!=0;
         if(key!=activeTouchKey || freshTouch)
         {
-            if((key==105 || key==106 || key>=110) && !freshTouch) return;
+            if((key==105 || key==106 || key==TOUCH_START || key>=ToolbarBold) && !freshTouch) return;
             activeTouchKey=key;
             if(key!=105) lastTouchShiftPress=0;
 
-            if(viewportDetached && !mainMenuOpen && (key<100 || key==101 || key==103 || key==104)) updateScroll();
+            const bool editsText=key<100 || key==101 || key==103 || key==104;
+            if(viewportDetached && !mainMenuOpen && editsText) updateScroll();
             activateKeyboardKey(key,shift,alt);
-            if(key>=0 && key<100) { virtualShift=false; virtualAltGr=false; }
-            else if(key==101 || key==103 || key==104) { virtualShift=false; virtualAltGr=false; }
+            if(editsText) { virtualShift=false; virtualAltGr=false; }
 
             nextRepeatTime=now+KEY_REPEAT_DELAY;
         }
@@ -8713,6 +8321,11 @@ namespace
     // Shared teardown for normal exit and partial initialization failure.
     void releaseEditorResources()
     {
+        if(createdSessionLicense)
+        {
+            std::remove(LICENSE_PATH);
+            createdSessionLicense=false;
+        }
         if(editorAptHookInstalled)
         {
             aptUnhook(&editorAptHookCookie);
@@ -8725,9 +8338,7 @@ namespace
         if(textBuffer) C2D_TextBufDelete(textBuffer);
         textBuffer=fontMeasureBuffer=nullptr;
 
-        releaseReferenceSheets();
-        C2D_SpriteSheet* const sheets[]={&languageFlagES,&languageFlagEN};
-        for(auto* sheet:sheets) releaseSpriteSheet(*sheet);
+        editor_resources::release();
 
         if(ptmuAvailable)
         {
@@ -8748,9 +8359,8 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
     ptmuAvailable=R_SUCCEEDED(ptmuInit());
     // Mantiene una copia legible de la licencia en la carpeta de documentos.
     // Si ya existe, se conserva para no sobrescribir archivos del usuario.
-    ensureLicenseFile();
-    languageFlagES=C2D_SpriteSheetLoad("romfs:/flag_es.t3x");
-    languageFlagEN=C2D_SpriteSheetLoad("romfs:/flag_en.t3x");
+    createdSessionLicense=createSessionLicense();
+    editor_resources::loadFlags();
 
     textBuffer=C2D_TextBufNew(32768);
     fontMeasureBuffer=C2D_TextBufNew(64);
@@ -8811,8 +8421,7 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
     undoHistory.clear();
     redoHistory.clear();
 
-    lastLPress=lastTouchShiftPress=nextRepeatTime=nextPhysicalRepeat=nextUndoRepeat=0;
-    nextEnterRepeat=0;
+    lastLPress=lastTouchShiftPress=nextRepeatTime=nextUndoRepeat=0;
     nextMenuNavigationRepeat=0;
 
     nextNavigationRepeat=0;
@@ -8862,7 +8471,7 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
         std::fclose(savedTheme);
         darkMode=std::string(value,n)=="DARK";
     }
-    loadReferenceSheets(darkMode);
+    editor_resources::loadTheme(darkMode);
 
     confirmationAction=0;
     confirmationSelection=1;
@@ -8886,6 +8495,8 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
     noticeOpen=false; saveSuccessNotice=false; noticeStart=0; noticeMessage.clear();
     saveNameConfirmed=false; saveOverwriteConfirmed=false;
     sdMissing=false; lastSdProbe=lastSdPulse=0; automaticSaveInProgress=false;
+    recoveryCurrent=false; savedFileTime=0;
+    autosaveWarning={};
     saveNameJustOpened=false;
     pendingSaveName.clear();
     saveNameSelection=1;
@@ -8897,6 +8508,7 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
     typingTextColor=COLOR_CARBON;
     typingBackgroundColor=COLOR_BLANCO;
     sliderCalibrated=false;
+    sliderPendingSize=0;
     sliderMovementActive=false;
     sliderUndoPushed=false;
     sizeIndicatorVisible=false;
@@ -8928,21 +8540,41 @@ void Editor_Run()
 {
     // Evita que mantener B tras cerrar un menú active Deshacer en el editor.
     bool suppressBUndoUntilRelease=false;
+    u32 blockedDirections=0;
+    EditRepeat enterRepeat,eraseRepeat;
     u64 lastSelectPress=0;
     while(!editorExitRequested && !aptShouldClose() && aptMainLoop())
     {
         systemCheckpointTaken=false;
         hidScanInput();
+        // Only consecutive frames handled by the editor can repeat a shoulder key.
+        auto enter=enterRepeat,erase=eraseRepeat;
+        enterRepeat=eraseRepeat={};
 
         const u32 pressed=logicalShoulderKeys(hidKeysDown());
-        const u32 held=logicalShoulderKeys(hidKeysHeld());
+        const u32 rawHeld=logicalShoulderKeys(hidKeysHeld());
+        // Apply to the original selection before a key, touch or menu can change it.
+        if(sliderPendingSize>0 && (pressed || rawHeld || readAnalogDirections()))
+            commitSliderSize();
+        const u64 now=osGetTime();
+        // Do not carry a D-pad repeat or a held touch across a panel transition.
+        blockedDirections&=rawHeld & ~pressed;
+        if(startSlide.moving(now) || browserSlide.moving(now) || formatSlide.moving(now) ||
+           dropdownSliding(now) || searchSlide.moving(now) || confirmSlide.moving(now) ||
+           savePanelSlide.moving(now) || settingsSlide.moving(now) ||
+           manualEntrySlide.moving(now) || aboutEntrySlide.moving(now))
+        {
+            blockedDirections|=rawHeld & (KEY_DUP|KEY_DDOWN|KEY_DLEFT|KEY_DRIGHT);
+            if(rawHeld&KEY_B) suppressBUndoUntilRelease=true;
+            if(rawHeld&KEY_TOUCH) menuTouchLatch=true;
+        }
+        const u32 held=rawHeld & ~blockedDirections;
 
         if(!(held&KEY_B)) suppressBUndoUntilRelease=false;
 
         const bool shift=(held&KEY_L)!=0 || virtualShift;
         const bool alt=(held&KEY_ZL)!=0 || virtualAltGr;
 
-        const u64 now=osGetTime();
         // Only two isolated SELECT presses qualify. Navigation, modifiers,
         // touch input and modal transitions cancel a pending double press.
         const bool selectTapEligible=!formatMenuOpen && !noticeOpen && captureAllowed(now) &&
@@ -8951,6 +8583,13 @@ void Editor_Run()
         if(!selectTapEligible || (lastSelectPress && now-lastSelectPress>SELECT_DOUBLE_PRESS_MS))
             lastSelectPress=0;
         pollSdCard(now);
+        // A suspend callback may have taken the snapshot. Show feedback only in the editor.
+        if(documentModified && !sdMissing && !confirmationVisible() && !formatMenuOpen &&
+           captureAllowed(now) && autosaveWarning.take())
+        {
+            showNotice("Falló el autoguardado. Guarda el documento manualmente.",NoticeKind::WriteError);
+            menuTouchLatch=(held&KEY_TOUCH)!=0;
+        }
 
         if((pressed&KEY_START) && (held&KEY_L) && !noticeOpen)
         {
@@ -8961,7 +8600,7 @@ void Editor_Run()
 
         if(noticeOpen)
         {
-            const u64 elapsed=now-noticeStart;
+            const u64 elapsed=osGetTime()-noticeStart;
             const u64 duration=saveSuccessNotice?SAVE_SUCCESS_DURATION_MS:NOTICE_DURATION_MS;
             bool dismiss=false;
             if(!saveSuccessNotice && !confirmSlide.moving(now))
@@ -9135,7 +8774,7 @@ void Editor_Run()
                     else if((pressed&KEY_TOUCH) && !menuTouchLatch)
                     {
                         touchPosition t; hidTouchRead(&t);
-                        if(t.py>=208) setPreferencesOpen(false);
+                        if(t.py>=START_CLOSE_Y) setPreferencesOpen(false);
                         else for(int i=0;i<2;++i)
                         {
                             const auto r=preferencesButtonRect(i);
@@ -9159,7 +8798,7 @@ void Editor_Run()
                     else if(pressed&KEY_TOUCH)
                     {
                         touchPosition t; hidTouchRead(&t);
-                        if(t.py>=208) setHandednessOpen(false);
+                        if(t.py>=START_CLOSE_Y) setHandednessOpen(false);
                         else if(t.py>=163 && t.py<202)
                         {
                             if(t.px>=10 && t.px<160) chooseHandedness(true,now);
@@ -9173,16 +8812,16 @@ void Editor_Run()
                     else if(pressed&(KEY_UP|KEY_DOWN|KEY_LEFT|KEY_RIGHT))
                     {
                         if((pressed&KEY_UP) && settingsFocus>=2) settingsFocus-=2;
-                        else if((pressed&KEY_DOWN) && settingsFocus<2) settingsFocus+=2;
+                        else if((pressed&KEY_DOWN) && settingsFocus<4) settingsFocus=std::min(4,settingsFocus+2);
                         else if((pressed&KEY_LEFT) && settingsFocus%2) --settingsFocus;
-                        else if((pressed&KEY_RIGHT) && !(settingsFocus%2)) ++settingsFocus;
+                        else if((pressed&KEY_RIGHT) && settingsFocus<4 && !(settingsFocus%2)) ++settingsFocus;
 
                     }
                     else if(pressed&KEY_A) activateSettings(settingsFocus);
                     else if(pressed&KEY_TOUCH)
                     {
                         touchPosition t; hidTouchRead(&t);
-                        if(t.py>=208) setSettingsOpen(false);
+                        if(t.py>=START_CLOSE_Y) setSettingsOpen(false);
                         else
                         {
                             const int target=hitSettingsButton(t.px,t.py);
@@ -9205,7 +8844,10 @@ void Editor_Run()
         }
 
         if(!manualOpen && !aboutOpen && !mainMenuOpen && confirmationAction==0)
+        {
             process3DSlider(now);
+            if(pressed || held) commitSliderSize();
+        }
         else
             reset3DSliderAnchor();
 
@@ -9313,7 +8955,7 @@ void Editor_Run()
                 }
                 // Manual analog panning remains available after automatic motion.
                 C2D_Image image{};
-                if(manualPanProgress(now)>=1.0f && getManualDiagram(image))
+                if(manualPanProgress(now)>=1.0f && editor_resources::manualDiagram(mainMenuEnglish,image))
                 {
                     updateManualPan(now); manualPanDuration=0;
                     circlePosition pad{},stick{}; hidCircleRead(&pad); hidCstickRead(&stick);
@@ -9330,8 +8972,6 @@ void Editor_Run()
             }
             drawEditor(false,false); continue;
         }
-
-        bool closedMenuWithB=false;
 
         if((held&KEY_L) && (pressed&KEY_X) && !mainMenuOpen && !startSlide.moving(now) && !formatMenuOpen && !manualOpen && !aboutOpen)
         {
@@ -9361,6 +9001,9 @@ void Editor_Run()
             drawEditor(shift,alt);
             continue;
         }
+
+        // The closing slide still uses the match count. Release its storage afterwards.
+        if(searchMatches.capacity()) std::vector<std::size_t>().swap(searchMatches);
 
         if(saveNameConfirmationOpen)
         {
@@ -9441,20 +9084,14 @@ void Editor_Run()
         }
         if((pressed&KEY_B) && mainMenuOpen && confirmationAction==0 && !fileOpenConfirmationOpen)
         {
-            if(fileBrowserOpen)
-            {
-                closeFileBrowser(); // La pantalla muestra «B: volver».
-            }
-            else
-            {
-                setStartMenu(false);
-
-            }
-
-            closedMenuWithB=true;
+            if(fileBrowserOpen) closeFileBrowser();
+            else setStartMenu(false);
             suppressBUndoUntilRelease=true;
             activeTouchKey=-1;
             nextRepeatTime=0;
+            // Inicio can cover an open format selector. Consume B before it reaches that layer.
+            drawEditor(shift,alt);
+            continue;
         }
 
         if((pressed&KEY_X) && !(held&KEY_L) && !searchReplaceOpen)
@@ -9537,7 +9174,6 @@ void Editor_Run()
                         }
                     }
                 }
-                else if((pressed&KEY_B) && !closedMenuWithB) closeFileBrowser();
                 else if(pressed&KEY_A)
                 {
                     if(fileBrowserAction<0) activateFileBrowserRow(fileBrowserSelection);
@@ -9738,7 +9374,7 @@ void Editor_Run()
             pasteClipboard(shift||alt);
         }
 
-        if((pressed&KEY_B) && !closedMenuWithB && !suppressBUndoUntilRelease && !mainMenuOpen &&
+        if((pressed&KEY_B) && !suppressBUndoUntilRelease && !mainMenuOpen &&
            !searchReplaceOpen)
         {
             if(shift || alt)
@@ -9748,7 +9384,7 @@ void Editor_Run()
 
             nextUndoRepeat=now+PHYSICAL_REPEAT_DELAY;
         }
-        else if((held&KEY_B) && !closedMenuWithB && !suppressBUndoUntilRelease && !mainMenuOpen && now>=nextUndoRepeat)
+        else if((held&KEY_B) && !suppressBUndoUntilRelease && !mainMenuOpen && now>=nextUndoRepeat)
         {
             if(shift || alt)
                 redoAction();
@@ -9761,53 +9397,30 @@ void Editor_Run()
         if(!(held&KEY_B))
             nextUndoRepeat=0;
 
-        const bool pageCombo=(pressed&KEY_R)&&(held&KEY_ZL);
-
-        if(!mainMenuOpen && (pressed&KEY_R))
+        if(!mainMenuOpen && !noticeOpen)
         {
-            if(viewportDetached) updateScroll();
-            if(pageCombo) insertPageBreak();
-            else if(shift) insertParagraphBreak(false);
-            else insertLineBreak();
-            nextEnterRepeat=now+PHYSICAL_REPEAT_DELAY;
+            if(enter.poll(pressed&KEY_R,held&KEY_R,now,PHYSICAL_REPEAT_DELAY,PHYSICAL_REPEAT_INTERVAL))
+            {
+                if((pressed&KEY_R) && viewportDetached) updateScroll();
+                if(held&KEY_ZL) insertPageBreak();
+                else if(shift) insertParagraphBreak(false);
+                else insertLineBreak();
+            }
+            const bool pageCombo=((pressed|held)&KEY_R) && (held&KEY_ZL);
+            if(!pageCombo && !noticeOpen)
+            {
+                if(erase.poll(pressed&KEY_ZR,held&KEY_ZR,now,PHYSICAL_REPEAT_DELAY,PHYSICAL_REPEAT_INTERVAL))
+                {
+                    if((pressed&KEY_ZR) && viewportDetached) updateScroll();
+                    if(alt) deleteLine();
+                    else if(shift) deleteWord();
+                    else backspace();
+                }
+                eraseRepeat=erase;
+            }
+            enterRepeat=enter;
         }
-        else if(!mainMenuOpen && (held&KEY_R) &&
-                now>=nextEnterRepeat)
-        {
-            if(held&KEY_ZL) insertPageBreak();
-            else if(shift) insertParagraphBreak(false);
-            else insertLineBreak();
-            nextEnterRepeat=now+PHYSICAL_REPEAT_INTERVAL;
-        }
-        if(!(held&KEY_R)) nextEnterRepeat=0;
-
-        const bool erasePressed=(pressed&KEY_ZR)!=0;
-        const bool eraseHeld=(held&KEY_ZR)!=0;
-        const bool pageComboHeld=(held&KEY_R)&&(held&KEY_ZL);
-
-        if(!mainMenuOpen && erasePressed && !pageCombo && !pageComboHeld)
-        {
-            if(viewportDetached) updateScroll();
-            nextPhysicalRepeat=now+PHYSICAL_REPEAT_DELAY;
-
-            if(alt)
-                deleteLine();
-            else if(shift)
-                deleteWord();
-            else
-                backspace();
-        }
-        else if(!mainMenuOpen && eraseHeld && !pageCombo && !pageComboHeld && now>=nextPhysicalRepeat)
-        {
-            if(alt)
-                deleteLine();
-            else if(shift)
-                deleteWord();
-            else
-                backspace();
-
-            nextPhysicalRepeat=now+PHYSICAL_REPEAT_INTERVAL;
-        }
+        if(noticeOpen) { drawEditor(shift,alt); continue; }
 
         if(mainMenuOpen || formatMenuOpen)
         {
@@ -9835,7 +9448,6 @@ void Editor_Run()
 
 void Editor_Fini()
 {
-    std::remove("sdmc:/3ds/Laura/LICENSE.RTF");
     releaseEditorResources();
 
     topScreen=bottomScreen=nullptr;
@@ -9843,6 +9455,7 @@ void Editor_Fini()
     document.clear();
     visualLines.clear();
     lineGeometry.clear();
+    laura_render::invalidateLines();
 
     preferredVerticalColumn=-1;
 
@@ -9857,6 +9470,7 @@ void Editor_Fini()
     redoHistory.clear();
 
     clipboard=ClipboardData{};
+    std::vector<std::size_t>().swap(searchMatches);
 
     pendingDeadKey.clear();
 

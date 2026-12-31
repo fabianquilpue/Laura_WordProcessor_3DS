@@ -12,6 +12,10 @@ int main()
     assert(listMarker(5,27)=="AA.");
     assert(listMarker(8,49)=="XLIX.");
     assert(plainMarkerOrdinal("IIII.",8)==0);
+    const std::string longText=std::string(16383,'X')+"AÑO"+std::string(33000,'X')+"FIN";
+    const auto folded=foldSearchText(longText);
+    assert(folded.find("año")==16383 && folded.find("fin")==longText.size()-3);
+    assert(folded.size()==longText.size());
     assert(foldSearchText("ÁÉÍÓÚ Ñ ABC")=="áéíóú ñ abc");
     assert(foldBrowserName("Test.RTF")=="test.rtf");
     assert(rtfEscapeText("á")=="\\u225?");

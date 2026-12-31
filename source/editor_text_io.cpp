@@ -1,12 +1,30 @@
 #include "editor_text_io.hpp"
+#include "editor_document_config.hpp"
+#include <algorithm>
 #include <cctype>
-#include <cstdlib>
+#include <charconv>
+
+int rtfParameter(const char* value)
+{
+    const char* end=value;
+    if(*end=='-') ++end;
+    while(*end>='0' && *end<='9') ++end;
+    int result=0;
+    return std::from_chars(value,end,result).ec==std::errc{}?result:0;
+}
 
 std::string rtfEscapeText(const std::string& input)
 {
     std::string out;
-    for(std::size_t i=0;i<input.size();)
+    if(!appendRtfText(out,input)) return {};
+    return out;
+}
+
+static bool encodeRtfText(std::string& out,std::string_view input,bool compact)
+{
+    for(std::size_t i=0;i<input.size(); )
     {
+        if(out.size()>=MAX_DOCUMENT_FILE_BYTES) return false;
         const unsigned char c=static_cast<unsigned char>(input[i]);
         if(c<0x80)
         {
@@ -14,7 +32,7 @@ std::string rtfEscapeText(const std::string& input)
             else if(c=='\n') out+="\\par\n";
             else if(c=='\v') out+="\\line ";
             else if(c=='\f') out+="\\page ";
-            else if(c=='\t') out+="\\tab ";
+            else if(c=='\t' && !compact) out+="\\tab ";
             else out.push_back(static_cast<char>(c));
             ++i;
             continue;
@@ -23,17 +41,41 @@ std::string rtfEscapeText(const std::string& input)
         if((c&0xE0)==0xC0 && i+1<input.size()) { cp=((c&0x1F)<<6)|(static_cast<unsigned char>(input[i+1])&0x3F); n=2; }
         else if((c&0xF0)==0xE0 && i+2<input.size()) { cp=((c&0x0F)<<12)|((static_cast<unsigned char>(input[i+1])&0x3F)<<6)|(static_cast<unsigned char>(input[i+2])&0x3F); n=3; }
         else if((c&0xF8)==0xF0 && i+3<input.size()) { cp=((c&7)<<18)|((static_cast<unsigned char>(input[i+1])&0x3F)<<12)|((static_cast<unsigned char>(input[i+2])&0x3F)<<6)|(static_cast<unsigned char>(input[i+3])&0x3F); n=4; }
-        if(cp<=0xFFFF) out+="\\u"+std::to_string(static_cast<int>(static_cast<std::int16_t>(cp)))+"?";
+        const auto unit=[&](int value)
+        {
+            out+="\\u"+std::to_string(static_cast<int>(static_cast<std::int16_t>(value)));
+            if(!compact) out+='?';
+        };
+        if(cp<=0xFFFF) unit(cp);
         else
         {
             cp-=0x10000;
-            const int hi=static_cast<int>(0xD800+(cp>>10));
-            const int lo=static_cast<int>(0xDC00+(cp&0x3FF));
-            out+="\\u"+std::to_string(static_cast<int>(static_cast<std::int16_t>(hi)))+"?\\u"+std::to_string(static_cast<int>(static_cast<std::int16_t>(lo)))+"?";
+            unit(0xD800+(cp>>10));
+            unit(0xDC00+(cp&0x3FF));
         }
+        // With uc0, delimit the last unit only when the next byte needs it.
+        if(compact && i+n<input.size() && (input[i+n]==' ' ||
+            std::isdigit(static_cast<unsigned char>(input[i+n])))) out+=' ';
         i+=n;
     }
-    return out;
+    return out.size()<=MAX_DOCUMENT_FILE_BYTES;
+}
+
+bool appendRtfText(std::string& out,std::string_view input)
+{
+    return encodeRtfText(out,input,false);
+}
+
+// TXT snapshots need no per-paragraph style groups or ANSI fallback bytes.
+// Keep recovery.rtf compatible with the existing browser and recovery flow.
+bool buildPlainRecovery(const std::string& document,std::string& out)
+{
+    if(document.size()>MAX_DECODED_DOCUMENT_BYTES) return false;
+    out="{\\rtf1\\ansi\\uc0 ";
+    if(document.size()>=65536) out.reserve(65536);
+    if(!encodeRtfText(out,document,true)) return false;
+    out+='}';
+    return out.size()<=MAX_DOCUMENT_FILE_BYTES;
 }
 
 void appendUtf8(std::string& out,std::uint32_t cp)
@@ -78,7 +120,7 @@ std::map<int,int> readRtfListStyles(const std::string& input)
         {
             p+=key.size();
             if(p<group.size() && (std::isdigit(static_cast<unsigned char>(group[p])) || group[p]=='-'))
-                return std::atoi(group.c_str()+p);
+                return rtfParameter(group.c_str()+p);
         }
         return fallback;
     };
@@ -129,12 +171,15 @@ std::map<int,int> readRtfListStyles(const std::string& input)
     return overrides;
 }
 
-bool parsePlainDocument(const std::string& data,std::string& out)
+bool parsePlainDocument(const std::string& data,std::string& out,void (*progress)())
 {
-    out.clear(); out.reserve(data.size());
+    out.clear(); out.reserve(std::min(data.size(),MAX_DECODED_DOCUMENT_BYTES+1));
     std::size_t i=data.compare(0,3,"\xef\xbb\xbf")==0?3:0;
+    unsigned work=0;
     while(i<data.size())
     {
+        if(progress && (++work%8192)==0) progress();
+        if(out.size()>MAX_DECODED_DOCUMENT_BYTES) return false;
         const unsigned char c=data[i];
         if(c<128)
         {
@@ -151,5 +196,5 @@ bool parsePlainDocument(const std::string& data,std::string& out)
         if((c==0xe0 && next<0xa0)||(c==0xed && next>=0xa0)||(c==0xf0 && next<0x90)||(c==0xf4 && next>=0x90)) return false;
         out.append(data,i,n); i+=n;
     }
-    return true;
+    return out.size()<=MAX_DECODED_DOCUMENT_BYTES;
 }

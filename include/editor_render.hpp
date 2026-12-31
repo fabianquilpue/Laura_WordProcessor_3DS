@@ -16,6 +16,8 @@ struct LineSource
 };
 void drawHighlightSpan(float left,float right,float y,float height,u32 color,float depth);
 void drawTabMark(float x,float y,float width,u32 hint);
-void drawStyledLine(const LineSource& source,std::size_t start,std::size_t end,float x,float y,
+void invalidateLines();
+void drawStyledLine(const LineSource& source,std::size_t line,const TextStyle& fallback,
+                    std::size_t start,std::size_t end,float x,float y,
                     float extraSpace,float lineHeight,const GlyphMetrics& metrics,bool clean);
 }

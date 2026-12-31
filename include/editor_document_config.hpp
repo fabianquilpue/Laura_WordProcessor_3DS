@@ -6,7 +6,10 @@ inline constexpr int MAX_INDENT_LEVEL = 8;
 inline constexpr float MIN_FONT_SIZE = 8.0f, MAX_FONT_SIZE = 48.0f;
 
 inline constexpr std::size_t MAX_DOCUMENT_FILE_BYTES=8u*1024u*1024u;
-inline constexpr std::size_t MAX_DECODED_DOCUMENT_BYTES=512u*1024u;
+inline constexpr std::size_t MAX_DECODED_DOCUMENT_BYTES=2u*1024u*1024u;
+// Each hard break and format change can allocate additional layout or style records.
+inline constexpr std::size_t MAX_DOCUMENT_BREAKS=65536;
+inline constexpr std::size_t MAX_DOCUMENT_RUNS=131072;
 
 inline constexpr const char* FONT_RTF_NAMES[]={"Arial","Liberation Sans","Liberation Mono","Lora","Special Elite"};
 

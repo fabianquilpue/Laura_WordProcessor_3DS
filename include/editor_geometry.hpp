@@ -1,13 +1,17 @@
 #pragma once
-inline constexpr float KEY_WIDTH = 25.0f, KEY_HEIGHT = 24.0f;
-inline constexpr float KEY_START_X = 19.0f;
-inline constexpr float KEY_START_Y = 85.0f, KEY_ROW_STEP = 24.0f;
-inline constexpr float KEY_SPECIAL_X = KEY_START_X + 10.0f * KEY_WIDTH;
-inline constexpr float KEY_SPECIAL_WIDTH = 34.0f;
-inline constexpr float KEY_BOTTOM_Y = KEY_START_Y + 4.0f * KEY_ROW_STEP + KEY_HEIGHT;
-inline constexpr float KEY_SHIFT_WIDTH=38.0f, KEY_SPACE_X=KEY_START_X+KEY_SHIFT_WIDTH;
-inline constexpr float KEY_ALTGR_X=KEY_SPECIAL_X, KEY_SPACE_WIDTH=KEY_ALTGR_X-KEY_SPACE_X;
-inline constexpr float KEY_ALTGR_WIDTH=36.0f;
+#include <cstdint>
+
+// The complete label stays centred while its prefix grows. No forced minimum wait.
+inline constexpr int loadingPrefixLength(std::uint64_t elapsed,bool english)
+{
+    if(elapsed<200) return 0;
+    const int letters=english?7:8;
+    const int phase=static_cast<int>((elapsed-200)%(letters*115+3*210+420));
+    if(phase<letters*115) return 1+phase/115;
+    const auto dot=(phase-letters*115)/210;
+    return letters+(dot<3?1+dot:3);
+}
+
 struct KeyDefinition
 {
     const char* base;
@@ -20,6 +24,24 @@ struct KeyRect
 {
     float x,y,width,height;
 };
+enum ToolbarAction
+{
+    ToolbarBold=110, ToolbarItalic, ToolbarUnderline, ToolbarAlignment,
+    ToolbarSpacing, ToolbarFormat, ToolbarMarks
+};
+struct ToolbarButton { ToolbarAction action; KeyRect rect; };
+inline constexpr float TOOLBAR_Y=3, TOOLBAR_HEIGHT=23, TOOLBAR_WIDTH=42;
+constexpr ToolbarButton toolbarButton(ToolbarAction action,float x)
+{
+    return {action,{x,TOOLBAR_Y,TOOLBAR_WIDTH,TOOLBAR_HEIGHT}};
+}
+inline constexpr ToolbarButton TOOLBAR[]={
+    toolbarButton(ToolbarBold,4), toolbarButton(ToolbarItalic,48), toolbarButton(ToolbarUnderline,92),
+    toolbarButton(ToolbarAlignment,139), toolbarButton(ToolbarSpacing,183), toolbarButton(ToolbarMarks,227),
+    toolbarButton(ToolbarFormat,274)
+};
+int hitToolbar(float x,float y);
+
 inline constexpr KeyRect SIZE_BUTTONS[]={{32,78,53,66},{89,78,142,66},{235,78,53,66}};
 inline constexpr float START_BANNER_Y=0.0f,START_BANNER_H=29.0f;
 inline constexpr float START_CLOSE_Y=208.0f,START_CLOSE_H=32.0f;
@@ -29,10 +51,21 @@ inline constexpr int EXIT_NOTICE_BUTTON_W=NEW_NOTICE_W/3;
 inline constexpr int MANUAL_NAV_Y=208,MANUAL_NAV_W=121;
 inline constexpr float SAVE_FIELD_X=10,SAVE_FIELD_Y=58,SAVE_FIELD_W=300,SAVE_FIELD_H=34;
 inline constexpr float SAVE_FORMAT_Y=105;
-KeyRect getKeyRect(int r,int c);
+inline constexpr int TOUCH_START=107;
+struct KeyboardLayout
+{
+    float x,y,width,height,sideWidth,shiftWidth,altWidth,bottomHeight;
+    KeyRect preview,start;
+    KeyRect key(int id) const;
+    int hit(float px,float py) const;
+};
+KeyboardLayout keyboardLayout(bool thumb,bool leftHanded);
 const char* getKeyLabel(const KeyDefinition&k,bool shift,bool alt,bool caps);
 int sizeSelectorAction(float x,float y);
 KeyRect startMenuButtonRect(int index);
+struct NoticeLayout { float top,step,gap; };
+// headingY is the window origin. footerY is the first row reserved for buttons.
+NoticeLayout noticeLayout(float headingY,float footerY,int lines,int groups,float preferredStep);
 int nativeNoticeTouchChoice(float x,float y,bool threeChoices=false);
 KeyRect settingsButtonRect(int index);
 int hitSettingsButton(float x,float y);
@@ -40,4 +73,4 @@ KeyRect preferencesButtonRect(int index);
 int normalizePageFocus(int page,int total,int focus);
 KeyRect manualSectionRect(int index);
 KeyRect saveFormatRect(int action);
-int hitKeyboard(float x,float y);
+

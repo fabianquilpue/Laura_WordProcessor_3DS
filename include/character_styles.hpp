@@ -50,17 +50,26 @@ public:
         }
         if(it!=spans.end() && it->begin<a)
             result.assign(it->begin,a,it->style);
+        // Formatting changes are uniform within a run. Keep skipped breaks
+        // and implicit gaps distinct, even when a run crosses paragraphs.
         for(std::size_t p=a;p<b;) {
-            const auto next=nextUTF8(text,p);
             while(it!=spans.end() && it->end<=p) ++it;
             const TextStyle* old=it!=spans.end() && it->begin<=p?&it->style:nullptr;
+            const auto limit=it==spans.end()?b:std::min(b,old?it->end:it->begin);
             if(skipSeparators && isSeparator(text[p])) {
+                const auto next=nextUTF8(text,p);
                 if(old) result.assign(p,next,*old);
-            } else {
-                TextStyle st=old && !ignoreStored?*old:fallback;
-                change(st);
-                result.assign(p,next,st);
+                p=next;
+                continue;
             }
+            auto next=limit;
+            if(skipSeparators) {
+                next=p;
+                while(next<limit && text[next]!='\n' && text[next]!='\v' && text[next]!='\f') ++next;
+            }
+            TextStyle st=old && !ignoreStored?*old:fallback;
+            change(st);
+            result.assign(p,next,st);
             p=next;
         }
         while(it!=spans.end() && it->end<=b) ++it;
@@ -81,8 +90,7 @@ public:
             return;
         }
         const auto& spans=runs_.runs();
-        auto it=std::lower_bound(spans.begin(),spans.end(),a,
-            [](const FormatRun& run,std::size_t p){return run.end<=p;});
+        auto it=spans.begin()+runs_.firstAffected(a);
         for(;it!=spans.end() && it->begin<b;++it) {
             auto p=std::max(a,it->begin);
             if(p>it->begin && !boundary(text,p)) p=nextUTF8(text,p);

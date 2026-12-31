@@ -17,6 +17,8 @@ bool equalStyle(const TextStyle& a,const TextStyle& b) noexcept;
 class FormatRuns {
 public:
     const std::vector<FormatRun>& runs() const noexcept { return runs_; }
+    // Index of the first run ending strictly after offset, or runs().size().
+    std::size_t firstAffected(std::size_t offset) const noexcept;
     const TextStyle* find(std::size_t offset) const noexcept;
     void clear() noexcept { runs_.clear(); }
     void assign(std::size_t begin,std::size_t end,const TextStyle& style);

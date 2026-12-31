@@ -2,8 +2,10 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
+#include <cerrno>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <fcntl.h>
 
 bool ensureDocumentDirectory()
 {
@@ -87,23 +89,87 @@ void writeDocumentTimestamp(const std::string& path,std::time_t timestamp)
     std::fclose(metadata);
 }
 
-bool writeAtomicTextFile(const std::string& path,const std::string& value)
+// The caller has already checked both the write and the close of path.tmp.
+static bool commitStagedFile(const std::string& path)
+{
+    const std::string temporary=path+".tmp";
+    const std::string backup=path+".bak";
+    struct stat info{};
+    const bool exists=stat(path.c_str(),&info)==0;
+    if((exists && !S_ISREG(info.st_mode)) || (!exists && errno!=ENOENT))
+    {
+        std::remove(temporary.c_str());
+        return false;
+    }
+    // Prefer a single rename. Some FAT implementations require a vacant target.
+    if(std::rename(temporary.c_str(),path.c_str())==0) return true;
+    if(exists && stat(backup.c_str(),&info)!=0 && errno==ENOENT &&
+       std::rename(path.c_str(),backup.c_str())==0)
+    {
+        if(std::rename(temporary.c_str(),path.c_str())==0)
+        {
+            std::remove(backup.c_str());
+            return true;
+        }
+        // If rollback also fails, leave the last good copy in place as .bak.
+        std::rename(backup.c_str(),path.c_str());
+    }
+    std::remove(temporary.c_str());
+    return false;
+}
+
+static bool writeAndClose(FILE* file,const std::string& value)
+{
+    const auto written=value.empty()?0:std::fwrite(value.data(),1,value.size(),file);
+    return std::fclose(file)==0 && written==value.size();
+}
+
+bool createExclusiveTextFile(const std::string& path,const std::string& value)
+{
+    const int fd=open(path.c_str(),O_WRONLY|O_CREAT|O_EXCL,0666);
+    if(fd<0) return false;
+    FILE* file=fdopen(fd,"wb");
+    if(!file) close(fd);
+    else if(writeAndClose(file,value)) return true;
+    std::remove(path.c_str());
+    return false;
+}
+
+AtomicWriteResult saveAtomicTextFile(const std::string& path,const std::string& value)
 {
     const std::string temporary=path+".tmp";
     FILE* file=std::fopen(temporary.c_str(),"wb");
+    if(!file) return AtomicWriteResult::CreateFailed;
+    if(!writeAndClose(file,value))
+    {
+        std::remove(temporary.c_str());
+        return AtomicWriteResult::WriteFailed;
+    }
+    return commitStagedFile(path)?AtomicWriteResult::Saved:AtomicWriteResult::ReplaceFailed;
+}
+
+// Only for Laura's own recovery files. Never promote an incomplete .tmp.
+bool restoreInterruptedWrite(const std::string& path)
+{
+    const std::string backup=path+".bak";
+    struct stat info{};
+    if(stat(path.c_str(),&info)==0)
+    {
+        if(!S_ISREG(info.st_mode)) return false;
+        if(stat(backup.c_str(),&info)==0 && S_ISREG(info.st_mode))
+            std::remove(backup.c_str());
+        return true;
+    }
+    if(errno!=ENOENT || stat(backup.c_str(),&info)!=0 || !S_ISREG(info.st_mode)) return false;
+    return std::rename(backup.c_str(),path.c_str())==0;
+}
+
+bool sessionClosedCleanly(const std::string& path)
+{
+    FILE* file=std::fopen(path.c_str(),"rb");
     if(!file) return false;
-    const std::size_t written=value.empty()?0:std::fwrite(value.data(),1,value.size(),file);
-    const int closeResult=std::fclose(file);
-    if(written!=value.size() || closeResult!=0)
-    {
-        std::remove(temporary.c_str());
-        return false;
-    }
-    std::remove(path.c_str());
-    if(std::rename(temporary.c_str(),path.c_str())!=0)
-    {
-        std::remove(temporary.c_str());
-        return false;
-    }
-    return true;
+    char state[7];
+    const auto count=std::fread(state,1,sizeof(state),file);
+    const bool closed=!std::ferror(file) && count==6 && std::string(state,count)=="CLOSED";
+    return std::fclose(file)==0 && closed;
 }

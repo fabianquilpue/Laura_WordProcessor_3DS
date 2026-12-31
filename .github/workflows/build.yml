@@ -6,6 +6,7 @@ on:
     branches:
       - main
       - experimental/format-runs
+      - architecture-refactor
 
 permissions:
   contents: read
@@ -422,7 +423,7 @@ jobs:
           for old in ("splash", "diagram_es", "diagram_en"):
               assert not Path(f"romfs/{old}.t3x").exists(), f"Recurso obsoleto: {old}"
           assert Path("romfs/about_audio.pcm").stat().st_size == 130095 * 4, "Audio incompleto"
-          for path in fonts + assets:
+          for path in fonts + assets + sorted(Path("romfs/fonts/credits").glob("*.txt")):
               payload = path.read_bytes()
               if not payload or payload not in romfs:
                   raise SystemExit(f"Recurso no integrado: {path}")
@@ -520,7 +521,7 @@ jobs:
           for name in ("bienvenida", "bienvenida_oscura"):
               assert Path(f"romfs/{name}.t3x") in resources, f"Bienvenida ausente: {name}"
           assert Path("romfs/splash.t3x") not in resources, "Splash obsoleto"
-          for path in resources:
+          for path in resources + sorted(Path("romfs/fonts/credits").glob("*.txt")):
               data = path.read_bytes()
               assert data and data in romfs, f"Recurso ausente del CIA: {path}"
           print(f"Laura.cia: {len(cia)} bytes; banner y {len(resources)} recursos verificados")
@@ -565,15 +566,42 @@ jobs:
             LAURA_BUILD_INFO.txt
           if-no-files-found: error
 
-      - name: Consolidar paquete Beta 1
+      - name: Preparar y verificar Laura 1.0 RC1
+        if: github.ref == 'refs/heads/architecture-refactor'
+        run: |
+          set -eu
+          mkdir -p rc-package/third-party-licenses
+          cp Laura.cia Laura.3dsx LICENSE LAURA_BUILD_INFO.txt rc-package/
+          cp docs/RC1.md rc-package/README.md
+          for credit in Liberation-OFL.txt Lora-OFL.txt SpecialElite-Apache.txt ORIGENES.txt CONVERSION.txt; do
+            test -s "romfs/fonts/credits/$credit"
+            cp "romfs/fonts/credits/$credit" rc-package/third-party-licenses/
+          done
+          echo "Laura 1.0 RC1 / Release candidate" >> rc-package/LAURA_BUILD_INFO.txt
+          for file in Laura.cia Laura.3dsx LICENSE; do
+            cmp "$file" "rc-package/$file"
+          done
+          cd rc-package
+          sha256sum Laura.cia Laura.3dsx LAURA_BUILD_INFO.txt LICENSE README.md third-party-licenses/*.txt > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+
+      - name: Adjuntar candidata para revisión en consola
+        if: github.ref == 'refs/heads/architecture-refactor'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Laura-1.0-RC1-${{ github.run_number }}-${{ github.sha }}
+          path: rc-package/
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Consolidar paquete Laura 1.0
         if: github.ref == 'refs/heads/main'
         run: |
           set -eu
-          mkdir -p beta-package/third-party-licenses
-          cp Laura.cia Laura.3dsx LAURA_BUILD_INFO.txt LICENSE beta-package/
-          cp docs/BETA-1-README.md beta-package/README-BETA.txt
-          cp docs/beta-testing-es.md docs/beta-testing-en.md beta-package/
-          cp romfs/fonts/credits/* beta-package/third-party-licenses/
+          mkdir -p release-package/third-party-licenses
+          cp Laura.cia Laura.3dsx LAURA_BUILD_INFO.txt LICENSE release-package/
+          cp docs/Laura-1.0.md release-package/README.md
+          cp romfs/fonts/credits/* release-package/third-party-licenses/
           {
             echo ""
             echo "HUELLAS DE LOS DIAGRAMAS DEL MANUAL"
@@ -582,36 +610,36 @@ jobs:
               assets/handedness/*.jpg assets/handedness/*_dark.png
             sha256sum romfs/diagrama_*.t3x romfs/manual_controls_*.t3x \
               romfs/diestro_*.t3x romfs/zurdo_*.t3x
-            echo "Distribucion: Beta 1 (cerrada / closed)"
-          } >> beta-package/LAURA_BUILD_INFO.txt
+            echo "Distribucion: Laura 1.0"
+          } >> release-package/LAURA_BUILD_INFO.txt
           (
-            cd beta-package
+            cd release-package
             find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt
             sha256sum -c SHA256SUMS.txt
           )
-          cmp Laura.cia beta-package/Laura.cia
-          cmp Laura.3dsx beta-package/Laura.3dsx
+          cmp Laura.cia release-package/Laura.cia
+          cmp Laura.3dsx release-package/Laura.3dsx
 
-      - name: Publicar paquete Beta 1
+      - name: Publicar paquete Laura 1.0
         if: github.ref == 'refs/heads/main'
-        id: publicar_beta
+        id: publicar_version
         uses: actions/upload-artifact@v4
         with:
-          name: Laura-1.0-Beta-1-${{ github.run_number }}-${{ github.sha }}
-          path: beta-package/
+          name: Laura-1.0-${{ github.run_number }}-${{ github.sha }}
+          path: release-package/
           if-no-files-found: error
           retention-days: 90
 
-      - name: Enlace del paquete Beta 1
+      - name: Enlace del paquete Laura 1.0
         if: github.ref == 'refs/heads/main'
         env:
-          BETA_URL: ${{ steps.publicar_beta.outputs.artifact-url }}
+          VERSION_URL: ${{ steps.publicar_version.outputs.artifact-url }}
         run: |
           {
-            echo "## Laura 1.0 — Beta 1 (cerrada)"
+            echo "## Laura 1.0"
             echo "Commit: $GITHUB_SHA"
             echo "Compilacion: $GITHUB_RUN_NUMBER"
-            echo "[Descargar paquete completo para Beta Testers]($BETA_URL)"
+            echo "[Descargar paquete completo de Laura 1.0]($VERSION_URL)"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Enlace de descarga y tamaño verificado
