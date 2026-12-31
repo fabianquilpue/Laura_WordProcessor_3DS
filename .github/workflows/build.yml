@@ -5,8 +5,6 @@ on:
   push:
     branches:
       - main
-      - experimental/format-runs
-      - architecture-refactor
 
 permissions:
   contents: read
@@ -16,7 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Test text utilities and experimental format runs
+      - name: Test text utilities and format runs
         run: |
           g++ -std=c++17 -O2 -Wall -Wextra -Werror -Iinclude source/text_utils.cpp source/format_runs.cpp tests/format_runs_test.cpp -o /tmp/laura-format-tests
           /tmp/laura-format-tests
@@ -565,34 +563,6 @@ jobs:
             Laura.cia
             LAURA_BUILD_INFO.txt
           if-no-files-found: error
-
-      - name: Preparar y verificar Laura 1.0 RC1
-        if: github.ref == 'refs/heads/architecture-refactor'
-        run: |
-          set -eu
-          mkdir -p rc-package/third-party-licenses
-          cp Laura.cia Laura.3dsx LICENSE LAURA_BUILD_INFO.txt rc-package/
-          cp docs/RC1.md rc-package/README.md
-          for credit in Liberation-OFL.txt Lora-OFL.txt SpecialElite-Apache.txt ORIGENES.txt CONVERSION.txt; do
-            test -s "romfs/fonts/credits/$credit"
-            cp "romfs/fonts/credits/$credit" rc-package/third-party-licenses/
-          done
-          echo "Laura 1.0 RC1 / Release candidate" >> rc-package/LAURA_BUILD_INFO.txt
-          for file in Laura.cia Laura.3dsx LICENSE; do
-            cmp "$file" "rc-package/$file"
-          done
-          cd rc-package
-          sha256sum Laura.cia Laura.3dsx LAURA_BUILD_INFO.txt LICENSE README.md third-party-licenses/*.txt > SHA256SUMS.txt
-          sha256sum -c SHA256SUMS.txt
-
-      - name: Adjuntar candidata para revisión en consola
-        if: github.ref == 'refs/heads/architecture-refactor'
-        uses: actions/upload-artifact@v4
-        with:
-          name: Laura-1.0-RC1-${{ github.run_number }}-${{ github.sha }}
-          path: rc-package/
-          if-no-files-found: error
-          retention-days: 90
 
       - name: Consolidar paquete Laura 1.0
         if: github.ref == 'refs/heads/main'

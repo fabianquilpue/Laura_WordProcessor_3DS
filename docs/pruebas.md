@@ -1,14 +1,10 @@
-# Laura – WP 3DS | Protocolo de Beta Testing 1.0
+# Laura 1.0 · Pruebas en consola
 
-Estado: Beta 1 cerrada; todavía no es una release pública.
-Referencia de código ejecutable: 5d3aff917e26dfbb94379d86ed7d78524f76e431.
-Diagramas actualizados y validados por CI: 930b3181e0bb75c18443f5d015d6172cf1e517c7, Actions 48673258459 (compilación 498).
-Referencia exacta para cada evaluador: commit y compilación de LAURA_BUILD_INFO.txt del paquete Beta 1 distribuido por el responsable del proyecto. No mezclar compilaciones.
-La arquitectura anterior se conserva en stable/pre-format-runs.
+[Instalación](Laura-1.0.md) · [English](testing.md)
 
-## Alcance y precauciones
+## Preparación
 
-New Nintendo 3DS / New Nintendo 3DS XL / New Nintendo 2DS XL, según el hardware disponible. Registrar cada modelo y método de instalación (.cia o .3dsx); no declarar probadas configuraciones que no se hayan probado. Registrar versión de sistema, idioma, tema, lateralidad y hash del paquete (LAURA_BUILD_INFO.txt). Mantener el diseño y las funciones existentes congelados; solo corregir defectos aprobados. No introducir diccionario, logros u otras funciones durante esta etapa.
+Registra el modelo de consola, la versión del sistema, el método de instalación (CIA o 3DSX), el idioma, el tema y el modo de teclado. Anota la compilación y el commit de `LAURA_BUILD_INFO.txt`. Si la consola carece de ZL y ZR, usa el modo stylus. Prueba el C-Stick solo cuando esté disponible.
 
 Antes de probar, cerrar Laura normalmente, hacer una copia de los documentos y metadatos de /3ds/Laura en el computador, y trabajar con archivos desechables. No retirar la SD ni cortar la alimentación mientras se escribe. No utilizar documentos personales como evidencia sin autorización. Las pruebas de fallo de SD o cierre abrupto real se reservan a un entorno de prueba aislado, con copia de seguridad; no son requisitos de ejecución doméstica.
 
@@ -46,16 +42,18 @@ P0: crítico para integridad/estabilidad; P1: funcional; P2: presentación. La p
 | B16 | P0 | Ejecutar el protocolo R1 de guardado automático. | Original permanece intacto; recovery.rtf contiene el trabajo no guardado. |
 | B17 | P0 | Ejecutar el protocolo R2 de recuperación mediante HOME/cierre del sistema. | Oferta de recuperación y contenido íntegro de la última instantánea. |
 | B18 | P0 | Ejecutar el protocolo R3 de cierre normal y descarte. | No se ofrece una recuperación obsoleta tras cierre normal. |
-| B19 | P0 | Abrir una copia inválida de RTF y TXT inválido; probar archivo mayor que 8 MiB y texto decodificado mayor que 512 KiB. | Aviso de rechazo; sin cierre inesperado ni alteración del documento previo. |
+| B19 | P0 | Abrir una copia inválida de RTF y TXT inválido; probar archivo mayor que 8 MiB y texto decodificado mayor que 2 MiB. | Aviso de rechazo; sin cierre inesperado ni alteración del documento previo. |
 | B20 | P1 | Editar 30 minutos un documento largo admisible con formato mixto; insertar, borrar, seleccionar y cambiar formato cerca de ambos extremos. | Sin bloqueo, pérdida de contenido ni deterioro progresivo perceptible. Registrar duración/latencia si es posible. |
 | B21 | P1 | Probar avisos, navegación física/táctil, modo zurdo, tema claro/oscuro y deslizador 3D. | Controles, foco, contraste y formato coherentes. |
 | B22 | P1 | Capturar pantalla; cancelar, confirmar y probar nombre duplicado. | Captura correcta, aviso y realimentación; ningún archivo ajeno modificado. |
 | B23 | P2 | Revisar bienvenida, manual y Acerca de en ambos idiomas; entrar/salir varias veces. | Animaciones, sonido, banners, iconos y glosas coherentes; sin cuelgue al usar HOME. |
+| B24 | P1 | Cambiar entre Modo stylus y Modo pulgares. Abrir el menú con START y con el botón de tres líneas. | En Modo pulgares, las teclas ocupan el ancho de pantalla y el botón de menú queda junto a la vista previa. Comprobar ENT y DEL con los botones físicos según la lateralidad elegida. |
+| B25 | P1 | Abrir un RTF con 1 MiB de texto sencillo, cambiar el tamaño de fuente, reemplazar una palabra repetida y guardar una copia. | Al reabrir la copia se conservan el contenido y el formato. |
 
 ## Recuperación: protocolos prioritarios
 
 R1 — Guardado automático (archivo desechable):
-1. Crear BETA_RECOVERY.RTF con el texto ORIGINAL y guardarlo manualmente.
+1. Crear TEST_RECOVERY.RTF con el texto ORIGINAL y guardarlo manualmente.
 2. Añadir la marca NO GUARDADO ñá y un fragmento con formato distinto. No guardar manualmente. Permanecer en el editor al menos 45 segundos (el intervalo nominal es 30 segundos; puede aplazarse por ciertos contextos).
 3. Pasar al protocolo R2. Tras recuperar, abrir el original en otro editor desde una copia obtenida con Laura cerrada, o verificarlo antes de guardar el recuperado: debe contener ORIGINAL, no la marca añadida. Registrar si la instantánea estaba disponible; no confundir el checkpoint de HOME con el temporizador.
 
@@ -70,7 +68,3 @@ R3 — Cierre normal:
 3. Repetir tras recuperación aceptada. Comprobar que un cierre normal elimina los restos de recuperación.
 
 Nota: R2 prueba el cierre administrado por el sistema y su checkpoint. No demuestra tolerancia ante pérdida súbita de alimentación. Una interrupción abrupta real y fallo de escritura quedan como pruebas aisladas pendientes si no hay entorno seguro.
-
-## Criterios de cierre
-
-Propuesta de puerta de salida: todos los casos P0 y P1 ejecutados y aprobados en al menos una New 3DS; sin S0/S1 abiertos; S2 revisados y resueltos o aceptados explícitamente; S3 documentados. Configuraciones adicionales se registran por separado. CI de main debe estar en verde para el mismo commit que se entrega. Repetir los casos afectados por cada corrección y el conjunto P0 antes de una candidata de publicación. El responsable del proyecto aprueba la salida de beta y cualquier publicación pública. No se da por superada la beta solo por aprobar CI.
