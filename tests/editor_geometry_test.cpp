@@ -26,6 +26,10 @@ int main()
                 assert(!sheet.text.empty() && sheet.focus && sheet.focus==reference[j].focus);
                 const auto& focus=*sheet.focus;
                 assert(focus.count>=0 && focus.count<=2);
+                // Keep the legend on the same side as the highlighted shoulder buttons.
+                if(sheet.focus==&manual::modifiers) assert(focus.panX==0 && focus.count==1);
+                if(sheet.focus==&manual::enter || sheet.focus==&manual::erase)
+                    assert(focus.panX==1 && focus.count==1);
                 for(int height:{418,419}) for(int k=0;k<focus.count;++k)
                 {
                     const auto& r=focus.rects[k];
@@ -35,9 +39,25 @@ int main()
                 }
             }
         }
+        assert(sections[0].size()==6 && sections[1].size()==11);
+        assert(sections[2].size()==5 && sections[3].size()==5);
+        assert(sections[1].front().focus==&manual::start);
+        assert(sections[2][3].focus==&manual::format);
+        assert(sections[2].back().focus==&manual::paragraph);
         const auto& general=sections[0];
+        assert(general.back().focus==&manual::overview);
+        const std::string handedness=english?"Left-handed mode":"Modo zurdo";
+        int mentions=0;
+        for(const auto& section:sections) for(const auto& sheet:section)
+            for(const auto& paragraph:sheet.text) for(const auto& run:paragraph)
+                if(handedness==run.text)
+                {
+                    assert(&sheet==&general.back());
+                    ++mentions;
+                }
+        assert(mentions==1);
         std::string page;
-        for(const auto& paragraph:general.back().text)
+        for(const auto& paragraph:general[4].text)
             for(const auto& run:paragraph) page+=run.text;
         assert(page.find("2 MiB")!=std::string::npos && page.find("8 MiB")!=std::string::npos);
     }
