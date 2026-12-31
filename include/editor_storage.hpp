@@ -10,9 +10,13 @@ bool browserPath(const std::string& name,std::string& path);
 bool isProtectedLicensePath(const std::string& path);
 std::time_t readDocumentTimestamp(const std::string& path);
 void writeDocumentTimestamp(const std::string& path,std::time_t timestamp);
-bool writeAtomicTextFile(const std::string& path,const std::string& value);
-
-bool commitStagedFile(const std::string& path);
+bool createExclusiveTextFile(const std::string& path,const std::string& value);
+enum class AtomicWriteResult { Saved, CreateFailed, WriteFailed, ReplaceFailed };
+AtomicWriteResult saveAtomicTextFile(const std::string& path,const std::string& value);
+inline bool writeAtomicTextFile(const std::string& path,const std::string& value)
+{
+    return saveAtomicTextFile(path,value)==AtomicWriteResult::Saved;
+}
 bool restoreInterruptedWrite(const std::string& path);
 bool sessionClosedCleanly(const std::string& path);
 

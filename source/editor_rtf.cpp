@@ -321,17 +321,16 @@ bool parseRtfDocument(const std::string& input,std::string& out,
     State st; std::vector<State> stack; out.clear(); styles.clear(); indents.clear(); alignments.clear(); spacings.clear(); listIds.clear(); textStyleIds.clear();
     if(!previewLimit && input.size()>=65536) out.reserve(65536);
     indents[0]=0; alignments[0]=0; spacings[0]=1.0f;
+    std::size_t paragraphStart=0;
     auto recordParagraphFormat=[&]()
     {
-        indents[out.size()]=st.indent;
-        alignments[out.size()]=st.align;
-        spacings[out.size()]=st.spacing;
-        if(st.listId>0) listIds[out.size()]=st.listId;
-        else listIds.erase(out.size());
-        const std::size_t separator=out.find_last_of("\n\f");
-        const std::size_t start=separator==std::string::npos?0:separator+1;
-        if(st.paragraphStyle>=0) textStyleIds[start]=st.paragraphStyle;
-        else textStyleIds.erase(start);
+        indents[paragraphStart]=st.indent;
+        alignments[paragraphStart]=st.align;
+        spacings[paragraphStart]=st.spacing;
+        if(st.listId>0) listIds[paragraphStart]=st.listId;
+        else listIds.erase(paragraphStart);
+        if(st.paragraphStyle>=0) textStyleIds[paragraphStart]=st.paragraphStyle;
+        else textStyleIds.erase(paragraphStart);
     };
     int fallback=0;
     std::uint32_t highSurrogate=0;
@@ -505,9 +504,13 @@ bool parseRtfDocument(const std::string& input,std::string& out,
                 if(tooComplex) *tooComplex=true;
                 return false;
             }
-            if(word=="par") { out.push_back('\n'); indents[pos+1]=st.indent; alignments[pos+1]=st.align; spacings[pos+1]=st.spacing; if(st.listId>0) listIds[pos+1]=st.listId; else listIds.erase(pos+1); if(st.paragraphStyle>=0) textStyleIds[pos+1]=st.paragraphStyle; else textStyleIds.erase(pos+1); }
+            if(word=="par" || word=="page")
+            {
+                out.push_back(word=="par"?'\n':'\f');
+                paragraphStart=out.size();
+                recordParagraphFormat();
+            }
             else if(word=="line") out.push_back('\v');
-            else if(word=="page") { out.push_back('\f'); indents[pos+1]=st.indent; alignments[pos+1]=st.align; spacings[pos+1]=st.spacing; if(st.listId>0) listIds[pos+1]=st.listId; else listIds.erase(pos+1); if(st.paragraphStyle>=0) textStyleIds[pos+1]=st.paragraphStyle; else textStyleIds.erase(pos+1); }
             else { out.push_back('\t'); styles.set(out,pos,st.style); }
         }
     }

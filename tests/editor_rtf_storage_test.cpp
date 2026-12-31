@@ -88,6 +88,11 @@ int main()
             assert(!buildPlainRecovery(txt+"x",encoded));
         }
     }
+    // Paragraph properties can occur after text, even after a soft line break.
+    assert(decode(R"({\rtf1 ab\qc\li240\sl360 cd\line ef\par gh\qr ij\page kl\ql})"));
+    assert(decoded=="abcd\vef\nghij\fkl");
+    assert(alignments.size()==3 && alignments.at(0)==2 && alignments.at(8)==1 && alignments.at(13)==0);
+    assert(indents.size()==3 && indents.at(0)==1 && spacings.at(0)==1.5f);
     const std::string longRtf="{\\rtf1\\ansi "+std::string(100000,'a')+"}";
     assert(parseRtfDocument(longRtf,decoded,styles,indents,alignments,spacings,lists,presets));
     assert(decoded.size()==100000 && !styles.usesLegacyKeys() && styles.spans().runs().size()==1);
@@ -180,6 +185,11 @@ int main()
     std::remove(path.c_str());
     assert(!restoreInterruptedWrite(path)); // .tmp alone is not committed
     assert(!sessionClosedCleanly(path));
+    assert(createExclusiveTextFile(path,"existing"));
+    assert(!createExclusiveTextFile(path,"replacement") && read()=="existing");
+    assert(std::remove(path.c_str())==0);
+    assert(saveAtomicTextFile(path+"/missing","x")==AtomicWriteResult::CreateFailed);
+    assert(saveAtomicTextFile(path,"")==AtomicWriteResult::Saved && read().empty());
     for(const char* state:{"","OPEN","CLOSE","CLOSED!"}) {
         assert(writeAtomicTextFile(path,state));
         assert(!sessionClosedCleanly(path));

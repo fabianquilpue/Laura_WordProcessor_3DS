@@ -757,55 +757,10 @@ namespace
         return it==listMarkerWidths.end()?0.0f:it->second;
     }
 
-    void adjustParagraphStyleMetadataAfterDeletion(std::size_t a,std::size_t b,int mergedStyle)
-    {
-        if(b<=a) return;
-        const std::size_t removed=b-a;
-        std::map<std::size_t,int> adjusted;
-        for(const auto& e:paragraphTextStyles)
-        {
-            if(e.first<a) adjusted[e.first]=e.second;
-            else if(e.first>=b) adjusted[e.first-removed]=e.second;
-        }
-        paragraphTextStyles.swap(adjusted);
-        for(auto it=paragraphTextStyles.begin();it!=paragraphTextStyles.end();)
-        {
-            if(it->first>document.size() || getParagraphStart(it->first)!=it->first)
-                it=paragraphTextStyles.erase(it);
-            else ++it;
-        }
-        const std::size_t paragraph=getParagraphStart(a);
-        if(mergedStyle>=0) paragraphTextStyles[paragraph]=mergedStyle;
-        else paragraphTextStyles.erase(paragraph);
-    }
-
     int explicitParagraphStyle(std::size_t p)
     {
         const auto it=paragraphTextStyles.find(getParagraphStart(p));
         return it==paragraphTextStyles.end()?-1:it->second;
-    }
-
-    void adjustListMetadataAfterDeletion(std::size_t a,std::size_t b,int mergedListId)
-    {
-        if(b<=a) return;
-        const std::size_t removed=b-a;
-        std::map<std::size_t,int> adjusted;
-        for(const auto& e:paragraphListIds)
-        {
-            if(e.first<a) adjusted[e.first]=e.second;
-            else if(e.first>=b) adjusted[e.first-removed]=e.second;
-        }
-        paragraphListIds.swap(adjusted);
-        // Una unión de párrafos puede desplazar un marcador al interior del texto.
-        for(auto it=paragraphListIds.begin();it!=paragraphListIds.end();)
-        {
-            if(it->first>document.size() || getParagraphStart(it->first)!=it->first)
-                it=paragraphListIds.erase(it);
-            else ++it;
-        }
-        const std::size_t paragraph=getParagraphStart(a);
-        if(mergedListId>0) paragraphListIds[paragraph]=mergedListId;
-        else paragraphListIds.erase(paragraph);
     }
 
     void markModified()
@@ -1184,70 +1139,6 @@ namespace
         return std::max(cursorPosition,selectionAnchor);
     }
 
-    void deleteSelection()
-    {
-        if(!hasSelection) return;
-
-        const auto a=selectionStart(),b=selectionEnd();
-        const std::size_t removed=b-a;
-
-        const int indent=getParagraphIndent(a);
-        const int alignment=getParagraphAlignment(a);
-        const float spacing=getParagraphSpacing(a);
-        const int listId=getParagraphListId(a);
-
-
-        std::map<std::size_t,int> indents;
-
-        for(const auto& e:paragraphIndents)
-        {
-            if(e.first<a)
-                indents[e.first]=e.second;
-            else if(e.first>=b)
-                indents[e.first-removed]=e.second;
-        }
-
-        std::map<std::size_t,int> alignments;
-
-        for(const auto& e:paragraphAlignments)
-        {
-            if(e.first<a)
-                alignments[e.first]=e.second;
-            else if(e.first>=b)
-                alignments[e.first-removed]=e.second;
-        }
-
-        std::map<std::size_t,float> spacings;
-
-        for(const auto& e:paragraphLineSpacing)
-        {
-            if(e.first<a)
-                spacings[e.first]=e.second;
-            else if(e.first>=b)
-                spacings[e.first-removed]=e.second;
-        }
-
-        const int mergedTextStyle=explicitParagraphStyle(a);
-        document.erase(a,removed);
-        adjustParagraphStyleMetadataAfterDeletion(a,b,mergedTextStyle);
-        adjustListMetadataAfterDeletion(a,b,listId);
-
-        characterStyles.erase(a,b);
-        paragraphIndents.swap(indents);
-        paragraphAlignments.swap(alignments);
-        paragraphLineSpacing.swap(spacings);
-
-        const std::size_t paragraph=getParagraphStart(a);
-
-        paragraphIndents[paragraph]=indent;
-        paragraphAlignments[paragraph]=alignment;
-        paragraphLineSpacing[paragraph]=spacing;
-
-        cursorPosition=a;
-        clearSelection();
-        preferredVerticalColumn=-1;
-    }
-
     void shiftParagraphKeys(std::size_t position,std::size_t removed,std::size_t added)
     {
         auto shift=[&](auto& entries)
@@ -1260,6 +1151,25 @@ namespace
         shift(paragraphLineSpacing);
         shift(paragraphListIds);
         shift(paragraphTextStyles);
+    }
+
+    // Removing a paragraph break keeps the paragraph on the left. The same
+    // key shift is used for selection, word, line and single-character edits.
+    void eraseDocumentRange(std::size_t begin,std::size_t end,bool legacyBackspace=false)
+    {
+        if(begin>=end) return;
+        document.erase(begin,end-begin);
+        shiftParagraphKeys(begin,end-begin,0);
+        if(legacyBackspace) characterStyles.eraseLegacyBackspace(begin,end);
+        else characterStyles.erase(begin,end);
+        cursorPosition=begin;
+        clearSelection();
+        preferredVerticalColumn=-1;
+    }
+
+    void deleteSelection()
+    {
+        if(hasSelection) eraseDocumentRange(selectionStart(),selectionEnd());
     }
 
     void applyHistory(std::vector<EditorSnapshot>& source,std::vector<EditorSnapshot>& destination)
@@ -1513,13 +1423,6 @@ namespace
         pendingDeadKey=a;
     }
 
-    void shiftParagraphLayoutAfterDeletion(std::size_t a,std::size_t b)
-    {
-        shiftParagraphMapAfterDeletion(paragraphIndents,a,b);
-        shiftParagraphMapAfterDeletion(paragraphAlignments,a,b);
-        shiftParagraphMapAfterDeletion(paragraphLineSpacing,a,b);
-    }
-
     void backspace()
     {
         if(!pendingDeadKey.empty())
@@ -1551,7 +1454,6 @@ namespace
         if(!cursorPosition) return;
 
         const std::size_t p=previousUTF8(document,cursorPosition);
-        const int listId=getParagraphListId(p);
         const bool simple=!isSeparator(document[p]);
         const auto local=captureLocalReflow(p,cursorPosition);
         const std::size_t len=cursorPosition-p;
@@ -1568,24 +1470,7 @@ namespace
             pushDifferentialUndo(p,len,0);
         else pushUndo();
 
-        const int mergedTextStyle=explicitParagraphStyle(p);
-        document.erase(p,len);
-        if(reversible) shiftParagraphKeys(p,len,0);
-        else
-        {
-            adjustParagraphStyleMetadataAfterDeletion(p,cursorPosition,mergedTextStyle);
-            adjustListMetadataAfterDeletion(p,cursorPosition,listId);
-            shiftParagraphLayoutAfterDeletion(p,cursorPosition);
-        }
-
-        if(unusualKeys) characterStyles.eraseLegacyBackspace(p,cursorPosition);
-        else characterStyles.erase(p,cursorPosition);
-
-        cursorPosition=p;
-
-        clearSelection();
-        preferredVerticalColumn=-1;
-
+        eraseDocumentRange(p,cursorPosition,unusualKeys);
         rebuildAfterLocalEdit(unusualKeys?LocalReflow{}:local);
         updateScroll();
         markModified();
@@ -1639,20 +1524,6 @@ namespace
         markModified();
     }
 
-    void eraseBeforeCursor(std::size_t start)
-    {
-        const auto end=cursorPosition;
-        const int listId=getParagraphListId(start);
-        characterStyles.erase(start,end);
-        const int mergedTextStyle=explicitParagraphStyle(start);
-        document.erase(start,end-start);
-        adjustParagraphStyleMetadataAfterDeletion(start,end,mergedTextStyle);
-        adjustListMetadataAfterDeletion(start,end,listId);
-        shiftParagraphLayoutAfterDeletion(start,end);
-        cursorPosition=start;
-        clearSelection();
-    }
-
     void deleteWord()
     {
         if(hasSelection)
@@ -1689,10 +1560,8 @@ namespace
             if(p==cursorPosition) return;
 
             pushUndo();
-            eraseBeforeCursor(p);
+            eraseDocumentRange(p,cursorPosition);
         }
-
-        preferredVerticalColumn=-1;
 
         buildVisualLines();
         updateScroll();
@@ -1717,10 +1586,8 @@ namespace
                 if(start==cursorPosition || !isSeparator(document[start])) return;
             }
             pushUndo();
-            eraseBeforeCursor(start);
+            eraseDocumentRange(start,cursorPosition);
         }
-
-        preferredVerticalColumn=-1;
 
         buildVisualLines();
         updateScroll();
@@ -4258,11 +4125,14 @@ namespace
     }
 
 
-    bool ensureLicenseFile()
+    constexpr const char* LICENSE_PATH="sdmc:/3ds/Laura/LICENSE.RTF";
+    bool createdSessionLicense=false;
+
+    bool createSessionLicense()
     {
         if(!ensureDocumentDirectory()) return false;
 
-        const char* licensePath="sdmc:/3ds/Laura/LICENSE.RTF";
+        if(access(LICENSE_PATH,F_OK)==0) return false;
 
         static const char licenseRtf[]=R"LAURARTF({\rtf1\ansi\ansicpg1252\deff0\uc1{\fonttbl{\f0\fswiss Arial;}}\viewkind4\pard\f0\fs22
 \pard\sa120\b LICENCIA LAURA\b0\par
@@ -4387,9 +4257,6 @@ namespace
 \pard\sa100 This is a custom source-available license. It is not an open-source license approved by the Open Source Initiative.\par
 }
 })LAURARTF";
-        FILE* file=std::fopen(licensePath,"wb");
-        if(!file) return false;
-
         std::string license(licenseRtf);
         license.pop_back();
         struct FontLicense { const char* title; const char* filename; };
@@ -4418,18 +4285,9 @@ namespace
             license+="\\pard\\sa120\\par\n";
         }
         license+="}";
-        const std::size_t size=license.size();
-        const std::size_t written=std::fwrite(license.data(),1,size,file);
-        const int closeResult=std::fclose(file);
-        if(written!=size || closeResult!=0)
-        {
-            std::remove(licensePath);
-            return false;
-        }
-        return true;
+        return createExclusiveTextFile(LICENSE_PATH,license);
     }
 
-    // Only regular RTF files directly inside Laura are eligible. FAT has no symlinks.
     void refreshFileBrowser()
     {
         fileBrowserEntries.clear(); fileBrowserSelection=0; fileBrowserFirstVisible=0;
@@ -4573,20 +4431,13 @@ namespace
         }
         if(rtf.size()>MAX_DOCUMENT_FILE_BYTES || (toPlain && rtf.size()>MAX_DECODED_DOCUMENT_BYTES))
         { showNotice("Archivo demasiado grande"); return false; }
-        const std::string temporaryPath=path+".tmp";
-        FILE* file=std::fopen(temporaryPath.c_str(),"wb");
-        if(!file) { reportFileError("No se pudo crear el archivo.",NoticeKind::WriteError); return false; }
-        const std::size_t written=std::fwrite(rtf.data(),1,rtf.size(),file);
-        const int closeResult=std::fclose(file);
-        if(written!=rtf.size() || closeResult!=0)
+        const auto result=saveAtomicTextFile(path,rtf);
+        if(result!=AtomicWriteResult::Saved)
         {
-            std::remove(temporaryPath.c_str());
-            reportFileError("No se pudo guardar el documento.",NoticeKind::WriteError);
-            return false;
-        }
-        if(!commitStagedFile(path))
-        {
-            reportFileError("Error al reemplazar el documento.",NoticeKind::WriteError);
+            const char* message=result==AtomicWriteResult::CreateFailed?"No se pudo crear el archivo.":
+                result==AtomicWriteResult::WriteFailed?"No se pudo guardar el documento.":
+                "Error al reemplazar el documento.";
+            reportFileError(message,NoticeKind::WriteError);
             return false;
         }
         if(path==RECOVERY_PATH)
@@ -4834,7 +4685,6 @@ namespace
         persistDocumentView();
         removeRecoveryFiles();
         writeAtomicTextFile(SESSION_STATE_PATH,"CLOSED");
-        std::remove("sdmc:/3ds/Laura/LICENSE.RTF");
     }
 
     void openFileBrowser()
@@ -8471,6 +8321,11 @@ namespace
     // Shared teardown for normal exit and partial initialization failure.
     void releaseEditorResources()
     {
+        if(createdSessionLicense)
+        {
+            std::remove(LICENSE_PATH);
+            createdSessionLicense=false;
+        }
         if(editorAptHookInstalled)
         {
             aptUnhook(&editorAptHookCookie);
@@ -8504,7 +8359,7 @@ bool Editor_Init(C3D_RenderTarget* topTarget,C3D_RenderTarget* bottomTarget)
     ptmuAvailable=R_SUCCEEDED(ptmuInit());
     // Mantiene una copia legible de la licencia en la carpeta de documentos.
     // Si ya existe, se conserva para no sobrescribir archivos del usuario.
-    ensureLicenseFile();
+    createdSessionLicense=createSessionLicense();
     editor_resources::loadFlags();
 
     textBuffer=C2D_TextBufNew(32768);
@@ -9147,6 +9002,9 @@ void Editor_Run()
             continue;
         }
 
+        // The closing slide still uses the match count. Release its storage afterwards.
+        if(searchMatches.capacity()) std::vector<std::size_t>().swap(searchMatches);
+
         if(saveNameConfirmationOpen)
         {
             if(saveNameJustOpened) saveNameJustOpened=false;
@@ -9590,7 +9448,6 @@ void Editor_Run()
 
 void Editor_Fini()
 {
-    std::remove("sdmc:/3ds/Laura/LICENSE.RTF");
     releaseEditorResources();
 
     topScreen=bottomScreen=nullptr;
@@ -9613,6 +9470,7 @@ void Editor_Fini()
     redoHistory.clear();
 
     clipboard=ClipboardData{};
+    std::vector<std::size_t>().swap(searchMatches);
 
     pendingDeadKey.clear();
 

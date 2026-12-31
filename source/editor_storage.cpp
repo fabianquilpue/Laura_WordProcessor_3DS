@@ -5,6 +5,7 @@
 #include <cerrno>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <fcntl.h>
 
 bool ensureDocumentDirectory()
 {
@@ -88,23 +89,8 @@ void writeDocumentTimestamp(const std::string& path,std::time_t timestamp)
     std::fclose(metadata);
 }
 
-bool writeAtomicTextFile(const std::string& path,const std::string& value)
-{
-    const std::string temporary=path+".tmp";
-    FILE* file=std::fopen(temporary.c_str(),"wb");
-    if(!file) return false;
-    const std::size_t written=value.empty()?0:std::fwrite(value.data(),1,value.size(),file);
-    const int closeResult=std::fclose(file);
-    if(written!=value.size() || closeResult!=0)
-    {
-        std::remove(temporary.c_str());
-        return false;
-    }
-    return commitStagedFile(path);
-}
-
 // The caller has already checked both the write and the close of path.tmp.
-bool commitStagedFile(const std::string& path)
+static bool commitStagedFile(const std::string& path)
 {
     const std::string temporary=path+".tmp";
     const std::string backup=path+".bak";
@@ -130,6 +116,36 @@ bool commitStagedFile(const std::string& path)
     }
     std::remove(temporary.c_str());
     return false;
+}
+
+static bool writeAndClose(FILE* file,const std::string& value)
+{
+    const auto written=value.empty()?0:std::fwrite(value.data(),1,value.size(),file);
+    return std::fclose(file)==0 && written==value.size();
+}
+
+bool createExclusiveTextFile(const std::string& path,const std::string& value)
+{
+    const int fd=open(path.c_str(),O_WRONLY|O_CREAT|O_EXCL,0666);
+    if(fd<0) return false;
+    FILE* file=fdopen(fd,"wb");
+    if(!file) close(fd);
+    else if(writeAndClose(file,value)) return true;
+    std::remove(path.c_str());
+    return false;
+}
+
+AtomicWriteResult saveAtomicTextFile(const std::string& path,const std::string& value)
+{
+    const std::string temporary=path+".tmp";
+    FILE* file=std::fopen(temporary.c_str(),"wb");
+    if(!file) return AtomicWriteResult::CreateFailed;
+    if(!writeAndClose(file,value))
+    {
+        std::remove(temporary.c_str());
+        return AtomicWriteResult::WriteFailed;
+    }
+    return commitStagedFile(path)?AtomicWriteResult::Saved:AtomicWriteResult::ReplaceFailed;
 }
 
 // Only for Laura's own recovery files. Never promote an incomplete .tmp.
