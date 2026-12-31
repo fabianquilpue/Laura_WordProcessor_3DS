@@ -72,7 +72,7 @@ struct EditRepeat
 // The caller checks editFits before creating a history entry.
 void replaceInlineMatches(std::string& text,laura::CharacterStyles* styles,
     const std::vector<std::size_t>& matches,std::size_t removed,const std::string& replacement,
-    const TextStyle& fallback,void (*progress)()=nullptr);
+    const TextStyle& fallback);
 
 // A match at the beginning of a paragraph leaves that paragraph's key in place.
 template<class T>

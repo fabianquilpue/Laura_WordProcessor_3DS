@@ -218,8 +218,7 @@ int main()
         std::string many(32768,'a');
         std::vector<std::size_t> hits;
         for(std::size_t i=0;i<many.size();++i) hits.push_back(i);
-        static int ticks=0;
-        replaceInlineMatches(many,nullptr,hits,1,"aa",TextStyle{},[](){ ++ticks; });
-        assert(ticks>0 && many==std::string(65536,'a'));
+        replaceInlineMatches(many,nullptr,hits,1,"aa",TextStyle{});
+        assert(many==std::string(65536,'a'));
     }
 }

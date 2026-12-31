@@ -62,7 +62,7 @@ std::string composeDeadKey(const std::string& dead,const std::string& value)
 
 void replaceInlineMatches(std::string& text,laura::CharacterStyles* styles,
     const std::vector<std::size_t>& matches,std::size_t removed,const std::string& replacement,
-    const TextStyle& fallback,void (*progress)())
+    const TextStyle& fallback)
 {
     if(matches.empty()) return;
     std::string result;
@@ -88,7 +88,6 @@ void replaceInlineMatches(std::string& text,laura::CharacterStyles* styles,
             ++run;
         }
     };
-    unsigned work=0;
     for(const auto at:matches)
     {
         copyUntil(at);
@@ -101,7 +100,6 @@ void replaceInlineMatches(std::string& text,laura::CharacterStyles* styles,
             appendStyle(begin,result.size(),styled?spans[run].style:fallback);
         }
         source=at+removed;
-        if(progress && ++work%1024==0) progress();
     }
     copyUntil(text.size());
     text.swap(result);
