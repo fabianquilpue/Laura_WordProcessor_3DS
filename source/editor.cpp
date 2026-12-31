@@ -346,7 +346,7 @@ namespace
     C3D_RenderTarget* aboutTurnTarget=nullptr;
     bool aboutTurnCaptured=false;
     bool manualNavigationHintVisible=true;
-    int manualDiagramTarget=-1,manualDiagramPrevious=-1;
+    const manual::DiagramFocus *manualDiagramTarget=nullptr,*manualDiagramPrevious=nullptr;
     float manualPreviousHighlightOpacity=0;
     float manualPanStartX=0,manualPanStartY=0,manualPanTargetX=0,manualPanTargetY=0;
     u64 manualPanStart=0,manualPanDuration=0;
@@ -6578,29 +6578,7 @@ namespace
         clearBottomClip();
     }
 
-    struct DiagramRect { float x,y,w,h; };
-    struct DiagramFocus { float panX,panY; int count; DiagramRect rects[2]; };
-    // Coordinates normalized to the original 2762x1504 diagrams, not the
-    // screen. Both localized diagrams share the same hardware geometry.
-    constexpr DiagramFocus diagramFocuses[]={
-        {0,0,1,{{.245f,.043f,.132f,.086f},{}}},
-        {0,1,1,{{.274f,.554f,.074f,.250f},{}}},
-        {1,1,1,{{.641f,.586f,.090f,.166f},{}}},
-        {1,0,1,{{.620f,.043f,.132f,.078f},{}}},
-        {.87f,1,1,{{.650f,.781f,.069f,.096f},{}}},
-        {.68f,.62f,2,{{.719f,.314f,.023f,.102f},{.647f,.550f,.026f,.047f}}},
-        {.50f,.73f,1,{{.352f,.544f,.291f,.090f},{}}},
-        {.50f,.73f,1,{{.550f,.567f,.037f,.043f},{}}},
-        {.87f,1,1,{{.650f,.786f,.055f,.035f},{}}}
-    };
     constexpr float MANUAL_DIAGRAM_SCALE=1.0f;
-    int manualFocusFor(int section,int page)
-    {
-        if(section==1) return page;
-        if(section==2) return page==0?6:7;
-        if(section==3) return 8;
-        return -1;
-    }
     float manualPanProgress(u64 now)
     {
         return manualPanDuration?std::min(1.0f,static_cast<float>(now-manualPanStart)/manualPanDuration):1.0f;
@@ -6612,7 +6590,7 @@ namespace
         manualPanX=manualPanStartX+(manualPanTargetX-manualPanStartX)*eased;
         manualPanY=manualPanStartY+(manualPanTargetY-manualPanStartY)*eased;
     }
-    void aimManualDiagram(int target,u64 now)
+    void aimManualDiagram(const manual::DiagramFocus* target,u64 now)
     {
         updateManualPan(now);
         const float progress=manualPanProgress(now);
@@ -6620,7 +6598,7 @@ namespace
         {
             // If the user changes pages during a pan, preserve only the
             // currently visible highlight and its actual opacity.
-            if(progress<0.4f && manualDiagramPrevious>=0)
+            if(progress<0.4f && manualDiagramPrevious)
                 manualPreviousHighlightOpacity*=1.0f-progress/0.4f;
             else
             {
@@ -6637,9 +6615,9 @@ namespace
         manualPanStartX=manualPanX; manualPanStartY=manualPanY;
         manualPanTargetX=manualPanTargetY=0;
         C2D_Image image{};
-        if(editor_resources::manualDiagram(mainMenuEnglish,image) && target>=0)
+        if(editor_resources::manualDiagram(mainMenuEnglish,image) && target)
         {
-            const auto& focus=diagramFocuses[target];
+            const auto& focus=*target;
             manualPanTargetX=std::max(0.0f,image.subtex->width*MANUAL_DIAGRAM_SCALE-400.0f)*focus.panX;
             manualPanTargetY=std::max(0.0f,image.subtex->height*MANUAL_DIAGRAM_SCALE-240.0f)*focus.panY;
         }
@@ -6649,10 +6627,10 @@ namespace
         manualPanDuration=distance<0.5f && manualDiagramPrevious==manualDiagramTarget?0:
             static_cast<u64>(std::max(400.0f,std::min(850.0f,400.0f+distance*1.15f)));
     }
-    void drawManualHighlight(int index,float x,float y,float w,float h,float opacity)
+    void drawManualHighlight(const manual::DiagramFocus* target,float x,float y,float w,float h,float opacity)
     {
-        if(index<0 || opacity<=0) return;
-        const auto& focus=diagramFocuses[index];
+        if(!target || !target->count || opacity<=0) return;
+        const auto& focus=*target;
         const float phase=static_cast<float>(osGetTime()%1200)*6.2831853f/1200.0f;
         const float breath=0.35f+0.20f*std::sin(phase);
         const u32 red=C2D_Color32(190,82,82,static_cast<u8>(std::round(255.0f*breath*opacity)));
@@ -6816,7 +6794,7 @@ namespace
             drawCloseButton(290,3,0.93f,23,focus==2);
             const auto& pages=manual::contents(mainMenuEnglish)[section];
             const int count=static_cast<int>(pages.size());
-            drawManualContent(pages[page]);
+            drawManualContent(pages[page].text);
             drawReaderNavigation(page,count,focus);
         }
     }
@@ -6825,13 +6803,12 @@ namespace
         manualPreviousSection=manualSection; manualPreviousPage=manualPage;
         manualPreviousFocus=manualPageActionSelection;
         manualSection=section; manualPage=page;
-        if(section>0) manualNavigationHintVisible=false;
+        if(section>0 || page>0) manualNavigationHintVisible=false;
         manualTotalPages=section<0?1:static_cast<int>(manual::contents(mainMenuEnglish)[section].size());
         manualPageActionSelection=normalizePageFocus(page,manualTotalPages,direction>0?1:0);
         manualPageSlide.begin(direction,now);
-        // Overview and the index have no automatic focus: preserve free panning.
-        const int target=manualFocusFor(section,page);
-        if(target>=0 || manualDiagramTarget>=0) aimManualDiagram(target,now);
+        const auto* target=section<0?nullptr:manual::contents(mainMenuEnglish)[section][page].focus;
+        if(target || manualDiagramTarget) aimManualDiagram(target,now);
     }
     void resetManualNavigation()
     {
@@ -6839,7 +6816,7 @@ namespace
         manualPage=manualPreviousPage=0; manualTotalPages=1;
         manualPageActionSelection=manualPreviousFocus=1;
         manualPageSlide.active=false; manualPanDuration=0;
-        manualPanX=manualPanY=0; manualDiagramPrevious=manualDiagramTarget=-1;
+        manualPanX=manualPanY=0; manualDiagramPrevious=manualDiagramTarget=nullptr;
         manualPreviousHighlightOpacity=0;
         manualNavigationHintVisible=true;
         manualEntrySlide.snap(false);

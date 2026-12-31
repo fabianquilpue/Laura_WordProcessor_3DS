@@ -15,9 +15,29 @@ int main()
         for(int i=0;i<3;++i) assert(loadingPrefixLength(dots+210*i,english)==letters+i+1);
         assert(loadingPrefixLength(dots+1049,english)==letters+3);
         assert(loadingPrefixLength(dots+1050,english)==1);
-        const auto& general=manual::contents(english)[0];
+        const auto& sections=manual::contents(english);
+        for(std::size_t i=0;i<sections.size();++i)
+        {
+            const auto& reference=manual::contents(false)[i];
+            assert(sections[i].size()==reference.size());
+            for(std::size_t j=0;j<reference.size();++j)
+            {
+                const auto& sheet=sections[i][j];
+                assert(!sheet.text.empty() && sheet.focus && sheet.focus==reference[j].focus);
+                const auto& focus=*sheet.focus;
+                assert(focus.count>=0 && focus.count<=2);
+                for(int height:{418,419}) for(int k=0;k<focus.count;++k)
+                {
+                    const auto& r=focus.rects[k];
+                    const float x=768*r.x-std::round(368*focus.panX);
+                    const float y=height*r.y-std::round((height-240)*focus.panY);
+                    assert(x>=0 && y>=0 && x+768*r.w<=400 && y+height*r.h<=240);
+                }
+            }
+        }
+        const auto& general=sections[0];
         std::string page;
-        for(const auto& paragraph:general.back())
+        for(const auto& paragraph:general.back().text)
             for(const auto& run:paragraph) page+=run.text;
         assert(page.find("2 MiB")!=std::string::npos && page.find("8 MiB")!=std::string::npos);
     }
