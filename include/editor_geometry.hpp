@@ -2,13 +2,15 @@
 #include <cstdint>
 
 // The complete label stays centred while its prefix grows. No forced minimum wait.
-inline constexpr int loadingPrefixLength(std::uint64_t elapsed,bool english)
+inline constexpr int indicatorPrefixLength(std::uint64_t elapsed,bool english,bool searching)
 {
-    if(elapsed<200) return 0;
-    const int letters=english?7:8;
-    const int phase=static_cast<int>((elapsed-200)%(letters*115+3*210+420));
-    if(phase<letters*115) return 1+phase/115;
-    const auto dot=(phase-letters*115)/210;
+    constexpr int letterMs=115;
+    const int letters=english?(searching?9:7):8;
+    const std::uint64_t delay=searching?letters*letterMs+1:200;
+    if(elapsed<delay) return 0;
+    const int phase=static_cast<int>((elapsed-delay)%(letters*letterMs+3*210+420));
+    if(phase<letters*letterMs) return 1+phase/letterMs;
+    const auto dot=(phase-letters*letterMs)/210;
     return letters+(dot<3?1+dot:3);
 }
 

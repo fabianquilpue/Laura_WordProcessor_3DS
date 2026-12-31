@@ -12,6 +12,14 @@ int main()
     assert(listMarker(5,27)=="AA.");
     assert(listMarker(8,49)=="XLIX.");
     assert(plainMarkerOrdinal("IIII.",8)==0);
+    static int pulses=0;
+    assert(foldSearchText(std::string(8192,'A'),[](){ ++pulses; })==std::string(8192,'a'));
+    assert(pulses==2);
+    const std::string longText=std::string(16383,'x')+"año"+std::string(33000,'x')+"fin";
+    assert(findSearchTerm(longText,"año",0,nullptr)==16383);
+    assert(findSearchTerm(longText,"fin",1,[](){ ++pulses; })==longText.size()-3);
+    assert(pulses>2);
+    assert(findSearchTerm(longText,"año",16384,nullptr)==std::string::npos);
     assert(foldSearchText("ÁÉÍÓÚ Ñ ABC")=="áéíóú ñ abc");
     assert(foldBrowserName("Test.RTF")=="test.rtf");
     assert(rtfEscapeText("á")=="\\u225?");

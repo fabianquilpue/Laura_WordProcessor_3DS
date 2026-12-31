@@ -8,13 +8,20 @@ int main()
     for(bool english:{false,true})
     {
         const int letters=english?7:8;
-        assert(loadingPrefixLength(199,english)==0);
+        assert(indicatorPrefixLength(199,english,false)==0);
         for(int i=0;i<letters;++i)
-            assert(loadingPrefixLength(200+115*i,english)==i+1);
+            assert(indicatorPrefixLength(200+115*i,english,false)==i+1);
         const int dots=200+115*letters;
-        for(int i=0;i<3;++i) assert(loadingPrefixLength(dots+210*i,english)==letters+i+1);
-        assert(loadingPrefixLength(dots+1049,english)==letters+3);
-        assert(loadingPrefixLength(dots+1050,english)==1);
+        for(int i=0;i<3;++i) assert(indicatorPrefixLength(dots+210*i,english,false)==letters+i+1);
+        assert(indicatorPrefixLength(dots+1049,english,false)==letters+3);
+        assert(indicatorPrefixLength(dots+1050,english,false)==1);
+        const int searchLetters=english?9:8;
+        const int threshold=searchLetters*115;
+        assert(indicatorPrefixLength(threshold,english,true)==0);
+        for(int i=0;i<searchLetters;++i)
+            assert(indicatorPrefixLength(threshold+1+115*i,english,true)==i+1);
+        assert(indicatorPrefixLength(2*threshold+1,english,true)==searchLetters+1);
+        assert(indicatorPrefixLength(2*threshold+1051,english,true)==1);
         const auto& sections=manual::contents(english);
         for(std::size_t i=0;i<sections.size();++i)
         {

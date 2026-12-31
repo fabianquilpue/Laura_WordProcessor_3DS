@@ -4,6 +4,8 @@
 #include <cstdint>
 #include <map>
 
+int rtfParameter(const char* value);
+bool buildPlainRecovery(const std::string& document,std::string& out);
 bool appendRtfText(std::string& out,std::string_view input);
 std::string rtfEscapeText(const std::string& input);
 void appendUtf8(std::string& out,std::uint32_t cp);

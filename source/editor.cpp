@@ -465,7 +465,14 @@ namespace
     bool searchCaseSensitive=false,searchWholeWord=false;
     int searchReplacementCount=-1;
     std::vector<std::size_t> searchMatches;
-    void refreshSearchMatches();
+    void updateSearchIndicator();
+    u64 searchStart=0;
+    int searchPrefix=0;
+    void beginSearchProgress()
+    {
+        searchStart=osGetTime();
+        searchPrefix=0;
+    }
     int searchActionForFocus()
     {
         constexpr int actions[]={320,321,322,323,324,326,327,328,329};
@@ -482,7 +489,7 @@ namespace
     void setSearchMenu(bool open)
     {
         searchReplaceOpen=open;
-        if(open) { searchResultsOpen=false; searchResultSlide.snap(false); searchFocus=0; searchReplacementCount=-1; refreshSearchMatches(); }
+        if(open) { searchResultsOpen=false; searchResultSlide.snap(false); searchFocus=0; searchReplacementCount=-1; searchMatches.clear(); }
         searchSlide.set(open,osGetTime(),open?240:200);
         menuTouchLatch=(hidKeysHeld()&KEY_TOUCH)!=0;
     }
@@ -2868,12 +2875,14 @@ namespace
     {
         searchMatches.clear();
         if(searchText.empty()) return;
-        const auto folded=searchCaseSensitive?std::string{}:foldSearchText(document);
+        const auto folded=searchCaseSensitive?std::string{}:foldSearchText(document,updateSearchIndicator);
         const auto& haystack=searchCaseSensitive?document:folded;
         const std::string needle=searchCaseSensitive?searchText:foldSearchText(searchText);
+        unsigned work=0;
         for(std::size_t p=0;p<haystack.size();)
         {
-            const auto at=haystack.find(needle,p);
+            if(++work%512==0) updateSearchIndicator();
+            const auto at=findSearchTerm(haystack,needle,p,updateSearchIndicator);
             if(at==std::string::npos) break;
             const auto end=at+needle.size();
             const bool boundary=!searchWholeWord ||
@@ -2905,7 +2914,7 @@ namespace
     void resetSearchResults()
     {
         clearSelection(); searchCursor=cursorPosition; searchMatchStart=std::string::npos;
-        searchReplacementCount=-1; refreshSearchMatches();
+        searchReplacementCount=-1; searchMatches.clear();
     }
     void applySearchReplacement(std::size_t at)
     {
@@ -2922,13 +2931,15 @@ namespace
         if(!std::binary_search(searchMatches.begin(),searchMatches.end(),searchMatchStart) && !findNextSearchMatch())
         { searchReplacementCount=0; return false; }
         const auto at=searchMatchStart;
+        beginSearchProgress();
         pushUndo(); applySearchReplacement(at);
         cursorPosition=at+replaceText.size(); clearSelection(); searchCursor=cursorPosition; searchMatchStart=std::string::npos;
-        buildVisualLines(); updateScroll(); markModified(); refreshSearchMatches();
+        buildVisualLines(updateSearchIndicator); updateScroll(); markModified(); refreshSearchMatches();
         searchReplacementCount=1; return true;
     }
     int replaceAllSearchMatches()
     {
+        beginSearchProgress();
         const int count=static_cast<int>(searchMatches.size());
         if(count)
         {
@@ -2939,9 +2950,10 @@ namespace
             for(auto it=searchMatches.rbegin();it!=searchMatches.rend();++it)
             {
                 applySearchReplacement(*it);
+                if((it-searchMatches.rbegin())%8==0) updateSearchIndicator();
             }
             cursorPosition=searchMatches.front()+replaceText.size();
-            clearSelection(); buildVisualLines(); updateScroll(); markModified();
+            clearSelection(); buildVisualLines(updateSearchIndicator); updateScroll(); markModified();
         }
         searchCursor=cursorPosition; searchMatchStart=std::string::npos;
         refreshSearchMatches(); searchReplacementCount=count; return count;
@@ -4542,8 +4554,12 @@ namespace
         std::size_t mappedCursor=cursorPosition;
         std::string rtf;
         if(toPlain) rtf=plainDocument(mappedCursor);
-        else if(!buildRtfDocument(rtf))
-        { showNotice("Archivo demasiado grande"); return false; }
+        else
+        {
+            const bool compact=path==RECOVERY_PATH && plainTextMode;
+            const bool built=compact?buildPlainRecovery(document,rtf):buildRtfDocument(rtf);
+            if(!built) { showNotice("Archivo demasiado grande"); return false; }
+        }
         if(rtf.size()>MAX_DOCUMENT_FILE_BYTES || (toPlain && rtf.size()>MAX_DECODED_DOCUMENT_BYTES))
         { showNotice("Archivo demasiado grande"); return false; }
         const std::string temporaryPath=path+".tmp";
@@ -6886,19 +6902,20 @@ namespace
     }
 
     // Only called by synchronous document loading, outside drawEditor().
-    // Keep the upper LCD untouched and never draw a partially loaded document.
-    void updateLoadingIndicator()
+    // Only redraw the lower screen when the animated prefix changes.
+    void updateProgressIndicator(u64 start,int& previous,bool searching)
     {
         const auto now=osGetTime();
-        const int prefix=loadingPrefixLength(now>=loadingStart?now-loadingStart:0,mainMenuEnglish);
-        if(!prefix || prefix==loadingPrefix || aptShouldClose()) return;
+        const int prefix=indicatorPrefixLength(now>=start?now-start:0,mainMenuEnglish,searching);
+        if(!prefix || prefix==previous || aptShouldClose()) return;
         if(!C3D_FrameBegin(C3D_FRAME_SYNCDRAW)) return;
-        loadingPrefix=prefix;
+        previous=prefix;
         C2D_TextBufClear(textBuffer);
         C2D_TargetClear(bottomScreen,theme().canvas);
         C2D_SceneBegin(bottomScreen);
         clearBottomClip();
-        if(fileBrowserOpen) drawFileBrowser();
+        if(searching) drawSearchPanel(searchResultsOpen);
+        else if(fileBrowserOpen) drawFileBrowser();
         else drawMainMenu();
 
         constexpr float x=68,y=96,w=184,h=48;
@@ -6907,7 +6924,8 @@ namespace
         C2D_DrawRectSolid(0,0,0.991f,320,240,C2D_Color32(0,0,0,55));
         drawStartRoundedFace(x,y,w,h,10,border,border,0.992f);
         drawStartRoundedFace(x+2,y+2,w-4,h-4,8,paper,paper,0.994f);
-        const std::string label=mainMenuEnglish?"Loading...":"Cargando...";
+        const std::string label=searching?(mainMenuEnglish?"Searching...":"Buscando..."):
+            (mainMenuEnglish?"Loading...":"Cargando...");
         TextStyle type; type.family=FONT_SPECIAL; type.color=theme().ink;
         const float scale=0.78f*std::min(1.0f,(w-24)/std::max(1.0f,aboutTextWidth(label,type,0.78f)));
         const float left=160.0f-aboutTextWidth(label,type,scale)*0.5f;
@@ -6915,6 +6933,8 @@ namespace
         drawAboutText(label.substr(0,prefix),left,120.0f+(metrics.ascent-metrics.descent)*0.5f,scale,type,0.997f);
         C3D_FrameEnd(0);
     }
+    void updateLoadingIndicator() { updateProgressIndicator(loadingStart,loadingPrefix,false); }
+    void updateSearchIndicator() { updateProgressIndicator(searchStart,searchPrefix,true); }
 
     void stopAboutAudio()
     {
@@ -8092,6 +8112,8 @@ namespace
             {
                 if(searchText.empty()) { editSearchField(true); if(searchText.empty()) return; }
                 resetSearchResults();
+                beginSearchProgress();
+                refreshSearchMatches();
                 findNextSearchMatch();
                 setSearchResults(true);
             }

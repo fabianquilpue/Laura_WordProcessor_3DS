@@ -64,6 +64,30 @@ int main()
         std::string legacy;
         assert(buildRtfDocument(source,legacy) && legacy==encoded);
     }
+    const auto decode=[&](const std::string& data){
+        return parseRtfDocument(data,decoded,styles,indents,alignments,spacings,lists,presets);
+    };
+    assert(decode(R"({\rtf1\ansi\uc1 caf\u233\'e9 con leche})") && decoded=="café con leche");
+    assert(decode(R"({\rtf1\uc2 a\u241nyo})") && decoded=="año");
+    assert(decode(R"({\rtf1\uc1 \u233\{x{\uc0\u241}\u233?})") && decoded=="éxñé");
+    assert(decode(R"({\rtf1\uc1 \u-10179\'3f\u-8704\'3f!})") && decoded=="😀!");
+    assert(decode(R"({\rtf1\uc0 \u-10179\u-8704!})") && decoded=="😀!");
+    assert(!decode(R"({\rtf1\uc1 \u-10179?})"));
+    assert(!decode(R"({\rtf1\fs9999999999999999 X})"));
+    assert(decode(R"({\rtf1\ls1\li-2147483648 X})") && decoded=="X");
+    {
+        const std::string sample="ñ1 é 2\\\\\t{}\n😀3😀\\4\n";
+        assert(buildPlainRecovery(sample,encoded) && decode(encoded) && decoded==sample);
+        for(const std::string token:{"😀","\t"})
+        {
+            std::string txt;
+            txt.reserve(MAX_DECODED_DOCUMENT_BYTES);
+            while(txt.size()<MAX_DECODED_DOCUMENT_BYTES) txt+=token;
+            assert(buildPlainRecovery(txt,encoded) && encoded.size()<=MAX_DOCUMENT_FILE_BYTES);
+            assert(decode(encoded) && decoded==txt);
+            assert(!buildPlainRecovery(txt+"x",encoded));
+        }
+    }
     const std::string longRtf="{\\rtf1\\ansi "+std::string(100000,'a')+"}";
     assert(parseRtfDocument(longRtf,decoded,styles,indents,alignments,spacings,lists,presets));
     assert(decoded.size()==100000 && !styles.usesLegacyKeys() && styles.spans().runs().size()==1);
