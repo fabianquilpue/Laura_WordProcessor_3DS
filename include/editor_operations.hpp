@@ -1,5 +1,6 @@
 #pragma once
-#include "text_style.hpp"
+#include "character_styles.hpp"
+#include <algorithm>
 #include "editor_document_config.hpp"
 #include <cstddef>
 #include <cstdint>
@@ -66,3 +67,27 @@ struct EditRepeat
         return true;
     }
 };
+
+// Sorted, non-overlapping UTF-8 matches, with no hard breaks in either term.
+// The caller checks editFits before creating a history entry.
+void replaceInlineMatches(std::string& text,laura::CharacterStyles* styles,
+    const std::vector<std::size_t>& matches,std::size_t removed,const std::string& replacement,
+    const TextStyle& fallback,void (*progress)()=nullptr);
+
+// A match at the beginning of a paragraph leaves that paragraph's key in place.
+template<class T>
+void rebaseParagraphs(std::map<std::size_t,T>& entries,const std::vector<std::size_t>& matches,
+                      std::size_t removed,std::size_t added)
+{
+    if(removed==added || matches.empty() || entries.empty()) return;
+    std::map<std::size_t,T> moved;
+    auto it=entries.upper_bound(matches.front());
+    while(it!=entries.end())
+    {
+        auto node=entries.extract(it++);
+        const std::size_t before=std::lower_bound(matches.begin(),matches.end(),node.key())-matches.begin();
+        node.key()=node.key()-before*removed+before*added;
+        moved.insert(moved.end(),std::move(node));
+    }
+    while(!moved.empty()) entries.insert(entries.end(),moved.extract(moved.begin()));
+}

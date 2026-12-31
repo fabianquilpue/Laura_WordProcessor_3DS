@@ -2916,13 +2916,17 @@ namespace
         clearSelection(); searchCursor=cursorPosition; searchMatchStart=std::string::npos;
         searchReplacementCount=-1; searchMatches.clear();
     }
+    void setReplacementStyle(const TextStyle& style)
+    {
+        boldEnabled=style.bold; italicEnabled=style.italic; underlineEnabled=style.underline;
+        typingFontSize=style.size; typingFamily=style.family; typingTextColor=style.color; typingBackgroundColor=style.background;
+    }
     void applySearchReplacement(std::size_t at)
     {
         const auto style=getCharacterStyleAt(at);
         cursorPosition=at+searchText.size(); selectionAnchor=at; hasSelection=true; selectionMode=false;
         deleteSelection();
-        boldEnabled=style.bold; italicEnabled=style.italic; underlineEnabled=style.underline;
-        typingFontSize=style.size; typingFamily=style.family; typingTextColor=style.color; typingBackgroundColor=style.background;
+        setReplacementStyle(style);
         insertDocumentText(at,replaceText);
     }
     bool replaceCurrentSearchMatch()
@@ -2946,11 +2950,33 @@ namespace
             if(!allowEdit(searchText.size(),replaceText.size(),searchMatches.size()) ||
                !allowBreaks(searchText,replaceText,searchMatches.size())) return 0;
             pushUndo();
-            // Reverse order preserves original offsets and never searches inserted text.
-            for(auto it=searchMatches.rbegin();it!=searchMatches.rend();++it)
+            if(count>1 && !characterStyles.usesLegacyKeys() &&
+               searchText.find_first_of("\r\n\v\f")==std::string::npos &&
+               replaceText.find_first_of("\r\n\v\f")==std::string::npos)
             {
-                applySearchReplacement(*it);
-                if((it-searchMatches.rbegin())%8==0) updateSearchIndicator();
+                const auto firstStyle=getCharacterStyleAt(searchMatches.front());
+                const auto fallback=formattingFallback();
+                replaceInlineMatches(document,plainTextMode?nullptr:&characterStyles,searchMatches,
+                                     searchText.size(),replaceText,fallback,updateSearchIndicator);
+                const auto rebase=[&](auto& entries){
+                    rebaseParagraphs(entries,searchMatches,searchText.size(),replaceText.size());
+                };
+                rebase(paragraphIndents);
+                rebase(paragraphAlignments);
+                rebase(paragraphLineSpacing);
+                rebase(paragraphListIds);
+                rebase(paragraphTextStyles);
+                setReplacementStyle(firstStyle);
+                preferredVerticalColumn=-1;
+            }
+            else
+            {
+                // Structural edits retain the paragraph merging rules of a single replacement.
+                for(auto it=searchMatches.rbegin();it!=searchMatches.rend();++it)
+                {
+                    applySearchReplacement(*it);
+                    if((it-searchMatches.rbegin())%8==0) updateSearchIndicator();
+                }
             }
             cursorPosition=searchMatches.front()+replaceText.size();
             clearSelection(); buildVisualLines(updateSearchIndicator); updateScroll(); markModified();

@@ -146,4 +146,80 @@ int main()
     std::vector<EditorSnapshot> undo,redo;
     for(int i=0;i<110;++i) storeHistorySnapshot(undo,redo,EditorSnapshot{});
     assert(undo.size()==100);
+    // Custom paragraph settings travel even without a named preset.
+    {
+        ClipboardData custom;
+        const auto none=[](std::size_t){return -1;};
+        const auto one=[](std::size_t){return 1;};
+        const auto wide=[](std::size_t){return 1.5f;};
+        const ClipboardSource src{text,styles,start,end,zero,none,preset,one,wide};
+        assert(copySelection(custom,src,0,text.size()));
+        laura::CharacterStyles pasted;
+        const ClipboardDestination dst{text,pasted,lists,presets,alignments,indents,spacings,start};
+        applyClipboardFormat(custom,dst,0);
+        assert(!presets.count(0) && !lists.count(0));
+        assert(alignments.at(0)==2 && indents.at(0)==1 && spacings.at(0)==1.5f);
+        for(const std::size_t offset:{0u,1u})
+        {
+            const auto joined=offset?"X"+text:text+"X";
+            pasted.clear();
+            presets[0]=3; lists[0]=19; alignments[0]=1; indents[0]=0; spacings[0]=1;
+            const ClipboardDestination partial{joined,pasted,lists,presets,alignments,indents,spacings,start};
+            applyClipboardFormat(custom,partial,offset);
+            assert(presets.at(0)==3 && lists.at(0)==19 && alignments.at(0)==1);
+            assert(indents.at(0)==0 && spacings.at(0)==1 && pasted.find(joined,offset)->bold);
+        }
+    }
+    {
+        ClipboardData multi;
+        multi.text="A\nB\nC";
+        for(auto offset:{0u,2u,4u})
+        {
+            multi.paragraphStyles[offset]={-1,2,1,1.5f};
+            multi.listIds[offset]=19;
+        }
+        const std::string joined="xA\nB\nCy";
+        const auto para=[](std::size_t p)->std::size_t {return p<3?0:p<5?3:5;};
+        laura::CharacterStyles pasted;
+        std::map<std::size_t,int> ids{{0,35},{5,35}},names{{0,3},{5,3}},align,indent;
+        std::map<std::size_t,float> space;
+        const ClipboardDestination dst{joined,pasted,ids,names,align,indent,space,para};
+        applyClipboardFormat(multi,dst,1);
+        assert(align.size()==1 && align.at(3)==2 && space.at(3)==1.5f && indent.at(3)==1);
+        assert(ids.at(0)==35 && ids.at(3)==51 && ids.at(5)==35);
+        assert(names.at(0)==3 && names.at(5)==3);
+    }
+    {
+        const std::string original="ññ!\nña";
+        auto value=original;
+        laura::CharacterStyles marked;
+        marked.restoreSpan(value,0,2,bold);
+        marked.set(value,6,italic);
+        EditorSnapshot before{};
+        before.document=value;
+        before.characterStyles=captureHistoryStyles(value,marked,0,value.size());
+        const std::vector<std::size_t> hits{0,2,6};
+        std::map<std::size_t,float> heights{{0,1},{6,1.5f}};
+        replaceInlineMatches(value,&marked,hits,2,"añ",TextStyle{});
+        rebaseParagraphs(heights,hits,2,3);
+        assert(value=="añañ!\naña" && heights.at(8)==1.5f);
+        assert(marked.spans().invariant() && marked.find(value,4)->bold && !marked.find(value,6));
+        assert(marked.find(value,9)->italic && !marked.find(value,11));
+        exchangeHistoryContent(before,value,marked);
+        assert(value==original && marked.find(value,2)->bold && marked.find(value,6)->italic);
+        exchangeHistoryContent(before,value,marked);
+        assert(value=="añañ!\naña" && marked.find(value,9)->italic);
+        const std::vector<std::size_t> again{0,3,8};
+        replaceInlineMatches(value,&marked,again,3,"",TextStyle{});
+        rebaseParagraphs(heights,again,3,0);
+        assert(value=="!\na" && marked.empty() && heights.at(2)==1.5f);
+    }
+    {
+        std::string many(32768,'a');
+        std::vector<std::size_t> hits;
+        for(std::size_t i=0;i<many.size();++i) hits.push_back(i);
+        static int ticks=0;
+        replaceInlineMatches(many,nullptr,hits,1,"aa",TextStyle{},[](){ ++ticks; });
+        assert(ticks>0 && many==std::string(65536,'a'));
+    }
 }

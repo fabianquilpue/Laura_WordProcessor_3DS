@@ -28,11 +28,21 @@ bool copySelection(ClipboardData& clipboard,const ClipboardSource& source,std::s
 void applyClipboardFormat(const ClipboardData& clipboard,const ClipboardDestination& target,std::size_t start)
 {
     target.characterStyles.overlay(target.document,start,clipboard.text,clipboard.styles);
+    // A fragment sharing a paragraph with existing text keeps the destination's
+    // paragraph settings. Its individual character styles still travel with it.
+    const auto end=start+clipboard.text.size();
+    const auto first=target.getParagraphStart(start);
+    const auto last=target.getParagraphStart(end);
+    const bool hasSuffix=end<target.document.size() && target.document[end]!='\n' && target.document[end]!='\f';
+    const auto ownsParagraph=[&](std::size_t offset){
+        return (offset!=0 || first==start) && (!hasSuffix || start+offset<last);
+    };
     std::map<int,int> remappedIds;
     int nextListId=0;
     for(const auto& e:target.paragraphListIds) nextListId=std::max(nextListId,e.second/LIST_ID_BASE);
     for(const auto& e:clipboard.listIds)
     {
+        if(!ownsParagraph(e.first)) continue;
         int destinationId=0;
         if(e.second>0)
         {
@@ -41,20 +51,18 @@ void applyClipboardFormat(const ClipboardData& clipboard,const ClipboardDestinat
                 mapped=remappedIds.emplace(e.second,(++nextListId)*LIST_ID_BASE+listStyleOf(e.second)).first;
             destinationId=mapped->second;
         }
-        const std::size_t destination=target.getParagraphStart(start+e.first);
+        const std::size_t destination=start+e.first;
         if(destinationId>0) target.paragraphListIds[destination]=destinationId;
         else target.paragraphListIds.erase(destination);
     }
     for(const auto& e:clipboard.paragraphStyles)
     {
-        const std::size_t destination=target.getParagraphStart(start+e.first);
-        if(e.second.id>=0)
-        {
-            target.paragraphTextStyles[destination]=e.second.id;
-            target.paragraphAlignments[destination]=e.second.alignment;
-            target.paragraphIndents[destination]=e.second.indent;
-            target.paragraphLineSpacing[destination]=e.second.spacing;
-        }
+        if(!ownsParagraph(e.first)) continue;
+        const auto destination=start+e.first;
+        if(e.second.id>=0) target.paragraphTextStyles[destination]=e.second.id;
         else target.paragraphTextStyles.erase(destination);
+        target.paragraphAlignments[destination]=e.second.alignment;
+        target.paragraphIndents[destination]=e.second.indent;
+        target.paragraphLineSpacing[destination]=e.second.spacing;
     }
 }
