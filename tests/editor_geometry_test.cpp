@@ -28,7 +28,7 @@ int main()
                 assert(focus.count>=0 && focus.count<=2);
                 // Keep the legend on the same side as the highlighted shoulder buttons.
                 if(sheet.focus==&manual::modifiers) assert(focus.panX==0 && focus.count==1);
-                if(sheet.focus==&manual::enter || sheet.focus==&manual::erase)
+                if(sheet.focus==&manual::enterErase)
                     assert(focus.panX==1 && focus.count==1);
                 for(int height:{418,419}) for(int k=0;k<focus.count;++k)
                 {
@@ -39,9 +39,26 @@ int main()
                 }
             }
         }
-        assert(sections[0].size()==6 && sections[1].size()==11);
+        assert(sections[0].size()==5 && sections[1].size()==6);
         assert(sections[2].size()==5 && sections[3].size()==5);
-        assert(sections[1].front().focus==&manual::start);
+        const manual::DiagramFocus* const controls[]={&manual::startSelect,&manual::modifiers,
+            &manual::navigation,&manual::actions,&manual::enterErase,&manual::reading};
+        // Full legend bounds on the source grid, independent of the highlighted buttons.
+        const manual::DiagramRect legends[]={
+            manual::rect(5,358,231,101),manual::rect(4,7,185,122),
+            manual::rect(4,136,185,205),manual::rect(699,227,190,256),
+            manual::rect(704,7,185,167),manual::rect(730,181,155,37)};
+        for(std::size_t j=0;j<sections[1].size();++j)
+        {
+            assert(sections[1][j].focus==controls[j]);
+            const auto& r=legends[j];
+            for(int height:{418,419})
+            {
+                const auto x=768*r.x-std::round(368*controls[j]->panX);
+                const auto y=height*r.y-std::round((height-240)*controls[j]->panY);
+                assert(x>=0 && y>=0 && x+768*r.w<=400 && y+height*r.h<=240);
+            }
+        }
         assert(sections[2][3].focus==&manual::format);
         assert(sections[2].back().focus==&manual::paragraph);
         const auto& general=sections[0];
@@ -57,7 +74,7 @@ int main()
                 }
         assert(mentions==1);
         std::string page;
-        for(const auto& paragraph:general[4].text)
+        for(const auto& paragraph:general[3].text)
             for(const auto& run:paragraph) page+=run.text;
         assert(page.find("2 MiB")!=std::string::npos && page.find("8 MiB")!=std::string::npos);
     }

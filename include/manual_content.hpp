@@ -20,17 +20,13 @@ namespace manual
     inline constexpr DiagramFocus
         overview{.50f,.48f,0,{}},
         keyboard{.50f,.98f,1,{rect(338,303,221,124)}},
+        startSelect{0,1,1,{rect(5,358,231,101)}},
         modifiers{0,0,1,{rect(231,26,98,31)}},
-        thumbKeys{1,0,2,{rect(752,41,87,19),rect(735,115,122,20)}},
-        navigation{0,1,2,{rect(249,277,60,56),rect(251,339,57,54)}},
-        select{.87f,1,1,{rect(584,406,59,22)}},
-        copyPaste{1,1,2,{rect(580,313,29,29),rect(626,313,29,29)}},
-        undoSearch{1,1,2,{rect(603,291,29,29),rect(603,334,29,29)}},
-        enter{1,0,1,{rect(615,26,49,31)}},
-        erase{1,0,1,{rect(573,26,42,28)}},
+        navigation{0,.59f,2,{rect(249,277,60,56),rect(251,339,57,54)}},
+        actions{1,1,1,{rect(578,289,79,76)}},
+        enterErase{1,0,1,{rect(571,26,94,31)}},
+        reading{1,.50f,2,{rect(579,267,30,30),rect(646,155,22,46)}},
         start{.87f,1,1,{rect(584,382,59,21)}},
-        slider{1,.29f,1,{rect(646,155,22,46)}},
-        stick{.94f,.75f,1,{rect(579,267,30,30)}},
         characters{.50f,.73f,1,{rect(336,276,97,24)}},
         paragraphTools{.50f,.73f,1,{rect(433,276,63,24)}},
         paragraph{.50f,.73f,1,{rect(495,277,33,23)}},
@@ -53,212 +49,184 @@ namespace manual
         static const std::array<Section,4> spanish={{
             {
                 {&overview,{
-                    {text("En "), hint("Laura"), text(", escribes en la pantalla inferior y lees el documento en la superior. Sobre el teclado verás la palabra que estás escribiendo.")}
+                    {hint("Laura"), text(" es un procesador de textos para Nintendo 3DS. Escribe con el teclado de la pantalla inferior y sigue el texto en la superior.")},
+                    {text("Sobre el teclado verás la palabra que estás escribiendo.")}
                 }},
                 {&start,{
-                    {text("Pulsa "), bold("START"), text(" y abre "), bold("Ajustes"), text(" para cambiar el idioma o el tema. En "), bold("Preferencias del editor"), text(", elige la fuente y el tamaño para los documentos nuevos.")}
+                    {text("Pulsa "), bold("START"), text(" y abre "), bold("Ajustes"), text(" para elegir el idioma y el tema. En "), bold("Preferencias del editor"), text(" puedes definir la fuente y el tamaño de letra de los documentos nuevos.")}
                 }},
                 {&keyboard,{
-                    {text("En "), bold("Ajustes"), text(" también puedes elegir el "), bold("Modo stylus"), text(" para escribir con el lápiz o el "), bold("Modo pulgares"), text(" para usar teclas más grandes.")}
-                }},
-                {&thumbKeys,{
-                    {text("En "), bold("Modo pulgares"), text(", "), bold("R"), text(" y "), bold("ZR"), text(" sustituyen a "), bold("ENT"), text(" y "), bold("DEL"), text(" para dejar más espacio al teclado.")},
-                    {text("Si tu consola no tiene ZL ni ZR, usa el "), bold("Modo stylus"), text(".")}
+                    {text("Elige el "), bold("Modo stylus"), text(" para escribir con el lápiz o el "), bold("Modo pulgares"), text(" para usar teclas más grandes.")},
+                    {text("En este último, "), bold("R"), text(" y "), bold("ZR"), text(" sustituyen a "), bold("ENT"), text(" y "), bold("DEL"), text(". Si tu consola no tiene ZL ni ZR, usa el "), bold("Modo stylus"), text(".")}
                 }},
                 {&overview,{
-                    {text("Cada documento admite hasta "), bold("2 MiB"), text(" de texto. Un archivo "), bold("RTF"), text(" puede ocupar hasta "), bold("8 MiB"), text(" con el formato incluido.")},
-                    {text("Abrir un texto largo o cambiar el tamaño de la letra en todo el documento puede tardar unos instantes.")}
+                    {text("Cada documento admite hasta "), bold("2 MiB"), text(" de texto. Con el formato incluido, un archivo "), bold("RTF"), text(" puede ocupar hasta "), bold("8 MiB"), text(".")},
+                    {text("Abrir un documento extenso o cambiar el tamaño de letra de todo el texto puede tardar unos instantes.")}
                 }},
                 {&overview,{
-                    {text("Las ilustraciones muestran los controles para diestros. Si escribes con la izquierda, activa el "), bold("Modo zurdo"), text(" en "), bold("Ajustes"), text(".")},
-                    {text("En "), bold("Modo stylus"), text(", el teclado se alinea a la izquierda. "), bold("L"), text(" y "), bold("R"), text(" intercambian sus funciones, al igual que "), bold("ZL"), text(" y "), bold("ZR"), text(".")}
+                    {text("Si escribes con la izquierda, activa el "), bold("Modo zurdo"), text(" en "), bold("Ajustes"), text(". El teclado del "), bold("Modo stylus"), text(" se alineará a la izquierda.")},
+                    {bold("L"), text(" y "), bold("R"), text(" intercambiarán sus funciones, al igual que "), bold("ZL"), text(" y "), bold("ZR"), text(". Las ilustraciones muestran los controles para diestros.")}
                 }}
             },
             {
-                {&start,{
-                    {text("Pulsa "), bold("START"), text(" o toca el botón de tres líneas para abrir el "), bold("Menú de inicio"), text(".")},
-                    {text("En "), bold("Modo pulgares"), text(", el botón está a la derecha de la vista previa de la palabra.")}
+                {&startSelect,{
+                    {text("Pulsa "), bold("START"), text(" o toca el botón de tres líneas para abrir el "), bold("Menú de inicio"), text(". En "), bold("Modo pulgares"), text(", el botón queda a la derecha de la vista previa.")},
+                    {text("Para seleccionar texto, pulsa "), bold("SELECT"), text(" y mueve el cursor. Vuelve a pulsarlo para cancelar la selección.")}
                 }},
                 {&modifiers,{
-                    {text("Al escribir, mantén pulsado "), accent("L"), text(" para usar "), bold("SHIFT"), text(" o "), accent("ZL"), text(" para usar "), bold("ALT GR"), text(". Así podrás escribir mayúsculas, acentos y símbolos.")},
-                    {text("Para bloquear las mayúsculas, pulsa "), accent("L"), text(" dos veces seguidas.")}
+                    {text("Los modificadores "), accent("L"), text(" y "), accent("ZL"), text(" te permiten escribir mayúsculas, acentos y símbolos. También amplían las funciones de los demás botones.")},
+                    {text("La ilustración muestra en naranja las combinaciones disponibles.")}
                 }},
                 {&navigation,{
-                    {text("Mueve el cursor con la "), bold("cruceta"), text(" o el "), bold("botón deslizante"), text(".")},
-                    {text("Mantén pulsado "), accent("L"), text(" y muévete a izquierda o derecha para avanzar por palabras, o arriba o abajo para cambiar de párrafo.")}
+                    {text("Mueve el cursor con la "), bold("cruceta"), text(" o el "), bold("botón deslizante"), text(". Combínalos con los modificadores para recorrer el texto por palabras, líneas o párrafos.")},
+                    {text("Al avanzar por página, recorres una pantalla de texto a la vez.")}
                 }},
-                {&navigation,{
-                    {text("Con "), accent("ZL"), text(" pulsado, muévete a la izquierda o a la derecha para ir al inicio o al final de la línea. Sube o baja para recorrer el texto pantalla a pantalla.")}
+                {&actions,{
+                    {text("Puedes copiar o cortar el texto seleccionado y pegarlo en otro lugar, con o sin formato.")},
+                    {text("Los botones "), bold("A"), text(", "), bold("B"), text(", "), bold("X"), text(" e "), bold("Y"), text(" también permiten deshacer y rehacer cambios, buscar y reemplazar palabras u ocultar las barras de información.")}
                 }},
-                {&select,{
-                    {text("Pulsa "), bold("SELECT"), text(" y mueve el cursor para seleccionar texto. Pulsa "), bold("SELECT"), text(" de nuevo para cancelar la selección.")},
-                    {text("Dos pulsaciones seguidas seleccionan todo el documento.")}
+                {&enterErase,{
+                    {text("Con "), bold("R"), text(" y "), bold("ZR"), text(" puedes cambiar de línea y corregir el texto sin levantar el lápiz.")},
+                    {text("Con los modificadores puedes borrar una palabra o el texto que precede al cursor en la línea. En "), bold("RTF"), text(", también puedes insertar saltos de párrafo y de página.")}
                 }},
-                {&copyPaste,{
-                    {text("Con el texto seleccionado, pulsa "), bold("Y"), text(" para copiarlo o "), accent("L"), bold("+Y"), text(" para cortarlo.")},
-                    {text("Coloca el cursor donde quieras pegarlo y pulsa "), bold("A"), text(". Usa "), accent("L"), bold("+A"), text(" para pegarlo sin formato.")}
-                }},
-                {&undoSearch,{
-                    {text("Pulsa "), bold("B"), text(" para deshacer el último cambio o "), accent("L"), bold("+B"), text(" para rehacerlo.")},
-                    {text("Pulsa "), bold("X"), text(" para ocultar o mostrar las barras de información. Con "), accent("L"), bold("+X"), text(" abres "), bold("Buscar y reemplazar"), text(".")}
-                }},
-                {&enter,{
-                    {text("Pulsa "), bold("R"), text(" para pasar a la línea siguiente. En "), bold("RTF"), text(", usa "), accent("L"), bold("+R"), text(" para empezar otro párrafo o "), accent("ZL"), bold("+R"), text(" para insertar un salto de página.")}
-                }},
-                {&erase,{
-                    {text("Pulsa "), bold("ZR"), text(" para borrar el carácter anterior al cursor.")},
-                    {text("Usa "), accent("L"), bold("+ZR"), text(" para borrar la palabra anterior o "), accent("ZL"), bold("+ZR"), text(" para borrar hasta el inicio de la línea.")}
-                }},
-                {&stick,{
-                    {text("Si tu consola tiene "), bold("C Stick"), text(", muévelo hacia arriba o hacia abajo para releer un pasaje sin mover el cursor.")}
-                }},
-                {&slider,{
-                    {text("El "), bold("regulador 3D"), text(" ajusta el tamaño de la letra. En "), bold("RTF"), text(", cambia el texto seleccionado o, si no hay selección, lo que escribas a continuación.")},
-                    {text("En "), bold("TXT"), text(", solo cambia el tamaño de lectura.")}
+                {&reading,{
+                    {text("Mueve el "), bold("C Stick"), text(" hacia arriba o abajo para leer sin mover el cursor.")},
+                    {text("En "), bold("RTF"), text(", el "), bold("regulador 3D"), text(" ajusta el tamaño del texto seleccionado o, si no hay selección, de lo que escribas después. En "), bold("TXT"), text(", solo cambia el tamaño de lectura.")}
                 }}
             },
             {
                 {&overview,{
-                    {text("Elige "), bold("RTF"), text(" si quieres conservar el aspecto del documento al guardarlo. El formato "), bold("TXT"), text(" guarda solo el texto y los saltos de línea.")}
+                    {text("Guarda un archivo en formato "), bold("RTF"), text(" si quieres conservar la apariencia de tu documento, incluidas las fuentes, los colores y los estilos que hayas aplicado.")},
+                    {text("El formato "), bold("TXT"), text(", en cambio, conserva únicamente el texto y los saltos de línea.")}
                 }},
                 {&characters,{
-                    {text("En "), bold("RTF"), text(", selecciona una palabra o un fragmento y toca "), bold("N"), text(" para aplicar "), bold("negrita"), text(", "), bold("K"), text(" para "), italic("cursiva"), text(" o "), bold("S"), text(" para "), underline("subrayado"), text(".")}
+                    {text("Para destacar una palabra o un pasaje en un documento "), bold("RTF"), text(", selecciona el texto y toca uno de los tres primeros botones de la barra de formato.")},
+                    {text("Puedes aplicar "), bold("negrita"), text(", "), italic("cursiva"), text(" o "), underline("subrayado"), text(" y combinar estos efectos.")}
                 }},
                 {&paragraphTools,{
-                    {text("Para ajustar la "), bold("alineación"), text(" y el "), bold("interlineado"), text(", coloca el cursor en un párrafo y usa los dos controles siguientes. También puedes seleccionar varios párrafos.")}
+                    {text("Los dos botones siguientes ajustan la "), bold("alineación"), text(" y el "), bold("interlineado"), text(" del párrafo donde está el cursor.")},
+                    {text("Para aplicarlos a varios párrafos, selecciónalos primero.")}
                 }},
                 {&format,{
-                    {text("Toca "), bold("Aa"), text(" para elegir la fuente y el tamaño o crear listas. En "), bold("RTF"), text(" también puedes aplicar estilos y elegir los colores del texto y del fondo.")},
+                    {text("Toca "), bold("Aa"), text(" para elegir la fuente y el tamaño o crear una lista. En "), bold("RTF"), text(", también puedes aplicar estilos y cambiar los colores del texto y del fondo.")},
                     {text("En "), bold("TXT"), text(", la fuente y el tamaño solo afectan a la lectura.")}
                 }},
                 {&paragraph,{
-                    {text("Toca "), bold("¶"), text(" para mostrar u ocultar las marcas de formato. Así distinguirás las tabulaciones y los saltos.")},
+                    {text("Toca "), bold("¶"), text(" para mostrar u ocultar las marcas de formato que indican tabulaciones y saltos.")},
                     {text("En "), bold("RTF"), text(", toca "), bold("ENT"), text(" para cambiar de línea. Usa "), bold("SHIFT + ENT"), text(" para empezar otro párrafo o "), bold("ALT GR + ENT"), text(" para insertar un salto de página.")}
                 }}
             },
             {
                 {&start,{
-                    {text("Pulsa "), bold("START"), text(" y elige "), bold("Guardar"), text(". La primera vez, elige el formato y escribe un nombre. Después, "), bold("Guardar"), text(" actualizará ese archivo.")}
+                    {text("Pulsa "), bold("START"), text(" y elige "), bold("Guardar"), text(". La primera vez, indica el formato y el nombre del archivo.")},
+                    {text("Después, cada vez que guardes los cambios, "), hint("Laura"), text(" actualizará ese mismo archivo.")}
                 }},
                 {&start,{
-                    {text("Para conservar el original, elige "), bold("Guardar como"), text(". Puedes darle otro nombre a la copia o cambiar de formato.")},
-                    {text("Recuerda que solo "), bold("RTF"), text(" conserva el formato del texto.")}
+                    {text("Si quieres conservar el original y seguir trabajando en una copia, elige "), bold("Guardar como"), text(". Puedes darle otro nombre a la copia o guardarla en otro formato.")}
                 }},
                 {&start,{
-                    {text("Para retomar tu trabajo, elige "), bold("Abrir"), text(" en el "), bold("Menú de inicio"), text(". Allí puedes abrir, duplicar, renombrar o eliminar los documentos de "), bold("3ds/Laura"), text(".")}
+                    {text("Para retomar tu trabajo, elige "), bold("Abrir"), text(" en el "), bold("Menú de inicio"), text(". Allí encontrarás los documentos de la carpeta "), bold("3ds/Laura"), text(".")},
+                    {text("Desde esa misma lista puedes duplicar un archivo, cambiarle el nombre o eliminarlo.")}
                 }},
                 {&overview,{
                     {text("Al reabrir un documento, "), hint("Laura"), text(" recuerda dónde dejaste el cursor y qué parte del texto veías.")},
-                    {text("Cada 30 segundos, "), hint("Laura"), text(" guarda una copia si hay cambios. Tras un cierre inesperado, podrás recuperarla al volver a abrir el programa.")}
+                    {text("Cada 30 segundos, "), hint("Laura"), text(" guarda una copia si hay cambios. Tras un cierre inesperado, podrás recuperarla al iniciar el programa.")}
                 }},
                 {&capture,{
-                    {text("También puedes guardar una imagen de la pantalla superior con "), accent("L"), bold("+START"), text(". Encontrarás la captura en formato "), bold("JPG"), text(" en "), bold("3ds/Laura/Capturas"), text(" y en el álbum de la cámara de Nintendo 3DS.")}
+                    {text("También puedes guardar una imagen de la pantalla superior con "), accent("L"), bold("+START"), text(".")},
+                    {text("Encontrarás la imagen en formato "), bold("JPG"), text(" en la carpeta "), bold("3ds/Laura/Capturas"), text(" y en el álbum de la cámara de Nintendo 3DS.")}
                 }}
             }
         }};
         static const std::array<Section,4> english={{
             {
                 {&overview,{
-                    {text("In "), hint("Laura"), text(", type on the lower screen and follow your document on the upper screen. The word you’re typing appears above the keyboard.")}
+                    {hint("Laura"), text(" is a word processor for Nintendo 3DS. Type on the lower screen and follow your text on the upper screen.")},
+                    {text("The word you’re typing appears just above the keyboard.")}
                 }},
                 {&start,{
-                    {text("Press "), bold("START"), text(" and open "), bold("Settings"), text(" to change the language or theme. In "), bold("Editor Preferences"), text(", choose the font and size for new documents.")}
+                    {text("Press "), bold("START"), text(" and open "), bold("Settings"), text(" to choose a language and theme. In "), bold("Editor Preferences"), text(", choose the font and size for new documents.")}
                 }},
                 {&keyboard,{
-                    {text("In "), bold("Settings"), text(", choose "), bold("Stylus mode"), text(" to write with the stylus or "), bold("Thumb mode"), text(" for larger keys.")}
-                }},
-                {&thumbKeys,{
-                    {text("In "), bold("Thumb mode"), text(", "), bold("R"), text(" and "), bold("ZR"), text(" replace "), bold("ENT"), text(" and "), bold("DEL"), text(" to make room for larger keys.")},
-                    {text("If your system lacks ZL and ZR, use "), bold("Stylus mode"), text(".")}
+                    {text("Choose "), bold("Stylus mode"), text(" to write with the stylus or "), bold("Thumb mode"), text(" for larger keys.")},
+                    {text("In "), bold("Thumb mode"), text(", "), bold("R"), text(" and "), bold("ZR"), text(" replace "), bold("ENT"), text(" and "), bold("DEL"), text(". If your system has no ZL or ZR buttons, use "), bold("Stylus mode"), text(".")}
                 }},
                 {&overview,{
                     {text("Each document holds up to "), bold("2 MiB"), text(" of text. An "), bold("RTF"), text(" file can take up to "), bold("8 MiB"), text(" including formatting.")},
-                    {text("Opening a long document or resizing all its text may take a moment.")}
+                    {text("Opening a long document or changing the font size throughout may take a moment.")}
                 }},
                 {&overview,{
-                    {text("The diagrams show the right-handed controls. If you write with your left hand, enable "), bold("Left-handed mode"), text(" in "), bold("Settings"), text(".")},
-                    {text("In "), bold("Stylus mode"), text(", the keyboard moves to the left. "), bold("L"), text(" and "), bold("R"), text(" switch roles, as do "), bold("ZL"), text(" and "), bold("ZR"), text(".")}
+                    {text("If you write with your left hand, turn on "), bold("Left-handed mode"), text(" in "), bold("Settings"), text(". The keyboard in "), bold("Stylus mode"), text(" will move to the left.")},
+                    {bold("L"), text(" and "), bold("R"), text(" switch roles, as do "), bold("ZL"), text(" and "), bold("ZR"), text(". The diagrams show the right-handed controls.")}
                 }}
             },
             {
-                {&start,{
-                    {text("Press "), bold("START"), text(" or tap the three-line button to open the "), bold("Start Menu"), text(".")},
-                    {text("In "), bold("Thumb mode"), text(", the button sits to the right of the word preview.")}
+                {&startSelect,{
+                    {text("Press "), bold("START"), text(" or tap the three-line button to open the "), bold("Start Menu"), text(". In "), bold("Thumb mode"), text(", it sits beside the word preview.")},
+                    {text("Press "), bold("SELECT"), text(" and move the cursor to select text. Press it again to clear the selection.")}
                 }},
                 {&modifiers,{
-                    {text("As you type, hold "), accent("L"), text(" for "), bold("SHIFT"), text(" or "), accent("ZL"), text(" for "), bold("ALT GR"), text(" to enter capital letters, accents and symbols.")},
-                    {text("Press "), accent("L"), text(" twice in quick succession to turn on Caps Lock.")}
+                    {text("The "), accent("L"), text(" and "), accent("ZL"), text(" modifiers let you type capital letters, accents and symbols. They also give other buttons additional functions.")},
+                    {text("The diagram shows the available combinations in orange.")}
                 }},
                 {&navigation,{
-                    {text("Move the cursor with the "), bold("D-Pad"), text(" or "), bold("Circle Pad"), text(".")},
-                    {text("Hold "), accent("L"), text(" and move left or right to jump by word, or up or down to move between paragraphs.")}
+                    {text("Move the cursor with the "), bold("D-Pad"), text(" or "), bold("Circle Pad"), text(". Hold a modifier to move by word, line or paragraph.")},
+                    {text("Moving by page takes you through the document one screen at a time.")}
                 }},
-                {&navigation,{
-                    {text("Hold "), accent("ZL"), text(" and move left or right to reach the start or end of the line. Move up or down to scroll one screen at a time.")}
+                {&actions,{
+                    {text("Copy or cut the selected text and paste it elsewhere, with or without formatting.")},
+                    {text("The "), bold("A"), text(", "), bold("B"), text(", "), bold("X"), text(" and "), bold("Y"), text(" buttons also let you undo and redo changes, find and replace words or hide the information bars.")}
                 }},
-                {&select,{
-                    {text("Press "), bold("SELECT"), text(" and move the cursor to select text. Press "), bold("SELECT"), text(" again to clear the selection.")},
-                    {text("Press it twice quickly to select the whole document.")}
+                {&enterErase,{
+                    {text("Use "), bold("R"), text(" and "), bold("ZR"), text(" to start a new line or correct your text without lifting the stylus.")},
+                    {text("With the modifiers, you can delete a word or erase back to the start of the line. In "), bold("RTF"), text(", you can also insert paragraph and page breaks.")}
                 }},
-                {&copyPaste,{
-                    {text("With text selected, press "), bold("Y"), text(" to copy it or "), accent("L"), bold("+Y"), text(" to cut it.")},
-                    {text("Move the cursor to the new location and press "), bold("A"), text(" to paste. Use "), accent("L"), bold("+A"), text(" to paste without formatting.")}
-                }},
-                {&undoSearch,{
-                    {text("Press "), bold("B"), text(" to undo the last change or "), accent("L"), bold("+B"), text(" to redo it.")},
-                    {text("Press "), bold("X"), text(" to hide or show the information bars. Use "), accent("L"), bold("+X"), text(" to open "), bold("Find and Replace"), text(".")}
-                }},
-                {&enter,{
-                    {text("Press "), bold("R"), text(" to start a new line. In "), bold("RTF"), text(", use "), accent("L"), bold("+R"), text(" to start a new paragraph or "), accent("ZL"), bold("+R"), text(" to insert a page break.")}
-                }},
-                {&erase,{
-                    {text("Press "), bold("ZR"), text(" to delete the character before the cursor.")},
-                    {text("Use "), accent("L"), bold("+ZR"), text(" to delete the previous word or "), accent("ZL"), bold("+ZR"), text(" to delete back to the start of the line.")}
-                }},
-                {&stick,{
-                    {text("If your system has a "), bold("C Stick"), text(", move it up or down to reread a passage without moving the cursor.")}
-                }},
-                {&slider,{
-                    {text("Use the "), bold("3D slider"), text(" to adjust the font size. In "), bold("RTF"), text(", it resizes the selected text or, if nothing is selected, the text you type next.")},
-                    {text("In "), bold("TXT"), text(", it only changes the size you see on screen.")}
+                {&reading,{
+                    {text("Move the "), bold("C Stick"), text(" up or down to scroll without moving the cursor.")},
+                    {text("In "), bold("RTF"), text(", the "), bold("3D slider"), text(" resizes your selection or, if nothing is selected, the text you type next. In "), bold("TXT"), text(", it only changes the size you see on screen.")}
                 }}
             },
             {
                 {&overview,{
-                    {text("Choose "), bold("RTF"), text(" to keep the appearance of your document when you save it. "), bold("TXT"), text(" saves plain text and line breaks.")}
+                    {text("Save a file in "), bold("RTF"), text(" format to preserve the appearance of your document, including the fonts, colors and styles you’ve applied.")},
+                    {text("A "), bold("TXT"), text(" file keeps only the text and line breaks.")}
                 }},
                 {&characters,{
-                    {text("In "), bold("RTF"), text(", select a word or passage and tap "), bold("B"), text(" for "), bold("bold"), text(", "), bold("I"), text(" for "), italic("italics"), text(" or "), bold("U"), text(" for "), underline("underline"), text(".")}
+                    {text("To emphasize a word or passage in an "), bold("RTF"), text(" document, select the text and tap one of the first three buttons on the formatting bar.")},
+                    {text("You can apply "), bold("bold"), text(", "), italic("italics"), text(" or "), underline("underline"), text(" and combine these effects.")}
                 }},
                 {&paragraphTools,{
-                    {text("To adjust "), bold("alignment"), text(" and "), bold("line spacing"), text(", place the cursor in a paragraph and use the next two controls. You can also select several paragraphs.")}
+                    {text("The next two buttons adjust the "), bold("alignment"), text(" and "), bold("line spacing"), text(" of the paragraph containing the cursor.")},
+                    {text("To give several paragraphs the same appearance, select them before making the change.")}
                 }},
                 {&format,{
-                    {text("Tap "), bold("Aa"), text(" to choose a font and size or create lists. In "), bold("RTF"), text(", you can also apply styles and choose text and background colors.")},
+                    {text("Tap "), bold("Aa"), text(" to choose a font and size or create a list. In "), bold("RTF"), text(", you can also apply styles and change the text and background colors.")},
                     {text("In "), bold("TXT"), text(", the font and size only affect how the text appears on screen.")}
                 }},
                 {&paragraph,{
                     {text("Tap "), bold("¶"), text(" to show or hide formatting marks for tabs and breaks.")},
-                    {text("In "), bold("RTF"), text(", tap "), bold("ENT"), text(" for a new line. Use "), bold("SHIFT + ENT"), text(" for a new paragraph or "), bold("ALT GR + ENT"), text(" for a page break.")}
+                    {text("In "), bold("RTF"), text(", tap "), bold("ENT"), text(" to start a new line. Use "), bold("SHIFT + ENT"), text(" for a new paragraph or "), bold("ALT GR + ENT"), text(" for a page break.")}
                 }}
             },
             {
                 {&start,{
-                    {text("Press "), bold("START"), text(" and choose "), bold("Save"), text(". The first time, choose a format and enter a name. After that, "), bold("Save"), text(" updates the same file.")}
+                    {text("Press "), bold("START"), text(" and choose "), bold("Save"), text(". The first time, choose a format and enter a file name.")},
+                    {text("Each time you save after that, "), hint("Laura"), text(" updates the same file.")}
                 }},
                 {&start,{
-                    {text("To keep the original, choose "), bold("Save As"), text(". Give the copy a new name or change its format.")},
-                    {text("Only "), bold("RTF"), text(" keeps the text formatting.")}
+                    {text("To keep the original and continue working on a copy, choose "), bold("Save As"), text(". You can give the copy a different name or save it in another format.")}
                 }},
                 {&start,{
-                    {text("To resume your work, choose "), bold("Open"), text(" from the "), bold("Start Menu"), text(". There you can open, duplicate, rename or delete documents in "), bold("3ds/Laura"), text(".")}
+                    {text("To resume your work, choose "), bold("Open"), text(" from the "), bold("Start Menu"), text(". You’ll see the documents in the "), bold("3ds/Laura"), text(" folder.")},
+                    {text("From this list, you can also duplicate, rename or delete a file.")}
                 }},
                 {&overview,{
-                    {text("When you reopen a document, "), hint("Laura"), text(" remembers the cursor position and your place on the page.")},
-                    {text("Every 30 seconds, "), hint("Laura"), text(" saves a recovery copy if there are changes. After an unexpected shutdown, you can restore it on startup.")}
+                    {text("When you reopen a document, "), hint("Laura"), text(" remembers the cursor position and the passage you were reading.")},
+                    {text("If there are changes, "), hint("Laura"), text(" saves a recovery copy every 30 seconds. After an unexpected shutdown, you can restore it on startup.")}
                 }},
                 {&capture,{
-                    {text("You can also save an image of the upper screen with "), accent("L"), bold("+START"), text(". You’ll find the "), bold("JPG"), text(" in "), bold("3ds/Laura/Capturas"), text(" and in the Nintendo 3DS Camera album.")}
+                    {text("You can also press "), accent("L"), bold("+START"), text(" to capture the upper screen.")},
+                    {text("You’ll find the "), bold("JPG"), text(" in the "), bold("3ds/Laura/Capturas"), text(" folder and in the Nintendo 3DS Camera album.")}
                 }}
             }
         }};
